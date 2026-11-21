@@ -1,0 +1,50 @@
+# 依赖与构建产物
+node_modules/
+dist/
+out/
+release/
+.vite/
+*.tsbuildinfo
+
+# 便携数据根：默认就在程序目录下的 data/，指针是同目录的 bootstrap.json
+data/
+/bootstrap.json
+
+# 本地生成物：冒烟素材、验收截图、临时文件
+fixtures/
+.tmp/
+
+# 本地工具 / AI 工作区，不入库
+.arch/
+.workbuddy/
+.idea/
+.vscode/
+
+# 环境变量与密钥
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.local
+
+# Python 工具缓存
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+
+# 测试与覆盖率
+coverage/
+test-results/
+playwright-report/
+
+# 日志与系统垃圾
+*.log
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# 说明：build/ 是 electron-builder 的 buildResources（图标、安装脚本），必须入库，不能忽略。

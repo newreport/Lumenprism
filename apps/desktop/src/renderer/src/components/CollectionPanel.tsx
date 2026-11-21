@@ -1,0 +1,375 @@
+import { useCallback, useMemo, useState } from 'react'
+import { useAppStore } from '@/store/appStore'
+import { cn } from '@/lib/cn'
+import type { BookItem, Collection, CollectionRule } from '@reader/core'
+import { compareNames } from '@reader/core'
+import { ChevronRightIcon, PlusIcon, SparkIcon, TrashIcon } from './icons'
+import { ConfirmDialog } from './ConfirmDialog'
+
+interface CollectionPanelProps {
+  onClose(): void
+}
+
+/** 自动合集可选的规则维度 */
+type RuleKind = NonNullable<CollectionRule>['kind']
+
+const RULE_LABELS: Record<RuleKind, string> = {
+  kind: '按类型',
+  tag: '按标签',
+  source: '按来源',
+  series: '按系列',
+}
+
+/**
+ * 按判别联合逐分支构造规则对象。
+ *
+ * CollectionRule 是 `{ kind: 'kind'; value: BookKind } | { kind: 'tag'; value: string } | …`
+ * 的联合类型，直接写 `{ kind: ruleKind, value: ruleValue }` 无法通过类型检查——
+ * TS 不会把一个联合类型的 kind 收窄到具体分支。这里显式分支，类型就对了。
+ */
+function buildRule(kind: RuleKind, value: string): CollectionRule {
+  switch (kind) {
+    case 'kind':
+      return { kind: 'kind', value: value === 'novel' ? 'novel' : 'comic' }
+    case 'tag':
+      return { kind: 'tag', value }
+    case 'source':
+      return { kind: 'source', value }
+    case 'series':
+      return { kind: 'series', value }
+    default:
+      return { kind: 'kind', value: 'comic' }
+  }
+}
+
+export function CollectionPanel({ onClose }: CollectionPanelProps): JSX.Element {
+  const collections = useAppStore((state) => state.collections)
+  const books = useAppStore((state) => state.books)
+  const sources = useAppStore((state) => state.sources)
+  const tags = useAppStore((state) => state.tags)
+  const createCollection = useAppStore((state) => state.createCollection)
+  const updateCollection = useAppStore((state) => state.updateCollection)
+  const deleteCollection = useAppStore((state) => state.deleteCollection)
+  const setShelfView = useAppStore((state) => state.setShelfView)
+
+  const [mode, setMode] = useState<'manual' | 'auto'>('manual')
+  const [name, setName] = useState('')
+  const [selected, setSelected] = useState<Set<string>>(new Set())
+  const [ruleKind, setRuleKind] = useState<RuleKind>('kind')
+  const [ruleValue, setRuleValue] = useState('comic')
+  /** 待删除合集：应用内确认弹窗 */
+  const [pendingDelete, setPendingDelete] = useState<Collection | null>(null)
+
+  /** 手动选书时的候选：当前源的书，按标题排 */
+  const candidates = useMemo(() => {
+    return [...books]
+      .filter((book) => book.kind !== 'unsupported')
+      .sort((a, b) => compareNames(a.title, b.title))
+      .slice(0, 300)
+  }, [books])
+
+  /** 自动规则的候选值 */
+  const ruleOptions = useMemo(() => {
+    switch (ruleKind) {
+      case 'kind':
+        return [
+          { value: 'comic', label: '全部漫画' },
+          { value: 'novel', label: '全部小说' }
+        ]
+      case 'source':
+        return sources.map((source) => ({ value: source.id, label: source.label }))
+      case 'tag':
+        return tags.map((tag) => ({ value: tag.id, label: tag.name }))
+      case 'series':
+        return [
+          ...new Set(books.map((book) => book.series).filter((s): s is string => s !== null))
+        ].map((series) => ({ value: series, label: series }))
+      default:
+        return []
+    }
+  }, [books, ruleKind, sources, tags])
+
+  const toggle = useCallback((bookId: string) => {
+    setSelected((current) => {
+      const next = new Set(current)
+      if (next.has(bookId)) next.delete(bookId)
+      else next.add(bookId)
+      return next
+    })
+  }, [])
+
+  const handleCreate = useCallback(async () => {
+    const trimmed = name.trim()
+    if (trimmed.length === 0) return
+    if (mode === 'manual') {
+      if (selected.size === 0) return
+      const created = await createCollection(trimmed, [...selected])
+      if (created !== null) {
+        setName('')
+        setSelected(new Set())
+      }
+      return
+    }
+    const created = await createCollection(trimmed, [], buildRule(ruleKind, ruleValue))
+    if (created !== null) {
+      setName('')
+    }
+  }, [createCollection, mode, name, ruleKind, ruleValue, selected])
+
+  const handleDelete = useCallback((collection: Collection) => {
+    setPendingDelete(collection)
+  }, [])
+
+  const confirmDelete = useCallback(() => {
+    const collection = pendingDelete
+    setPendingDelete(null)
+    if (collection !== null) void deleteCollection(collection.id)
+  }, [deleteCollection, pendingDelete])
+
+  const ruleLabelOf = useCallback(
+    (rule: CollectionRule | null): string => {
+      if (rule === null) return '手动挑选'
+      switch (rule.kind) {
+        case 'kind':
+          return rule.value === 'comic' ? '全部漫画' : rule.value === 'novel' ? '全部小说' : rule.value
+        case 'source':
+          return sources.find((source) => source.id === rule.value)?.label ?? '未知来源'
+        case 'tag':
+          return tags.find((tag) => tag.id === rule.value)?.name ?? '未知标签'
+        case 'series':
+          return rule.value
+        default:
+          return '自动'
+      }
+    },
+    [sources, tags]
+  )
+
+  return (
+    <div className="flex h-full w-[320px] shrink-0 flex-col border-l border-black/[0.06] bg-white/70">
+      <div className="flex items-center justify-between px-4 pb-2 pt-5">
+        <h2 className="text-[15px] font-semibold tracking-tight text-ink-700">合集</h2>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="关闭合集面板"
+          className="lp-pressable flex h-7 w-7 items-center justify-center rounded-lg text-ink-400 transition-colors hover:bg-black/[0.04] hover:text-ink-700"
+        >
+          <ChevronRightIcon size={14} />
+        </button>
+      </div>
+
+      <p className="px-4 text-[11px] leading-relaxed text-ink-400">
+        合集可以混搭漫画与小说，也可以跨挂载源。
+      </p>
+
+      {/* ── 新建 ────────────────────────────────────────────────────── */}
+      <div className="mt-3 px-3">
+        <div className="flex rounded-lg bg-black/[0.04] p-[2px]">
+          {(
+            [
+              { key: 'manual' as const, label: '手动挑选' },
+              { key: 'auto' as const, label: '自动收集' }
+            ]
+          ).map((item) => (
+            <button
+              key={item.key}
+              type="button"
+              onClick={() => setMode(item.key)}
+              className={cn(
+                'flex-1 rounded-md py-1.5 text-[12px] font-medium transition-all duration-200',
+                mode === item.key ? 'bg-white text-ink-700 shadow-card' : 'text-ink-500 hover:text-ink-700'
+              )}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+
+        <input
+          value={name}
+          onChange={(event) => setName(event.target.value)}
+          placeholder="合集名称"
+          className="mt-2.5 h-8 w-full rounded-md border border-black/[0.08] bg-white px-2 text-[12px] text-ink-700 placeholder:text-ink-300 focus:border-accent/50 focus:shadow-[0_0_0_3px_rgba(0,122,255,0.12)]"
+        />
+
+        {mode === 'auto' ? (
+          <div className="mt-2 flex gap-1.5">
+            <select
+              value={ruleKind}
+              onChange={(event) => {
+                const kind = event.target.value as RuleKind
+                setRuleKind(kind)
+                const first = ruleOptionsFor(kind, books, sources, tags)
+                setRuleValue(first)
+              }}
+              className="h-8 min-w-0 flex-1 rounded-md border border-black/[0.08] bg-white px-1.5 text-[12px] text-ink-700"
+            >
+              {(Object.keys(RULE_LABELS) as RuleKind[]).map((kind) => (
+                <option key={kind} value={kind}>
+                  {RULE_LABELS[kind]}
+                </option>
+              ))}
+            </select>
+            <select
+              value={ruleValue}
+              onChange={(event) => setRuleValue(event.target.value)}
+              className="h-8 min-w-0 flex-1 rounded-md border border-black/[0.08] bg-white px-1.5 text-[12px] text-ink-700"
+            >
+              {ruleOptions.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </div>
+        ) : (
+          <div className="mt-2 flex items-center justify-between text-[11px] text-ink-400">
+            <span>已选 {selected.size} 本</span>
+            {selected.size > 0 ? (
+              <button type="button" onClick={() => setSelected(new Set())} className="text-accent hover:opacity-70">
+                清空
+              </button>
+            ) : null}
+          </div>
+        )}
+
+        <button
+          type="button"
+          onClick={() => void handleCreate()}
+          disabled={name.trim().length === 0 || (mode === 'manual' && selected.size === 0)}
+          className="lp-pressable mt-2 flex w-full items-center justify-center gap-1.5 rounded-lg bg-accent py-2 text-[12px] font-semibold text-white shadow-card transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
+        >
+          <PlusIcon size={12} />
+          创建合集
+        </button>
+      </div>
+
+      {/* 手动选书：可滚动的候选列表 */}
+      {mode === 'manual' ? (
+        <div className="lp-hide-scrollbar mt-3 max-h-[240px] min-h-0 overflow-y-auto rounded-lg border border-black/[0.06] bg-white/60 px-1">
+          {candidates.length === 0 ? (
+            <p className="px-2 py-6 text-center text-[11px] text-ink-400">这个库里还没有可读的书</p>
+          ) : (
+            candidates.map((book) => (
+              <BookPickRow
+                key={book.id}
+                book={book}
+                checked={selected.has(book.id)}
+                onToggle={() => toggle(book.id)}
+              />
+            ))
+          )}
+        </div>
+      ) : null}
+
+      {/* ── 已有合集 ────────────────────────────────────────────────── */}
+      <div className="lp-hide-scrollbar mt-4 min-h-0 flex-1 overflow-y-auto px-2">
+        {collections.length === 0 ? (
+          <p className="px-2 py-8 text-center text-[12px] text-ink-400">
+            还没有合集。
+            <br />
+            手动挑几本，或用规则自动收集。
+          </p>
+        ) : (
+          collections.map((collection) => (
+            <div
+              key={collection.id}
+              className="group mb-1 rounded-lg px-2 py-2 transition-colors hover:bg-black/[0.035]"
+            >
+              <div className="flex items-center gap-1.5">
+                <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-ink-700">
+                  {collection.name}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => handleDelete(collection)}
+                  title="删除合集"
+                  aria-label={`删除 ${collection.name}`}
+                  className="flex h-5 w-5 items-center justify-center rounded text-ink-300 opacity-0 transition-opacity hover:bg-black/[0.06] hover:text-rose focus-visible:opacity-100 group-hover:opacity-100"
+                >
+                  <TrashIcon size={12} />
+                </button>
+              </div>
+              <p className="mt-0.5 flex items-center gap-1 text-[11px] text-ink-400">
+                {collection.rule !== null ? <SparkIcon size={10} /> : null}
+                {ruleLabelOf(collection.rule)} · {collection.bookIds.length} 本
+              </p>
+            </div>
+          ))
+        )}
+      </div>
+
+      <div className="border-t border-black/[0.06] px-3 py-2.5">
+        <button
+          type="button"
+          onClick={() => {
+            setShelfView('collections')
+            onClose()
+          }}
+          className="lp-pressable w-full rounded-lg bg-accent-soft py-2 text-[12px] font-semibold text-accent-deep transition-opacity hover:opacity-80"
+        >
+          按合集浏览书架
+        </button>
+      </div>
+
+      {pendingDelete !== null ? (
+        <ConfirmDialog
+          title="删除合集"
+          message={`确定删除「${pendingDelete.name}」？书本身不会被删除。`}
+          confirmLabel="删除合集"
+          danger
+          testId="delete-collection-dialog"
+          onConfirm={confirmDelete}
+          onCancel={() => setPendingDelete(null)}
+        />
+      ) : null}
+    </div>
+  )
+}
+
+function BookPickRow({
+  book,
+  checked,
+  onToggle
+}: {
+  book: BookItem
+  checked: boolean
+  onToggle(): void
+}): JSX.Element {
+  return (
+    <label className="flex cursor-pointer items-center gap-2 rounded-md px-1.5 py-1 transition-colors hover:bg-black/[0.03]">
+      <input
+        type="checkbox"
+        checked={checked}
+        onChange={onToggle}
+        className="h-3.5 w-3.5 shrink-0 accent-[#007aff]"
+      />
+      <span className="min-w-0 flex-1 truncate text-[12px] text-ink-700" title={book.title}>
+        {book.title}
+      </span>
+      <span className="shrink-0 text-[10px] text-ink-400">{book.kind === 'comic' ? '漫' : '小'}</span>
+    </label>
+  )
+}
+
+/** 规则维度切换时给出该维度的第一个候选值。 */
+function ruleOptionsFor(
+  kind: RuleKind,
+  books: BookItem[],
+  sources: { id: string; label: string }[],
+  tags: { id: string; name: string }[]
+): string {
+  switch (kind) {
+    case 'kind':
+      return 'comic'
+    case 'source':
+      return sources[0]?.id ?? ''
+    case 'tag':
+      return tags[0]?.id ?? ''
+    case 'series':
+      return books.find((book) => book.series !== null)?.series ?? ''
+    default:
+      return ''
+  }
+}

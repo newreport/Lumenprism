@@ -1,0 +1,328 @@
+/**
+ * @reader/core · 领域契约
+ *
+ * 铁律：本包是纯 TypeScript，零 DOM、零 Node API、零 Electron。
+ * 桌面(Electron) / Android(RN) / iOS(RN) 三端共用这一层的类型与算法，
+ * 宿主能力一律通过 Port（FileSystemProvider / RangeReader）注入。
+ */
+
+/** 挂载源类型。S0 只落地 local，其余协议共用同一 Provider 接口。 */
+export type MountKind = 'local' | 'smb' | 'webdav' | 'ftp'
+
+/** 内容判定结果 —— 用户可见的三个分类，不允许出现第四种。 */
+export type BookKind = 'comic' | 'novel' | 'unsupported'
+
+/** 容器格式。folder 指「一堆图片的目录」，image 指单张图视为单话。 */
+export type BookFormat =
+  | 'zip'
+  | 'cbz'
+  | 'folder'
+  | 'pdf'
+  | 'epub'
+  | 'mobi'
+  | 'azw3'
+  | 'txt'
+  | 'image'
+  | 'unknown'
+
+/** 扫描阶段，用于 UI 进度条文案（顺序即推进顺序）。 */
+export type ScanPhase = 'listing' | 'probing' | 'indexing' | 'done' | 'failed'
+
+export interface SourceRecord {
+  /** 稳定 id：local 用规范化路径的哈希前缀 */
+  id: string
+  kind: MountKind
+  /** 用户可见名称，如「下载 / 漫画」 */
+  label: string
+  /** local 为绝对路径，远程为 scheme://host/path */
+  uri: string
+  createdAt: number
+  lastScanAt?: number
+  /** 上次扫描使用的分类器版本；与当前实现不一致时增量缓存必须失效 */
+  classifierVersion?: number
+}
+
+/** 远程挂载的连接参数。凭据不进 library.json，单独加密存 credentials.json。 */
+export interface RemoteMountConfig {
+  /** 协议：smb / ftp / webdav */
+  kind: MountKind
+  /** smb://host/share/path | ftp://host/path | webdav://host/path */
+  uri: string
+  username?: string
+  password?: string
+  /** 域 / 工作组，仅 SMB 用 */
+  domain?: string
+  /** FTP 的 FTPS / WebDAV 的 HTTPS */
+  secure?: boolean
+  /** 端口；缺省按协议默认 */
+  port?: number
+  /** 侧栏显示名；缺省从 uri 推断 */
+  label?: string
+}
+
+/**
+ * 标签节点。多级标签用 parentId 串成树：parentId=null 即顶级。
+ * 标签名在同一父下唯一；不同父下允许重名（显示时带完整路径）。
+ */
+export interface TagNode {
+  id: string
+  name: string
+  /** 父标签 id；顶级为 null */
+  parentId: string | null
+  createdAt: number
+}
+
+/**
+ * 合集：用户手动挑的书，或按规则自动收集的书。
+ * 允许漫画与小说混搭，允许跨挂载源混搭 —— 所以成员用 bookId 而不是 sourceId+路径。
+ */
+export interface Collection {
+  id: string
+  name: string
+  description: string | null
+  /** 成员书 id；自动合集由规则生成后展开到这里 */
+  bookIds: string[]
+  /** 自动合集规则；手动合集为 null */
+  rule: CollectionRule | null
+  createdAt: number
+  updatedAt: number
+}
+
+/** 自动合集的收集规则。扫描后按规则刷新 bookIds。 */
+export type CollectionRule =
+  | { kind: 'kind'; value: BookKind }
+  | { kind: 'tag'; value: string }
+  | { kind: 'source'; value: string }
+  | { kind: 'series'; value: string }
+
+/** 书架视图模式。 */
+export type ShelfViewMode = 'flat' | 'directory' | 'tags' | 'collections'
+
+/**
+ * 漫画阅读方向。
+ *
+ * - `ltr` / `rtl`：左右翻页（日漫 rtl、欧美/国漫 ltr）
+ * - `ttb`：竖向无极滚动 = **现有行为**，所以它是默认值，老用户升级后观感不变
+ */
+export type ReaderDirection = 'ltr' | 'rtl' | 'ttb'
+
+/**
+ * 小说排版方向。
+ *
+ * `vertical` 是「左对齐纵向排版 + 章节标题吸顶」，**不是**日文纵排（writing-mode）。
+ * 与漫画的 `'ttb'` **刻意不共用字面量** —— 两者同名不同义（漫画 ttb 是滚动方向，
+ * 小说 vertical 是排版方向），字面量一重叠，界面上「方向」这个名字最容易被误传，
+ * 传错了还看不出来（两个视图各自解释，都不报错）。
+ */
+export type NovelDirection = 'ltr' | 'vertical' | 'rtl'
+
+/**
+ * 目录视图内的呈现方式。
+ *
+ * 独立于 `ShelfViewMode`：视图模式决定**怎么分组**，它只决定**分组里的条目怎么摆**。
+ * 混进 `ShelfViewMode` 会让 4 个视图 × 2 种布局变成 8 个枚举值。
+ */
+export type DirectoryLayout = 'grid' | 'list'
+
+/**
+ * 封面尺寸模式（REQ-18）。
+ *
+ * - `uniform`（默认）：所有封面按同一比例（2:3）裁切填满，整架书视觉齐整；
+ * - `firstPage`：卡片封面框按第一页真实比例撑开，封面完整显示、不裁切，
+ *   不同原始比例的书高度自然不同。
+ *
+ * 两者都是**全局**设置：用户在设置页切一次，整架书立刻跟着变。
+ */
+export type CoverSizeMode = 'uniform' | 'firstPage'
+
+/**
+ * 左右翻页动画（只对横向翻页生效；上下滚动不走这里）。
+ *
+ * - `none`：直接切到下一页（最省性能，老设备可选）；
+ * - `slide`：整页横向滑动，下一页从翻页方向进入（ltr/rtl 自动分左右）；
+ * - `fade`：淡出旧页、淡入新页（不产生横向位移）；
+ * - `simulate`：在滑动的基础上叠一层 3D 透视与明暗过渡，模拟纸页翻起的观感。
+ */
+export type PageTurnAnimation = 'none' | 'slide' | 'fade' | 'simulate'
+
+export const PAGE_TURN_ANIMATIONS: readonly PageTurnAnimation[] = [
+  'none',
+  'slide',
+  'fade',
+  'simulate'
+] as const
+
+/** 排序方向。 */
+export type SortDirection = 'asc' | 'desc'
+
+/** Provider 返回的目录项。远程源同样用它，禁止泄漏各协议自己的对象。 */
+export interface ProviderEntry {
+  /** 全局唯一资源定位符，直接交给 provider.readRange 使用 */
+  uri: string
+  /** 相对挂载根的路径，用于展示与排序（统一用 / 分隔） */
+  relPath: string
+  name: string
+  size: number
+  /** epoch ms */
+  mtime: number
+  isDir: boolean
+}
+
+export interface BookProgress {
+  /** 0..1000 的千分比，跨端唯一进度标尺 */
+  permille: number
+  /** 漫画页码；小说为 chapterIndex */
+  pageIndex: number
+  /** 小说用：章内偏移，漫画恒为 0 */
+  charOffset: number
+  updatedAt: number
+}
+
+export interface BookItem {
+  /** 稳定 id：sourceId + relPath 的哈希 */
+  id: string
+  sourceId: string
+  uri: string
+  relPath: string
+  title: string
+  format: BookFormat
+  kind: BookKind
+  /** 0..1，< 0.7 时 needsConfirm=true 且书架打「待确认」角标 */
+  confidence: number
+  needsConfirm: boolean
+  /** 判定依据，UI 详情页展示，便于用户理解为什么这么分 */
+  evidence: string[]
+  /** 用户手动改判过则为 true，此后自动结果不得覆盖 */
+  overridden: boolean
+  /**
+   * 改判前的自动判定结果，供「恢复自动判定」还原。
+   * 只在 overridden=true 时有意义；旧库缺该字段时由下次扫描补上。
+   */
+  autoKind?: BookKind
+  sizeBytes: number
+  mtime: number
+  /**
+   * 相对挂载根的目录路径（`/` 分隔，根目录为空串）。
+   * 书架按它还原「挂载时的原目录结构」：benzi 下的 100/60/cos 就是分组，
+   * xs 下的一级目录就是系列。空串表示直接挂在源根下的单本书。
+   */
+  groupPath: string
+  /** 用户标签，可多个。自动判定永远不写这个字段。 */
+  tags: string[]
+  /** 关联的标签 id（多级标签）；与 tags 并存：tags 存可读名，tagIds 存引用 */
+  tagIds: string[]
+  /** 作者：EPUB 扫描时读 OPF 的 dc:creator，其余可手填 */
+  author: string | null
+  /** 系列 / 合集名：默认取直接父目录名，可手改 */
+  series: string | null
+  /** 系列内序号（卷号），用于系列视图排序；未知为 null */
+  seriesIndex: number | null
+  /** 已知页数；未知为 null（扫描阶段不强行解包全部页面） */
+  pageCount: number | null
+  /** 首图缓存的本地绝对路径；null 表示尚未抽取 */
+  coverPath: string | null
+  /**
+   * 封面的宽高比（宽 / 高，REQ-18）。
+   *
+   * 「按第一页大小」模式要用它决定卡片高度。三个取值语义不同：
+   *  - `undefined`：这个版本的快照里还没有这个字段（v5 及更早）；
+   *  - `null`：已知但拿不到（封面解不开 / 还没抽出来）→ 界面回退 2:3；
+   *  - 正数：封面第一页的原始宽高比。
+   *
+   * 之所以区分「没有」与「拿不到」：前者是**迁移问题**（补齐即可），
+   * 后者是**内容问题**（再重扫一次也拿不到），两者不该走同一条补救路径。
+   */
+  coverAspect?: number | null
+  addedAt: number
+  progress: BookProgress | null
+}
+
+export interface ScanProgress {
+  sourceId: string
+  phase: ScanPhase
+  scanned: number
+  total: number
+  currentPath: string
+  counts: { comic: number; novel: number; unsupported: number; pending: number }
+}
+
+export interface ScanResult {
+  sourceId: string
+  scanned: number
+  comic: number
+  novel: number
+  unsupported: number
+  pending: number
+  elapsedMs: number
+  /** 目录不可读等「部分成功」情况，UI 需提示但不阻断 */
+  warnings: string[]
+}
+
+/** 一次阅读会话的输入，shelf_ui 交给渲染内核的唯一载荷。 */
+export interface ReadingSession {
+  book: BookItem
+  theme: ReaderTheme
+}
+
+export type ReaderTheme = 'light' | 'sepia' | 'dark'
+
+/** 图片页载荷，跨 IPC 只传字节 + MIME，不传文件系统句柄。 */
+export interface PageBlob {
+  data: Uint8Array
+  mediaType: string
+}
+
+export interface PageMeta {
+  index: number
+  byteSize: number
+  mediaType: string
+}
+
+/** 分类器的结构化输出。evidence 必须是人能读懂的中文短语。 */
+export interface Classification {
+  kind: BookKind
+  format: BookFormat
+  confidence: number
+  evidence: string[]
+  /** 顺带得到的页数（zip 图片数 / pdf 页数 / epub spine 数），unknown 为 null */
+  pageCount: number | null
+  /** 顺带读到的作者（目前只有 EPUB 能廉价拿到），其余为 null */
+  author?: string | null
+}
+
+/**
+ * 用户可编辑的书目信息。
+ * 标签是「多对多」——一本书可以打多个标签；作者与系列是单值，系列另有卷号。
+ * 扫描器永不覆盖这些字段（与 overrides 同理：用户写下的东西不由自动判定改写）。
+ *
+ * tagIds 指向 TagNode.id（多级标签树里的节点）；tags 保留可读名，
+ * 供「还没建标签节点」的旧数据和快速展示使用。
+ */
+export interface BookMetaPatch {
+  tags?: string[]
+  tagIds?: string[]
+  author?: string | null
+  series?: string | null
+  seriesIndex?: number | null
+}
+
+/** 书架的排序口径。天然序（relPath）永远是最后的 tie-break。 */
+export type ShelfSortKey =
+  | 'recent'
+  | 'title'
+  | 'added'
+  | 'size'
+  | 'pages'
+  | 'author'
+  | 'series'
+
+/**
+ * 跨本连续阅读的范围（REQ-05.8）。
+ *
+ * - `group`（默认）：读完一本只在本**分组**内继续。目录视图的心智是「我在这个
+ *   文件夹里」，跳去另一个目录会打断沉浸 —— 到本组末尾时提示「本目录已读完」。
+ * - `queue`：在整个队列（当前视图的排序结果）内继续。
+ *
+ * 与视图模式无关，是**全局**设置：切换后立即生效。
+ */
+export type ContinuousScope = 'group' | 'queue'

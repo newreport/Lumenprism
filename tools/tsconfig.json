@@ -1,0 +1,34 @@
+{
+  // tools/ 下的验收脚本不在任何 workspace 的 tsconfig include 里，
+  // 所以 `npm run typecheck` 从来没检查过它们 —— 改坏了没人发现。
+  // 这份配置就是补上这个缺口（`npm run typecheck:tools`）。
+  //
+  // 说明：脚本用 esbuild 打包（--platform=node --format=esm），
+  // 所以这里配 module=ESNext / moduleResolution=Bundler / target=ES2022，
+  // 与打包器实际语义一致（顶层 await、import.meta 都合法）。
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "types": ["node"],
+    // verify-v6 的 E 组要 import renderer 的 appStore，所以需要 DOM 类型（同 tsconfig.web.json）
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "baseUrl": "..",
+    "paths": {
+      "@reader/core": ["packages/core/src/index.ts"],
+      "@reader/core/*": ["packages/core/src/*"]
+    }
+  },
+  "include": [
+    "**/*.ts",
+    // E 组 import 了 renderer 的 appStore，它用到 window.reader 的全局声明。
+    // 只取 preload 那份（声明 Window.reader: ReaderApi），不取 renderer/env.d.ts
+    // —— 后者带 vite/client 引用且两处 interface 合并易触发 TS2717。
+    "../apps/desktop/src/preload/index.d.ts"
+  ],
+  // 以下文件暂不纳入（历史遗留，清完再启用；不要让它们把闸门直接卡死）：
+  //  - verify-novel.ts: 引用了已删除的 NovelBookMeta.encodingSuspicious（陈旧脚本，不在 verify 链里）
+  //  - qa5-prepare.ts : qa5-prepare.ts(86) Object is possibly 'undefined'（一次性准备脚本）
+  //
+  // 注：verify-v5.ts 的 7 处 TS2722 已由工程师修完，现已纳回检查范围（2026-11-21）。
+  "exclude": ["verify-novel.ts", "qa5-prepare.ts"]
+}

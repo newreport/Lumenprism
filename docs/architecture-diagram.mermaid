@@ -1,0 +1,70 @@
+graph TB
+  subgraph CORE["packages/core —— 纯 TS 内核（零 DOM / 零 Node / 零 Electron）"]
+    CT["types.ts<br/>领域契约 + v6 新字段"]
+    CS["util/shelfSort.ts<br/>排序（已有）"]
+    CH["util/hash.ts ★新<br/>MD5 包装 / 缓存键"]
+    CD["util/dedupe.py ★新<br/>查重算法：名字相似度 / P数重叠 / 作者重叠"]
+    CR["util/readingOrder.ts ★新<br/>跨书序列 / 方向语义"]
+    CV["viewer/viewerKernel.ts<br/>阅读状态机"]
+  end
+
+  subgraph MAIN["apps/desktop/src/main —— 主进程（Node 能力）"]
+    MP["plugins/registry.ts ★新<br/>发现 / 加载 / 卸载 / 状态"]
+    MS["plugins/sandbox.ts ★新<br/>node:vm 沙箱（D1 轻量域，CJS）<br/>注入 context.core"]
+    MW["plugins/workerHost.ts ★新<br/>utilityProcess（D2 重计算域）"]
+    MA["plugins/hostApi.ts ★新<br/>注入给插件的 api"]
+    MD["plugins/docs.ts ★新<br/>文档页生成"]
+    LP["main/protocols.ts ★新<br/>lpplugin:// 插件资源协议"]
+    LS["store/libraryStore.ts<br/>schema v5（不变）<br/>★统一重算入口"]
+    HH["store/hashStore.ts ★新<br/>hashes.json 独立缓存"]
+    SS["store/settingsStore.ts<br/>升 v2：locale/zoom/direction"]
+    SC["library/scanner.ts<br/>不改（重算由 store 内部触发）"]
+  end
+
+  subgraph SHARED["apps/desktop/src/shared —— 三方共用"]
+    SI["i18n/ ★新<br/>t() / locale / 插值 / 复数"]
+    SP["pluginApi/ ★新<br/>插件契约类型 + 文档 schema"]
+    IPC2["ipc.ts<br/>+ plugins:* 通道"]
+  end
+
+  subgraph REND["apps/desktop/src/renderer —— 渲染进程"]
+    RI["plugins/PluginHost.tsx ★新<br/>声明式 UI 宿主"]
+    RW["plugins/widgets.tsx ★新<br/>内置控件集"]
+    RS["store/appStore.ts<br/>+ locale / reader 偏好"]
+    SH["书架：多样式 / 目录统计 / 分组折叠"]
+    RD["阅读器：跨书连续 / 方向 / 缩放控件"]
+    NO["不加载任何插件代码<br/>（CSP 不放开 file:）"]
+    D0["D0 声明式域<br/>只贡献设置/面板/文档"]
+  end
+
+  CT --> CS
+  CT --> CH
+  CT --> CD
+  CT --> CR
+  CV --> CR
+  MP --> D0
+  MP --> MS
+  MP --> MW
+  MP --> MA
+  MP --> MD
+  MP --> LP
+  MA --> LS
+  MA --> HH
+  MA --> CH
+  MA --> CD
+  SC --> LS
+  LS -.->|"★统一重算：写侧置脏 → 读边界重算"| LS
+  LS --> HH
+  SP --> MP
+  SP --> RI
+  SP --> MA
+  SI --> MA
+  SI --> RI
+  SI --> RS
+  IPC2 --> MP
+  MP -->|"声明式 WidgetSchema<br/>（无代码）"| RI
+  RI --> RW
+  RI --> NO
+  LP -->|"插件图标/图片"| RI
+  RD --> CR
+  SH --> CD

@@ -1,0 +1,302 @@
+/**
+ * WebDAV Provider。
+ *
+ * 底层用 webdav（支持 Nextcloud / ownCloud / Apache mod_dav 等）。
+ *
+ * 路径模型：客户端的 remotePath 是**相对于 baseURL** 的路径，
+ * 所以挂载根已经指定了 baseURL（用户填的地址），relPath 直接拼在后面。
+ */
+
+import type { FileStat, WebDAVClient } from 'webdav'
+import type { FileSystemProvider, ProviderEntry } from '@reader/core'
+import { deleteRecursive, natCompare } from '@reader/core'
+import {
+  DEFAULT_REMOTE_TIMEOUT_MS,
+  providerIdFor,
+  relPathOfUri,
+  sanitizeError,
+  uriForRelPath,
+  uriPrefixFor
+} from './remoteCommon'
+
+export interface WebdavProviderOptions {
+  /** 完整的服务端地址（https://dav.example.com/remote.php/dav/files） */
+  url: string
+  /** 挂载根在 baseURL 之后的路径，`/` 分隔；根目录为空串 */
+  path: string
+  username: string
+  password: string
+  secure: boolean
+  timeoutMs?: number
+}
+
+export function createWebdavProvider(options: WebdavProviderOptions): FileSystemProvider {
+  const kind = 'webdav' as const
+  const prefix = uriPrefixFor(kind)
+  const rootUri = prefix
+  const timeoutMs = options.timeoutMs ?? DEFAULT_REMOTE_TIMEOUT_MS
+
+  const basePath = options.path.replace(/^\/+/, '').replace(/\/+$/, '')
+
+  let client: WebDAVClient | null = null
+  let loading: Promise<WebDAVClient> | null = null
+
+  /**
+   * 自引用的 provider。
+   *
+   * `remove` 遇到非空目录时要把「自己」交给 core 的 deleteRecursive，
+   * 让递归删除统一走 list/stat/delete 契约 —— 否则每个协议各写一份递归，
+   * 护栏（深度/条目数上限）也会被绕过。
+   * provider 对象在函数末尾才构造，所以这里先声明、后赋值。
+   */
+  let providerRef!: FileSystemProvider
+
+  /**
+   * 惰性加载 webdav 客户端。
+   *
+   * 为什么必须是动态 import 而不是顶层 import：
+   * webdav@5 是纯 ESM 包（package.json 里 "type": "module"），
+   * 而 Electron 主进程产物是 CommonJS。顶层 import 会被 externalizeDepsPlugin
+   * 外部化成 `require('webdav')`，运行时直接抛 ERR_REQUIRE_ESM —— 应用根本起不来。
+   *
+   * Node 20 支持在 CJS 里用 `import()` 动态加载 ESM，所以走这条路。
+   * 顺带的好处：不用 WebDAV 的用户不必付这个依赖的加载成本。
+   */
+  async function ensureClient(): Promise<WebDAVClient> {
+    if (client !== null) return client
+    if (loading !== null) return loading
+    loading = (async () => {
+      try {
+        const mod = await import('webdav')
+        const created = mod.createClient(options.url, {
+          username: options.username,
+          password: options.password,
+          // 显式 Basic 在多数 WebDAV 服务上可用，但 Auto 能兼容 Digest 站点。
+          // 用户勾了「加密」时走 HTTPS，库会用同样的认证方式。
+          authType: mod.AuthType.Auto
+        })
+        client = created
+        return created
+      } catch (error) {
+        throw new Error(
+          `无法连接 WebDAV 服务器 ${options.url}：${sanitizeError(error, options.password)}`
+        )
+      } finally {
+        loading = null
+      }
+    })()
+    return loading
+  }
+
+  /** relPath → 远端路径（不带前导斜杠） */
+  function remotePathOf(relPath: string): string {
+    return [basePath, relPath]
+      .filter((part) => part.length > 0)
+      .join('/')
+  }
+
+  async function list(dirUri: string): Promise<ProviderEntry[]> {
+    const relPath = relPathOfUri(kind, dirUri)
+    const target = remotePathOf(relPath)
+    let stats: FileStat[]
+    try {
+      stats = await (await ensureClient()).getDirectoryContents(target)
+    } catch (error) {
+      throw new Error(
+        `无法读取 WebDAV 目录 ${options.url}/${target}：${sanitizeError(error, options.password)}`
+      )
+    }
+
+    const entries: ProviderEntry[] = []
+    for (const info of stats) {
+      const name = info.basename
+      if (name === '.' || name === '..') continue
+      if (name.startsWith('.')) continue
+      const isDir = info.type === 'directory'
+      const childRel = relPath === '' ? name : `${relPath}/${name}`
+      entries.push({
+        uri: uriForRelPath(kind, childRel),
+        relPath: childRel,
+        name,
+        size: isDir ? 0 : info.size,
+        mtime: parseWebdavTime(info.lastmod),
+        isDir
+      })
+    }
+
+    entries.sort((left, right) => {
+      if (left.isDir !== right.isDir) return left.isDir ? -1 : 1
+      return natCompare(left.name, right.name)
+    })
+    return entries
+  }
+
+  async function stat(uri: string): Promise<ProviderEntry | null> {
+    const relPath = relPathOfUri(kind, uri)
+    const target = remotePathOf(relPath)
+    try {
+      const raw = await (await ensureClient()).stat(target)
+      // 库的类型是联合：不带 details 时直接是 FileStat，
+      // 但类型上仍是联合，用一个窄化函数统一处理。
+      const info = narrowStat(raw)
+      const isDir = info.type === 'directory'
+      const name = relPath === '' ? '' : (relPath.split('/').pop() ?? '')
+      return {
+        uri,
+        relPath,
+        name,
+        size: isDir ? 0 : info.size,
+        mtime: parseWebdavTime(info.lastmod),
+        isDir
+      }
+    } catch {
+      return null
+    }
+  }
+
+  async function readRange(uri: string, offset: number, length: number): Promise<Uint8Array> {
+    const relPath = relPathOfUri(kind, uri)
+    if (!Number.isFinite(offset) || offset < 0 || !Number.isFinite(length) || length < 0) {
+      throw new Error(`无法读取 WebDAV 文件 ${relPath}：偏移或长度非法`)
+    }
+    const want = Math.trunc(length)
+    if (want === 0) return new Uint8Array(0)
+    const target = remotePathOf(relPath)
+    try {
+      // WebDAV 的 Range 由底层库处理；这里先整取再切片（多数服务端支持更好）
+      const buffer = await (await ensureClient()).getFileContents(target, { format: 'binary' })
+      const bytes = toBytes(buffer)
+      const end = Math.min(bytes.length, Math.trunc(offset) + want)
+      return new Uint8Array(bytes.subarray(Math.trunc(offset), end))
+    } catch (error) {
+      throw new Error(
+        `无法读取 WebDAV 文件 ${options.url}/${relPath}：${sanitizeError(error, options.password)}`
+      )
+    }
+  }
+
+  async function readAll(uri: string): Promise<Uint8Array> {
+    const relPath = relPathOfUri(kind, uri)
+    const target = remotePathOf(relPath)
+    try {
+      const buffer = await (await ensureClient()).getFileContents(target, { format: 'binary' })
+      return toBytes(buffer)
+    } catch (error) {
+      throw new Error(
+        `无法读取 WebDAV 文件 ${options.url}/${relPath}：${sanitizeError(error, options.password)}`
+      )
+    }
+  }
+
+  async function remove(uri: string): Promise<void> {
+    const relPath = relPathOfUri(kind, uri)
+    if (relPath === '') throw new Error('不能删除 WebDAV 挂载根目录')
+    const target = remotePathOf(relPath)
+    try {
+      try {
+        // 先试删文件：HTTP DELETE 对文件有效；
+        // 对**空**集合也能删掉（多数服务端允许），所以这里一次覆盖两种情况。
+        await (await ensureClient()).deleteFile(target)
+        return
+      } catch (fileError) {
+        // 删不掉：只有非空目录才值得递归。
+        // 真正的文件删不掉（权限/占用）要原样报错，别混成递归失败。
+        const entry = await stat(uri)
+        if (entry === null || !entry.isDir) throw fileError
+      }
+      // 非空目录：交给通用递归删除（core 的 deleteRecursive）
+      await deleteRecursive(providerRef, uri)
+    } catch (error) {
+      throw new Error(
+        `删除 WebDAV 文件失败 ${options.url}/${relPath}：${sanitizeError(error, options.password)}`
+      )
+    }
+  }
+
+  async function rename(uri: string, newName: string): Promise<string> {
+    const relPath = relPathOfUri(kind, uri)
+    if (relPath === '') throw new Error('不能重命名 WebDAV 挂载根目录')
+    if (newName.length === 0 || newName.includes('/') || newName.includes('\\')) {
+      throw new Error('新名字不能包含路径分隔符')
+    }
+    const parent = relPath.split('/').slice(0, -1).join('/')
+    const newRel = parent === '' ? newName : `${parent}/${newName}`
+    try {
+      await (await ensureClient()).moveFile(remotePathOf(relPath), remotePathOf(newRel), {
+        overwrite: false
+      })
+    } catch (error) {
+      throw new Error(
+        `重命名 WebDAV 文件失败 ${options.url}/${relPath}：${sanitizeError(error, options.password)}`
+      )
+    }
+    return uriForRelPath(kind, newRel)
+  }
+
+  async function move(uri: string, destDirUri: string): Promise<string> {
+    const relPath = relPathOfUri(kind, uri)
+    const destRel = relPathOfUri(kind, destDirUri)
+    if (relPath === '') throw new Error('不能移动 WebDAV 挂载根目录')
+    const name = relPath.split('/').pop() ?? ''
+    const newRel = destRel === '' ? name : `${destRel}/${name}`
+    if (newRel === relPath) return uri
+    try {
+      const existing = await stat(uriForRelPath(kind, newRel))
+      if (existing !== null) throw new Error(`目标已存在：${newRel}`)
+      await (await ensureClient()).moveFile(remotePathOf(relPath), remotePathOf(newRel), {
+        overwrite: false
+      })
+    } catch (error) {
+      throw new Error(
+        `移动 WebDAV 文件失败 ${options.url}/${relPath}：${sanitizeError(error, options.password)}`
+      )
+    }
+    return uriForRelPath(kind, newRel)
+  }
+
+  const provider: FileSystemProvider = {
+    id: providerIdFor(kind, options.url),
+    kind,
+    writable: true,
+    rootUri,
+    uriFor: (relPath: string) => uriForRelPath(kind, relPath),
+    relPathOf: (uri: string) => relPathOfUri(kind, uri),
+    list,
+    stat,
+    readRange,
+    readAll,
+    delete: remove,
+    rename,
+    move
+  }
+
+  // provider 构造完了，才能把它交给 deleteRecursive（remove 是闭包内的函数）
+  providerRef = provider
+  return provider
+}
+
+/** WebDAV 的 lastmod 是 HTTP 日期串；解析失败按 0 处理。 */
+function parseWebdavTime(value: string | undefined): number {
+  if (value === undefined || value.length === 0) return 0
+  const parsed = Date.parse(value)
+  return Number.isNaN(parsed) ? 0 : parsed
+}
+
+/**
+ * 库的 stat 返回类型是 `FileStat | ResponseDataDetailed<FileStat>`。
+ * 不带 details 时永远是前者，但类型上编译器不知道 —— 这里做一次运行时收窄。
+ */
+function narrowStat(value: FileStat | { data: FileStat }): FileStat {
+  if ('data' in value && value.data !== undefined && value.data !== null) {
+    return value.data
+  }
+  return value as FileStat
+}
+
+/** webdav 库在 Node 下返回 Buffer，但类型上可能是 string。 */
+function toBytes(value: unknown): Uint8Array {
+  if (value instanceof Uint8Array) return value
+  if (typeof value === 'string') return new Uint8Array(Buffer.from(value, 'binary'))
+  if (Buffer.isBuffer(value)) return new Uint8Array(value)
+  throw new Error('WebDAV 返回了无法识别的数据格式')
+}

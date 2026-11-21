@@ -1,0 +1,106 @@
+name: Release Windows build
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Resolve version and whether to publish
+        id: meta
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION="$(node -p "require('./package.json').version")"
+          APP_VERSION="$(node -p "require('./apps/desktop/package.json').version")"
+
+          if [ "$VERSION" != "$APP_VERSION" ]; then
+            echo "::error::根 package.json ($VERSION) 与 apps/desktop/package.json ($APP_VERSION) 版本号不一致"
+            exit 1
+          fi
+
+          if [ "${GITHUB_REF_TYPE:-}" = "tag" ]; then
+            TAG="${GITHUB_REF_NAME}"
+            SHOULD_RELEASE=true
+          else
+            TAG="v${VERSION}"
+            # push main 时，版本号对应的 tag 已存在就跳过发布；改版本号再 push 才会发新包
+            if git rev-parse "$TAG" >/dev/null 2>&1; then
+              SHOULD_RELEASE=false
+            else
+              SHOULD_RELEASE=true
+            fi
+          fi
+
+          {
+            echo "version=$VERSION"
+            echo "tag=$TAG"
+            echo "should_release=$SHOULD_RELEASE"
+          } >> "$GITHUB_OUTPUT"
+
+          echo "version=$VERSION"
+          echo "tag=$TAG"
+          echo "should_release=$SHOULD_RELEASE"
+
+      - name: Install dependencies
+        if: steps.meta.outputs.should_release == 'true'
+        run: npm ci
+
+      - name: Typecheck
+        if: steps.meta.outputs.should_release == 'true'
+        run: npm run typecheck
+
+      - name: Build NSIS installer and portable exe
+        if: steps.meta.outputs.should_release == 'true'
+        shell: pwsh
+        run: npm run dist
+
+      - name: List release assets
+        if: steps.meta.outputs.should_release == 'true'
+        shell: pwsh
+        run: Get-ChildItem dist -Filter *.exe | Select-Object Name, Length
+
+      - name: Publish GitHub Release
+        if: steps.meta.outputs.should_release == 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: Lumenprism ${{ steps.meta.outputs.tag }}
+          body: |
+            Lumenprism ${{ steps.meta.outputs.version }} · Windows x64
+
+            包含：
+            - NSIS 安装包（可选安装目录，创建快捷方式）
+            - Portable 单文件（免安装，双击运行）
+
+            数据默认存放在程序目录的 `data/`，升级前请先备份书库。
+          generate_release_notes: true
+          files: |
+            dist/*.exe
+            dist/*.blockmap
+          fail_on_unmatched_files: false
+          overwrite_files: true

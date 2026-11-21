@@ -1,0 +1,122 @@
+# 批次 7 增量架构 · 时序图
+# 来源: docs/ARCH-增量-批次7.md §8
+
+
+%% ===== 8.1 MOBI 小说型打开流程（扫描 → 分类 → 打开 → 解压 → 渲染） =====
+sequenceDiagram
+    autonumber
+    participant S as scanner(main)
+    participant C as bookClassifier(core)
+    participant NS as novelService(main)
+    participant ON as openNovel(core)
+    participant MC as mobi/container(core)
+    participant PD as mobi/palmdoc(core)
+    participant DT as mobi/detect(core)
+    participant NV as mobi/mobiNovel(core)
+    participant R as NovelReader(renderer)
+
+    S->>C: classifyBook({name,size,range})
+    C->>MC: isMobiContainer(range,size)  %% 读 0x40 creator=='MOBI'
+    MC-->>C: true
+    C->>MC: readMobiHeader(range,size)
+    MC-->>C: MobiHeader{compression:2,textLength,textRecordCount,...}
+    Note over C: encryptionType!=0 ⇒ DRM ⇒ 中文错误
+    C->>PD: decompressPalmDoc(每条文本记录)
+    PD-->>C: Uint8Array(解压后 HTML)
+    C->>DT: detectMobiKind(html, imageCount)
+    DT-->>C: 'novel' | 'comic'
+    C-->>S: Classification{format:'mobi', kind:'novel'}
+    S->>S: 写入 library.json（CLASSIFIER_VERSION=5）
+
+    Note over R: 用户点击书籍
+    R->>NS: openNovel({name,size,range})
+    NS->>ON: openNovel(options)
+    ON->>MC: isMobiContainer(range,size)
+    MC-->>ON: true
+    ON->>NV: createMobiNovelSource({name,size,range})
+    NV->>MC: readMobiHeader(range,size)
+    MC-->>NV: MobiHeader
+    NV->>PD: decompressPalmDoc(文本记录)
+    PD-->>NV: HTML
+    NV->>NV: 解析 guide/EXTH ⇒ chapters[] + meta
+    NV-->>ON: NovelSource
+    ON-->>NS: NovelSource
+    NS-->>R: NovelOpenResult{meta, chapters}
+    R->>R: htmlToBlocks(章节 HTML) ⇒ NovelBlock[]
+
+%% ===== 8.2 MOBI 漫画型打开流程（PageSource 管线） =====
+sequenceDiagram
+    autonumber
+    participant S as scanner(main)
+    participant C as bookClassifier(core)
+    participant RS as readerService(main)
+    participant MP as mobiPageSource(core)
+    participant T as mobi/text(core)
+    participant CR as comicPageSource(renderer)
+    participant RD as ComicPagerReader(renderer)
+
+    S->>C: classifyBook(...)
+    C->>T: 解压 HTML + extractMobiImageRefs(html)
+    T-->>C: MobiImageRef[]{recindex,pageIndex,recordIndex}
+    C->>C: 建立 recindex→JPEG记录 的序号映射
+    C-->>S: Classification{format:'mobi', kind:'comic'}
+
+    Note over RD: 用户打开
+    RD->>RS: openBook(bookId)
+    RS->>MP: createMobiPageSource({range,size,imageRecords})
+    MP-->>RS: PageSource{pageCount:228, format:'mobi'}
+    RS-->>RD: OpenBookResult
+
+    RD->>CR: useComicPageSource(bookId)
+    loop 每页
+        CR->>MP: getPage(index)
+        MP->>MP: range(recordOffset, recordLength) ⇒ JPEG 字节
+        MP-->>CR: PageBlob
+        CR-->>RD: Blob URL + naturalWidth/Height ⇒ aspect
+    end
+    RD->>RD: 按 pageIndex 顺序渲染
+
+%% ===== 8.3 文件夹卡随机封面（稳定种子） =====
+sequenceDiagram
+    autonumber
+    participant LV as libraryStore(main)
+    participant RG as appStore(renderer)
+    participant FC as ShelfFolderCards(renderer)
+    participant PK as pickFolderCovers(core)
+
+    LV->>LV: saveProgress() ⇒ progressVersion += 1
+    LV-->>RG: IPC.libraryProgressVersion ⇒ 7
+    RG->>FC: progressVersion prop
+
+    FC->>FC: 收集该目录内「可出图的漫画」候选 bookId（按稳定顺序排序）
+    FC->>PK: pickFolderCovers(dirPath, 7, candidates)
+    PK-->>FC: [bookIdA, bookIdB, bookIdC]  %% 确定性
+    FC->>FC: 渲染 3 张 <img data-lp-folder-card-cover="...">
+
+    Note over FC: 同一 progressVersion 下任何 re-render ⇒ 同一批封面（不闪）
+
+%% ===== 8.4 自动阅读（漫画翻页） =====
+sequenceDiagram
+    autonumber
+    participant U as 用户
+    participant RV as ReaderView(renderer)
+    participant AR as autoRead 状态机(core)
+    participant T as setTimeout
+    participant CP as ComicPagerReader
+
+    U->>RV: 打开自动阅读开关 + 输入间隔 3.0s
+    RV->>RV: autoReadMsFromSeconds(3.0) ⇒ 3000
+    RV->>AR: nextAutoReadState({running:false,ticks:0}, {type:'start'})
+    AR-->>RV: {running:true,ticks:0}
+    RV->>T: setTimeout(fn, 3000)
+
+    T->>AR: nextAutoReadState(state, {type:'tick'})
+    AR-->>T: {running:true,ticks:1}
+    T->>CP: next()   %% 翻页
+    CP-->>T: 渲染新页
+    T->>T: setTimeout(fn, 3000)   %% 重排（不累积漂移）
+
+    U->>CP: 手动翻页（wheel / keydown / pointerdown）
+    CP->>AR: nextAutoReadState(state, {type:'user-interacted'})
+    AR-->>CP: {running:false}
+    Note over T: 用户操作时不取消 pending timeout，<br/>下一次 tick 发现 running=false ⇒ 不翻页并停止重排

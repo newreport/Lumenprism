@@ -1,0 +1,311 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: light;
+
+  /* ── iOS 系统色（浅色模式）─────────────────────────────────────────────
+     数值取自 Apple HIG 的 system colors，浅/深两套在 .dark 下切换。
+     这里用 RGB 三元组，方便 Tailwind 的 <alpha-value> 拼装透明度。 */
+  --lp-accent: 0 122 255;
+  --lp-accent-soft: 229 241 255;
+  --lp-label: 0 0 0;
+  --lp-label-secondary: 60 60 67;
+  --lp-label-tertiary: 142 142 147;
+  --lp-separator: 60 60 67;
+  --lp-bg: 242 242 247;
+  --lp-surface: 255 255 255;
+  --lp-fill: 118 118 128;
+
+  /* 动效时长：iOS 的动画普遍在 250-350ms 之间 */
+  --lp-dur-fast: 160ms;
+  --lp-dur: 260ms;
+  --lp-ease: cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+/* 深色模式：根节点挂 `.dark` 时整套系统色反转。
+   原来注释写了「浅/深两套在 .dark 下切换」，但实际没有定义深色变量 ——
+   一旦将来加外观开关，会直接出现「深色背景 + 黑色文字」。这里把缺口补齐。 */
+.dark {
+  color-scheme: dark;
+  --lp-label: 255 255 255;
+  --lp-label-secondary: 235 235 245;
+  --lp-label-tertiary: 152 152 164;
+  --lp-separator: 84 84 88;
+  --lp-bg: 0 0 0;
+  --lp-surface: 28 28 30;
+  --lp-fill: 120 120 128;
+  --lp-accent-soft: 10 36 66;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  overflow: hidden;
+  /* iOS 的系统背景色：分组列表的浅灰 */
+  background-color: rgb(var(--lp-bg));
+  color: rgb(var(--lp-label));
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI Variable Text',
+    'Segoe UI', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif;
+  font-size: 14px;
+  line-height: 1.4;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+  /* 选中态统一成系统蓝 */
+  ::selection {
+    background: rgb(var(--lp-accent) / 0.2);
+  }
+}
+
+/* 自绘标题栏拖拽区 */
+.lp-drag {
+  -webkit-app-region: drag;
+}
+
+.lp-no-drag {
+  -webkit-app-region: no-drag;
+}
+
+/* ── 毛玻璃：侧栏与浮层用。性能上只用在**静止**的小面积元素上，
+      滚动容器绝不能加 backdrop-filter（每帧重新模糊会掉帧）。 */
+.lp-frosted {
+  background-color: rgb(var(--lp-surface) / 0.72);
+  backdrop-filter: saturate(180%) blur(20px);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+}
+
+.lp-frosted-deep {
+  background-color: rgb(var(--lp-bg) / 0.78);
+  backdrop-filter: saturate(180%) blur(24px);
+  -webkit-backdrop-filter: saturate(180%) blur(24px);
+}
+
+/* ── hairline：iOS 的 0.5px 分隔线。用伪元素的 scaleY(0.5) 实现，
+      比 border 更清晰，且不受 DPR 影响。 */
+.lp-hairline-b::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 1px;
+  background: rgb(var(--lp-separator) / 0.18);
+  transform: scaleY(0.5);
+  transform-origin: bottom;
+  pointer-events: none;
+}
+
+.lp-hairline-t::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 1px;
+  background: rgb(var(--lp-separator) / 0.18);
+  transform: scaleY(0.5);
+  transform-origin: top;
+  pointer-events: none;
+}
+
+/* ── 滚动条：iOS 的 overlay 风格，滚动时才显形 ─────────────────────── */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background-color: rgb(var(--lp-fill) / 0.28);
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background-clip: content-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background-color: rgb(var(--lp-fill) / 0.45);
+}
+
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+/* 阅读器滚动容器不显示滚动条，保留滚动能力 */
+.lp-hide-scrollbar {
+  scrollbar-width: none;
+}
+
+.lp-hide-scrollbar::-webkit-scrollbar {
+  width: 0;
+  height: 0;
+}
+
+/* ── 按下反馈：iOS 的 tactile 反馈。纯 transform，不触发布局。 ───────── */
+.lp-pressable {
+  transition: transform var(--lp-dur-fast) var(--lp-ease);
+}
+
+.lp-pressable:active {
+  transform: scale(0.96);
+}
+
+/* 主行动按钮的流光描边 */
+@keyframes lp-shimmer {
+  0% {
+    background-position: 0% 50%;
+  }
+  100% {
+    background-position: 200% 50%;
+  }
+}
+
+.lp-shimmer-ring::before {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  padding: 1px;
+  background: linear-gradient(
+    110deg,
+    rgba(0, 122, 255, 0.15),
+    rgba(0, 122, 255, 0.9),
+    rgba(90, 200, 250, 0.85),
+    rgba(0, 122, 255, 0.15)
+  );
+  background-size: 200% 100%;
+  animation: lp-shimmer 3.2s linear infinite;
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+}
+
+/* 文字上的光带 */
+@keyframes lp-shine {
+  to {
+    background-position: 200% center;
+  }
+}
+
+.lp-shiny-text {
+  background-image: linear-gradient(100deg, #8e8e93 20%, #000000 40%, #8e8e93 60%);
+  background-size: 200% auto;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: lp-shine 4.5s linear infinite;
+}
+
+/* 范围输入统一外观（缩放） */
+.lp-range {
+  appearance: none;
+  background: transparent;
+}
+
+.lp-range::-webkit-slider-thumb {
+  appearance: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 999px;
+  background: #007aff;
+  border: 2px solid #ffffff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+}
+
+.lp-range::-webkit-slider-runnable-track {
+  height: 3px;
+  border-radius: 999px;
+  background: rgba(60, 60, 67, 0.16);
+}
+
+/* 封面抽取中的极轻扫光：不引入动画库，纯 CSS */
+@keyframes lp-cover-shimmer {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+.lp-cover-shimmer::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    100deg,
+    transparent 18%,
+    rgba(255, 255, 255, 0.34) 50%,
+    transparent 82%
+  );
+  animation: lp-cover-shimmer 1.7s ease-in-out infinite;
+  pointer-events: none;
+}
+
+/* 阅读区深色底下的滚动条 */
+.lp-dark-scroll::-webkit-scrollbar-thumb {
+  background-color: rgba(255, 255, 255, 0.22);
+}
+
+:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px rgb(var(--lp-accent) / 0.35);
+}
+
+/* ── 离屏卡片跳过渲染 ───────────────────────────────────────────────
+   书架一次铺几百张卡（每张都有封面 <img>、进度圈、悬浮层）。切「网格/列表」
+   会整批重挂载，全部卡片都参与首帧布局就卡。content-visibility 让视口外的卡
+   直接跳过渲染，滚动到附近才绘制；intrinsic size 用封面大致高度，避免滚动条跳动。 */
+.lp-cv-auto {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 260px;
+}
+
+/* 滚动容器的动量与边界：Electron 里默认没有 iOS 的橡皮筋，统一一下手感 */
+.lp-scroll {
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* 阅读器深色底：禁止选中图片时出现蓝色高亮 */
+.lp-reader-surface {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* ── 减少动效：系统里开了「减弱动态效果」时，所有过渡与动画归零。
+      这是无障碍的硬要求，不能只在组件里各写一遍。 ─────────────────── */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* 小说 TTS：逐字高亮走 CSS Custom Highlight API，不往正文插 span */
+::highlight(lp-tts) {
+  background-color: rgba(255, 214, 10, 0.52);
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
+}
+
+/* 深色主题下灯光更接近「高亮笔」，不刺白 */
+.dark ::highlight(lp-tts) {
+  background-color: rgba(255, 196, 0, 0.42);
+}

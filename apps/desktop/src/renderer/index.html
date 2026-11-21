@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!--
+      CSP 只做了一处 v6 改动：img-src 增加 lpplugin:（插件图标与处理后的页面图）。
+      script-src 不加 file:、connect-src 不动 —— 插件代码一律不进渲染层（REQ-11.4 / 11.17），
+      放开 file: 只扩大攻击面，救不回任何功能（实测见 PRD §6.4）。
+    -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: lpcover: lpplugin:; connect-src 'self' ws:"
+    />
+    <title>棱光 · 阅读</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

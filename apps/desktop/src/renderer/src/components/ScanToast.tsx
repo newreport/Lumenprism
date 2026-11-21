@@ -1,0 +1,96 @@
+import { AnimatePresence, motion } from 'framer-motion'
+import { useAppStore } from '@/store/appStore'
+import { cn } from '@/lib/cn'
+import { truncateMiddle } from '@/lib/format'
+import type { ScanPhase } from '@reader/core'
+
+const PHASE_LABEL: Record<ScanPhase, string> = {
+  listing: '正在读取目录',
+  probing: '正在识别内容',
+  indexing: '正在建立索引',
+  done: '扫描完成',
+  failed: '扫描中断'
+}
+
+const EASE = [0.22, 1, 0.36, 1] as const
+
+export function ScanToast(): JSX.Element {
+  const progress = useAppStore((state) => state.scanProgress)
+  const visible = progress !== null
+  const phase = progress?.phase ?? 'listing'
+  const total = progress?.total ?? 0
+  const scanned = progress?.scanned ?? 0
+  const ratio = total > 0 ? Math.min(1, scanned / total) : phase === 'done' ? 1 : 0
+  const percent = Math.round(ratio * 100)
+
+  return (
+    <AnimatePresence>
+      {visible ? (
+        <motion.div
+          key="scan-toast"
+          initial={{ opacity: 0, y: 16, scale: 0.98 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          exit={{ opacity: 0, y: 12, scale: 0.98 }}
+          transition={{ duration: 0.35, ease: EASE }}
+          className="fixed bottom-5 right-5 z-40 w-[286px] rounded-2xl border border-white/70 bg-white/80 p-3.5 shadow-lift backdrop-blur-xl"
+        >
+          <div className="flex items-center gap-2">
+            <span
+              className={cn(
+                'relative flex h-6 w-6 items-center justify-center rounded-full',
+                phase === 'failed' ? 'bg-red-50 text-red-500' : 'bg-accent-soft text-accent'
+              )}
+            >
+              {phase === 'done' ? (
+                <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
+                  <path
+                    d="m2 6.2 2.5 2.6L10 3.4"
+                    stroke="currentColor"
+                    strokeWidth="1.4"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    fill="none"
+                  />
+                </svg>
+              ) : (
+                <motion.span
+                  className={cn(
+                    'block h-2 w-2 rounded-full',
+                    phase === 'failed' ? 'bg-red-500' : 'bg-accent'
+                  )}
+                  animate={phase === 'failed' ? undefined : { opacity: [1, 0.35, 1] }}
+                  transition={{ duration: 1.4, repeat: Infinity, ease: 'easeInOut' }}
+                />
+              )}
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="text-[13px] font-medium leading-tight text-ink-900">
+                {PHASE_LABEL[phase]}
+              </p>
+              <p className="mt-0.5 text-[11px] tabular-nums leading-tight text-ink-300">
+                {total > 0 ? `已扫描 ${scanned} / ${total}` : `已扫描 ${scanned}`}
+                {progress?.counts ? ` · 待确认 ${progress.counts.pending}` : ''}
+              </p>
+            </div>
+            <span className="text-[11px] font-medium tabular-nums text-ink-500">{percent}%</span>
+          </div>
+
+          <div className="mt-2.5 h-[3px] overflow-hidden rounded-full bg-ink-100">
+            <motion.div
+              className={cn('h-full rounded-full', phase === 'failed' ? 'bg-red-400' : 'bg-accent')}
+              initial={{ width: '0%' }}
+              animate={{ width: `${Math.max(3, percent)}%` }}
+              transition={{ duration: 0.4, ease: EASE }}
+            />
+          </div>
+
+          {progress?.currentPath ? (
+            <p className="mt-2 truncate text-[10px] leading-none text-ink-300" title={progress.currentPath}>
+              {truncateMiddle(progress.currentPath, 44)}
+            </p>
+          ) : null}
+        </motion.div>
+      ) : null}
+    </AnimatePresence>
+  )
+}

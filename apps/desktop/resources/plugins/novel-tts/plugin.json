@@ -1,0 +1,38 @@
+{
+  "id": "novel-tts",
+  "name": { "zh-Hans": "小说朗读 TTS", "en": "Novel TTS" },
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "type": "novel",
+  "description": {
+    "zh-Hans": "朗读小说正文，逐字高亮并跟随翻页；可调语速与音色"
+  },
+  "author": "lumenprism",
+  "icon": "icon.svg",
+  "main": "index.cjs",
+  "permissions": ["fs.read:self", "fs.write:self"],
+  "contributes": {
+    "settings": [
+      {
+        "key": "rate",
+        "type": "number",
+        "group": "tts",
+        "title": { "zh-Hans": "朗读语速" },
+        "description": { "zh-Hans": "0.5–2.0 倍，阅读器里也能调" },
+        "min": 0.5,
+        "max": 2,
+        "step": 0.1,
+        "default": 1
+      },
+      {
+        "key": "highlight",
+        "type": "boolean",
+        "group": "tts",
+        "title": { "zh-Hans": "逐字高亮" },
+        "description": { "zh-Hans": "关闭后只朗读，不在正文上打标记" },
+        "default": true
+      }
+    ],
+    "settingsGroups": [{ "id": "tts", "title": { "zh-Hans": "朗读参数" }, "order": 1 }]
+  }
+}

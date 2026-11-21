@@ -1,0 +1,249 @@
+/**
+ * 独立复核脚本：四期扫描语义（schema v3）的真实验收。
+ *
+ * 验证点（对应用户需求）：
+ *  1. 目录分组：G:\sync\benzi 下顶层目录成为 groupPath，书架可按「巨乳 / 待归档 / …」分组显示
+ *  2. 目录型漫画：文件夹里只有图片才算漫画，页数 = 图片数，大小 = 图片字节和
+ *  3. EPUB 漫画：vol.moe 风格的图片型 EPUB 判为 comic，spine 顺序出页可翻
+ *  4. 标签 / 作者 / 系列字段随扫描落库，meta 覆盖表在重扫时不被冲掉
+ *
+ * 安全边界：书库写到系统临时目录，绝不碰 H:\AICache\Lumenprism\data。
+ * 运行方式：
+ *   npx esbuild tools/verify-scan-v3.ts --bundle --platform=node --format=esm --outfile=.tmp/verify-scan-v3.mjs && node .tmp/verify-scan-v3.mjs
+ */
+import * as fs from 'node:fs'
+import * as os from 'node:os'
+import * as path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { createEpubPageSource } from '@reader/core'
+import { createLocalProvider } from '../apps/desktop/src/main/providers/localProvider'
+import { LibraryStore, sourceIdFor } from '../apps/desktop/src/main/store/libraryStore'
+import { Scanner } from '../apps/desktop/src/main/library/scanner'
+
+const ROOT = fs.mkdtempSync(path.join(os.tmpdir(), 'lp-scan-'))
+
+/**
+ * 从 `libraryStore.ts` 源码读出当前的 `SNAPSHOT_VERSION`。
+ *
+ * ★ 为什么不用硬编码：schema 版本每加一个字段就 +1
+ *   （v3 progress 分离 / v5 标签树与合集 / v6 coverAspect …）。
+ *   断言里写死版本号 ⇒ **每次升 schema 都红一轮**，那个红不是「行为坏了」，
+ *   于是人开始习惯性改断言 —— 断言就失去了意义。
+ *   抓不到就报错（不静默退回默认值：那是「断言悄悄失效」的开始）。
+ */
+function readSnapshotVersionFromSource(): number {
+  const here = path.dirname(fileURLToPath(import.meta.url))
+  const candidates = [
+    path.join(here, '../apps/desktop/src/main/store/libraryStore.ts'),
+    path.join(here, '../../apps/desktop/src/main/store/libraryStore.ts')
+  ]
+  for (const candidate of candidates) {
+    if (!fs.existsSync(candidate)) continue
+    const m = /const\s+SNAPSHOT_VERSION\s*=\s*(\d+)/.exec(fs.readFileSync(candidate, 'utf8'))
+    if (m !== null) return Number(m[1])
+  }
+  console.log('FAIL 读取 SNAPSHOT_VERSION :: 未找到 libraryStore.ts')
+  failed += 1
+  return -1
+}
+
+let failed = 0
+function check(name: string, ok: boolean, detail = ''): void {
+  const tag = ok ? 'PASS' : 'FAIL'
+  if (!ok) failed += 1
+  console.log(`${tag} ${name}${detail ? ` :: ${detail}` : ''}`)
+}
+
+/** 封面服务 stub：不落盘、不抽取，扫描器只要求 pathOf/ensure 两个方法 */
+const coverStub = {
+  pathOf: async (): Promise<string | null> => null,
+  ensure: async (): Promise<boolean> => false,
+  remove: async (): Promise<void> => undefined,
+  ingest: async (): Promise<string | null> => null,
+  stats: async (): Promise<{ count: number; bytes: number }> => ({ count: 0, bytes: 0 })
+}
+
+const providers = new Map<string, ReturnType<typeof createLocalProvider>>()
+const getProvider = (source: { uri: string }): ReturnType<typeof createLocalProvider> => {
+  let provider = providers.get(source.uri)
+  if (provider === undefined) {
+    provider = createLocalProvider(source.uri)
+    providers.set(source.uri, provider)
+  }
+  return provider
+}
+
+const store = new LibraryStore(ROOT)
+const scanner = new Scanner({
+  store,
+  getProvider,
+  coverService: coverStub as never,
+  emit: () => undefined
+})
+
+async function scanRoot(label: string, absolute: string): Promise<void> {
+  if (!fs.existsSync(absolute)) {
+    console.log(`SKIP ${label} :: ${absolute} 不存在`)
+    return
+  }
+  const sourceId = sourceIdFor('local', absolute)
+  store.addSource({
+    id: sourceId,
+    kind: 'local',
+    label,
+    uri: absolute,
+    createdAt: Date.now()
+  })
+  const result = await scanner.scan(sourceId)
+  console.log(
+    `SCAN ${label} :: comic=${result.comic} novel=${result.novel} unsupported=${result.unsupported} pending=${result.pending} ms=${result.elapsedMs}`
+  )
+  for (const warning of result.warnings.slice(0, 3)) console.log(`  warn: ${warning}`)
+}
+
+async function main(): Promise<void> {
+  // ── 1) 真实目录扫描 ───────────────────────────────────────────────
+  await scanRoot('benzi', 'G:\\sync\\benzi')
+  await scanRoot('mh', 'G:\\sync\\mh')
+  await scanRoot('xs', 'G:\\sync\\xs')
+
+  const books = store.listBooks()
+  // ★ 版本号从源码读，不写死 —— 升 schema 时这条断言不该跟着改
+  //   （写死的话每次升版本都会红一轮，人会习惯性改断言，那就失去了断言的意义）
+  const expectedVersion = readSnapshotVersionFromSource()
+  check(
+    'schema version matches source',
+    store.schemaVersion === expectedVersion,
+    `got=${String(store.schemaVersion)} want=${String(expectedVersion)}`
+  )
+
+  // ── 2) 分组语义：groupPath 覆盖所有顶层目录 ──────────────────────
+  const groups = new Map<string, number>()
+  for (const book of books) {
+    const key = book.groupPath === '' ? '' : (book.groupPath.split('/')[0] ?? '')
+    groups.set(key, (groups.get(key) ?? 0) + 1)
+  }
+  const benziBooks = books.filter((book) => book.sourceId === sourceIdFor('local', 'G:\\sync\\benzi'))
+  const benziGroups = new Set(
+    benziBooks
+      .filter((book) => book.groupPath !== '')
+      .map((book) => book.groupPath.split('/')[0])
+  )
+  const onDisk = fs
+    .readdirSync('G:\\sync\\benzi', { withFileTypes: true })
+    .filter((entry) => entry.isDirectory() && !entry.name.startsWith('.'))
+    .map((entry) => entry.name)
+  const missingGroups = onDisk.filter((name) => !benziGroups.has(name))
+  check(
+    'benzi 顶层目录全部成为分组',
+    fs.existsSync('G:\\sync\\benzi') && missingGroups.length === 0,
+    `磁盘 ${onDisk.length} 个目录 vs 分组 ${benziGroups.size} 个${missingGroups.length > 0 ? `，缺：${missingGroups.join('/')}` : ''}`
+  )
+  console.log(`GROUPS benzi :: ${[...benziGroups].join(' / ')}`)
+  console.log(`GROUPS all :: ${[...groups.entries()].map(([k, v]) => `${k === '' ? '(根)' : k}:${v}`).join(' · ')}`)
+
+  // ── 3) 目录型漫画：页数 / 大小（benzi 实测全是 zip/cbz；folder 语义由 verify-core 覆盖） ──
+  const folderComic = books.find((book) => book.format === 'folder')
+  if (folderComic !== undefined) {
+    const source = store.getSource(folderComic.sourceId)
+    const provider = source !== null ? getProvider(source) : null
+    if (provider !== null) {
+      const children = await provider.list(folderComic.uri)
+      const images = children.filter((child) => !child.isDir && /\.(jpg|jpeg|png|webp|gif|avif|bmp|jxl)$/i.test(child.name))
+      check(
+        'folder 漫画页数 = 目录图片数',
+        folderComic.pageCount === images.length,
+        `${folderComic.title}: ${folderComic.pageCount}P vs ${images.length} 图`
+      )
+      const imageBytes = images.reduce((sum, image) => sum + image.size, 0)
+      check(
+        'folder 漫画大小 = 图片字节和',
+        folderComic.sizeBytes === imageBytes,
+        `${folderComic.sizeBytes} vs ${imageBytes}`
+      )
+      console.log(`SAMPLE folder :: 「${folderComic.title}」 ${folderComic.pageCount}P / ${folderComic.sizeBytes}B / series=${folderComic.series ?? 'null'}`)
+    }
+  } else {
+    console.log('SKIP folder-comic :: 本次扫描没有目录型漫画（benzi 全是 zip/cbz，folder 语义由 verify-core 覆盖）')
+  }
+
+  // ── 4) EPUB 漫画（图片 spine）：能按页翻 ─────────────────────────
+  const epubComic = books.find((book) => book.format === 'epub' && book.kind === 'comic')
+  if (epubComic !== undefined) {
+    const source = store.getSource(epubComic.sourceId)
+    check('epub 漫画所属源存在', source !== null, epubComic.sourceId)
+    if (source !== null) {
+      const provider = getProvider(source)
+      const stats = await provider.stat(epubComic.uri)
+      check('epub 漫画文件可 stat', stats !== null, epubComic.relPath)
+      if (stats !== null) {
+        const source2 = await createEpubPageSource({
+          size: stats.size,
+          range: (offset: number, length: number) => provider.readRange(epubComic.uri, offset, length)
+        })
+        const first = await source2.getPage(0)
+        check(
+          'epub 漫画第 1 页可解码',
+          first.data.byteLength > 0 && first.mediaType.startsWith('image/'),
+          `${first.mediaType} / ${first.data.byteLength}B / 共 ${source2.pageCount} 页`
+        )
+        console.log(`SAMPLE epub-comic :: 「${epubComic.title}」 ${source2.pageCount}P`)
+        await source2.close()
+      }
+    }
+  } else {
+    console.log('SKIP epub-comic :: mh/xs 里没有图片型 EPUB')
+  }
+
+  // ── 4b) 带插图的文本小说必须是 novel（v4 抽样判据的核心回归点） ──
+  const epubNovels = books.filter((book) => book.format === 'epub' && book.kind === 'novel')
+  const epubComics = books.filter((book) => book.format === 'epub' && book.kind === 'comic')
+  console.log(`EPUB 判定 :: comic=${epubComics.length} novel=${epubNovels.length}`)
+  // xs 主体是文本小说：novel 应占绝对多数
+  if (fs.existsSync('G:\\sync\\xs')) {
+    const xsSourceId = sourceIdFor('local', 'G:\\sync\\xs')
+    const xsEpubs = books.filter((book) => book.sourceId === xsSourceId && book.format === 'epub')
+    const xsComic = xsEpubs.filter((book) => book.kind === 'comic').length
+    check(
+      'xs 文本 EPUB 不再被误判成漫画',
+      xsComic <= Math.max(3, Math.floor(xsEpubs.length * 0.05)),
+      `${xsComic}/${xsEpubs.length} 被判 comic`
+    )
+  }
+
+  // ── 5) 小说 EPUB 的作者回填 ──────────────────────────────────────
+  const withAuthor = books.filter((book) => book.kind === 'novel' && book.author !== null)
+  console.log(`AUTHOR :: ${withAuthor.length}/${books.filter((book) => book.kind === 'novel').length} 本小说带作者`)
+  console.log(`SAMPLE author :: ${withAuthor.slice(0, 3).map((book) => `「${book.title}」→${book.author}`).join(' · ')}`)
+
+  // ── 6) meta 覆盖表：打标签后重扫不丢 ─────────────────────────────
+  const target = books[0]
+  if (target !== undefined) {
+    const patched = store.updateMeta(target.id, { tags: ['验收'], author: '测试作者' })
+    check('setMeta 生效', patched !== null && patched.tags.includes('验收') && patched.author === '测试作者', target.title)
+    // 重扫同一源：meta 必须保留
+    await scanner.scan(target.sourceId)
+    const after = store.getBook(target.id)
+    check(
+      '重扫不冲掉标签/作者',
+      after !== null && after.tags.includes('验收') && after.author === '测试作者',
+      after?.title ?? ''
+    )
+    // progress 分离：主库 books 里没有 progress 字段
+    store.flush()
+    const raw = JSON.parse(fs.readFileSync(path.join(ROOT, 'library.json'), 'utf8')) as {
+      books: Array<Record<string, unknown>>
+    }
+    check('落盘 books 不含 progress', raw.books.every((book) => !('progress' in book)))
+  }
+
+  console.log(`TEMP ${ROOT}`)
+  if (failed > 0) {
+    console.log(`RESULT ${failed} 项失败`)
+    process.exitCode = 1
+  } else {
+    console.log('RESULT 全部通过')
+  }
+}
+
+void main()

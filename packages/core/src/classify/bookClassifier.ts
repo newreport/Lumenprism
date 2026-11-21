@@ -1,0 +1,524 @@
+/**
+ * 内容分类器：判断一个文件/目录到底是漫画、小说还是不支持。
+ *
+ * 原则：一切结论都写进 evidence（中文短句），UI 详情页直接展示给用户；
+ * 判定只依赖「魔数 + 中央目录统计」这类廉价证据，绝不整包解压。
+ * 任何异常都不得冒泡到扫描循环 —— 扫描几千个文件时一个坏包不能中断整轮。
+ */
+
+import type { BookFormat, Classification } from '../types'
+import type { RangeReader } from '../provider'
+import { extractZipEntry, isImageName, isTextName, readZipDirectory } from '../archive/zipDirectory'
+import { extensionOf } from '../internal/media'
+import { readMobiHeader, readMobiSections } from '../mobi/header'
+import { isHuffCompression } from '../mobi/header'
+import { decodeMobiText, parseMobiImageRefs, readMobiText, sniffMobiKind } from '../mobi/text'
+import { readEpubPackage, sampleEpubSpinePages } from '../novel/epubPackage'
+
+export interface ClassifyInput {
+  name: string
+  size: number
+  range: RangeReader
+  isDirectory?: boolean
+  folderImageCount?: number
+  /**
+   * 目录内「图片以外」的有效文件数（不算 Thumbs.db / .DS_Store 这类垃圾）。
+   * 只有它为 0 时目录才算漫画 —— 混着 txt/nfo 的目录多半是章节夹，
+   * 当成一本书会把整章内容吞掉。
+   */
+  folderOtherCount?: number
+}
+
+type Magic = 'zip' | 'pdf' | 'rar' | 'gzip' | 'image' | 'mobi' | 'none'
+
+const CONTAINER_EXTENSIONS = new Set(['cbz', 'cbr', 'zip', 'rar', '7z'])
+const TEXT_EXTENSIONS = new Set(['txt', 'md', 'markdown', 'text'])
+const IMAGE_EXTENSIONS = new Set(['jpg', 'jpeg', 'jpe', 'jfif', 'png', 'webp', 'gif', 'avif', 'bmp', 'jxl'])
+const EPUB_MIMETYPE = 'application/epub+zip'
+const CONFLICT_PENALTY = 0.15
+/**
+ * 首屏抽样字节数。必须 ≥ 68：MOBI 的 ident（BOOKMOBI）在 offset 60，
+ * 只看前 16 字节会把改了扩展名的 mobi 当成未知二进制。
+ */
+const HEAD_SNIFF_BYTES = 78
+const MOBI_IDENT_OFFSET = 60
+const PDF_HEAD_SAMPLE = 256 * 1024
+const PDF_TAIL_SAMPLE = 64 * 1024
+
+function clampConfidence(value: number): number {
+  if (!Number.isFinite(value)) return 0
+  if (value < 0) return 0
+  if (value > 1) return 1
+  return Math.round(value * 1000) / 1000
+}
+
+function bytesAt(bytes: Uint8Array, index: number): number {
+  return bytes[index] ?? -1
+}
+
+function startsWithAscii(bytes: Uint8Array, text: string): boolean {
+  if (bytes.length < text.length) return false
+  for (let i = 0; i < text.length; i += 1) {
+    if (bytesAt(bytes, i) !== text.charCodeAt(i)) return false
+  }
+  return true
+}
+
+function sniffMagic(head: Uint8Array): Magic {
+  // PK\x03\x04（普通）、PK\x05\x06（空包）、PK\x07\x08（流式）
+  if (bytesAt(head, 0) === 0x50 && bytesAt(head, 1) === 0x4b) {
+    const third = bytesAt(head, 2)
+    const fourth = bytesAt(head, 3)
+    if (
+      (third === 0x03 && fourth === 0x04) ||
+      (third === 0x05 && fourth === 0x06) ||
+      (third === 0x07 && fourth === 0x08)
+    ) {
+      return 'zip'
+    }
+  }
+  if (startsWithAscii(head, '%PDF-')) return 'pdf'
+  if (
+    bytesAt(head, 0) === 0x52 &&
+    bytesAt(head, 1) === 0x61 &&
+    bytesAt(head, 2) === 0x72 &&
+    bytesAt(head, 3) === 0x21 &&
+    bytesAt(head, 4) === 0x1a &&
+    bytesAt(head, 5) === 0x07
+  ) {
+    return 'rar'
+  }
+  if (bytesAt(head, 0) === 0x1f && bytesAt(head, 1) === 0x8b) return 'gzip'
+  if (bytesAt(head, 0) === 0x89 && startsWithAscii(head.subarray(1), 'PNG')) return 'image'
+  if (bytesAt(head, 0) === 0xff && bytesAt(head, 1) === 0xd8 && bytesAt(head, 2) === 0xff) return 'image'
+  if (startsWithAscii(head, 'GIF8')) return 'image'
+  if (startsWithAscii(head, 'BM')) return 'image'
+  if (startsWithAscii(head, 'RIFF') && startsWithAscii(head.subarray(8), 'WEBP')) return 'image'
+  // ISOBMFF 容器：offset 4 起为 'ftyp'，avif / heic 都归为图片
+  if (startsWithAscii(head.subarray(4), 'ftyp')) return 'image'
+  // MOBI 的魔数在 PalmDB 头的 ident 位置（offset 60），不在文件开头
+  if (head.length >= MOBI_IDENT_OFFSET + 8) {
+    const ident = asciiOf(head.subarray(MOBI_IDENT_OFFSET, MOBI_IDENT_OFFSET + 8))
+    if (ident === 'BOOKMOBI') return 'mobi'
+  }
+  return 'none'
+}
+
+function extFamily(
+  extension: string,
+): 'zip' | 'pdf' | 'text' | 'image' | 'epub' | 'mobi' | 'other' {
+  if (CONTAINER_EXTENSIONS.has(extension)) return 'zip'
+  if (extension === 'pdf') return 'pdf'
+  if (TEXT_EXTENSIONS.has(extension)) return 'text'
+  if (IMAGE_EXTENSIONS.has(extension)) return 'image'
+  if (extension === 'epub') return 'epub'
+  // AZW / AZW3 与 MOBI 同为 PalmDB + BOOKMOBI 容器，只是正文是 KF8
+  if (extension === 'mobi' || extension === 'azw' || extension === 'azw3') return 'mobi'
+  return 'other'
+}
+
+function magicFamily(magic: Magic): 'zip' | 'pdf' | 'image' | 'mobi' | 'other' {
+  if (magic === 'zip') return 'zip'
+  if (magic === 'pdf') return 'pdf'
+  if (magic === 'image') return 'image'
+  if (magic === 'mobi') return 'mobi'
+  return 'other'
+}
+
+/** 扩展名与魔数分属不同家族才算冲突（.zip 里放 EPUB 不算，那正是 EPUB 的正常形态）。 */
+function isConflict(extension: string, magic: Magic): boolean {
+  const ext = extFamily(extension)
+  const magicKind = magicFamily(magic)
+  if (ext === 'other' || magicKind === 'other') return false
+  if (ext === 'epub') return magicKind !== 'zip'
+  return ext !== magicKind
+}
+
+function asciiOf(bytes: Uint8Array): string {
+  let out = ''
+  const limit = Math.min(bytes.length, 4096)
+  for (let i = 0; i < limit; i += 1) {
+    out += String.fromCharCode(bytes[i] ?? 0)
+  }
+  return out
+}
+
+function latin1Of(bytes: Uint8Array): string {
+  const chunk = 8192
+  let out = ''
+  for (let i = 0; i < bytes.length; i += chunk) {
+    const slice = bytes.subarray(i, Math.min(i + chunk, bytes.length))
+    out += String.fromCharCode(...slice)
+  }
+  return out
+}
+
+/** PDF 页数估算：抽样头部 256KB + 尾部 64KB 数 `/Type /Page`，只在 evidence 里标「估算」。 */
+async function estimatePdfPages(size: number, range: RangeReader): Promise<number | null> {
+  const headLength = Math.min(size, PDF_HEAD_SAMPLE)
+  const chunks: Uint8Array[] = []
+  if (headLength > 0) chunks.push(await range(0, headLength))
+  const tailStart = Math.max(headLength, size - PDF_TAIL_SAMPLE)
+  if (size - tailStart > 0) chunks.push(await range(tailStart, size - tailStart))
+  let text = ''
+  for (const chunk of chunks) text += latin1Of(chunk)
+  const matches = text.match(/\/Type\s*\/Page(?![A-Za-z])/g)
+  const count = matches === null ? 0 : matches.length
+  return count > 0 ? count : null
+}
+
+async function classifyZip(
+  input: ClassifyInput,
+  extension: string,
+  evidence: string[],
+  penalty: number,
+): Promise<Classification> {
+  const entries = await readZipDirectory(input.size, input.range)
+  let imageCount = 0
+  let textCount = 0
+  let htmlCount = 0
+  let hasOpf = false
+  let mimetypeEntryName: string | null = null
+  for (const entry of entries) {
+    if (isImageName(entry.name)) imageCount += 1
+    if (isTextName(entry.name)) textCount += 1
+    if (/\.x?html?$/i.test(entry.name)) htmlCount += 1
+    if (entry.name.toLowerCase().endsWith('.opf')) hasOpf = true
+    if (entry.name.toLowerCase() === 'mimetype') mimetypeEntryName = entry.name
+  }
+  evidence.push(`ZIP 中央目录内 ${imageCount} 张图片 / ${textCount} 个文本文件`)
+
+  let epubDeclared = false
+  if (mimetypeEntryName !== null) {
+    const mimetypeEntry = entries.find((entry) => entry.name === mimetypeEntryName)
+    if (mimetypeEntry !== undefined) {
+      try {
+        const bytes = await extractZipEntry(mimetypeEntry, input.range)
+        epubDeclared = asciiOf(bytes).trim().includes(EPUB_MIMETYPE)
+      } catch {
+        // mimetype 读取失败不影响后续按图片/文本统计判断
+      }
+    }
+  }
+
+  if (epubDeclared || hasOpf) {
+    evidence.push(epubDeclared ? 'mimetype 声明 application/epub+zip' : '包含 OPF 包描述文件（EPUB 结构）')
+    return await classifyEpub(input, entries, evidence, penalty)
+  }
+
+  if (imageCount >= 3 && imageCount >= textCount * 3) {
+    evidence.push(`图片占据绝对多数（${imageCount} 图 / ${textCount} 文本），按漫画逐页阅读`)
+    return {
+      kind: 'comic',
+      format: extension === 'cbz' ? 'cbz' : 'zip',
+      confidence: clampConfidence(0.8 + Math.min(0.15, imageCount / 2000) - penalty),
+      evidence,
+      pageCount: imageCount,
+    }
+  }
+
+  if (textCount > 0 && imageCount <= 2) {
+    evidence.push(`容器内以文本为主（${textCount} 个文本文件），按小说读取`)
+    return {
+      kind: 'novel',
+      format: 'txt',
+      confidence: clampConfidence(0.7 - penalty),
+      evidence,
+      pageCount: null,
+    }
+  }
+
+  evidence.push('容器内既无成组图片也无文本，无法归类')
+  return {
+    kind: 'unsupported',
+    format: extension === 'cbz' ? 'cbz' : 'zip',
+    confidence: clampConfidence(0.4 - penalty),
+    evidence,
+    pageCount: null,
+  }
+}
+
+/**
+ * EPUB 的两种形态必须分开处理：
+ *  - 文字书（轻小说 / txt 转制）：spine 是章节，按小说读；
+ *  - 图片书（vol.moe / Kmoe 导出的漫画）：spine 是页，每页一张图。
+ *
+ * 判据分两层：
+ *  1) 数量层：图片数 ≈ XHTML 页数（几乎所有文字书都有封面图，只看「有没有图」
+ *     会把所有书判成漫画，但「每页一图」的计数关系对带插图的小说仍然过宽）；
+ *  2) 内容层：spine 均匀抽样最多 5 页，必须 80% 以上是「页内有 <img> 且
+ *     可见文字 ≤240 字符」——vol.moe 漫画页是 600 字节的纯 <img> 包装，
+ *     而小说章节（哪怕每章配图）正文动辄上千字，文字量是最可靠的分界。
+ *     抽样不足 3 页（损坏 / 加密）时退回数量层判定。
+ */
+async function classifyEpub(
+  input: ClassifyInput,
+  entries: Awaited<ReturnType<typeof readZipDirectory>>,
+  evidence: string[],
+  penalty: number,
+): Promise<Classification> {
+  const pkg = await readEpubPackage(entries, input.range)
+  const spineCount = pkg?.spine.length ?? 0
+  const imageCount = pkg?.imageCount ?? 0
+  const xhtmlCount = pkg?.xhtmlCount ?? 0
+  const author = pkg?.author ?? null
+
+  if (pkg !== null && spineCount > 0) {
+    evidence.push(`spine ${spineCount} 页 / 容器内 ${imageCount} 张图片 / ${xhtmlCount} 个 XHTML`)
+  }
+
+  const imageMajority = imageCount >= 6 && imageCount >= xhtmlCount * 0.8
+  if (imageMajority && pkg !== null && pkg.spine.length > 0) {
+    const sample = await sampleEpubSpinePages(entries, input.range, pkg.spine)
+    // 抽样判据（两个维度缺一不可）：
+    //  1) 图片页占比 < 0.8 → 有两成以上的页是文字页，是小说；
+    //  2) 平均文字量 > 480 字符/页 → 就算每页都配图（狼与辛香料这种卷首插画
+    //     + 正文同页的轻小说），正文体量摆在那，也是小说。
+    //     vol.moe 漫画的 avgChars 实测 6~7，两者相距两个数量级。
+    // 特例：spine 只有 1~2 页（整卷合并成一个大 XHTML 的转制书）时
+    // sampled < 3，只要抽到的页 0 图且正文超长，同样铁定是小说。
+    const sampleSaysNovel =
+      sample.sampled >= 1 &&
+      ((sample.sampled >= 3 && (sample.imagePageRatio < 0.8 || sample.avgChars > 480)) ||
+        (sample.imagePageRatio === 0 && sample.avgChars > 2000))
+    if (sampleSaysNovel) {
+      evidence.push(
+        `抽样 ${sample.sampled} 页平均 ${sample.avgChars} 字符正文，虽有插图仍以文字为主，按小说读取`
+      )
+      return {
+        kind: 'novel',
+        format: 'epub',
+        confidence: clampConfidence(0.95 - penalty),
+        evidence,
+        pageCount: spineCount > 0 ? spineCount : null,
+        author,
+      }
+    }
+    if (sample.sampled > 0) {
+      evidence.push(
+        `抽样 ${sample.sampled} 页中 ${Math.round(sample.imagePageRatio * 100)}% 为整页图片（平均 ${sample.avgChars} 字符/页）`
+      )
+    }
+    evidence.push('每页 XHTML 基本都内嵌一张图，按漫画逐页阅读')
+    return {
+      kind: 'comic',
+      format: 'epub',
+      confidence: clampConfidence(sample.sampled > 0 ? 0.9 - penalty : 0.75 - penalty),
+      evidence,
+      pageCount: spineCount > 0 ? spineCount : imageCount,
+      author,
+    }
+  }
+
+  evidence.push('spine 以文字章节为主，按小说读取')
+  return {
+    kind: 'novel',
+    format: 'epub',
+    confidence: clampConfidence(0.95 - penalty),
+    evidence,
+    pageCount: spineCount > 0 ? spineCount : null,
+    author,
+  }
+}
+
+async function classifyPdf(
+  input: ClassifyInput,
+  evidence: string[],
+  penalty: number,
+  headerVerified: boolean,
+): Promise<Classification> {
+  evidence.push('PDF 容器，按页面图像阅读')
+  if (!headerVerified) evidence.push('未见 %PDF- 文件头，仅凭扩展名识别')
+  const estimated = await estimatePdfPages(input.size, input.range)
+  if (estimated !== null) evidence.push(`抽样估算约 ${estimated} 页（估算值，未全文解析）`)
+  else evidence.push('未能从抽样区间统计到页数（可能使用对象流压缩）')
+  return {
+    kind: 'comic',
+    format: 'pdf',
+    confidence: clampConfidence(0.8 - penalty),
+    evidence,
+    pageCount: estimated,
+  }
+}
+
+function unsupported(format: BookFormat, confidence: number, evidence: string[]): Classification {
+  return { kind: 'unsupported', format, confidence: clampConfidence(confidence), evidence, pageCount: null }
+}
+
+/**
+ * MOBI 的判定顺序：EXTH（廉价且强）→ 正文结构（章节 vs 图片）。
+ *
+ * 扫描期只解压**文本记录**（几十 KB～几百 KB），绝不碰图片区：
+ * S2 那个 43.5 MB 的样本正文只有 6 条记录、24 KB，而 229 张图占掉了其余全部体积。
+ */
+async function classifyMobi(
+  input: ClassifyInput,
+  evidence: string[],
+  penalty: number,
+  extension: string,
+): Promise<Classification> {
+  const header = await readMobiHeader(input.range, input.size)
+  const compressionName =
+    header.compression === 1
+      ? '未压缩'
+      : header.compression === 2
+        ? 'PalmDOC 压缩'
+        : `压缩方式 ${header.compression}`
+  evidence.push(`MOBI 头：${compressionName}，${header.textRecordCount} 条文本记录`)
+
+  if (header.drmEncrypted) {
+    evidence.push('文件带 DRM 加密标记，正文无法解密，需要先用 Kindle 或 Calibre 解除保护')
+    return unsupported('mobi', 0.9, evidence)
+  }
+  if (isHuffCompression(header)) {
+    evidence.push('正文使用 HUFF/CDIC 压缩（compression=17480），当前版本暂不支持，请用 Calibre 转为 EPUB')
+    return unsupported('mobi', 0.6, evidence)
+  }
+
+  const sections = await readMobiSections(input.range, input.size)
+  const raw = await readMobiText({ read: input.range, sections, header })
+  const html = decodeMobiText(raw, header)
+  const imageCount = new Set(parseMobiImageRefs(html)).size
+  const sniff = sniffMobiKind({
+    html,
+    imageCount,
+    bookType: header.bookType,
+    fixedLayout: header.fixedLayout,
+  })
+  evidence.push(...sniff.evidence)
+
+  const format: BookFormat =
+    extension === 'azw3' || header.mobiVersion >= 8 ? 'azw3' : 'mobi'
+  if (format === 'azw3') {
+    evidence.push('KF8 / AZW3 容器（MOBI 版本 ≥ 8）')
+  }
+  return {
+    kind: sniff.kind,
+    format,
+    confidence: clampConfidence(sniff.confidence - penalty),
+    evidence,
+    pageCount: sniff.kind === 'comic' ? imageCount : null,
+  }
+}
+
+export async function classifyBook(input: ClassifyInput): Promise<Classification> {
+  const evidence: string[] = []
+  const extension = extensionOf(input.name)
+
+  try {
+    if (input.isDirectory === true) {
+      const imageCount = input.folderImageCount ?? 0
+      const otherCount = input.folderOtherCount ?? 0
+      // 只有「除了图片什么都没有」的目录才是漫画。
+      // 混入 txt / nfo / 压缩包的目录多半是章节夹，交给扫描器继续往下走。
+      if (imageCount >= 1 && otherCount === 0) {
+        evidence.push(`目录内 ${imageCount} 张图片，且没有其它文件`)
+        return {
+          kind: 'comic',
+          format: 'folder',
+          confidence: imageCount >= 3 ? 0.99 : 0.78,
+          evidence,
+          pageCount: imageCount,
+        }
+      }
+      if (imageCount >= 1) {
+        evidence.push(`目录内 ${imageCount} 张图片，但同时有 ${otherCount} 个非图片文件，不按整本漫画处理`)
+        return unsupported('folder', 0.4, evidence)
+      }
+      evidence.push('目录内未发现图片文件')
+      return unsupported('folder', 0.55, evidence)
+    }
+
+    if (input.size <= 0) {
+      evidence.push('文件为空（0 字节）')
+      return unsupported('unknown', 0.3, evidence)
+    }
+
+    // 扩展名先验只用于补充证据与冲突判定，不单独下结论
+    const family = extFamily(extension)
+    if (family === 'zip') evidence.push(`扩展名 .${extension} 提示压缩容器`)
+    else if (family === 'pdf') evidence.push('扩展名 .pdf 提示 PDF 文档')
+    else if (family === 'text') evidence.push(`扩展名 .${extension} 提示纯文本`)
+    else if (family === 'image') evidence.push(`扩展名 .${extension} 提示单张图片`)
+    else if (family === 'epub') evidence.push('扩展名 .epub 提示 EPUB 电子书')
+    else if (family === 'mobi') evidence.push(`扩展名 .${extension} 提示 Kindle 电子书（MOBI / AZW3）`)
+
+    const headLength = Math.min(HEAD_SNIFF_BYTES, input.size)
+    const head = await input.range(0, headLength)
+    const magic = sniffMagic(head)
+
+    const conflict = isConflict(extension, magic)
+    const penalty = conflict ? CONFLICT_PENALTY : 0
+    if (conflict) {
+      evidence.push(`扩展名 .${extension} 与文件头（${magic}）冲突，以文件头为准，置信度下调`)
+    }
+
+    if (magic === 'zip') {
+      return await classifyZip(input, extension, evidence, penalty)
+    }
+    if (magic === 'mobi' || family === 'mobi') {
+      return await classifyMobi(input, evidence, penalty, extension)
+    }
+    if (magic === 'pdf') {
+      return await classifyPdf(input, evidence, penalty, true)
+    }
+    if (magic === 'rar') {
+      evidence.push('RAR 容器（Rar! 文件头），S0 暂不支持，请解压后按目录导入')
+      return unsupported('unknown', 0.6 - penalty, evidence)
+    }
+    if (magic === 'gzip') {
+      evidence.push('gzip 压缩流（1F 8B），S0 暂不支持')
+      return unsupported('unknown', 0.4 - penalty, evidence)
+    }
+    if (magic === 'image') {
+      evidence.push('文件头为图片，按单张图片漫画打开')
+      return {
+        kind: 'comic',
+        format: 'image',
+        confidence: clampConfidence(0.95 - penalty),
+        evidence,
+        pageCount: 1,
+      }
+    }
+
+    // 魔数无法识别：只能靠扩展名兜底，置信度相应降低
+    if (family === 'pdf') {
+      return await classifyPdf(input, evidence, 0.15, false)
+    }
+    if (family === 'text') {
+      evidence.push('按扩展名识别为纯文本，作为小说读取')
+      return {
+        kind: 'novel',
+        format: 'txt',
+        confidence: 0.92,
+        evidence,
+        pageCount: null,
+      }
+    }
+    if (family === 'image') {
+      evidence.push('未见可识别的图片文件头，按扩展名单张图片打开')
+      return {
+        kind: 'comic',
+        format: 'image',
+        confidence: 0.8,
+        evidence,
+        pageCount: 1,
+      }
+    }
+    if (family === 'zip') {
+      evidence.push('扩展名提示压缩容器，但文件头无法识别（可能损坏或分卷）')
+      return unsupported('unknown', 0.3, evidence)
+    }
+    if (family === 'epub') {
+      evidence.push('扩展名提示 EPUB，但文件头不是 ZIP（EPUB 本质是 ZIP）')
+      return unsupported('unknown', 0.3, evidence)
+    }
+
+    evidence.push('文件头与扩展名均无法识别')
+    return unsupported('unknown', 0.2, evidence)
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error)
+    evidence.push(`解析失败：${message}`)
+    return unsupported('unknown', 0.1, evidence)
+  }
+}

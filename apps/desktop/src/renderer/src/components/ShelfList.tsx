@@ -1,0 +1,151 @@
+/**
+ * 列表视图的单行（REQ-02.5）。
+ *
+ * 字段顺序是**硬约束**，验收按模板逐项比对：
+ *
+ *   [缩略图 28×38] [标题] [页数] [大小] [作者]
+ *
+ * 这一行刻意与 `BookCard` 保持同样的交互（单击/回车打开、右键菜单、长按菜单），
+ * 只是把信息密度换成"一屏看几十本"。两种布局共用同一个 `ShelfGrid` 容器与
+ * 同一套分批游标（REQ-02.6 明文要求复用，不允许复制一份滚动逻辑）。
+ *
+ * 缩略图为什么用渐变占位而不是真封面：
+ * 列表一屏就是几十行、滚动时上百行，逐行走 `covers.ensure()` 会解几十上百个
+ * zip/epub 的首图，主进程直接被打满，而 28×38px 的缩略图上根本看不出内容。
+ * 渐变 + 首字与网格卡的兜底观感一致（同一个 `coverGradient` 配色），
+ * 用户认位置靠的是标题，不是这 28px。
+ */
+
+import type { BookItem } from '@reader/core'
+import { cn } from '@/lib/cn'
+import { coverGradient, coverInitial, formatBytes } from '@/lib/format'
+
+interface ShelfListRowProps {
+  book: BookItem
+  /** 窄屏（< 560px）：隐藏页数/大小/作者三列，但信息仍挂在 title 上 */
+  compact: boolean
+  onOpen(book: BookItem): void
+  onMenu(book: BookItem, x: number, y: number): void
+}
+
+/** 空值占位：U+2014 EM DASH（不是连字符，PRD 指定） */
+const EMPTY = '—'
+
+/**
+ * 一行的完整元信息，窄屏时挂到 `title` 上，保证「隐藏不等于丢信息」。
+ *
+ * @param book 书
+ * @returns 形如 `128 页 · 4.7 GB · 某某 著`
+ */
+function metaLineOf(book: BookItem): string {
+  const pages = book.pageCount === null ? EMPTY : `${book.pageCount} 页`
+  const size = formatBytes(book.sizeBytes)
+  const author = book.author ?? EMPTY
+  return `${pages} · ${size} · ${author}`
+}
+
+/**
+ * 列表行。
+ *
+ * @param props 见 `ShelfListRowProps`
+ */
+export function ShelfListRow({
+  book,
+  compact,
+  onOpen,
+  onMenu
+}: ShelfListRowProps): JSX.Element {
+  const gradient = coverGradient(book.title)
+  const pages = book.pageCount === null ? EMPTY : `${book.pageCount} 页`
+  const size = formatBytes(book.sizeBytes)
+  const author = book.author ?? EMPTY
+
+  return (
+    <div
+      data-testid="shelf-list-row"
+      data-book-id={book.id}
+      data-compact={compact ? 'true' : 'false'}
+      /* 窄屏下三列不渲染，信息只在 title 里。原始值也挂在行上，
+         断言才能在窄屏态比对「值没丢」而不是比对文案。 */
+      data-meta-pages={book.pageCount === null ? 'null' : String(book.pageCount)}
+      data-meta-bytes={book.sizeBytes}
+      data-meta-author={book.author ?? ''}
+      data-meta-author-empty={book.author === null || book.author === undefined ? 'true' : 'false'}
+      role="button"
+      tabIndex={0}
+      // 窄屏隐藏三列后，整行 hover 仍能看到原值（PRD：隐藏 ≠ 丢信息）
+      title={compact ? `${book.title} · ${metaLineOf(book)}` : undefined}
+      aria-label={book.kind === 'unsupported' ? `无法识别 ${book.title}` : `打开 ${book.title}`}
+      onClick={() => onOpen(book)}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault()
+          onOpen(book)
+        }
+      }}
+      onContextMenu={(event) => {
+        event.preventDefault()
+        onMenu(book, event.clientX, event.clientY)
+      }}
+      className={cn(
+        'lp-pressable flex w-full cursor-pointer items-center gap-3 rounded-lg border border-black/[0.04] bg-white',
+        'px-2.5 py-1.5 text-left transition-colors duration-200 hover:border-accent/30 hover:bg-white',
+        book.kind === 'unsupported' && 'bg-paper-200/50'
+      )}
+    >
+      {/* 缩略图：固定 28×38，永不参与 flex 收缩（否则长标题会把它压成一条线） */}
+      <span
+        data-testid="list-cell-thumb"
+        data-w="28"
+        data-h="38"
+        className="relative flex h-[38px] w-[28px] shrink-0 items-center justify-center overflow-hidden rounded-[4px] text-[11px] font-semibold text-white/85"
+        style={{ backgroundImage: `linear-gradient(150deg, ${gradient.from}, ${gradient.to})` }}
+        aria-hidden="true"
+      >
+        {coverInitial(book.title)}
+      </span>
+
+      {/* 标题：min-w-0 是关键 —— flex 子项默认 min-width:auto，漏了它 truncate 不生效，
+          长标题会把整行撑破（REQ-02.8 的横向溢出就是这么来的） */}
+      <span
+        data-testid="list-cell-title"
+        data-title={book.title}
+        className="min-w-0 flex-1 truncate text-[13px] font-medium text-ink-700"
+      >
+        {book.title}
+      </span>
+
+      {compact ? null : (
+        <>
+          {/* 三列元信息同时挂 `data-*` 原始值：断言只读原始值，不解析文案。
+              文案在 M4 会全量换语种，靠 `2 页` / `5.7 KB` 这类字面量做断言必然假红。 */}
+          <span
+            data-testid="list-cell-pages"
+            data-pages={book.pageCount === null ? 'null' : String(book.pageCount)}
+            title={pages}
+            className="w-[58px] shrink-0 text-right text-[11.5px] tabular-nums text-ink-400"
+          >
+            {pages}
+          </span>
+          <span
+            data-testid="list-cell-size"
+            data-bytes={book.sizeBytes}
+            title={size}
+            className="w-[68px] shrink-0 text-right text-[11.5px] tabular-nums text-ink-400"
+          >
+            {size}
+          </span>
+          <span
+            data-testid="list-cell-author"
+            data-author={book.author ?? ''}
+            data-empty={book.author === null || book.author === undefined ? 'true' : 'false'}
+            title={author}
+            className="w-[96px] shrink-0 truncate text-[11.5px] text-ink-400"
+          >
+            {author}
+          </span>
+        </>
+      )}
+    </div>
+  )
+}

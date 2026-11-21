@@ -1,0 +1,139 @@
+@echo off
+rem ============================================================
+rem  Lumenprism packager (build bundle + electron-builder)
+rem  Kept ASCII-only on purpose: cmd code page cannot be trusted.
+rem
+rem  Steps:
+rem    1. install deps
+rem    2. stop running instances (they lock dist\win-unpacked)
+rem    3. clean previous output (cmd rmdir, not node fs.rm)
+rem    4. build renderer/main bundles
+rem    5. electron-builder (nsis + portable) + verify the result
+rem ============================================================
+setlocal
+cd /d "%~dp0"
+
+set "ELECTRON_RUN_AS_NODE="
+set "NODE_OPTIONS="
+
+if not exist "node_modules" goto :install
+echo [1/5] Dependencies already installed.
+goto :stop
+
+:install
+echo [1/5] Installing dependencies, this may take a few minutes...
+call npm install
+if errorlevel 1 goto :failed
+
+:stop
+rem electron-builder overwrites dist\win-unpacked file by file. A running
+rem instance keeps icudtl.dat (and friends) open -> EBUSY -> build dies.
+echo [2/5] Stopping running Lumenprism instances...
+taskkill /F /IM Lumenprism.exe >nul 2>&1
+if errorlevel 1 echo        (none running)
+rem give the OS a moment to release the file handles.
+rem ping instead of timeout: timeout refuses to run under redirected stdin.
+ping -n 3 127.0.0.1 >nul 2>&1
+
+:clean
+rem rmdir is a cmd builtin. Tooling that patches node's fs.rm cannot
+rem intercept it, so a stale staging dir always gets removed - even
+rem when a previous run died half way through.
+echo [3/5] Cleaning previous output...
+if exist "dist" rmdir /s /q "dist"
+
+echo [4/5] Building application bundles...
+call npm run build
+if errorlevel 1 goto :failed
+
+echo [5/5] Packaging with electron-builder (x64: nsis + portable)...
+call npm run dist -w @lumenprism/desktop
+if errorlevel 1 (
+  echo.
+  echo Packaging failed. If the failure is about downloading electron binaries,
+  echo retry with mirrors:
+  echo   set ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/
+  echo   set ELECTRON_BUILDER_BINARIES_MIRROR=https://npmmirror.com/mirrors/electron-builder-binaries/
+  goto :failed
+)
+
+rem ---- verify the produced build is complete ------------------------
+rem electron-builder can report success and still leave a half-copied
+rem Electron distribution. Check the runtime files the app needs.
+if not exist "dist\win-unpacked\Lumenprism.exe" goto :badpackage
+if not exist "dist\win-unpacked\resources.pak" goto :badpackage
+if not exist "dist\win-unpacked\chrome_100_percent.pak" goto :badpackage
+if not exist "dist\win-unpacked\snapshot_blob.bin" goto :badpackage
+if not exist "dist\win-unpacked\locales" goto :badpackage
+if not exist "dist\win-unpacked\resources\app.asar" goto :badpackage
+
+echo.
+echo Packaging finished. Outputs are in the "dist" folder:
+echo   dist\win-unpacked\Lumenprism.exe              ^(no installer needed^)
+echo   dist\Lumenprism-^<version^>-setup.exe         ^(NSIS installer^)
+echo   dist\Lumenprism-^<version^>-portable.exe      ^(single-file portable^)
+echo.
+echo Data lives in "data" next to the exe by default. See docs\BUILD.md.
+call :pause
+endlocal
+exit /b 0
+
+:badpackage
+echo.
+echo [ERROR] Packaging reported success but the output is incomplete.
+echo         Check the "dist\win-unpacked" folder, then run this script again.
+call :pause
+endlocal
+exit /b 1
+
+:failed
+echo.
+echo [ERROR] Packaging failed. Read the messages above.
+call :pause
+endlocal
+exit /b 1
+
+rem ============================================================
+rem  :pause - wait for a key press, but ONLY in an interactive run.
+rem
+rem  A bare "pause" is a trap in batch files: cmd reads the console
+rem  input buffer, not stdin, so it blocks forever even when stdin is
+rem  a pipe (IDE, CI, agent runner, scheduled task). The script then
+rem  looks hung. Verified: pause blocks on a piped stdin and only
+rem  returns when the console input is discarded.
+rem
+rem  So we detect a real console first and only then wait. When no
+rem  human is attached the call returns immediately.
+rem
+rem  Detection order:
+rem    1. node  - process.stdin.isTTY is true only for a console.
+rem    2. powershell - [Console]::IsInputRedirected is false for a console.
+rem  If neither tool is usable we skip the wait: never block.
+rem
+rem  Note: "mode con" is NOT a valid guard - it succeeds in every
+rem  context (piped, NUL and real console alike).
+rem ============================================================
+:pause
+if "%LUMENPRISM_NO_PAUSE%"=="1" exit /b 0
+call :detect_console
+if /i not "%LP_INTERACTIVE%"=="TTY" exit /b 0
+echo.
+pause
+exit /b 0
+
+rem ---- fill LP_INTERACTIVE with TTY / NOTTY / (empty = unknown) -----
+:detect_console
+set "LP_INTERACTIVE="
+if not defined TEMP exit /b 0
+set "LP_DETECT=%TEMP%\lumenprism-interactive-%RANDOM%.txt"
+if exist "%LP_DETECT%" del /q "%LP_DETECT%" >nul 2>&1
+where node >nul 2>&1
+if not errorlevel 1 goto :detect_node
+powershell -NoProfile -NonInteractive -Command "if ([Console]::IsInputRedirected) { 'REDIR' } else { 'TTY' }" > "%LP_DETECT%" 2>nul
+goto :detect_read
+:detect_node
+node -e "process.stdout.write((process.stdin.isTTY ? 'TTY' : 'NOTTY') + '\n')" > "%LP_DETECT%" 2>nul
+:detect_read
+if exist "%LP_DETECT%" set /p "LP_INTERACTIVE=" < "%LP_DETECT%"
+if exist "%LP_DETECT%" del /q "%LP_DETECT%" >nul 2>&1
+exit /b 0

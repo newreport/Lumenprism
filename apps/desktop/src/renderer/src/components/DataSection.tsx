@@ -1,0 +1,578 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { AnimatePresence, motion } from 'framer-motion'
+import type {
+  DataLocationInfo,
+  MigrationProgress,
+  MigrationResult
+} from '../../../shared/ipc'
+import { useAppStore } from '@/store/appStore'
+import { formatBytes, truncateMiddle } from '@/lib/format'
+import { readableError } from '../reader/hooks'
+import { ShimmerButton } from './magic/ShimmerButton'
+import { CheckIcon, FolderIcon, InfoIcon, RefreshIcon } from './icons'
+
+const EASE = [0.22, 1, 0.36, 1] as const
+
+type DialogStage = 'idle' | 'confirm' | 'migrating' | 'done' | 'failed'
+
+const PHASE_LABEL: Record<MigrationProgress['phase'], string> = {
+  preparing: '准备迁移',
+  copying: '复制文件',
+  verifying: '校验副本',
+  switching: '切换数据位置',
+  done: '完成',
+  failed: '失败'
+}
+
+/** 数据根来源 → 徽标文案。'自定义' 在下面按实际落点单独判断。 */
+const SOURCE_LABEL: Record<DataLocationInfo['source'], string> = {
+  env: '环境变量覆盖',
+  'portable-pointer': '程序目录',
+  'portable-default': '程序目录',
+  'legacy-pointer': '系统目录',
+  'userdata-default': '系统目录'
+}
+
+/** 路径比较：Windows 下大小写与斜杠方向都不敏感。 */
+function samePathLike(left: string, right: string): boolean {
+  const normalize = (value: string): string => value.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase()
+  return normalize(left) === normalize(right)
+}
+
+/** 取父目录（渲染层没有 node:path，指针文件路径够简单，正则足够）。 */
+function parentDirOf(value: string): string | null {
+  const match = /^(.*)[\\/][^\\/]+$/.exec(value.replace(/[\\/]+$/, ''))
+  const parent = match?.[1]
+  return parent !== undefined && parent.length > 0 ? parent : null
+}
+
+/**
+ * 徽标只回答一个问题：数据现在到底躺在哪。
+ *
+ * 判定顺序按「来源」走，而不是先看 isCustom：`defaultDir` 现在是 `<程序目录>/data`，
+ * 先判 isCustom 会把「数据其实在 %APPDATA%」的存量用户错标成「自定义」。
+ *
+ * 来源之后再看落点：`portable-pointer` 被用户改到 D 盘、`legacy-pointer` 被改到别的盘时，
+ * 徽标必须说「自定义」而不是撒谎说在程序目录 / 系统目录。
+ */
+function locationBadge(info: DataLocationInfo): string {
+  if (info.source === 'env') return SOURCE_LABEL.env
+  // 「数据在哪」优先于「为什么在那」：落点就是程序目录时，即便走的是旧指针也要如实说程序目录
+  if (info.portableDir !== null && samePathLike(info.dataDir, info.portableDir)) return '程序目录'
+  if (info.source === 'portable-pointer' || info.source === 'portable-default') return '自定义'
+  if (info.source === 'legacy-pointer' || info.source === 'userdata-default') {
+    // 旧指针就在 userData 根里，用它反推 userData，不必再加一个字段
+    const legacyRoot = parentDirOf(info.configPath)
+    if (legacyRoot !== null && samePathLike(info.dataDir, legacyRoot)) return '系统目录'
+    return '自定义'
+  }
+  return info.isCustom ? '自定义' : '系统目录'
+}
+
+function PathRow({
+  path,
+  onCopy
+}: {
+  path: string
+  onCopy(path: string): void
+}): JSX.Element {
+  const openFolder = (): void => {
+    void window.reader.system.openFolder(path).catch(() => undefined)
+  }
+  return (
+    <div className="mt-1 flex items-center gap-2">
+      <button
+        type="button"
+        onClick={openFolder}
+        title={`在文件管理器中打开 ${path}`}
+        className="group flex min-w-0 flex-1 items-center gap-2 rounded-lg bg-paper-100/70 px-2.5 py-1.5 text-left transition-colors hover:bg-paper-100"
+      >
+        <FolderIcon size={13} className="shrink-0 text-ink-400 group-hover:text-accent" />
+        <span className="min-w-0 flex-1 break-all font-mono text-[11px] leading-relaxed text-ink-700">
+          {truncateMiddle(path, 72)}
+        </span>
+        <span className="shrink-0 text-[10.5px] text-ink-300 group-hover:text-ink-500">打开</span>
+      </button>
+      <button
+        type="button"
+        onClick={() => onCopy(path)}
+        className="h-7 shrink-0 rounded-full px-2.5 text-[11px] text-ink-500 transition-colors hover:bg-paper-100 hover:text-ink-900"
+      >
+        复制路径
+      </button>
+    </div>
+  )
+}
+
+function InfoSkeleton(): JSX.Element {
+  return (
+    <div className="animate-pulse space-y-3">
+      <div className="h-3 w-24 rounded-full bg-paper-200" />
+      <div className="h-7 w-full rounded-lg bg-paper-100" />
+      <div className="h-3 w-3/4 rounded-full bg-paper-100" />
+      <div className="h-3 w-2/5 rounded-full bg-paper-100" />
+    </div>
+  )
+}
+
+export function DataSection(): JSX.Element {
+  const pushToast = useAppStore((state) => state.pushToast)
+
+  const [info, setInfo] = useState<DataLocationInfo | null>(null)
+  const [infoError, setInfoError] = useState<string | null>(null)
+  const [loadingInfo, setLoadingInfo] = useState(true)
+
+  const [stage, setStage] = useState<DialogStage>('idle')
+  const [target, setTarget] = useState<string | null>(null)
+  const [choosing, setChoosing] = useState(false)
+  const [progress, setProgress] = useState<MigrationProgress | null>(null)
+  const [result, setResult] = useState<MigrationResult | null>(null)
+  const [migrationError, setMigrationError] = useState<string | null>(null)
+  const [pendingRestart, setPendingRestart] = useState(false)
+
+  const unsubRef = useRef<(() => void) | null>(null)
+
+  const loadInfo = useCallback(async () => {
+    setLoadingInfo(true)
+    setInfoError(null)
+    try {
+      const next = await window.reader.data.info()
+      setInfo(next)
+    } catch (error) {
+      setInfoError(readableError(error, '读取数据位置失败'))
+    } finally {
+      setLoadingInfo(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    void loadInfo()
+    return () => {
+      unsubRef.current?.()
+      unsubRef.current = null
+    }
+  }, [loadInfo])
+
+  const copyPath = useCallback(
+    async (path: string) => {
+      try {
+        await navigator.clipboard.writeText(path)
+        pushToast('路径已复制', 'success')
+      } catch {
+        pushToast('复制失败，请手动记录路径', 'error')
+      }
+    },
+    [pushToast]
+  )
+
+  const chooseLocation = useCallback(async () => {
+    setChoosing(true)
+    try {
+      const picked = await window.reader.data.chooseLocation()
+      if (!picked) return
+      setTarget(picked)
+      setProgress(null)
+      setResult(null)
+      setMigrationError(null)
+      setStage('confirm')
+    } catch (error) {
+      pushToast(readableError(error, '选择目录失败'), 'error')
+    } finally {
+      setChoosing(false)
+    }
+  }, [pushToast])
+
+  /** 一键搬回程序目录：复用同一套迁移四态与进度条，不另写流程。 */
+  const moveToPortable = useCallback(() => {
+    const portable = info?.portableDir ?? null
+    if (portable === null) return
+    setTarget(portable)
+    setProgress(null)
+    setResult(null)
+    setMigrationError(null)
+    setStage('confirm')
+  }, [info])
+
+  const startMigration = useCallback(async () => {
+    if (!target) return
+    setStage('migrating')
+    setProgress(null)
+    setMigrationError(null)
+    unsubRef.current?.()
+    try {
+      unsubRef.current = window.reader.data.onMigrationProgress((next) => setProgress(next))
+    } catch {
+      unsubRef.current = null
+    }
+    try {
+      const migrated = await window.reader.data.migrate(target)
+      if (migrated.ok) {
+        setResult(migrated)
+        setPendingRestart(true)
+        setStage('done')
+      } else {
+        setMigrationError(migrated.warnings[0] ?? '迁移未完成，请检查目标目录是否可写后重试')
+        setStage('failed')
+      }
+    } catch (error) {
+      setMigrationError(readableError(error, '迁移失败'))
+      setStage('failed')
+    } finally {
+      unsubRef.current?.()
+      unsubRef.current = null
+    }
+  }, [target])
+
+  const relaunch = useCallback(async () => {
+    try {
+      await window.reader.data.relaunch()
+    } catch (error) {
+      pushToast(readableError(error, '重启失败，请手动关闭再打开应用'), 'error')
+    }
+  }, [pushToast])
+
+  const closeDialog = useCallback(() => {
+    if (stage === 'migrating') return
+    setStage('idle')
+    setTarget(null)
+  }, [stage])
+
+  const progressPercent = progress
+    ? progress.totalFiles > 0
+      ? Math.round((progress.copiedFiles / progress.totalFiles) * 100)
+      : progress.totalBytes > 0
+        ? Math.round((progress.copiedBytes / progress.totalBytes) * 100)
+        : 0
+    : 0
+
+  const legacyDir = info?.migratedFrom ?? null
+  // 环境变量优先级最高，迁移写了指针也压不过它 —— 按钮直接不给，避免用户白点一次
+  const envLocked = info?.source === 'env'
+  const canMoveToPortable =
+    info !== null && !envLocked && info.portableDir !== null && !samePathLike(info.dataDir, info.portableDir)
+
+  return (
+    <section className="mt-8">
+      <div className="flex items-baseline justify-between px-1">
+        <h2 className="text-[11px] font-semibold uppercase tracking-[0.12em] text-ink-300">
+          本地数据
+        </h2>
+        {pendingRestart ? (
+          <span className="rounded-full bg-amber-50 px-2 py-[2px] text-[10.5px] text-amber-600">
+            重启后生效
+          </span>
+        ) : null}
+      </div>
+
+      <div className="mt-2 rounded-xl2 border border-white/70 bg-white/70 p-5 shadow-card backdrop-blur-sm">
+        {loadingInfo ? (
+          <InfoSkeleton />
+        ) : infoError ? (
+          <div className="flex items-center justify-between gap-3">
+            <p className="text-[12.5px] leading-relaxed text-ink-500">{infoError}</p>
+            <button
+              type="button"
+              onClick={() => void loadInfo()}
+              className="flex h-8 shrink-0 items-center gap-1 rounded-full border border-ink-100 px-3 text-[12px] text-ink-500 transition-colors hover:text-ink-900"
+            >
+              <RefreshIcon size={12} />
+              重试
+            </button>
+          </div>
+        ) : info ? (
+          <>
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex min-w-0 items-center gap-2">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent">
+                  <FolderIcon size={15} />
+                </span>
+                <div className="min-w-0">
+                  <p className="flex items-center gap-1.5 text-[13px] font-medium text-ink-900">
+                    数据位置
+                    <span className="inline-flex items-center gap-1 rounded-full bg-paper-100 px-1.5 py-[1px] text-[10px] font-normal text-ink-500">
+                      <InfoIcon size={10} />
+                      {locationBadge(info)}
+                    </span>
+                  </p>
+                </div>
+              </div>
+              <div className="flex shrink-0 items-center gap-2">
+                {canMoveToPortable ? (
+                  <button
+                    type="button"
+                    onClick={moveToPortable}
+                    disabled={choosing}
+                    title={info.portableDir ?? undefined}
+                    className="h-8 shrink-0 rounded-full border border-ink-100 px-3 text-[12px] text-ink-500 transition-colors hover:bg-paper-100 hover:text-ink-900 disabled:opacity-50"
+                  >
+                    搬到程序目录
+                  </button>
+                ) : null}
+                {envLocked ? null : (
+                  <button
+                    type="button"
+                    onClick={() => void chooseLocation()}
+                    disabled={choosing}
+                    className="h-8 shrink-0 rounded-full border border-ink-100 px-3 text-[12px] text-ink-500 transition-colors hover:text-ink-900 disabled:opacity-50"
+                  >
+                    {choosing ? '选择中…' : '更改数据位置'}
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <PathRow path={info.dataDir} onCopy={(path) => void copyPath(path)} />
+
+            <p className="mt-3 text-[12px] leading-relaxed text-ink-500">
+              总计 {formatBytes(info.totalBytes)} · 封面 {info.coverCount} 张（
+              {formatBytes(info.coverBytes)}） · 书目 {info.bookCount} 本 / 源 {info.sourceCount} 个
+            </p>
+
+            {info.warning ? (
+              <p className="mt-1 flex items-start gap-1 text-[11px] leading-relaxed text-amber-600">
+                <InfoIcon size={11} className="mt-[2px] shrink-0" />
+                <span className="min-w-0 break-words">{info.warning}</span>
+              </p>
+            ) : null}
+
+            <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-ink-100/70 pt-3">
+              <span className="font-mono text-[11.5px] text-ink-700">
+                library.json · schema v{info.schemaVersion}
+              </span>
+              <span className="inline-flex items-center gap-1 rounded-full bg-paper-100 px-2 py-[2px] text-[10.5px] text-ink-500">
+                <InfoIcon size={11} />
+                JSON 快照（非 SQLite）
+              </span>
+            </div>
+
+            <p className="mt-2 flex items-baseline gap-1 text-[11px] leading-relaxed text-ink-400">
+              <span className="shrink-0">指针文件（记录数据位置，迁移时只改它）：</span>
+              <span className="min-w-0 flex-1 truncate font-mono text-ink-500" title={info.configPath}>
+                {info.configPath}
+              </span>
+            </p>
+
+            <p className="mt-2 text-[11px] leading-relaxed text-ink-400">
+              {'数据默认就放在程序目录下的 '}
+              <span className="font-mono text-ink-500">{info.portableDir ?? info.defaultDir}</span>
+              {envLocked
+                ? '。想换位置要先清掉环境变量（见下方说明），或者直接改指针文件里的 '
+                : `。想换位置有两种办法：点上面的按钮选一个新目录${canMoveToPortable ? '或搬回程序目录' : ''}；也可以直接用记事本改指针文件里的 `}
+              <span className="font-mono text-ink-500">dataDir</span>
+              {'，重启后生效。'}
+            </p>
+            {envLocked ? (
+              <p className="mt-1 text-[11px] leading-relaxed text-amber-600">
+                {'当前由环境变量 '}
+                <span className="font-mono">LUMENPRISM_DATA_DIR</span>
+                {' 指定，优先级高于指针文件；清掉该变量后才会回到「程序目录 / 指针文件」的规则。'}
+              </p>
+            ) : null}
+
+            {legacyDir ? (
+              <div className="mt-3 rounded-xl bg-paper-100/60 px-3 py-2">
+                <p className="text-[11px] leading-relaxed text-ink-500">
+                  旧数据仍保留在 <span className="text-ink-700">{truncateMiddle(legacyDir, 60)}</span>
+                  ，确认新位置可用后可手动清理。
+                </p>
+                <button
+                  type="button"
+                  onClick={() => void copyPath(legacyDir)}
+                  className="mt-1 text-[11px] text-accent transition-opacity hover:opacity-70"
+                >
+                  复制路径
+                </button>
+              </div>
+            ) : null}
+
+            {pendingRestart ? (
+              <p className="mt-3 flex items-center gap-1.5 text-[11.5px] leading-relaxed text-amber-600">
+                <InfoIcon size={12} />
+                数据已复制到新目录，重启应用后生效。
+              </p>
+            ) : null}
+          </>
+        ) : null}
+      </div>
+
+      <AnimatePresence>
+        {stage !== 'idle' ? (
+          <motion.div
+            key="data-dialog"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.2 }}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-ink-900/25 px-6 backdrop-blur-[2px]"
+            onClick={() => {
+              if (stage !== 'migrating') closeDialog()
+            }}
+          >
+            <motion.div
+              initial={{ opacity: 0, y: 10, scale: 0.98 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 6, scale: 0.98 }}
+              transition={{ duration: 0.28, ease: EASE }}
+              onClick={(event) => event.stopPropagation()}
+              className="w-full max-w-[420px] rounded-xl3 border border-white/70 bg-white/95 p-5 shadow-lift backdrop-blur-xl"
+            >
+              {stage === 'confirm' ? (
+                <>
+                  <h3 className="text-[16px] font-semibold tracking-tight text-ink-900">
+                    更改数据位置
+                  </h3>
+                  <p className="mt-2 text-[12.5px] leading-relaxed text-ink-500">
+                    将把书目索引与封面复制到新目录，旧目录不会被删除；完成后需要重启应用才会生效。
+                  </p>
+                  {target ? (
+                    <div className="mt-3 rounded-xl bg-paper-100/70 px-3 py-2">
+                      <p className="text-[10.5px] uppercase tracking-[0.08em] text-ink-300">
+                        目标位置
+                      </p>
+                      <p className="mt-1 break-all font-mono text-[11.5px] leading-relaxed text-ink-700">
+                        {target}
+                      </p>
+                    </div>
+                  ) : null}
+                  <p className="mt-2 text-[11.5px] text-ink-300">
+                    预计复制约 {formatBytes(info?.totalBytes ?? 0)}（按当前数据总量估算）
+                  </p>
+                  <div className="mt-5 flex justify-end gap-2">
+                    <button
+                      type="button"
+                      onClick={closeDialog}
+                      className="h-9 rounded-full px-4 text-[12.5px] font-medium text-ink-500 transition-colors hover:bg-paper-100 hover:text-ink-900"
+                    >
+                      取消
+                    </button>
+                    <ShimmerButton tone="dark" size="sm" onClick={() => void startMigration()}>
+                      开始迁移
+                    </ShimmerButton>
+                  </div>
+                </>
+              ) : null}
+
+              {stage === 'migrating' ? (
+                <>
+                  <h3 className="text-[16px] font-semibold tracking-tight text-ink-900">
+                    {progress ? PHASE_LABEL[progress.phase] : '正在迁移数据'}
+                  </h3>
+                  <p className="mt-2 text-[12.5px] leading-relaxed text-ink-500">
+                    正在把数据复制到新目录，请勿关闭应用。
+                  </p>
+
+                  <div className="mt-4">
+                    <div className="flex items-center justify-between text-[11px] text-ink-300">
+                      <span className="tabular-nums">
+                        {progress
+                          ? `${progress.copiedFiles} / ${progress.totalFiles} 个文件`
+                          : '准备中…'}
+                      </span>
+                      <span className="tabular-nums">{progressPercent}%</span>
+                    </div>
+                    <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-paper-200">
+                      <div
+                        className="h-full rounded-full bg-accent transition-[width] duration-300"
+                        style={{ width: `${Math.max(2, progressPercent)}%` }}
+                      />
+                    </div>
+                    {progress?.currentFile ? (
+                      <p className="mt-1.5 truncate font-mono text-[10.5px] text-ink-300">
+                        {truncateMiddle(progress.currentFile, 56)}
+                      </p>
+                    ) : null}
+                  </div>
+
+                  <div className="mt-5 flex justify-end">
+                    <button
+                      type="button"
+                      disabled
+                      className="h-9 cursor-not-allowed rounded-full px-4 text-[12.5px] font-medium text-ink-300"
+                    >
+                      迁移中…
+                    </button>
+                  </div>
+                </>
+              ) : null}
+
+              {stage === 'done' && result ? (
+                <>
+                  <div className="flex items-center gap-2">
+                    <span className="flex h-8 w-8 items-center justify-center rounded-full bg-emerald-50 text-emerald-500">
+                      <CheckIcon size={16} />
+                    </span>
+                    <h3 className="text-[16px] font-semibold tracking-tight text-ink-900">
+                      迁移完成
+                    </h3>
+                  </div>
+                  <p className="mt-2 text-[12.5px] leading-relaxed text-ink-500">
+                    数据已复制到新位置，重启应用后生效。旧目录中的文件仍然保留，可自行清理。
+                  </p>
+                  <div className="mt-3 rounded-xl bg-paper-100/70 px-3 py-2">
+                    <p className="text-[10.5px] uppercase tracking-[0.08em] text-ink-300">
+                      新数据位置
+                    </p>
+                    <p className="mt-1 break-all font-mono text-[11.5px] leading-relaxed text-ink-700">
+                      {result.dataDir}
+                    </p>
+                  </div>
+                  {result.warnings.length > 0 ? (
+                    <p className="mt-2 text-[11px] leading-relaxed text-amber-600">
+                      {result.warnings[0]}
+                    </p>
+                  ) : null}
+                  <div className="mt-5 flex justify-end gap-2">
+                    <button
+                      type="button"
+                      onClick={closeDialog}
+                      className="h-9 rounded-full px-4 text-[12.5px] font-medium text-ink-500 transition-colors hover:bg-paper-100 hover:text-ink-900"
+                    >
+                      稍后
+                    </button>
+                    <ShimmerButton tone="dark" size="sm" onClick={() => void relaunch()}>
+                      立即重启
+                    </ShimmerButton>
+                  </div>
+                </>
+              ) : null}
+
+              {stage === 'failed' ? (
+                <>
+                  <h3 className="text-[16px] font-semibold tracking-tight text-ink-900">
+                    迁移未完成
+                  </h3>
+                  <p className="mt-2 break-words text-[12.5px] leading-relaxed text-ink-500">
+                    {migrationError ?? '未知错误'}
+                  </p>
+                  <p className="mt-2 text-[11.5px] leading-relaxed text-ink-300">
+                    当前数据仍在原位置，可以换一个目录后重试。
+                  </p>
+                  <div className="mt-5 flex justify-end gap-2">
+                    <button
+                      type="button"
+                      onClick={closeDialog}
+                      className="h-9 rounded-full px-4 text-[12.5px] font-medium text-ink-500 transition-colors hover:bg-paper-100 hover:text-ink-900"
+                    >
+                      关闭
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void chooseLocation()}
+                      disabled={choosing}
+                      className="h-9 rounded-full border border-ink-100 px-4 text-[12.5px] font-medium text-ink-700 transition-colors hover:bg-paper-100 disabled:opacity-50"
+                    >
+                      换一个目录
+                    </button>
+                    <ShimmerButton tone="dark" size="sm" onClick={() => void startMigration()}>
+                      重试
+                    </ShimmerButton>
+                  </div>
+                </>
+              ) : null}
+            </motion.div>
+          </motion.div>
+        ) : null}
+      </AnimatePresence>
+    </section>
+  )
+}

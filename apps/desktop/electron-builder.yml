@@ -1,0 +1,61 @@
+# electron-builder 打包配置（Windows）
+#
+# 关键取舍：
+#  - productName / executableName 用 ASCII（Lumenprism）：exe 文件名带中文会在 cmd、
+#    快捷方式、CI 路径里各处翻车，中文只出现在窗口标题、快捷方式名与安装包显示名上。
+#  - @reader/core 已被 electron-vite 打进 out/main/index.js，功能上不需要 node_modules；
+#    但 electron-builder 会自动带上生产依赖（core 的 TS 源码 + fflate），这点冗余无害，
+#    不做额外排除，保持配置最简。
+#  - renderer 侧 pdfjs 的 worker 是静态资源，产物在 out/renderer/assets/pdf.worker.*.mjs，
+#    被 out/**/* 覆盖，无需额外配置 asarUnpack。
+#  - 内置插件必须**放在 asar 外**（extraResources → resources/plugins）：
+#    插件入口 .cjs 由主进程的 vm 直接读源码编译，运行时的设置与处理缓存也要写进插件目录
+#    （播种到数据目录后再写）。asar 里的路径对 fs 读是只读且形态特殊，摊在 resources 下最省事。
+appId: com.lumenprism.reader
+productName: Lumenprism
+executableName: Lumenprism
+directories:
+  output: ../../dist
+  buildResources: ../../build
+files:
+  - out/**/*
+  - package.json
+# 内置插件：装到 <安装目录>/resources/plugins，主进程首次启动时会播种到数据目录的 plugins/ 下
+extraResources:
+  - from: resources/plugins
+    to: plugins
+asar: true
+# ── Electron Fuses（二进制级开关）────────────────────────────────────────
+# runAsNode: false —— 关掉 ELECTRON_RUN_AS_NODE 后门。
+#
+# 为什么必须关：Electron 对这个变量做的是**存在性检查**，
+# 只要它在环境里存在（哪怕是空字符串），Electron 就以纯 Node 模式启动：
+# 应用不显示窗口、进程秒退、退出码 0、无任何日志。
+# 用户的系统环境里若残留 ELECTRON_RUN_AS_NODE=1，双击 exe 就是「一点就没」，
+# 而且没有任何报错可查 —— 这类故障极难定位。
+#
+# 关掉之后，Electron 会忽略这个变量，双击 exe 永远正常启动。
+# 代价：不能再用 ELECTRON_RUN_AS_NODE 把 Electron 当纯 Node 用 ——
+# 本项目本来就不这么用（只用于让 electron-vite 启动开发宿主）。
+electronFuses:
+  runAsNode: false
+  # 同样危险：NODE_OPTIONS 会被注入到主进程，等于给了任意代码执行的口子。
+  enableNodeOptionsEnvironmentVariable: false
+  # 禁止 --inspect 类调试参数，避免被附加调试。
+  enableNodeCliInspectArguments: false
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+    - target: portable
+      arch: [x64]
+  artifactName: ${productName}-${version}-${arch}.${ext}
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  shortcutName: 棱光阅读
+  deleteAppDataOnUninstall: false
+  artifactName: ${productName}-${version}-setup.${ext}
+portable:
+  artifactName: ${productName}-${version}-portable.${ext}

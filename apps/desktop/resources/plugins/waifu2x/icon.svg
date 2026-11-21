@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32" role="img" aria-label="waifu2x">
+  <!-- 棱光主色（紫/靛）+ 一个"放大"的棱镜：外框是页面，内框是放大后的页面，右上角点是增强高光 -->
+  <rect x="1" y="1" width="30" height="30" rx="8" fill="#4c3b8f"/>
+  <rect x="6" y="8" width="12" height="16" rx="2" fill="#c7bff5" opacity="0.55"/>
+  <rect x="13" y="6" width="13" height="17" rx="2" fill="#f4f1ff"/>
+  <path d="M16.5 17.5 L19.5 14 L22.5 17.5" fill="none" stroke="#6d5bd0" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M19.5 14 L19.5 20.5" fill="none" stroke="#6d5bd0" stroke-width="1.8" stroke-linecap="round"/>
+  <circle cx="24.5" cy="9.5" r="2" fill="#f5c86b"/>
+</svg>

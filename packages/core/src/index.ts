@@ -1,0 +1,28 @@
+/**
+ * @reader/core 公共出口。
+ * 结构即契约：main / renderer / 未来的 RN 端都只从 '`@reader/core`' 导入。
+ */
+export * from './types'
+export * from './provider'
+export * from './util/natural'
+export * from './util/progress'
+export * from './util/readingLimits'
+export * from './util/autoRead'
+export * from './util/shelfSort'
+export * from './util/shelfLayout'
+export * from './util/folderCovers'
+export * from './util/readingOrder'
+export * from './util/readerDirection'
+export * from './util/recursiveDelete'
+export * from './archive/zipDirectory'
+export * from './mobi'
+export * from './sources/zipPageSource'
+export * from './sources/folderPageSource'
+export * from './sources/epubPageSource'
+export * from './sources/mobiPageSource'
+export * from './classify/bookClassifier'
+export * from './image/enhance'
+export * from './viewer/viewerKernel'
+export * from './novel/types'
+export * from './novel/openNovel'
+export * from './novel/epubPackage'

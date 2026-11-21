@@ -1,0 +1,47 @@
+{
+  "name": "@lumenprism/desktop",
+  "version": "0.1.0",
+  "private": true,
+  "main": "./out/main/index.js",
+  "scripts": {
+    "dev": "electron-vite dev",
+    "build": "electron-vite build",
+    "preview": "electron-vite preview",
+    "dist": "electron-builder --config electron-builder.yml --win --x64",
+    "dist:dir": "electron-builder --config electron-builder.yml --dir",
+    "typecheck": "tsc -p tsconfig.node.json --noEmit && tsc -p tsconfig.web.json --noEmit"
+  },
+  "dependencies": {
+    "@marsaud/smb2": "^0.18.0",
+    "@reader/core": "*",
+    "basic-ftp": "^6.2.6",
+    "webdav": "^5.11.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/typography": "^0.5.15",
+    "@tanstack/react-virtual": "^3.10.8",
+    "@types/node": "^22.7.4",
+    "@types/react": "^18.3.11",
+    "@types/react-dom": "^18.3.0",
+    "@vitejs/plugin-react": "^4.3.2",
+    "autoprefixer": "^10.4.20",
+    "class-variance-authority": "^0.7.0",
+    "clsx": "^2.1.1",
+    "electron": "33.4.11",
+    "electron-builder": "^26.18.0",
+    "electron-vite": "^2.3.0",
+    "framer-motion": "^11.11.1",
+    "pdfjs-dist": "^4.7.76",
+    "postcss": "^8.4.47",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "tailwind-merge": "^2.5.3",
+    "tailwindcss": "^3.4.13",
+    "tailwindcss-animate": "^1.0.7",
+    "typescript": "^5.6.2",
+    "vite": "^5.4.8",
+    "zustand": "^4.5.5"
+  },
+  "description": "Lumenprism desktop host (Electron + React)",
+  "author": "Lumenprism"
+}

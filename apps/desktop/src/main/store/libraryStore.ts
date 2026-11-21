@@ -1,0 +1,1259 @@
+/**
+ * 书库持久化 —— JSON 快照（schema v3）。
+ *
+ * 为什么还不换 SQLite：
+ *  - 4214 本书的 library.json 约 4 MiB，读盘 + 解析 ~30 ms，远没到需要索引引擎的量级；
+ *  - JSON 单文件是「迁移」最省心的形态：复制两个文件就是完整备份，换盘/换机零工具；
+ *  - SQLite 在 Electron 里要么依赖 Node 22 的 node:sqlite，要么给 better-sqlite3
+ *    按 ABI 重编译 —— 这是「只在用户机器上炸」的那类风险，收益却只是查询快一点。
+ *  换库触发条件写在 docs/STORAGE.md（>2 万本 / 需要多进程写 / 单次筛选可感知卡顿）。
+ *
+ * v3 的关键拆分：**阅读进度单独存 progress.json**。
+ * 翻页进度是高频写（滚动时每 800 ms 一次），如果和书目混在一个文件里，
+ * 就会每秒重写整个 4 MiB 快照。拆开后：
+ *  - library.json 只在「扫描 / 改判 / 改标签作者系列」时写；
+ *  - progress.json 只有几百 KB，随便写。
+ *
+ * 可靠性要点（沿用 v2）：
+ *  - 写入先落 `.tmp` 再 rename，进程被杀不会留下半个 JSON。
+ *  - 150 ms 防抖合并高频写。
+ *  - 启动读到坏档不静默丢弃：备份成 library.corrupt-<ts>.json 后空库启动。
+ *  - 封面路径落盘时写成「相对数据根」的形式，数据目录一挪不会集体失效。
+ */
+
+import { createHash } from 'node:crypto'
+import * as fs from 'node:fs'
+import * as path from 'node:path'
+import type {
+  BookItem,
+  BookKind,
+  BookMetaPatch,
+  BookProgress,
+  Collection,
+  CollectionRule,
+  SourceRecord,
+  TagNode,
+} from '@reader/core'
+import { natCompare } from '@reader/core'
+
+const SNAPSHOT_VERSION = 6
+const PROGRESS_VERSION = 1
+const SAVE_DEBOUNCE_MS = 150
+const PROGRESS_DEBOUNCE_MS = 400
+const PROGRESS_FILE = 'progress.json'
+const COVERS_DIR_NAME = 'covers'
+const MAX_TAGS_PER_BOOK = 12
+const MAX_TAG_LENGTH = 24
+const MAX_AUTHOR_LENGTH = 80
+const MAX_SERIES_LENGTH = 80
+const MAX_TAG_DEPTH = 4
+const MAX_TAGS_TOTAL = 500
+const MAX_COLLECTIONS_TOTAL = 200
+const MAX_COLLECTION_MEMBERS = 5000
+const MAX_COLLECTION_NAME_LENGTH = 60
+
+interface LibrarySnapshot {
+  version: number
+  sources: SourceRecord[]
+  books: BookItem[]
+  overrides: Record<string, BookKind>
+  /** 用户手改的标签 / 作者 / 系列：与 overrides 同理，扫描器不得覆盖 */
+  meta: Record<string, BookMetaPatch>
+  /** 多级标签树：parentId 串成层级，null 为顶级 */
+  tags: TagNode[]
+  /** 合集：手动挑的书或按规则自动收集的书 */
+  collections: Collection[]
+}
+
+interface ProgressFile {
+  version: number
+  entries: Record<string, BookProgress>
+}
+
+function emptySnapshot(): LibrarySnapshot {
+  return {
+    version: SNAPSHOT_VERSION,
+    sources: [],
+    books: [],
+    overrides: {},
+    meta: {},
+    tags: [],
+    collections: [],
+  }
+}
+
+/** 书 id：sourceId + relPath 的稳定哈希。同一路径重复扫描必须得到同一 id。 */
+export function bookIdFor(sourceId: string, relPath: string): string {
+  return createHash('sha1').update(`${sourceId}:${relPath}`, 'utf8').digest('hex').slice(0, 16)
+}
+
+export function sourceIdFor(kind: string, absolutePath: string): string {
+  // Windows 大小写不敏感：统一小写，避免同一目录挂两次
+  const seed = `${kind}:${absolutePath.replace(/\\/g, '/').toLowerCase()}`
+  return createHash('sha1').update(seed, 'utf8').digest('hex').slice(0, 12)
+}
+
+function cloneBook(book: BookItem): BookItem {
+  return {
+    ...book,
+    evidence: [...book.evidence],
+    tags: [...book.tags],
+    progress: book.progress === null ? null : { ...book.progress },
+  }
+}
+
+function groupPathOf(relPath: string): string {
+  const normalized = relPath.replace(/\\/g, '/')
+  const slash = normalized.lastIndexOf('/')
+  return slash <= 0 ? '' : normalized.slice(0, slash)
+}
+
+/** 标签清洗：去空白、去重、限长限量；顺序按用户输入保留。 */
+function normalizeTags(input: unknown): string[] {
+  if (!Array.isArray(input)) return []
+  const out: string[] = []
+  const seen = new Set<string>()
+  for (const raw of input) {
+    if (typeof raw !== 'string') continue
+    const tag = raw.replace(/[\r\n\t]/g, ' ').trim().slice(0, MAX_TAG_LENGTH)
+    if (tag.length === 0) continue
+    const key = tag.toLowerCase()
+    if (seen.has(key)) continue
+    seen.add(key)
+    out.push(tag)
+    if (out.length >= MAX_TAGS_PER_BOOK) break
+  }
+  return out
+}
+
+function normalizeOptionalText(input: unknown, maxLength: number): string | null {
+  if (typeof input !== 'string') return null
+  const text = input.replace(/[\r\n\t]/g, ' ').trim().slice(0, maxLength)
+  return text.length === 0 ? null : text
+}
+
+function normalizeSeriesIndex(input: unknown): number | null {
+  if (typeof input !== 'number' || !Number.isFinite(input)) return null
+  const value = Math.trunc(input)
+  return value >= 0 ? value : null
+}
+
+/**
+ * 标签节点清洗。
+ *
+ * 标签树的约束比字段多：
+ *  - id 必须非空且唯一（重复的会让「按标签筛选」漏书）；
+ *  - name 非空、限长；
+ *  - parentId 必须指向存在的节点，否则会被当成顶级（避免出现指向幽灵的环）。
+ */
+function sanitizeTags(raw: unknown): TagNode[] {
+  if (!Array.isArray(raw)) return []
+  const out: TagNode[] = []
+  const seen = new Set<string>()
+  for (const item of raw) {
+    if (!isPlainObject(item)) continue
+    const id = typeof item['id'] === 'string' ? item['id'].trim() : ''
+    if (id.length === 0 || id.length > 64) continue
+    if (seen.has(id)) continue
+    const name = typeof item['name'] === 'string' ? item['name'].replace(/[\r\n\t]/g, ' ').trim() : ''
+    if (name.length === 0) continue
+    const createdAt = Number.isFinite(Number(item['createdAt'])) ? Number(item['createdAt']) : 0
+    out.push({
+      id,
+      name: name.slice(0, MAX_TAG_LENGTH),
+      parentId: typeof item['parentId'] === 'string' ? item['parentId'] : null,
+      createdAt,
+    })
+    seen.add(id)
+    if (out.length >= MAX_TAGS_TOTAL) break
+  }
+  return out
+}
+
+/** 合集规则清洗：只认白名单 kind，非法值退成 null（视为手动合集）。 */
+function sanitizeRule(raw: unknown): CollectionRule | null {
+  if (!isPlainObject(raw)) return null
+  const kind = raw['kind']
+  const value = raw['value']
+  if (typeof value !== 'string') return null
+  if (kind === 'kind' && (value === 'comic' || value === 'novel' || value === 'unsupported')) {
+    return { kind: 'kind', value }
+  }
+  if (kind === 'tag' || kind === 'source' || kind === 'series') {
+    return { kind, value }
+  }
+  return null
+}
+
+function sanitizeCollections(raw: unknown): Collection[] {
+  if (!Array.isArray(raw)) return []
+  const out: Collection[] = []
+  const seen = new Set<string>()
+  for (const item of raw) {
+    if (!isPlainObject(item)) continue
+    const id = typeof item['id'] === 'string' ? item['id'].trim() : ''
+    if (id.length === 0 || id.length > 64 || seen.has(id)) continue
+    const name = typeof item['name'] === 'string' ? item['name'].replace(/[\r\n\t]/g, ' ').trim() : ''
+    if (name.length === 0) continue
+    const bookIds = Array.isArray(item['bookIds'])
+      ? [...new Set((item['bookIds'] as unknown[]).filter((v): v is string => typeof v === 'string'))].slice(
+          0,
+          MAX_COLLECTION_MEMBERS,
+        )
+      : []
+    const createdAt = Number.isFinite(Number(item['createdAt'])) ? Number(item['createdAt']) : 0
+    const updatedAt = Number.isFinite(Number(item['updatedAt'])) ? Number(item['updatedAt']) : createdAt
+    out.push({
+      id,
+      name: name.slice(0, MAX_COLLECTION_NAME_LENGTH),
+      description:
+        typeof item['description'] === 'string' && item['description'].trim().length > 0
+          ? item['description'].trim().slice(0, MAX_COLLECTION_NAME_LENGTH * 3)
+          : null,
+      bookIds,
+      rule: sanitizeRule(item['rule']),
+      createdAt,
+      updatedAt,
+    })
+    seen.add(id)
+    if (out.length >= MAX_COLLECTIONS_TOTAL) break
+  }
+  return out
+}
+
+/**
+ * 老快照（v2 及以前）没有 groupPath / tags / author / series 字段。
+ * 这里统一补齐，而不是在每个用到的地方判空 —— 缺字段的 BookItem 一旦流到
+ * 渲染层就会变成「undefined 参与排序」的隐性 bug。
+ *
+ * v6 起多了一个 `coverAspect`（封面宽高比，REQ-18）：v5 及更早的快照没有它，
+ * 补成 `null`（= 已知但拿不到，界面回退 2:3）。**必须补成 null 而不是留
+ * undefined**：undefined 在 JSON 里会整个字段消失，读回来还是 undefined，
+ * 「没有这个字段」和「这个字段是 null」永远分不清。
+ */
+function normalizeBook(raw: BookItem): BookItem {
+  const relPath = typeof raw.relPath === 'string' ? raw.relPath : ''
+  const groupPath = typeof raw.groupPath === 'string' ? raw.groupPath : groupPathOf(relPath)
+  const segments = groupPath === '' ? [] : groupPath.split('/')
+  const lastSegment = segments.length === 0 ? null : segments[segments.length - 1] ?? null
+  const rawAspect = raw.coverAspect
+  return {
+    ...raw,
+    relPath,
+    groupPath,
+    tags: normalizeTags(raw.tags),
+    tagIds: Array.isArray(raw.tagIds)
+      ? [...new Set((raw.tagIds as unknown[]).filter((v): v is string => typeof v === 'string'))].slice(
+          0,
+          MAX_TAGS_PER_BOOK,
+        )
+      : [],
+    author: normalizeOptionalText(raw.author, MAX_AUTHOR_LENGTH),
+    series:
+      typeof raw.series === 'string'
+        ? normalizeOptionalText(raw.series, MAX_SERIES_LENGTH)
+        : lastSegment,
+    seriesIndex: normalizeSeriesIndex(raw.seriesIndex),
+    coverAspect:
+      typeof rawAspect === 'number' && Number.isFinite(rawAspect) && rawAspect > 0 ? rawAspect : null,
+  }
+}
+
+/**
+ * 书架默认顺序：最近读过的在前，未读的排在后面；
+ * 同组内按 relPath 自然序（「第02话」不会跑到「第01话」前面）。
+ * 顺序不依赖扫描插入顺序 —— 并发扫描的完成顺序对结果没有任何影响。
+ */
+function compareForShelf(left: BookItem, right: BookItem): number {
+  const leftRecent = left.progress === null ? -1 : left.progress.updatedAt
+  const rightRecent = right.progress === null ? -1 : right.progress.updatedAt
+  if (leftRecent !== rightRecent) return rightRecent - leftRecent
+  return natCompare(left.relPath, right.relPath)
+}
+
+function clampPermille(value: number): number {
+  if (!Number.isFinite(value)) return 0
+  const rounded = Math.round(value)
+  if (rounded < 0) return 0
+  if (rounded > 1000) return 1000
+  return rounded
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function isBookKind(value: unknown): value is BookKind {
+  return value === 'comic' || value === 'novel' || value === 'unsupported'
+}
+
+/** 只做必要校验：宁可放过形状可疑的单条，也不要因为一条脏数据丢整库。 */
+function sanitizeSnapshot(raw: unknown): LibrarySnapshot | null {
+  if (!isPlainObject(raw)) return null
+  const sources = Array.isArray(raw['sources']) ? (raw['sources'] as SourceRecord[]) : []
+  const rawBooks = Array.isArray(raw['books']) ? (raw['books'] as BookItem[]) : []
+  const rawOverrides = raw['overrides']
+  const overrides: Record<string, BookKind> = {}
+  if (isPlainObject(rawOverrides)) {
+    for (const [key, value] of Object.entries(rawOverrides)) {
+      if (isBookKind(value)) overrides[key] = value
+    }
+  }
+  const meta: Record<string, BookMetaPatch> = {}
+  if (isPlainObject(raw['meta'])) {
+    for (const [key, value] of Object.entries(raw['meta'] as Record<string, unknown>)) {
+      if (!isPlainObject(value)) continue
+      const patch: BookMetaPatch = {}
+      if ('tags' in value) patch.tags = normalizeTags(value['tags'])
+      if ('tagIds' in value && Array.isArray(value['tagIds'])) {
+        patch.tagIds = [
+          ...new Set((value['tagIds'] as unknown[]).filter((v): v is string => typeof v === 'string')),
+        ].slice(0, MAX_TAGS_PER_BOOK)
+      }
+      if ('author' in value) patch.author = normalizeOptionalText(value['author'], MAX_AUTHOR_LENGTH)
+      if ('series' in value) patch.series = normalizeOptionalText(value['series'], MAX_SERIES_LENGTH)
+      if ('seriesIndex' in value) patch.seriesIndex = normalizeSeriesIndex(value['seriesIndex'])
+      if (Object.keys(patch).length > 0) meta[key] = patch
+    }
+  }
+  const rawVersion = raw['version']
+  const tags = sanitizeTags(raw['tags'])
+  const tagIds = new Set(tags.map((tag) => tag.id))
+  // parentId 指向不存在节点的标签降级为顶级：宁可少一层，也不留一条断链
+  for (const tag of tags) {
+    if (tag.parentId !== null && !tagIds.has(tag.parentId)) tag.parentId = null
+  }
+  return {
+    // 缺失版本号的是 S0 之前的快照，按 v1 处理
+    version: typeof rawVersion === 'number' && Number.isFinite(rawVersion) ? Math.trunc(rawVersion) : 1,
+    sources: sources.filter((item) => isPlainObject(item) && typeof item['id'] === 'string'),
+    books: rawBooks
+      .filter((item) => isPlainObject(item) && typeof item['id'] === 'string')
+      .map(normalizeBook),
+    overrides,
+    meta,
+    tags,
+    collections: sanitizeCollections(raw['collections']),
+  }
+}
+
+export class LibraryStore {
+  private readonly filePath: string
+  private readonly tempPath: string
+  private readonly progressPath: string
+  private readonly progressTempPath: string
+  private readonly dataDirPath: string
+  /**
+   * 封面路径的基准目录。
+   *
+   * 封面是**缓存**，归 cacheRoot 管，不跟数据根走 —— 用户可能把几千张
+   * 缩略图放到 SSD 上，而书库留在机械盘。快照里存的仍是相对路径
+   * （`covers/xxx.jpg`），只是解析基准从数据根换成了缓存根。
+   */
+  private readonly coverBaseDir: string
+  private state: LibrarySnapshot = emptySnapshot()
+  private saveTimer: NodeJS.Timeout | null = null
+  private progressTimer: NodeJS.Timeout | null = null
+  /** 启动期是否发生过损坏恢复，UI 可据此提示用户 */
+  readonly recoveredFromCorrupt: boolean = false
+  private corruptBackupPath: string | null = null
+  /**
+   * 自动合集的成员是否可能已过期。
+   *
+   * 设计要点：**写操作只置标志，读边界才重算**。
+   *  - 扫描一次 4214 本会调一次 `upsertBooks`，一次性入库 → 只置一次标志；
+   *  - 改名/移动在 fileOps 里连续两次写 → 两次置标志，但中间没有读 → 只算一次；
+   *  - 重算成本 1.438 ms（4214 本 × 10 合集），与目录统计同量级，不需要再加缓存层。
+   *
+   * 为什么不让写操作直接重算：`upsertBooks` 在扫描循环里被反复调用，
+   * 每批都重算就等于 N 次全库遍历 —— 这是架构 §4.15 明确否掉的做法。
+   */
+  private autoCollectionsDirty = false
+
+  constructor(dataDir: string, coverBaseDir?: string) {
+    this.dataDirPath = path.resolve(dataDir)
+    this.coverBaseDir = path.resolve(coverBaseDir ?? this.dataDirPath)
+    this.filePath = path.join(this.dataDirPath, 'library.json')
+    this.tempPath = `${this.filePath}.tmp`
+    this.progressPath = path.join(this.dataDirPath, PROGRESS_FILE)
+    this.progressTempPath = `${this.progressPath}.tmp`
+    this.recoveredFromCorrupt = this.load()
+  }
+
+  /** 数据根目录（library.json 就在这里） */
+  get dataDir(): string {
+    return this.dataDirPath
+  }
+
+  /** 当前快照版本；读入旧版本后会立即升级为 v3 */
+  get schemaVersion(): number {
+    return this.state.version
+  }
+
+  /** 绝对路径 → 快照里存的形式：缓存根内用相对路径，其余原样保留。 */
+  private toStored(absolute: string): string {
+    const resolved = path.resolve(absolute)
+    const relative = path.relative(this.coverBaseDir, resolved)
+    if (relative === '' || relative.startsWith('..') || path.isAbsolute(relative)) return resolved
+    return relative.split(path.sep).join('/')
+  }
+
+  /** 快照里的形式 → 绝对路径。手工配置的外部绝对路径原样返回。 */
+  private toRuntime(stored: string): string {
+    if (path.isAbsolute(stored)) return stored
+    return path.resolve(this.coverBaseDir, ...stored.split('/'))
+  }
+
+  /**
+   * v1 快照里的封面是旧数据根的绝对路径。如果同名的封面已经随数据迁移到了
+   * 新目录的 covers/ 下，就改指新位置，避免用户删掉旧目录后封面集体消失。
+   */
+  private remapMigratedCover(absolute: string): string {
+    if (absolute.startsWith(this.coverBaseDir + path.sep)) return absolute
+    const candidate = path.join(this.coverBaseDir, COVERS_DIR_NAME, path.basename(absolute))
+    try {
+      return fs.statSync(candidate).isFile() ? candidate : absolute
+    } catch {
+      return absolute
+    }
+  }
+
+  /** 读 progress.json。损坏时返回空表并留档，绝不因此拖垮启动。 */
+  private readProgressFile(): Map<string, BookProgress> {
+    const out = new Map<string, BookProgress>()
+    if (!fs.existsSync(this.progressPath)) return out
+    try {
+      const parsed = JSON.parse(fs.readFileSync(this.progressPath, 'utf8')) as unknown
+      if (!isPlainObject(parsed)) return out
+      const entries = parsed['entries']
+      if (!isPlainObject(entries)) return out
+      for (const [id, value] of Object.entries(entries)) {
+        if (!isPlainObject(value)) continue
+        const permille = clampPermille(Number(value['permille']))
+        const pageIndex = Number.isFinite(Number(value['pageIndex']))
+          ? Math.max(0, Math.trunc(Number(value['pageIndex'])))
+          : 0
+        const charOffset = Number.isFinite(Number(value['charOffset']))
+          ? Math.max(0, Math.trunc(Number(value['charOffset'])))
+          : 0
+        const updatedAt = Number.isFinite(Number(value['updatedAt']))
+          ? Number(value['updatedAt'])
+          : 0
+        out.set(id, { permille, pageIndex, charOffset, updatedAt })
+      }
+      return out
+    } catch (error) {
+      const stamp = new Date().toISOString().replace(/[:.]/g, '-')
+      try {
+        fs.copyFileSync(this.progressPath, path.join(this.dataDirPath, `progress.corrupt-${stamp}.json`))
+      } catch {
+        // 备份失败不影响启动
+      }
+      console.error('[library] 进度文件损坏，已忽略：', error)
+      return out
+    }
+  }
+
+  private load(): boolean {
+    if (!fs.existsSync(this.filePath)) return false
+    try {
+      const text = fs.readFileSync(this.filePath, 'utf8')
+      const parsed = JSON.parse(text) as unknown
+      const snapshot = sanitizeSnapshot(parsed)
+      if (snapshot === null) throw new Error('快照结构不是合法对象')
+
+      const fromVersion = snapshot.version
+      for (const book of snapshot.books) {
+        if (typeof book.coverPath !== 'string' || book.coverPath.length === 0) {
+          book.coverPath = null
+          continue
+        }
+        const runtime = this.toRuntime(book.coverPath)
+        book.coverPath = fromVersion < 2 ? this.remapMigratedCover(runtime) : runtime
+      }
+
+      // v3 起进度存在 progress.json；v2 及以前进度还嵌在每本书里
+      const progress = this.readProgressFile()
+      for (const book of snapshot.books) {
+        const sidecar = progress.get(book.id)
+        if (sidecar !== undefined) book.progress = sidecar
+      }
+
+      this.state = { ...snapshot, version: SNAPSHOT_VERSION }
+      if (fromVersion < SNAPSHOT_VERSION || !fs.existsSync(this.progressPath)) {
+        console.info(`[library] schema ${fromVersion} → ${SNAPSHOT_VERSION}`)
+        // 立刻按新 schema 落盘：封面转相对路径，进度搬进独立文件
+        this.saveNow()
+        this.saveProgressNow()
+      }
+      // 盘上的自动合集成员可能已经过期（规则改过 / 书被外部改动过）。
+      // 标脏而不是当场重算：启动路径上不做业务计算，交给第一次读边界。
+      // 注意必须放在上面的 saveNow 之后 —— 否则启动时会多写一次文件。
+      if (this.state.collections.some((collection) => collection.rule !== null)) {
+        this.markAutoCollectionsDirty()
+      }
+      return false
+    } catch (error) {
+      const stamp = new Date().toISOString().replace(/[:.]/g, '-')
+      const backup = path.join(path.dirname(this.filePath), `library.corrupt-${stamp}.json`)
+      try {
+        fs.copyFileSync(this.filePath, backup)
+        this.corruptBackupPath = backup
+      } catch {
+        // 备份失败也要继续启动，但绝不覆盖原文件之外的任何数据
+      }
+      this.state = emptySnapshot()
+      console.error('[library] 书库快照损坏，已备份并空库启动：', error)
+      return true
+    }
+  }
+
+  /** 损坏备份文件的路径，供 UI 提示「旧数据已保全」 */
+  get corruptBackup(): string | null {
+    return this.corruptBackupPath
+  }
+
+  private scheduleSave(): void {
+    if (this.saveTimer !== null) clearTimeout(this.saveTimer)
+    this.saveTimer = setTimeout(() => {
+      this.saveTimer = null
+      this.saveNow()
+    }, SAVE_DEBOUNCE_MS)
+    this.saveTimer.unref?.()
+  }
+
+  private saveNow(): void {
+    // 落盘前先保证自动合集是新鲜的：写进文件的快照不能带过期成员，
+    // 否则下一次启动读到的就是「上次算过、之后又改过书库」的陈旧结果。
+    this.ensureAutoCollectionsFresh()
+    // 落盘时才做绝对 → 相对的转换，内存里始终是绝对路径。
+    // 进度不在主库里：它有自己的文件，否则每翻一页就要重写整个书库。
+    const booksOut = this.state.books.map((book) => {
+      const record = { ...book } as Record<string, unknown>
+      delete record['progress']
+      record['coverPath'] = book.coverPath === null ? null : this.toStored(book.coverPath)
+      return record
+    })
+    const snapshot = {
+      version: SNAPSHOT_VERSION,
+      sources: this.state.sources,
+      books: booksOut,
+      overrides: this.state.overrides,
+      meta: this.state.meta,
+      tags: this.state.tags,
+      collections: this.state.collections,
+    }
+    this.state.version = SNAPSHOT_VERSION
+    const payload = JSON.stringify(snapshot)
+    try {
+      fs.mkdirSync(path.dirname(this.filePath), { recursive: true })
+      fs.writeFileSync(this.tempPath, payload, 'utf8')
+      fs.renameSync(this.tempPath, this.filePath)
+    } catch (error) {
+      console.error('[library] 写入书库失败：', error)
+    }
+  }
+
+  /** 只写进度文件（几百 KB），与主库解耦。 */
+  private saveProgressNow(): void {
+    const entries: Record<string, BookProgress> = {}
+    for (const book of this.state.books) {
+      if (book.progress === null) continue
+      entries[book.id] = book.progress
+    }
+    const payload = JSON.stringify({ version: PROGRESS_VERSION, entries } satisfies ProgressFile)
+    try {
+      fs.mkdirSync(path.dirname(this.progressPath), { recursive: true })
+      fs.writeFileSync(this.progressTempPath, payload, 'utf8')
+      fs.renameSync(this.progressTempPath, this.progressPath)
+    } catch (error) {
+      console.error('[library] 写入进度失败：', error)
+    }
+  }
+
+  private scheduleProgressSave(): void {
+    if (this.progressTimer !== null) clearTimeout(this.progressTimer)
+    this.progressTimer = setTimeout(() => {
+      this.progressTimer = null
+      this.saveProgressNow()
+    }, PROGRESS_DEBOUNCE_MS)
+    this.progressTimer.unref?.()
+  }
+
+  /** 退出前强制落盘（before-quit 调用，必须同步完成） */
+  flush(): void {
+    if (this.saveTimer !== null) {
+      clearTimeout(this.saveTimer)
+      this.saveTimer = null
+    }
+    if (this.progressTimer !== null) {
+      clearTimeout(this.progressTimer)
+      this.progressTimer = null
+    }
+    this.saveNow()
+    this.saveProgressNow()
+  }
+
+  // ── sources ───────────────────────────────────────────────────────────
+
+  listSources(): SourceRecord[] {
+    return this.state.sources.map((source) => ({ ...source }))
+  }
+
+  getSource(sourceId: string): SourceRecord | null {
+    const found = this.state.sources.find((source) => source.id === sourceId)
+    return found === undefined ? null : { ...found }
+  }
+
+  addSource(source: SourceRecord): SourceRecord {
+    const existingIndex = this.state.sources.findIndex((item) => item.id === source.id)
+    if (existingIndex >= 0) {
+      const existing = this.state.sources[existingIndex]
+      if (existing !== undefined) {
+        const merged: SourceRecord = { ...existing, ...source, createdAt: existing.createdAt }
+        this.state.sources[existingIndex] = merged
+        this.scheduleSave()
+        return { ...merged }
+      }
+    }
+    const record: SourceRecord = { ...source }
+    this.state.sources.push(record)
+    this.scheduleSave()
+    return { ...record }
+  }
+
+  removeSource(sourceId: string): BookItem[] {
+    this.state.sources = this.state.sources.filter((source) => source.id !== sourceId)
+    const removed = this.state.books.filter((book) => book.sourceId === sourceId)
+    const removedIds = new Set(removed.map((book) => book.id))
+    this.state.books = this.state.books.filter((book) => book.sourceId !== sourceId)
+    for (const id of removedIds) {
+      delete this.state.overrides[id]
+      delete this.state.meta[id]
+    }
+    // 合集里的成员引用必须一起清：源没了，书也没了，合集里留着 id
+    // 就是指向幽灵的悬空引用（合集面板会显示一个打不开的空位）。
+    this.pruneCollectionMembers(removedIds)
+    this.markAutoCollectionsDirty()
+    this.scheduleSave()
+    return removed
+  }
+
+  touchSource(sourceId: string, when: number, classifierVersion?: number): void {
+    const index = this.state.sources.findIndex((source) => source.id === sourceId)
+    const existing = this.state.sources[index]
+    if (existing === undefined) return
+    this.state.sources[index] = {
+      ...existing,
+      lastScanAt: when,
+      ...(classifierVersion === undefined ? {} : { classifierVersion }),
+    }
+    this.scheduleSave()
+  }
+
+  // ── books ─────────────────────────────────────────────────────────────
+
+  listBooks(): BookItem[] {
+    return this.state.books.map(cloneBook).sort(compareForShelf)
+  }
+
+  listBooksOfSource(sourceId: string): BookItem[] {
+    return this.state.books.filter((book) => book.sourceId === sourceId).map(cloneBook)
+  }
+
+  getBook(bookId: string): BookItem | null {
+    const found = this.state.books.find((book) => book.id === bookId)
+    return found === undefined ? null : cloneBook(found)
+  }
+
+  getOverride(bookId: string): BookKind | null {
+    return this.state.overrides[bookId] ?? null
+  }
+
+  /** 用户手改过的标签/作者/系列；扫描器据此避免覆盖 */
+  getMetaOverride(bookId: string): BookMetaPatch | null {
+    return this.state.meta[bookId] ?? null
+  }
+
+  /**
+   * 编辑书目信息（多标签 / 作者 / 系列 / 卷号）。
+   * 写进 meta 覆盖表：下次扫描不会把用户填的东西冲掉。
+   */
+  updateMeta(bookId: string, patch: BookMetaPatch): BookItem | null {
+    const index = this.state.books.findIndex((book) => book.id === bookId)
+    const existing = this.state.books[index]
+    if (existing === undefined) return null
+
+    const applied: BookMetaPatch = { ...this.state.meta[bookId] }
+    const next: BookItem = { ...existing }
+
+    if (patch.tags !== undefined) {
+      const tags = normalizeTags(patch.tags)
+      applied.tags = tags
+      next.tags = tags
+    }
+    if (patch.tagIds !== undefined) {
+      const tagIds = [...new Set(patch.tagIds)].slice(0, MAX_TAGS_PER_BOOK)
+      applied.tagIds = tagIds
+      next.tagIds = tagIds
+    }
+    if (patch.author !== undefined) {
+      const author = normalizeOptionalText(patch.author, MAX_AUTHOR_LENGTH)
+      applied.author = author
+      next.author = author
+    }
+    if (patch.series !== undefined) {
+      const series = normalizeOptionalText(patch.series, MAX_SERIES_LENGTH)
+      applied.series = series
+      next.series = series
+    }
+    if (patch.seriesIndex !== undefined) {
+      const seriesIndex = normalizeSeriesIndex(patch.seriesIndex)
+      applied.seriesIndex = seriesIndex
+      next.seriesIndex = seriesIndex
+    }
+
+    this.state.meta[bookId] = applied
+    this.state.books[index] = next
+    // 标签 / 系列可能命中 tag、series 规则 → 自动合集需要重算
+    this.markAutoCollectionsDirty()
+    this.scheduleSave()
+    return cloneBook(next)
+  }
+
+  /** 批量写入扫描结果：保留 addedAt / progress / 用户改判。 */
+  upsertBooks(incoming: BookItem[]): void {
+    if (incoming.length === 0) return
+    const indexById = new Map<string, number>()
+    this.state.books.forEach((book, index) => indexById.set(book.id, index))
+
+    for (const next of incoming) {
+      const existingIndex = indexById.get(next.id)
+      const existing = existingIndex === undefined ? undefined : this.state.books[existingIndex]
+      const override = this.state.overrides[next.id]
+      const meta = this.state.meta[next.id]
+      // meta 覆盖优先于扫描结果：用户写下的作者/系列/标签不能被重扫冲掉
+      const merged: BookItem = {
+        ...next,
+        addedAt: existing?.addedAt ?? next.addedAt,
+        progress: next.progress ?? existing?.progress ?? null,
+        overridden: override !== undefined ? true : next.overridden,
+        kind: override ?? next.kind,
+        needsConfirm: override !== undefined ? false : next.needsConfirm,
+        tags: meta?.tags !== undefined ? meta.tags : next.tags,
+        tagIds: meta?.tagIds !== undefined ? meta.tagIds : next.tagIds,
+        author: meta !== undefined && 'author' in meta ? (meta.author ?? null) : next.author,
+        series: meta !== undefined && 'series' in meta ? (meta.series ?? null) : next.series,
+        seriesIndex:
+          meta !== undefined && 'seriesIndex' in meta
+            ? (meta.seriesIndex ?? null)
+            : next.seriesIndex,
+        // REQ-18：封面宽高比**扫描器不知道**（它不解图片），必须保住旧值。
+        // 不写这一行的话，重扫一次就会把已经算好的比例抹成 null，
+        // 「按第一页大小」的模式会无声地退回 2:3。
+        coverAspect:
+          typeof next.coverAspect === 'number' && Number.isFinite(next.coverAspect)
+            ? next.coverAspect
+            : (existing?.coverAspect ?? null),
+      }
+      if (existingIndex === undefined) {
+        indexById.set(merged.id, this.state.books.length)
+        this.state.books.push(merged)
+      } else {
+        this.state.books[existingIndex] = merged
+      }
+    }
+    // 一次扫描可能调本方法多次，但标志是幂等的 —— 无论调几次，
+    // 到下一个读边界只重算一次。
+    this.markAutoCollectionsDirty()
+    this.scheduleSave()
+  }
+
+  /** 人工改判：写入覆盖表，此后自动判定不再覆盖该书的 kind。 */
+  setKind(bookId: string, kind: BookKind): BookItem | null {
+    const index = this.state.books.findIndex((book) => book.id === bookId)
+    const existing = this.state.books[index]
+    if (existing === undefined) return null
+    this.state.overrides[bookId] = kind
+    const updated: BookItem = {
+      ...existing,
+      kind,
+      overridden: true,
+      needsConfirm: false,
+      // 首次改判时把当时的自动结果记下来，供「恢复自动判定」还原
+      autoKind: existing.overridden ? existing.autoKind : existing.kind
+    }
+    this.state.books[index] = updated
+    // kind 变更直接改变 kind 规则的命中集合
+    this.markAutoCollectionsDirty()
+    this.scheduleSave()
+    return cloneBook(updated)
+  }
+
+  /** 撤销改判，回到自动判定结果（autoKind 缺失时维持现状，等下次扫描补齐）。 */
+  clearKind(bookId: string): BookItem | null {
+    const index = this.state.books.findIndex((book) => book.id === bookId)
+    const existing = this.state.books[index]
+    if (existing === undefined) return null
+    if (!(bookId in this.state.overrides)) return cloneBook(existing)
+    delete this.state.overrides[bookId]
+    const restored = existing.autoKind ?? existing.kind
+    const updated: BookItem = {
+      ...existing,
+      kind: restored,
+      overridden: false,
+      // 与扫描器一致：置信度低于 0.7 才重新打「待确认」角标
+      needsConfirm: existing.confidence < 0.7,
+      autoKind: restored
+    }
+    this.state.books[index] = updated
+    // 撤销改判同样会改变 kind 规则的命中集合
+    this.markAutoCollectionsDirty()
+    this.scheduleSave()
+    return cloneBook(updated)
+  }
+
+  /** 小说打开后拿到真实章节数，回写 pageCount（用于书架进度显示）。 */
+  updatePageCount(bookId: string, pageCount: number): void {
+    const index = this.state.books.findIndex((book) => book.id === bookId)
+    const existing = this.state.books[index]
+    if (existing === undefined) return
+    if (existing.pageCount === pageCount) return
+    this.state.books[index] = { ...existing, pageCount }
+    this.scheduleSave()
+  }
+
+  /** 封面落盘后回填路径；null 表示清除（封面文件被删）。 */  updateBookCover(bookId: string, absolutePath: string | null): BookItem | null {
+    const index = this.state.books.findIndex((book) => book.id === bookId)
+    const existing = this.state.books[index]
+    if (existing === undefined) return null
+    const coverPath = absolutePath === null ? null : path.resolve(absolutePath)
+    if (existing.coverPath === coverPath) return cloneBook(existing)
+    const updated: BookItem = { ...existing, coverPath }
+    this.state.books[index] = updated
+    this.scheduleSave()
+    return cloneBook(updated)
+  }
+
+  /**
+   * 回填封面宽高比（REQ-18）。
+   *
+   * 「按第一页大小」模式要用它决定卡片高度，所以它必须**落盘** ——
+   * 只留在内存里的话，每次启动都要把 4000 本的封面重新读一遍算尺寸。
+   *
+   * 值不变时**直接返回、不触发落盘**：这个方法挂在「卡片进入视口」的路径上
+   * （每张卡一次），无脑写盘会把 4 MiB 的 library.json 写穿。
+   *
+   * @param bookId 书 id
+   * @param aspect 宽高比（宽 / 高）；null = 已知但拿不到
+   */
+  updateBookCoverAspect(bookId: string, aspect: number | null): BookItem | null {
+    const index = this.state.books.findIndex((book) => book.id === bookId)
+    const existing = this.state.books[index]
+    if (existing === undefined) return null
+    const value = typeof aspect === 'number' && Number.isFinite(aspect) && aspect > 0 ? aspect : null
+    if ((existing.coverAspect ?? null) === value) return cloneBook(existing)
+    const updated: BookItem = { ...existing, coverAspect: value }
+    this.state.books[index] = updated
+    this.scheduleSave()
+    return cloneBook(updated)
+  }
+
+  stats(): { bookCount: number; sourceCount: number } {
+    return { bookCount: this.state.books.length, sourceCount: this.state.sources.length }
+  }
+
+  saveProgress(bookId: string, progress: Omit<BookProgress, 'updatedAt'>): void {
+    const index = this.state.books.findIndex((book) => book.id === bookId)
+    const existing = this.state.books[index]
+    if (existing === undefined) throw new Error(`书库中找不到这本书（${bookId}）`)
+    const pageIndex = Number.isFinite(progress.pageIndex) ? Math.max(0, Math.trunc(progress.pageIndex)) : 0
+    const charOffset = Number.isFinite(progress.charOffset) ? Math.max(0, Math.trunc(progress.charOffset)) : 0
+    const record: BookProgress = {
+      permille: clampPermille(progress.permille),
+      pageIndex,
+      charOffset,
+      updatedAt: Date.now(),
+    }
+    this.state.books[index] = { ...existing, progress: record }
+    // 进度只写 progress.json，不碰 4 MiB 的主库
+    this.scheduleProgressSave()
+  }
+
+  /** 去掉已不存在于磁盘的书籍（供将来「清理失效条目」使用） */
+  removeBooks(bookIds: string[]): void {
+    if (bookIds.length === 0) return
+    const removing = new Set(bookIds)
+    this.state.books = this.state.books.filter((book) => !removing.has(book.id))
+    for (const id of removing) {
+      delete this.state.overrides[id]
+      delete this.state.meta[id]
+    }
+    this.pruneCollectionMembers(removing)
+    this.markAutoCollectionsDirty()
+    this.scheduleSave()
+  }
+
+  /**
+   * 把已消失的书 id 从所有合集的成员里摘掉（手动 + 自动都包括）。
+   *
+   * 抽成一个方法而不是各处复制：`removeBooks` 与 `removeSource`
+   * 都必须做这件事，漏一处就会在合集里留下指向幽灵的悬空 id
+   * （面板上表现为一个点不开的空位，且计数虚高）。
+   */
+  private pruneCollectionMembers(removing: Set<string>): void {
+    if (removing.size === 0) return
+    for (const collection of this.state.collections) {
+      if (!collection.bookIds.some((id) => removing.has(id))) continue
+      collection.bookIds = collection.bookIds.filter((id) => !removing.has(id))
+    }
+  }
+
+  // ── tags（多级标签树）───────────────────────────────────────────────────
+
+  listTags(): TagNode[] {
+    return this.state.tags.map((tag) => ({ ...tag }))
+  }
+
+  /** 标签的完整路径：顶级是「A」，子级是「A / B」。用于展示与去重。 */
+  tagPath(tagId: string): string {
+    const byId = new Map(this.state.tags.map((tag) => [tag.id, tag]))
+    const parts: string[] = []
+    let current = byId.get(tagId)
+    const guard = new Set<string>()
+    while (current !== undefined && !guard.has(current.id)) {
+      guard.add(current.id)
+      parts.unshift(current.name)
+      current = current.parentId === null ? undefined : byId.get(current.parentId)
+    }
+    return parts.join(' / ')
+  }
+
+  /**
+   * 建标签。parentId 传 null 建顶级，传父节点 id 建子级。
+   *
+   * 深度上限 4 层：再深就没法在侧栏里看了，而且路径会溢出卡片。
+   */
+  createTag(name: string, parentId: string | null): TagNode | null {
+    const trimmed = name.replace(/[\r\n\t]/g, ' ').trim().slice(0, MAX_TAG_LENGTH)
+    if (trimmed.length === 0) return null
+    if (this.state.tags.length >= MAX_TAGS_TOTAL) return null
+
+    let parent: TagNode | null = null
+    if (parentId !== null) {
+      parent = this.state.tags.find((tag) => tag.id === parentId) ?? null
+      if (parent === null) return null
+      // 父节点自身要存在且不在环里
+      if (this.depthOf(parent.id) >= MAX_TAG_DEPTH) return null
+    }
+
+    // 同一父下不允许重名：标签是筛选维度，重名会让筛选结果含义不明。
+    //
+    // 但这里**返回已有的同名节点**而不是 null —— 幂等语义。
+    // 用户在书的编辑框里输入「热血」，如果这个标签已存在，
+    // 最自然的期望是「挂上它」，而不是「报错：标签已存在，请去别处找」。
+    // null 留给真正的失败：空名、超深度上限、超总数上限。
+    const sibling = this.state.tags.find(
+      (tag) => tag.parentId === parentId && tag.name.toLowerCase() === trimmed.toLowerCase(),
+    )
+    if (sibling !== undefined) return { ...sibling }
+
+    const node: TagNode = {
+      id: createHash('sha1').update(`${parentId ?? 'root'}:${trimmed}:${Date.now()}`).digest('hex').slice(0, 12),
+      name: trimmed,
+      parentId,
+      createdAt: Date.now(),
+    }
+    this.state.tags.push(node)
+    this.scheduleSave()
+    return { ...node }
+  }
+
+  /** 标签的层级深度（顶级 = 1）。 */
+  private depthOf(tagId: string): number {
+    const byId = new Map(this.state.tags.map((tag) => [tag.id, tag]))
+    let depth = 0
+    let current = byId.get(tagId)
+    const guard = new Set<string>()
+    while (current !== undefined && !guard.has(current.id)) {
+      guard.add(current.id)
+      depth += 1
+      current = current.parentId === null ? undefined : byId.get(current.parentId)
+    }
+    return depth
+  }
+
+  /** 改名。parentId 不传表示不动层级。 */
+  renameTag(tagId: string, name: string, parentId?: string | null): TagNode | null {
+    const index = this.state.tags.findIndex((tag) => tag.id === tagId)
+    const existing = this.state.tags[index]
+    if (existing === undefined) return null
+    const trimmed = name.replace(/[\r\n\t]/g, ' ').trim().slice(0, MAX_TAG_LENGTH)
+    if (trimmed.length === 0) return null
+
+    let nextParent = existing.parentId
+    if (parentId !== undefined) {
+      if (parentId === null) {
+        nextParent = null
+      } else {
+        // 不能挂到自己或自己的后代下面（会造成环，渲染时死循环）
+        if (parentId === tagId) return null
+        const descendants = this.descendantIds(tagId)
+        if (descendants.has(parentId)) return null
+        if (this.state.tags.find((tag) => tag.id === parentId) === undefined) return null
+        if (this.depthOf(parentId) >= MAX_TAG_DEPTH) return null
+        nextParent = parentId
+      }
+    }
+
+    const duplicated = this.state.tags.find(
+      (tag) =>
+        tag.id !== tagId &&
+        tag.parentId === nextParent &&
+        tag.name.toLowerCase() === trimmed.toLowerCase(),
+    )
+    if (duplicated !== undefined) return null
+
+    const updated: TagNode = { ...existing, name: trimmed, parentId: nextParent }
+    this.state.tags[index] = updated
+    this.scheduleSave()
+    return { ...updated }
+  }
+
+  /** 某标签的所有后代 id（含自己）。 */
+  descendantIds(tagId: string): Set<string> {
+    const children = new Map<string, string[]>()
+    for (const tag of this.state.tags) {
+      if (tag.parentId === null) continue
+      const list = children.get(tag.parentId) ?? []
+      list.push(tag.id)
+      children.set(tag.parentId, list)
+    }
+    const out = new Set<string>([tagId])
+    const stack = [tagId]
+    while (stack.length > 0) {
+      const current = stack.pop()
+      if (current === undefined) break
+      for (const child of children.get(current) ?? []) {
+        if (out.has(child)) continue
+        out.add(child)
+        stack.push(child)
+      }
+    }
+    return out
+  }
+
+  /**
+   * 删标签。子标签会被提升到被删标签的父级（不连带删除），
+   * 书上的关联也会清掉 —— 标签没了，书上的引用必须同步。
+   */
+  deleteTag(tagId: string): boolean {
+    const target = this.state.tags.find((tag) => tag.id === tagId)
+    if (target === undefined) return false
+
+    const descendants = this.descendantIds(tagId)
+    for (const tag of this.state.tags) {
+      if (tag.parentId === tagId) tag.parentId = target.parentId
+    }
+    this.state.tags = this.state.tags.filter((tag) => tag.id !== tagId)
+
+    for (const book of this.state.books) {
+      if (!book.tagIds.some((id) => descendants.has(id))) continue
+      book.tagIds = book.tagIds.filter((id) => !descendants.has(id))
+    }
+    for (const [bookId, patch] of Object.entries(this.state.meta)) {
+      if (patch.tagIds === undefined) continue
+      if (!patch.tagIds.some((id) => descendants.has(id))) continue
+      this.state.meta[bookId] = {
+        ...patch,
+        tagIds: patch.tagIds.filter((id) => !descendants.has(id)),
+      }
+    }
+    // 标签没了 → tag 规则的自动合集命中集合变了
+    this.markAutoCollectionsDirty()
+    this.scheduleSave()
+    return true
+  }
+
+  // ── collections（合集）──────────────────────────────────────────────────
+
+  listCollections(): Collection[] {
+    this.ensureAutoCollectionsFresh()
+    return this.state.collections.map((collection) => ({
+      ...collection,
+      bookIds: [...collection.bookIds],
+    }))
+  }
+
+  getCollection(collectionId: string): Collection | null {
+    this.ensureAutoCollectionsFresh()
+    const found = this.state.collections.find((item) => item.id === collectionId)
+    if (found === undefined) return null
+    return { ...found, bookIds: [...found.bookIds] }
+  }
+
+  /**
+   * 建合集。bookIds 是手动挑选的成员（可跨挂载源、漫画小说混搭）；
+   * rule 非空则为自动合集，成员由 refreshAutoCollections 展开。
+   */
+  createCollection(
+    name: string,
+    bookIds: string[],
+    rule: CollectionRule | null = null,
+    description: string | null = null,
+  ): Collection | null {
+    const trimmed = name.replace(/[\r\n\t]/g, ' ').trim().slice(0, MAX_COLLECTION_NAME_LENGTH)
+    if (trimmed.length === 0) return null
+    if (this.state.collections.length >= MAX_COLLECTIONS_TOTAL) return null
+
+    const members = [...new Set(bookIds)].slice(0, MAX_COLLECTION_MEMBERS)
+    const now = Date.now()
+    const collection: Collection = {
+      id: createHash('sha1').update(`${trimmed}:${now}:${Math.random()}`).digest('hex').slice(0, 12),
+      name: trimmed,
+      description:
+        description === null || description.trim().length === 0
+          ? null
+          : description.trim().slice(0, MAX_COLLECTION_NAME_LENGTH * 3),
+      bookIds: members,
+      rule,
+      createdAt: now,
+      updatedAt: now,
+    }
+    this.state.collections.push(collection)
+    this.markAutoCollectionsDirty()
+    this.scheduleSave()
+    // 返回前先展开：渲染层（CollectionPanel）拿返回值做乐观 UI，
+    // 只给空数组的话，自动合集新建出来会先闪一下「0 本」再跳成 N 本。
+    return { ...collection, bookIds: this.freshMembersFor(collection) }
+  }
+
+  updateCollection(
+    collectionId: string,
+    patch: { name?: string; description?: string | null; bookIds?: string[]; rule?: CollectionRule | null },
+  ): Collection | null {
+    const index = this.state.collections.findIndex((item) => item.id === collectionId)
+    const existing = this.state.collections[index]
+    if (existing === undefined) return null
+
+    const updated: Collection = { ...existing }
+    if (patch.name !== undefined) {
+      const trimmed = patch.name.replace(/[\r\n\t]/g, ' ').trim().slice(0, MAX_COLLECTION_NAME_LENGTH)
+      if (trimmed.length === 0) return null
+      updated.name = trimmed
+    }
+    if (patch.description !== undefined) {
+      updated.description =
+        patch.description === null || patch.description.trim().length === 0
+          ? null
+          : patch.description.trim().slice(0, MAX_COLLECTION_NAME_LENGTH * 3)
+    }
+    if (patch.bookIds !== undefined) {
+      updated.bookIds = [...new Set(patch.bookIds)].slice(0, MAX_COLLECTION_MEMBERS)
+    }
+    if (patch.rule !== undefined) {
+      updated.rule = patch.rule
+    }
+    updated.updatedAt = Date.now()
+
+    this.state.collections[index] = updated
+    // 规则或手动成员变了：自动合集需要重算（改规则尤其关键）
+    this.markAutoCollectionsDirty()
+    this.scheduleSave()
+    return { ...updated, bookIds: this.freshMembersFor(updated) }
+  }
+
+  deleteCollection(collectionId: string): boolean {
+    const before = this.state.collections.length
+    this.state.collections = this.state.collections.filter((item) => item.id !== collectionId)
+    if (this.state.collections.length === before) return false
+    this.scheduleSave()
+    return true
+  }
+
+  /**
+   * 书库变了 → 自动合集可能已过期。**只置标志，不立即算。**
+   *
+   * 九个写入口各调一次：`upsertBooks`（扫描）、`setKind` / `clearKind`（改判）、
+   * `removeBooks`（删书）、`updateMeta`（标签/作者/系列）、`deleteTag`（删标签）、
+   * `removeSource`（移除源）、`createCollection` / `updateCollection`（规则变更）。
+   */
+  private markAutoCollectionsDirty(): void {
+    this.autoCollectionsDirty = true
+  }
+
+  /**
+   * 读边界的统一重算点。**全系统只有这一处真正调用 refreshAutoCollections()。**
+   *
+   * 先清标志再算（顺序不能反）：重算过程中若又有写操作置脏，
+   * 反过来的顺序会把它误清掉，导致那次改动永远不生效。
+   */
+  private ensureAutoCollectionsFresh(): void {
+    if (!this.autoCollectionsDirty) return
+    this.autoCollectionsDirty = false
+    this.refreshAutoCollections()
+  }
+
+  /**
+   * 取某个合集的**当前**成员（先保证自动合集新鲜）。
+   *
+   * 给 `createCollection` / `updateCollection` 用：这两个方法把返回值直接交给
+   * 渲染层做乐观 UI，只置脏就返回的话，渲染层拿到的是未展开的旧成员
+   * （新建时就是空数组）。
+   */
+  private freshMembersFor(collection: Collection): string[] {
+    this.ensureAutoCollectionsFresh()
+    const found = this.state.collections.find((item) => item.id === collection.id)
+    return found === undefined ? [] : [...found.bookIds]
+  }
+
+  /**
+   * 按规则刷新自动合集的成员。
+   *
+   * 自动合集与手动合集的根本区别：手动合集的成员是用户挑的快照，
+   * 自动合集的成员是每次扫描后按规则重算的结果 —— 规则改了、书加了，
+   * 合集内容自动跟上，不需要用户手动维护。
+   *
+   * ★签名**刻意不接收 books**：历史版本接收「要参与匹配的书列表」，
+   * 而调用方传的是「本次扫描那一个源的书」，内部又是整体替换而非并集，
+   * 于是其它源的成员被整个抹掉（实测 4 本 → 2 本）。
+   * 现在内部永远取 `this.state.books`，从根上杜绝传错子集。
+   *
+   * @returns 本次是否真的改动了成员（false = 无变化，不落盘）
+   */
+  refreshAutoCollections(): boolean {
+    let changed = false
+    for (const collection of this.state.collections) {
+      if (collection.rule === null) continue
+      const next = this.booksMatchingRule(collection.rule)
+      // 成员没变就完全不动：保持幂等，也让「连续两次读只算一次」成立
+      const same =
+        next.length === collection.bookIds.length &&
+        next.every((id, index) => collection.bookIds[index] === id)
+      if (same) continue
+      collection.bookIds = next
+      collection.updatedAt = Date.now()
+      changed = true
+    }
+    if (changed) this.scheduleSave()
+    return changed
+  }
+
+  private booksMatchingRule(rule: CollectionRule): string[] {
+    const matched = this.state.books.filter((book) => {
+      switch (rule.kind) {
+        case 'kind':
+          return book.kind === rule.value
+        case 'tag':
+          return book.tagIds.includes(rule.value) || book.tags.includes(rule.value)
+        case 'source':
+          return book.sourceId === rule.value
+        case 'series':
+          return book.series === rule.value
+        default:
+          return false
+      }
+    })
+    return matched.map((book) => book.id).sort()
+  }
+}
