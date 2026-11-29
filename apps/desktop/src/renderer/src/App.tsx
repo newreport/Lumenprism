@@ -1,6 +1,7 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useState } from 'react'
 import { compareNames, natCompare, sortBooks } from '@reader/core'
 import type {
+  BookFormat,
   BookItem,
   DirectoryLayout,
   ShelfSortKey,
@@ -23,6 +24,7 @@ import { toggleCollapse, toggleFull, type GroupViewState } from '@/lib/groupColl
 import { cn } from '@/lib/cn'
 import { useNarrowViewport } from '@/lib/useViewport'
 import { useAppStore } from '@/store/appStore'
+import { matchesFormatFilter, SHELF_FORMAT_FILTERS } from '@/store/slices/organization'
 import { ShelfGrid } from '@/components/ShelfGrid'
 import { ContinueReadingRow } from '@/components/ContinueReadingRow'
 import { ShelfBreadcrumb, ShelfFolderCards } from '@/components/ShelfFolderCards'
@@ -159,6 +161,13 @@ function ShelfScreen(): JSX.Element {
    */
   const activeTag = useAppStore((state) => state.activeTag)
   const setActiveTag = useAppStore((state) => state.setActiveTag)
+
+  /** 收藏 / 格式筛选：同样放全局 store（理由同 activeTag —— 只留一个状态源） */
+  const onlyFavorites = useAppStore((state) => state.onlyFavorites)
+  const setOnlyFavorites = useAppStore((state) => state.setOnlyFavorites)
+  const formatFilter = useAppStore((state) => state.formatFilter)
+  const setFormatFilter = useAppStore((state) => state.setFormatFilter)
+  const setFavorites = useAppStore((state) => state.setFavorites)
 
   const [query, setQuery] = useState('')
   const [kind, setKind] = useState<KindFilter>('all')
@@ -557,8 +566,13 @@ function ShelfScreen(): JSX.Element {
   const visibleBooks = useMemo(() => {
     const keyword = deferredQuery.trim().toLowerCase()
     // 目录钻取后再筛：browsedBooks 已经按当前层收窄过，筛选口径不变
-    const scoped =
+    let scoped =
       kind === 'all' ? browsedBooks : browsedBooks.filter((book) => book.kind === kind)
+    // 收藏 / 格式与类型、标签、关键词全部正交：可以「只看收藏的 PDF 漫画」
+    if (onlyFavorites) scoped = scoped.filter((book) => book.favorite === true)
+    if (formatFilter !== null) {
+      scoped = scoped.filter((book) => matchesFormatFilter(book, formatFilter))
+    }
     const byTag =
       activeTag === null ? scoped : scoped.filter((book) => matchesTag(book, activeTag))
     const filtered = keyword
@@ -574,12 +588,32 @@ function ShelfScreen(): JSX.Element {
     activeTag,
     browsedBooks,
     deferredQuery,
+    formatFilter,
     groupKeyOf,
     kind,
     matchesTag,
+    onlyFavorites,
     sortDir,
     sortKey
   ])
+
+  /**
+   * 胶囊计数（收藏数、各格式数）：口径是「当前源的全部书」，
+   * **不受其它筛选影响** —— 胶囊回答的是「库里有多少」，不是「筛完剩多少」。
+   */
+  const favoriteCount = useMemo(
+    () => sourceBooks.filter((book) => book.favorite === true).length,
+    [sourceBooks]
+  )
+
+  const formatCounts = useMemo(() => {
+    const counts: Partial<Record<BookFormat, number>> = {}
+    for (const book of sourceBooks) {
+      const key = book.format === 'azw3' ? 'mobi' : book.format
+      counts[key] = (counts[key] ?? 0) + 1
+    }
+    return counts
+  }, [sourceBooks])
 
   /**
    * 首页「继续阅读」条：只取读过、且不在搜索/筛选中的书。
@@ -770,10 +804,19 @@ function ShelfScreen(): JSX.Element {
    * 「根目录」卡、还要求用户点一次才看到书，是纯多余的步骤（PRD 的两层导航
    * 是为了解决「目录和书混在一起」，没有目录就没有这个问题）。
    * 加载中交给 ShelfGrid 出骨架屏，避免「先空后满」的闪跳。
+   *
+   * 收藏 / 格式筛选生效时也让位给书卡：这两类筛选是跨目录的，
+   * 目录卡上又没有「这个目录里有几本收藏」的信息 —— 筛选开着却只看到目录卡，
+   * 用户会以为筛选没生效。
    */
   const hasSubdirectories = folderCards.some((entry) => entry.path !== '')
   const showFolderLayer =
-    shelfView === 'directory' && browsingDir === null && hasSubdirectories && !loading
+    shelfView === 'directory' &&
+    browsingDir === null &&
+    hasSubdirectories &&
+    !loading &&
+    !onlyFavorites &&
+    formatFilter === null
 
   if (!booted) {
     return <BootSkeleton />
@@ -859,6 +902,30 @@ function ShelfScreen(): JSX.Element {
                   </button>
                   <button
                     type="button"
+                    data-testid="bulk-favorite"
+                    onClick={() => {
+                      void setFavorites([...selectedIds], true)
+                      setSelectMode(false)
+                      setSelectedIds(new Set<string>())
+                    }}
+                    className="rounded-full bg-white px-2.5 py-1 text-[11.5px] font-medium text-accent transition-colors hover:bg-paper-100"
+                  >
+                    收藏
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="bulk-unfavorite"
+                    onClick={() => {
+                      void setFavorites([...selectedIds], false)
+                      setSelectMode(false)
+                      setSelectedIds(new Set<string>())
+                    }}
+                    className="rounded-full bg-white px-2.5 py-1 text-[11.5px] font-medium text-accent transition-colors hover:bg-paper-100"
+                  >
+                    取消收藏
+                  </button>
+                  <button
+                    type="button"
                     data-testid="bulk-move"
                     onClick={() => openBatchOps('move')}
                     className="rounded-full bg-white px-2.5 py-1 text-[11.5px] font-medium text-ink-700 transition-colors hover:bg-paper-100"
@@ -901,6 +968,12 @@ function ShelfScreen(): JSX.Element {
                   showTagFilters={shelfView !== 'collections'}
                   activeTag={activeTag}
                   onTagChange={setActiveTag}
+                  onlyFavorites={onlyFavorites}
+                  onOnlyFavoritesChange={setOnlyFavorites}
+                  favoriteCount={favoriteCount}
+                  formatFilter={formatFilter}
+                  onFormatFilterChange={setFormatFilter}
+                  formatCounts={formatCounts}
                   onRescan={handleRescan}
                   scanning={scanning}
                   total={scopeCount}
@@ -935,6 +1008,7 @@ function ShelfScreen(): JSX.Element {
               deferredQuery.trim() === '' &&
               activeTag === null &&
               kind === 'all' &&
+              formatFilter === null &&
               !selectMode ? (
                 <ContinueReadingRow
                   books={continueBooks}
@@ -960,7 +1034,7 @@ function ShelfScreen(): JSX.Element {
                   loading={loading}
                   totalCount={scopeCount}
                   query={query}
-                  resetKey={`${currentSourceId ?? 'all'}|${deferredQuery.trim().toLowerCase()}|${kind}|${sortKey}|${sortDir}|${shelfView}|${activeTag ?? ''}|${browsingDir === null ? '∅' : browsingDir}`}
+                  resetKey={`${currentSourceId ?? 'all'}|${deferredQuery.trim().toLowerCase()}|${kind}|${sortKey}|${sortDir}|${shelfView}|${activeTag ?? ''}|${formatFilter ?? ''}|${onlyFavorites ? '★' : ''}|${browsingDir === null ? '∅' : browsingDir}`}
                   groupKeyOf={groupKeyOf}
                   labelOf={labelOf}
                   showSectionHeaders={shelfView !== 'flat'}
@@ -975,11 +1049,18 @@ function ShelfScreen(): JSX.Element {
                   drillableKeys={drillableKeys}
                   onDrill={handleDrill}
                   emptyTitle={
-                    kind !== 'all'
-                      ? `这个源里没有「${KIND_LABELS[kind]}」类的书`
-                      : activeTag !== null
-                        ? '还没有书打上这个标签'
-                        : undefined
+                    // 空态文案按「最可能是原因」的那个筛选取，一句说清为什么空
+                    onlyFavorites && favoriteCount === 0
+                      ? '还没有收藏的书'
+                      : kind !== 'all'
+                        ? `这个源里没有「${KIND_LABELS[kind]}」类的书`
+                        : activeTag !== null
+                          ? '还没有书打上这个标签'
+                          : formatFilter !== null
+                            ? `这个源里没有「${SHELF_FORMAT_FILTERS.find((item) => item.key === formatFilter)?.label ?? formatFilter}」格式的书`
+                            : onlyFavorites
+                              ? '收藏的书都被其它筛选条件筛掉了'
+                              : undefined
                   }
                   onOpen={handleShelfOpen}
                   onMenu={handleMenu}

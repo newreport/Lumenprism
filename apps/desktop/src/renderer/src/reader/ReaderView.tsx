@@ -13,6 +13,7 @@ import {
 import { useAppStore, type ReadingSession } from '@/store/appStore'
 import { cn } from '@/lib/cn'
 import { ChevronLeftIcon, GearIcon, InfoIcon, MinusIcon, PlusIcon } from '@/components/icons'
+import { FavoriteButton } from '@/components/FavoriteButton'
 import { ImageEnhanceSettings } from '@/components/ImageEnhanceSettings'
 import { PageTurnAnimationControl } from '@/components/PageTurnAnimationControl'
 import { ComicScrollReader } from './comic/ComicScrollReader'
@@ -959,6 +960,8 @@ function ReaderShell({
           <ChevronLeftIcon size={14} />
           书架
         </button>
+        {/* 收藏星标紧贴返回键：读到一半想收起来，不必退回书架右键 */}
+        <FavoriteButton bookId={book.id} tone="light" testId="reader-favorite" />
         <div className="min-w-0 flex-1 text-center">
           <p className="truncate text-[13px] font-medium text-white/90" title={book.title}>
             {book.title}

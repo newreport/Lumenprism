@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { cn } from '@/lib/cn'
+import { SHELF_FORMAT_FILTERS } from '@/store/slices/organization'
 import type {
+  BookFormat,
   DirectoryLayout,
   ShelfSortKey,
   ShelfViewMode,
@@ -26,7 +28,9 @@ import {
   TagIcon,
   CollectionIcon,
   MinusIcon,
-  PlusIcon
+  PlusIcon,
+  StarIcon,
+  XIcon
 } from './icons'
 
 export type SortKey = ShelfSortKey
@@ -106,6 +110,19 @@ interface ToolbarProps {
   /** 选中的标签 id；null = 不过滤 */
   activeTag: string | null
   onTagChange(tagId: string | null): void
+
+  // ── 收藏 / 格式筛选（与类型、标签、关键词正交，可叠加） ──
+  /** 只看收藏 */
+  onlyFavorites: boolean
+  onOnlyFavoritesChange(enabled: boolean): void
+  /** 当前源里的收藏数（胶囊右上角的计数；不受其它筛选影响） */
+  favoriteCount: number
+  /** 格式筛选；null = 全部格式 */
+  formatFilter: BookFormat | null
+  onFormatFilterChange(format: BookFormat | null): void
+  /** 当前源里各格式的书数；只给 count > 0 的格式出胶囊 */
+  formatCounts: Partial<Record<BookFormat, number>>
+
   onRescan(): void
   scanning: boolean
   total: number
@@ -144,6 +161,12 @@ export function Toolbar({
   showTagFilters,
   activeTag,
   onTagChange,
+  onlyFavorites,
+  onOnlyFavoritesChange,
+  favoriteCount,
+  formatFilter,
+  onFormatFilterChange,
+  formatCounts,
   onRescan,
   scanning,
   total,
@@ -165,6 +188,11 @@ export function Toolbar({
     window.addEventListener('pointerdown', onDown)
     return () => window.removeEventListener('pointerdown', onDown)
   }, [open])
+
+  /** 当前源里有书的格式，按固定顺序（与 SHELF_FORMAT_FILTERS 同序） */
+  const formatChips = SHELF_FORMAT_FILTERS
+    .map((item) => ({ ...item, count: formatCounts[item.key] ?? 0 }))
+    .filter((item) => item.count > 0)
 
   return (
     <div className="space-y-2.5">
@@ -395,6 +423,35 @@ export function Toolbar({
       </div>
 
       <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="按类型筛选">
+        {/*
+         * 收藏开关排在类型胶囊最前面、用一根细分隔线隔开：
+         * 它和「漫画 / 小说」不是同一维度（一本收藏可以同时是漫画），
+         * 挤在同一排没有分隔会被读成第四种类型。计数用琥珀色，与卡片角标同色。
+         */}
+        <button
+          type="button"
+          data-testid="filter-favorites"
+          aria-pressed={onlyFavorites}
+          onClick={() => onOnlyFavoritesChange(!onlyFavorites)}
+          className={cn(
+            'lp-pressable flex h-7 items-center gap-1.5 rounded-full px-2.5 text-[12px] transition-colors duration-200',
+            onlyFavorites
+              ? 'bg-amber-soft font-semibold text-amber-DEFAULT'
+              : 'bg-white/70 text-ink-500 hover:text-ink-900'
+          )}
+        >
+          <StarIcon size={12} filled={onlyFavorites} />
+          收藏
+          <span
+            className={cn(
+              'text-[10.5px] tabular-nums',
+              onlyFavorites ? 'text-amber-DEFAULT/80' : 'text-ink-300'
+            )}
+          >
+            {favoriteCount}
+          </span>
+        </button>
+        <span aria-hidden="true" className="h-4 w-px bg-ink-100" />
         {KIND_FILTERS.map((item) => {
           const active = kind === item.key
           return (
@@ -423,6 +480,59 @@ export function Toolbar({
           )
         })}
       </div>
+
+      {/*
+       * 格式筛选：只在库里真的有 ≥ 2 种格式时才出这一排 —— 清一色 CBZ 的库
+       * 摆一排只有一个能点的胶囊，纯噪音。点了没反应的控件比没有控件更糟。
+       */}
+      {formatChips.length >= 2 || formatFilter !== null ? (
+        <div
+          data-testid="format-chips"
+          className="flex flex-wrap items-center gap-1.5"
+          role="group"
+          aria-label="按格式筛选"
+        >
+          {formatFilter !== null ? (
+            <button
+              type="button"
+              data-testid="format-clear"
+              onClick={() => onFormatFilterChange(null)}
+              className="lp-pressable flex h-7 items-center gap-1 rounded-full bg-black/[0.05] px-2.5 text-[12px] text-ink-500 transition-colors duration-200 hover:text-ink-900"
+            >
+              <XIcon size={11} />
+              全部格式
+            </button>
+          ) : null}
+          {formatChips.map((item) => {
+            const active = formatFilter === item.key
+            return (
+              <button
+                key={item.key}
+                type="button"
+                data-format={item.key}
+                aria-pressed={active}
+                onClick={() => onFormatFilterChange(active ? null : item.key)}
+                className={cn(
+                  'lp-pressable flex h-7 items-center gap-1.5 rounded-full px-2.5 font-mono text-[11.5px] tracking-wide transition-colors duration-200',
+                  active
+                    ? 'bg-accent-soft font-semibold text-accent-deep'
+                    : 'bg-white/70 text-ink-500 hover:text-ink-900'
+                )}
+              >
+                {item.label}
+                <span
+                  className={cn(
+                    'font-sans text-[10.5px] tabular-nums',
+                    active ? 'text-accent/70' : 'text-ink-300'
+                  )}
+                >
+                  {item.count}
+                </span>
+              </button>
+            )
+          })}
+        </div>
+      ) : null}
 
       {showTagFilters && tags.length > 0 ? (
         <div

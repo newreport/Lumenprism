@@ -66,10 +66,15 @@ export function BookCard({
    */
   const degraded = cardWidthPx !== undefined && isDegradedCardWidth(cardWidthPx)
 
+  /**
+   * 这本书当前有没有可显示的封面：扫描抽出来的，或用户自己设的。
+   * 两者可以只有其一 —— 自定义封面可以给一本「抽不出封面」的书补上。
+   */
+  const hasCover = !unsupported && (book.coverPath != null || book.coverCustom != null)
+  const favorite = book.favorite === true
+
   const [coverSrc, setCoverSrc] = useState<string | null>(() =>
-    !unsupported && book.coverPath != null
-      ? coverSrcWithDisplay(window.reader.coverUrl(book.id))
-      : null
+    hasCover ? coverSrcWithDisplay(window.reader.coverUrl(book.id), book.coverCustom ?? undefined) : null
   )
   const [coverFailed, setCoverFailed] = useState(false)
   const [noCover, setNoCover] = useState(false)
@@ -156,9 +161,30 @@ export function BookCard({
     }
   }, [book.coverPath, book.id, coverFailed, coverSrc, degraded, unsupported])
 
+  /**
+   * 自定义封面设置 / 恢复：换 URL 让浏览器重新取图。
+   *
+   * 协议路径不变（`lpcover://<id>`），主进程已经清了显示档缓存，但 Chromium
+   * 自己的内存缓存不知道 —— 必须带一个新的 `v=` 才会重新请求，否则卡片
+   * 会一直显示旧图，直到重启。`coverCustom` 是设置时间戳，天然每次不同；
+   * 恢复原封面时它变回 null，URL 回到不带 `v` 的形态，命中的是原图缓存，正好。
+   */
+  const coverCustom = book.coverCustom ?? null
+  useEffect(() => {
+    if (unsupported || degraded) return
+    if (coverCustom === null) {
+      // 恢复原封面：只有原本有封面才回得去，否则清空走占位
+      setCoverFailed(false)
+      setCoverSrc(book.coverPath != null ? coverSrcWithDisplay(window.reader.coverUrl(book.id)) : null)
+      return
+    }
+    setCoverFailed(false)
+    setCoverSrc(coverSrcWithDisplay(window.reader.coverUrl(book.id), coverCustom))
+  }, [book.coverPath, book.id, coverCustom, degraded, unsupported])
+
   // 进入视口才抽封面：zip / cbz 的首图需要解包，3500 本书不能一次性做
   useEffect(() => {
-    if (unsupported || degraded || book.coverPath != null) return
+    if (unsupported || degraded || book.coverPath != null || book.coverCustom != null) return
     if (coverSrc !== null || coverFailed || noCover) return
     const node = coverTargetRef.current
     if (!node) return
@@ -203,7 +229,17 @@ export function BookCard({
         retryTimer.current = null
       }
     }
-  }, [book.coverPath, book.id, coverFailed, coverSrc, noCover, retryToken, degraded, unsupported])
+  }, [
+    book.coverPath,
+    book.coverCustom,
+    book.id,
+    coverFailed,
+    coverSrc,
+    noCover,
+    retryToken,
+    degraded,
+    unsupported
+  ])
 
   const clearTimer = useCallback(() => {
     if (pressTimer.current !== undefined) {
@@ -327,6 +363,23 @@ export function BookCard({
                   />
                 </svg>
               ) : null}
+            </span>
+          ) : favorite ? (
+            /*
+             * 收藏角标：琥珀色实心星 + 白色描边，压在任何封面上都读得清。
+             * 选择模式下让位给左上角的勾选圈（两个角标叠在一起会糊）。
+             */
+            <span
+              data-testid="book-favorite-mark"
+              title="已收藏"
+              className="pointer-events-none absolute left-1.5 top-1.5 z-20 flex h-[22px] w-[22px] items-center justify-center rounded-full bg-amber-DEFAULT text-white shadow-[0_1px_3px_rgba(0,0,0,0.25)] ring-2 ring-white/90"
+            >
+              <svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true">
+                <path
+                  d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"
+                  fill="currentColor"
+                />
+              </svg>
             </span>
           ) : null}
           {unsupported ? (

@@ -214,6 +214,28 @@ check('合集 create 透传 parentId', ipcText.includes('store.createCollection(
 const preloadText = fs.readFileSync(path.join(REPO, 'apps/desktop/src/preload/index.ts'), 'utf8')
 check('preload 暴露 setFavorite / pickCustom', preloadText.includes('IPC.librarySetFavorite') && preloadText.includes('IPC.coverPickCustom'))
 
+// ── 渲染层接线（静态）：收藏 / 格式筛选进筛选链，封面换图走缓存穿透 ──────────
+const renderer = (relPath: string): string =>
+  fs.readFileSync(path.join(REPO, 'apps/desktop/src/renderer/src', relPath), 'utf8')
+const appText = renderer('App.tsx')
+check('书架筛选链接入 onlyFavorites', appText.includes('book.favorite === true') && appText.includes('state.onlyFavorites'))
+check('书架筛选链接入格式筛选', appText.includes('matchesFormatFilter(book, formatFilter)') && appText.includes('state.formatFilter'))
+check('收藏 / 格式筛选时目录卡让位给书卡', /!onlyFavorites\s*&&\s*\n\s*formatFilter === null/.test(appText))
+check('批量栏有收藏 / 取消收藏', appText.includes('data-testid="bulk-favorite"') && appText.includes('data-testid="bulk-unfavorite"'))
+const toolbarText = renderer('components/Toolbar.tsx')
+check('工具栏有收藏胶囊', toolbarText.includes('data-testid="filter-favorites"') && toolbarText.includes('favoriteCount'))
+check('工具栏格式胶囊与 SHELF_FORMAT_FILTERS 同源', toolbarText.includes('SHELF_FORMAT_FILTERS') && toolbarText.includes('data-testid="format-chips"'))
+const menuText = renderer('components/BookMenu.tsx')
+check('右键菜单有收藏 / 设封面 / 恢复原封面', menuText.includes("data-menu-action={favorite ? 'unfavorite' : 'favorite'}") && menuText.includes('data-menu-action="cover-pick"') && menuText.includes('data-menu-action="cover-reset"'))
+const cardText = renderer('components/BookCard.tsx')
+check('卡片封面 URL 带 coverCustom 穿透参数', cardText.includes('coverSrcWithDisplay(window.reader.coverUrl(book.id), coverCustom)'))
+check('卡片有收藏角标', cardText.includes('data-testid="book-favorite-mark"'))
+check('自定义封面可替代抽不出的原封面', /book\.coverPath != null \|\| book\.coverCustom != null/.test(cardText))
+check('漫画顶栏有收藏星标', renderer('reader/ReaderView.tsx').includes('<FavoriteButton'))
+check('小说顶栏有收藏星标', renderer('reader/novel/NovelReaderChrome.tsx').includes('<FavoriteButton'))
+const collectionText = renderer('components/CollectionPanel.tsx')
+check('合集面板支持挂靠上级 / 移动', collectionText.includes('createParentId') && collectionText.includes('updateCollection(collection.id, { parentId })'))
+
 // ═══════════════════════════════════════════════════════════════════════
 
 fs.rmSync(TEMP, { recursive: true, force: true })

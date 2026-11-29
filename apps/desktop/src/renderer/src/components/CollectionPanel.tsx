@@ -3,7 +3,7 @@ import { useAppStore } from '@/store/appStore'
 import { cn } from '@/lib/cn'
 import type { BookItem, Collection, CollectionRule } from '@reader/core'
 import { compareNames } from '@reader/core'
-import { ChevronRightIcon, PlusIcon, SparkIcon, TrashIcon } from './icons'
+import { ChevronRightIcon, HierarchyIcon, PlusIcon, SparkIcon, SubtreeIcon, TrashIcon } from './icons'
 import { ConfirmDialog } from './ConfirmDialog'
 
 interface CollectionPanelProps {
@@ -18,6 +18,65 @@ const RULE_LABELS: Record<RuleKind, string> = {
   tag: '按标签',
   source: '按来源',
   series: '按系列',
+}
+
+/**
+ * 按父子关系把合集排成树序（父紧跟其子），并标出每条的深度。
+ *
+ * 展示顺序沿用数组里的原序：子合集紧跟在父合集后面，兄弟之间仍按创建先后。
+ * 孤儿（父已被删但 parentId 还指着它）落到顶层，不会被渲染丢掉。
+ */
+export function collectionTree(
+  collections: ReadonlyArray<Collection>
+): Array<{ collection: Collection; depth: number }> {
+  const childrenOf = new Map<string | null, Collection[]>()
+  for (const collection of collections) {
+    const list = childrenOf.get(collection.parentId)
+    if (list === undefined) childrenOf.set(collection.parentId, [collection])
+    else list.push(collection)
+  }
+  const known = new Set(collections.map((collection) => collection.id))
+  const out: Array<{ collection: Collection; depth: number }> = []
+  const walk = (parentId: string | null, depth: number): void => {
+    for (const collection of childrenOf.get(parentId) ?? []) {
+      out.push({ collection, depth })
+      walk(collection.id, depth + 1)
+    }
+  }
+  walk(null, 0)
+  // 父不在了（旧数据 / 迁移）：连同它的子树一起当顶层显示
+  for (const collection of collections) {
+    if (collection.parentId !== null && !known.has(collection.parentId)) {
+      out.push({ collection, depth: 0 })
+      walk(collection.id, 1)
+    }
+  }
+  return out
+}
+
+/** 某合集自己 + 全部后代（移动时不能选这些当目标，否则成环） */
+function selfAndDescendants(collections: ReadonlyArray<Collection>, id: string): Set<string> {
+  const blocked = new Set<string>([id])
+  let grew = true
+  while (grew) {
+    grew = false
+    for (const collection of collections) {
+      if (collection.parentId !== null && blocked.has(collection.parentId) && !blocked.has(collection.id)) {
+        blocked.add(collection.id)
+        grew = true
+      }
+    }
+  }
+  return blocked
+}
+
+/** 子树高度（叶子 = 1），移动时用来判断挂到别处会不会超深度 */
+function collectionHeight(collections: ReadonlyArray<Collection>, id: string): number {
+  let height = 1
+  for (const collection of collections) {
+    if (collection.parentId === id) height = Math.max(height, 1 + collectionHeight(collections, collection.id))
+  }
+  return height
 }
 
 /**
@@ -59,6 +118,46 @@ export function CollectionPanel({ onClose }: CollectionPanelProps): JSX.Element 
   const [ruleValue, setRuleValue] = useState('comic')
   /** 待删除合集：应用内确认弹窗 */
   const [pendingDelete, setPendingDelete] = useState<Collection | null>(null)
+  /** 新建时挂在哪个合集下面；null = 顶层 */
+  const [createParentId, setCreateParentId] = useState<string | null>(null)
+  /** 正在「移到…」的合集：同一时刻只展开一行，避免面板里到处是目标列表 */
+  const [movingId, setMovingId] = useState<string | null>(null)
+
+  /** 树序的合集列表（父后紧跟子） */
+  const tree = useMemo(() => collectionTree(collections), [collections])
+
+  /**
+   * 新建时能当上级的合集：深度已到上限（MAX_COLLECTION_DEPTH = 4）的不能再挂子级。
+   * 深度口径 = 自身深度 + 1，与主进程 `collectionDepthOf` 一致。
+   */
+  const parentCandidates = useMemo(
+    () => tree.filter((item) => item.depth + 1 < 4).map((item) => ({ id: item.collection.id, label: item.collection.name, depth: item.depth })),
+    [tree]
+  )
+
+  /**
+   * 某合集能移到的目标：顶层 + 除自己和后代以外、挂上去不超深度上限的合集。
+   * 判据与主进程一致：`目标深度 + 1 + 自身子树高度 ≤ MAX_COLLECTION_DEPTH(4)`。
+   */
+  const moveTargetsOf = useCallback(
+    (collection: Collection) => {
+      const blocked = selfAndDescendants(collections, collection.id)
+      const height = collectionHeight(collections, collection.id)
+      return tree
+        .filter((item) => !blocked.has(item.collection.id) && item.depth + 1 + height <= 4)
+        .map((item) => ({ id: item.collection.id, label: item.collection.name, depth: item.depth }))
+    },
+    [collections, tree]
+  )
+
+  const moveTo = useCallback(
+    (collection: Collection, parentId: string | null) => {
+      setMovingId(null)
+      if (collection.parentId === parentId) return
+      void updateCollection(collection.id, { parentId })
+    },
+    [updateCollection]
+  )
 
   /** 手动选书时的候选：当前源的书，按标题排 */
   const candidates = useMemo(() => {
@@ -103,18 +202,18 @@ export function CollectionPanel({ onClose }: CollectionPanelProps): JSX.Element 
     if (trimmed.length === 0) return
     if (mode === 'manual') {
       if (selected.size === 0) return
-      const created = await createCollection(trimmed, [...selected])
+      const created = await createCollection(trimmed, [...selected], null, null, createParentId)
       if (created !== null) {
         setName('')
         setSelected(new Set())
       }
       return
     }
-    const created = await createCollection(trimmed, [], buildRule(ruleKind, ruleValue))
+    const created = await createCollection(trimmed, [], buildRule(ruleKind, ruleValue), null, createParentId)
     if (created !== null) {
       setName('')
     }
-  }, [createCollection, mode, name, ruleKind, ruleValue, selected])
+  }, [createCollection, createParentId, mode, name, ruleKind, ruleValue, selected])
 
   const handleDelete = useCallback((collection: Collection) => {
     setPendingDelete(collection)
@@ -192,6 +291,23 @@ export function CollectionPanel({ onClose }: CollectionPanelProps): JSX.Element 
           placeholder="合集名称"
           className="mt-2.5 h-8 w-full rounded-md border border-black/[0.08] bg-white px-2 text-[12px] text-ink-700 placeholder:text-ink-300 focus:border-accent/50 focus:shadow-[0_0_0_3px_rgba(0,122,255,0.12)]"
         />
+
+        {/* 上级合集：默认顶层；选了就成为它的子合集（书架里在父合集下缩进一层） */}
+        <label className="mt-2 block">
+          <span className="mb-1 block text-[10.5px] font-medium uppercase tracking-wider text-ink-300">上级合集</span>
+          <select
+            value={createParentId ?? ''}
+            onChange={(event) => setCreateParentId(event.target.value === '' ? null : event.target.value)}
+            className="h-8 w-full rounded-md border border-black/[0.08] bg-white px-1.5 text-[12px] text-ink-700"
+          >
+            <option value="">顶层（不挂靠）</option>
+            {parentCandidates.map((item) => (
+              <option key={item.id} value={item.id}>
+                {`${'　'.repeat(item.depth)}${item.depth > 0 ? '└ ' : ''}${item.label}`}
+              </option>
+            ))}
+          </select>
+        </label>
 
         {mode === 'auto' ? (
           <div className="mt-2 flex gap-1.5">
@@ -272,15 +388,30 @@ export function CollectionPanel({ onClose }: CollectionPanelProps): JSX.Element 
             手动挑几本，或用规则自动收集。
           </p>
         ) : (
-          collections.map((collection) => (
-            <div
-              key={collection.id}
-              className="group mb-1 rounded-lg px-2 py-2 transition-colors hover:bg-black/[0.035]"
-            >
-              <div className="flex items-center gap-1.5">
+          tree.map(({ collection, depth }) => (
+            <div key={collection.id} data-collection-id={collection.id} data-collection-depth={depth}>
+              <div
+                className="group mb-1 flex items-center gap-1 rounded-lg px-2 py-2 transition-colors hover:bg-black/[0.035]"
+                style={{ paddingLeft: 8 + depth * 16 }}
+              >
+                {depth > 0 ? (
+                  <span aria-hidden="true" className="shrink-0 text-ink-200">
+                    <SubtreeIcon size={12} />
+                  </span>
+                ) : null}
                 <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-ink-700">
                   {collection.name}
                 </span>
+                <button
+                  type="button"
+                  onClick={() => setMovingId(movingId === collection.id ? null : collection.id)}
+                  title="移到其它合集下"
+                  aria-label={`移动 ${collection.name}`}
+                  aria-expanded={movingId === collection.id}
+                  className="flex h-5 w-5 items-center justify-center rounded text-ink-300 opacity-0 transition-opacity hover:bg-black/[0.06] hover:text-ink-700 focus-visible:opacity-100 group-hover:opacity-100"
+                >
+                  <HierarchyIcon size={12} />
+                </button>
                 <button
                   type="button"
                   onClick={() => handleDelete(collection)}
@@ -291,10 +422,39 @@ export function CollectionPanel({ onClose }: CollectionPanelProps): JSX.Element 
                   <TrashIcon size={12} />
                 </button>
               </div>
-              <p className="mt-0.5 flex items-center gap-1 text-[11px] text-ink-400">
+              <p className="-mt-1 mb-1 flex items-center gap-1 text-[11px] text-ink-400" style={{ paddingLeft: 8 + depth * 16 }}>
                 {collection.rule !== null ? <SparkIcon size={10} /> : null}
                 {ruleLabelOf(collection.rule)} · {collection.bookIds.length} 本
               </p>
+
+              {/* 移动目标：顶层 + 可挂靠的合集；自己与后代不出现，从源头杜绝成环 */}
+              {movingId === collection.id ? (
+                <div
+                  data-testid="collection-move-targets"
+                  className="mb-1.5 flex flex-wrap gap-1 rounded-md border border-black/[0.05] bg-paper-50 px-1.5 py-1.5"
+                  style={{ marginLeft: 8 + depth * 16 }}
+                >
+                  <button
+                    type="button"
+                    onClick={() => moveTo(collection, null)}
+                    disabled={collection.parentId === null}
+                    className="rounded-full border border-black/[0.06] bg-white px-2 py-0.5 text-[11px] text-ink-700 transition-colors hover:bg-paper-100 disabled:opacity-40"
+                  >
+                    顶层
+                  </button>
+                  {moveTargetsOf(collection).map((target) => (
+                    <button
+                      key={target.id}
+                      type="button"
+                      onClick={() => moveTo(collection, target.id)}
+                      disabled={collection.parentId === target.id}
+                      className="max-w-[150px] truncate rounded-full border border-black/[0.06] bg-white px-2 py-0.5 text-[11px] text-ink-700 transition-colors hover:bg-paper-100 disabled:opacity-40"
+                    >
+                      {target.label}
+                    </button>
+                  ))}
+                </div>
+              ) : null}
             </div>
           ))
         )}

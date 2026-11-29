@@ -2303,6 +2303,7 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
         <NovelTopBar
           tokens={tokens}
           theme={theme}
+          bookId={book.id}
           bookTitle={book.title}
           totalChapters={totalChapters}
           currentIndex={currentIndex}

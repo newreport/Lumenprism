@@ -8,6 +8,7 @@ import {
 import type { NovelDirection } from '@reader/core'
 import { cn } from '@/lib/cn'
 import { BookIcon, ChevronLeftIcon, ChevronRightIcon } from '@/components/icons'
+import { FavoriteButton } from '@/components/FavoriteButton'
 import { AutoReadControl, type AutoReadApi } from '../shared/autoRead'
 import type { NovelTtsController } from './useNovelTts'
 import {
@@ -53,6 +54,8 @@ const THEME_OPTIONS: ReadonlyArray<{ key: NovelTheme; label: string }> = [
 export interface NovelTopBarProps {
   tokens: NovelTokens
   theme: NovelTheme
+  /** 收藏星标订阅用（见 FavoriteButton：它读 store 活状态，不读这里的快照） */
+  bookId: string
   bookTitle: string
   totalChapters: number
   currentIndex: number
@@ -71,7 +74,7 @@ export interface NovelTopBarProps {
 
 /** 顶栏：返回、书名（点开目录）、自动阅读、阅读方式、Aa。 */
 export function NovelTopBar(props: NovelTopBarProps): JSX.Element {
-  const { tokens, theme, bookTitle, totalChapters, currentIndex, percent, flow, pagedPage, pagedPages, opening, autoRead, settingsOpen, onExit, onOpenToc, onApplyFlow, onToggleSettings } = props
+  const { tokens, theme, bookId, bookTitle, totalChapters, currentIndex, percent, flow, pagedPage, pagedPages, opening, autoRead, settingsOpen, onExit, onOpenToc, onApplyFlow, onToggleSettings } = props
 
   return (
     <header
@@ -87,6 +90,14 @@ export function NovelTopBar(props: NovelTopBarProps): JSX.Element {
         <ChevronLeftIcon size={14} />
         书架
       </button>
+
+      <FavoriteButton
+        bookId={bookId}
+        tone={theme === 'dark' ? 'light' : 'dark'}
+        size="sm"
+        testId="reader-favorite"
+        className="border"
+      />
 
       <button
         type="button"
