@@ -12,6 +12,9 @@ import { extractZipEntry, isImageName, isTextName, readZipDirectory } from '../a
 import { extensionOf } from '../internal/media'
 import { readMobiHeader, readMobiSections } from '../mobi/header'
 import { isHuffCompression } from '../mobi/header'
+import { decodeMobiBytes } from '../mobi/decode'
+import { MOBI_COMPRESSION_HUFF_CDIC } from '../mobi/types'
+import { readPalmDocHeader, readPalmDocSections, readPalmDocText } from '../mobi/palmDocContainer'
 import { decodeMobiText, parseMobiImageRefs, readMobiText, sniffMobiKind } from '../mobi/text'
 import { readEpubPackage, sampleEpubSpinePages } from '../novel/epubPackage'
 
@@ -29,10 +32,10 @@ export interface ClassifyInput {
   folderOtherCount?: number
 }
 
-type Magic = 'zip' | 'pdf' | 'rar' | 'gzip' | 'image' | 'mobi' | 'none'
+type Magic = 'zip' | 'pdf' | 'rar' | 'gzip' | 'image' | 'mobi' | 'palmdoc' | 'none'
 
 const CONTAINER_EXTENSIONS = new Set(['cbz', 'cbr', 'zip', 'rar', '7z'])
-const TEXT_EXTENSIONS = new Set(['txt', 'md', 'markdown', 'text'])
+const TEXT_EXTENSIONS = new Set(['txt', 'md', 'markdown', 'mdown', 'mkd', 'text'])
 const IMAGE_EXTENSIONS = new Set(['jpg', 'jpeg', 'jpe', 'jfif', 'png', 'webp', 'gif', 'avif', 'bmp', 'jxl'])
 const EPUB_MIMETYPE = 'application/epub+zip'
 const CONFLICT_PENALTY = 0.15
@@ -100,6 +103,8 @@ function sniffMagic(head: Uint8Array): Magic {
   if (head.length >= MOBI_IDENT_OFFSET + 8) {
     const ident = asciiOf(head.subarray(MOBI_IDENT_OFFSET, MOBI_IDENT_OFFSET + 8))
     if (ident === 'BOOKMOBI') return 'mobi'
+    // 纯 PalmDOC（老式 .prc / .pdb）：type+creator 是 TEXtREAd，没有 MOBI 头
+    if (ident === 'TEXtREAd') return 'palmdoc'
   }
   return 'none'
 }
@@ -112,8 +117,17 @@ function extFamily(
   if (TEXT_EXTENSIONS.has(extension)) return 'text'
   if (IMAGE_EXTENSIONS.has(extension)) return 'image'
   if (extension === 'epub') return 'epub'
-  // AZW / AZW3 与 MOBI 同为 PalmDB + BOOKMOBI 容器，只是正文是 KF8
-  if (extension === 'mobi' || extension === 'azw' || extension === 'azw3') return 'mobi'
+  // AZW / AZW3 与 MOBI 同为 PalmDB + BOOKMOBI 容器，只是正文是 KF8；
+  // PRC 大多数是纯 PalmDOC（TEXtREAd），少数是 BOOKMOBI，两者都归这个家族
+  if (
+    extension === 'mobi' ||
+    extension === 'azw' ||
+    extension === 'azw3' ||
+    extension === 'prc' ||
+    extension === 'pdb'
+  ) {
+    return 'mobi'
+  }
   return 'other'
 }
 
@@ -121,7 +135,7 @@ function magicFamily(magic: Magic): 'zip' | 'pdf' | 'image' | 'mobi' | 'other' {
   if (magic === 'zip') return 'zip'
   if (magic === 'pdf') return 'pdf'
   if (magic === 'image') return 'image'
-  if (magic === 'mobi') return 'mobi'
+  if (magic === 'mobi' || magic === 'palmdoc') return 'mobi'
   return 'other'
 }
 
@@ -351,6 +365,59 @@ function unsupported(format: BookFormat, confidence: number, evidence: string[])
  * 扫描期只解压**文本记录**（几十 KB～几百 KB），绝不碰图片区：
  * S2 那个 43.5 MB 的样本正文只有 6 条记录、24 KB，而 229 张图占掉了其余全部体积。
  */
+/**
+ * 纯 PalmDOC（TEXtREAd）的判定。
+ *
+ * 没有 MOBI 头就没有 EXTH / book-type，能判断「小说 vs 漫画」的只有正文本身：
+ * 解压后按「图片标签」与「可读文本长度」二选一。文本量断层明显，不需要复杂启发式。
+ */
+async function classifyPalmDoc(
+  input: ClassifyInput,
+  evidence: string[],
+  penalty: number
+): Promise<Classification> {
+  const sections = await readPalmDocSections(input.range, input.size)
+  const header = await readPalmDocHeader(input.range, sections)
+  evidence.push(`PalmDOC 头：压缩方式 ${header.compression}，${header.textRecordCount} 条正文记录`)
+
+  if (header.encryption !== 0) {
+    evidence.push('文件带加密标记，正文无法解密')
+    return unsupported('mobi', 0.9, evidence)
+  }
+  if (header.compression === MOBI_COMPRESSION_HUFF_CDIC) {
+    evidence.push('正文使用 HUFF/CDIC 压缩，当前版本暂不支持')
+    return unsupported('mobi', 0.6, evidence)
+  }
+
+  let textBytes: Uint8Array
+  try {
+    textBytes = await readPalmDocText(input.range, sections, header)
+  } catch (error) {
+    const message = error instanceof Error ? error.message : '正文解压失败'
+    evidence.push(message)
+    return unsupported('mobi', 0.5, evidence)
+  }
+
+  const text = decodeMobiBytes(textBytes, 65001)
+  const imageCount = new Set(text.match(/<img\b[^>]*>/gi) ?? []).size
+  const plainLength = text.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().length
+
+  evidence.push(`解压正文约 ${plainLength} 字${imageCount > 0 ? `，含 ${imageCount} 张图片` : ''}`)
+  // 纯 PalmDOC 没有可寻址的图片记录表（图片是正文里的私有标签），
+  // 漫画路径（mobiPageSource）只认 BOOKMOBI，硬判 comic 会打开即失败。
+  // 所以这里统一按小说读：文字能读出来，图片留在正文块里由渲染端忽略。
+  if (plainLength < 200 && imageCount >= 3) {
+    evidence.push('正文极短而图片占多数，仍按小说读取（PalmDOC 无图片记录表）')
+  }
+  return {
+    kind: 'novel',
+    format: 'mobi',
+    confidence: clampConfidence(0.92 - penalty),
+    evidence,
+    pageCount: null
+  }
+}
+
 async function classifyMobi(
   input: ClassifyInput,
   evidence: string[],
@@ -455,6 +522,9 @@ export async function classifyBook(input: ClassifyInput): Promise<Classification
 
     if (magic === 'zip') {
       return await classifyZip(input, extension, evidence, penalty)
+    }
+    if (magic === 'palmdoc') {
+      return await classifyPalmDoc(input, evidence, penalty)
     }
     if (magic === 'mobi' || family === 'mobi') {
       return await classifyMobi(input, evidence, penalty, extension)

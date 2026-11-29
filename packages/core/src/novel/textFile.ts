@@ -8,8 +8,16 @@
 import type { RangeReader } from '../provider'
 import type { PageBlob } from '../types'
 import { decodeText } from './encoding'
+import { isMarkdownName, markdownToBlocks, splitMarkdownChapters } from './markdown'
 import { splitTextChapters, toBlocks, type TextChapterSlice } from './text'
-import type { NovelBlock, NovelBookMeta, NovelChapterContent, NovelChapterMeta, NovelSource } from './types'
+import type {
+  NovelBlock,
+  NovelBookMeta,
+  NovelChapterContent,
+  NovelChapterMeta,
+  NovelContainerFormat,
+  NovelSource
+} from './types'
 
 const CHUNK_SIZE = 1024 * 1024
 const MAX_TEXT_BYTES = 64 * 1024 * 1024
@@ -42,25 +50,48 @@ export async function createTextNovelSource(args: {
   size: number
   range: RangeReader
 }): Promise<NovelSource> {
-  const fallbackTitle = fileNameWithoutExtension(args.name)
   const bytes = await readAllChunked(Math.max(0, args.size), args.range)
   const decoded = decodeText(bytes)
-  const slices = splitTextChapters(decoded.text, fallbackTitle)
+  return buildTextNovelSource({
+    name: args.name,
+    text: decoded.text,
+    encoding: decoded.encoding,
+    format: 'txt'
+  })
+}
+
+/**
+ * 已解压出正文的文本容器（TXT / Markdown / 纯 PalmDOC）共用同一条装配线。
+ *
+ * 抽出来的原因：`.prc` 的正文要先按 PalmDOC 记录解压再解码，拿到的仍然是一段
+ * 字符串；没必要为它再写一遍切章、分块、缓存那套。
+ */
+export function buildTextNovelSource(args: {
+  name: string
+  text: string
+  encoding: string | null
+  format: NovelContainerFormat
+}): NovelSource {
+  const fallbackTitle = fileNameWithoutExtension(args.name)
+  const markdown = isMarkdownName(args.name)
+  const slices: TextChapterSlice[] = markdown
+    ? splitMarkdownChapters(args.text, fallbackTitle)
+    : splitTextChapters(args.text, fallbackTitle)
 
   const chapters: NovelChapterMeta[] = slices.map((slice, index) => ({
     index,
     title: slice.title,
-    id: `txt:${slice.offset}`,
+    id: `txt:${slice.offset}`
   }))
 
   const metaBase: NovelBookMeta = {
-    format: 'txt',
+    format: args.format,
     title: fallbackTitle,
     author: null,
     language: null,
     chapters,
-    charCount: decoded.text.length,
-    encoding: decoded.encoding,
+    charCount: args.text.length,
+    encoding: args.encoding
   }
 
   const blockCache = new Map<number, NovelBlock[]>()
@@ -80,7 +111,7 @@ export async function createTextNovelSource(args: {
       try {
         let blocks = blockCache.get(index)
         if (blocks === undefined) {
-          blocks = toBlocks(slice.text)
+          blocks = markdown ? markdownToBlocks(slice.text) : toBlocks(slice.text)
           blockCache.set(index, blocks)
         }
         return { index, title: slice.title, blocks, charCount: slice.text.length }
@@ -89,7 +120,7 @@ export async function createTextNovelSource(args: {
           index,
           title: slice.title,
           blocks: [{ type: 'paragraph', text: '本章解析失败，可尝试重新扫描' }],
-          charCount: 0,
+          charCount: 0
         }
       }
     },
@@ -98,6 +129,6 @@ export async function createTextNovelSource(args: {
     },
     async close(): Promise<void> {
       blockCache.clear()
-    },
+    }
   }
 }

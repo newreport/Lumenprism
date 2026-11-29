@@ -33,8 +33,8 @@
 | `archive/zipDirectory.ts` | ZIP 中央目录流式解析（Range 读，不整包下载） |
 | `sources/` | ZIP / 图片目录 / EPUB / MOBI → 统一 `PageSource` |
 | `classify/bookClassifier.ts` | 漫画 / 小说 / 不支持 的证据打分管线 |
-| `novel/` | EPUB（OPF / NCX）/ TXT / 文本 ZIP，编码探测、切章、HTML→块 |
-| `mobi/` | PalmDOC 解码、记录表、图片、EXTH；`novel/mobiNovel.ts` 接到小说链路 |
+| `novel/` | EPUB（OPF / NCX，含 `.kepub.epub`）/ TXT / Markdown（块级渲染 + 标题切章）/ 文本 ZIP / PalmDOC，编码探测、切章、HTML→块 |
+| `mobi/` | PalmDOC 解码、记录表、图片、EXTH；`novel/mobiNovel.ts`（BOOKMOBI）与 `novel/palmDocNovel.ts`（TEXtREAd）分别接小说链路 |
 | `image/enhance.ts` | waifu2x 算法后端（降噪 / 放大） |
 | `util/` | 自动阅读节奏、自然排序、进度换算、方向、阅读上下限、书架布局与排序、目录名正则、远程地址 |
 | `viewer/viewerKernel.ts` | 页序列状态机：预加载窗口、缩放、进度 |
@@ -129,7 +129,7 @@ JSON 快照（`library.json` / `progress.json` / `settings.json`）现在只在�
 | 层次 | 手段 |
 | --- | --- |
 | 类型 | `npm run typecheck`（core + desktop + tools；tools 现在**全部**纳入，无排除项） |
-| 内核与业务 | `tools/verify-*.ts`：`verify:core` / `scan` / `store` / `v5` / `v6` / `fileops` / `reading` / `direction` / `natural` / `shelf-scale` / `folder-covers` / `plugins` / `i18n` / `autoread` |
+| 内核与业务 | `tools/verify-*.ts`：`verify:core` / `scan` / `store` / `v5` / `v6` / `fileops` / `reading` / `direction` / `natural` / `shelf-scale` / `folder-covers` / `plugins` / `i18n` / `autoread` / `formats` |
 | 端到端 | `tools/qa-harness6.cjs`（`qa6:small` / `qa6:large`）驱动真实主进程，沙箱 `.tmp/qa6-*`，绝不碰正式 `data/` |
 | 真实样本 | 依赖外部书库的断言只从环境变量取路径（`LUMEN_VERIFY_LIBRARY` / `LUMEN_MOBI_SAMPLE_*` / `LUMEN_QA_LIBRARY`），不设就 SKIP，源码里不写死本机路径 |
 

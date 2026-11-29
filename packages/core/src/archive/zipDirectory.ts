@@ -433,7 +433,7 @@ export async function extractZipEntry(entry: ZipEntry, range: RangeReader): Prom
 }
 
 const IMAGE_EXTENSIONS = new Set(['jpg', 'jpeg', 'jpe', 'jfif', 'png', 'webp', 'gif', 'avif', 'bmp', 'jxl'])
-const TEXT_EXTENSIONS = new Set(['txt', 'md', 'markdown', 'text'])
+const TEXT_EXTENSIONS = new Set(['txt', 'md', 'markdown', 'mdown', 'mkd', 'text'])
 
 function extensionLower(name: string): string {
   const slash = Math.max(name.lastIndexOf('/'), name.lastIndexOf('\\'))

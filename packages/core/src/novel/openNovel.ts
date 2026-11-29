@@ -11,12 +11,14 @@ import { extensionOf } from '../internal/media'
 import { decodeText } from './encoding'
 import { createEpubNovelSource } from './epub'
 import { createMobiNovelSource } from './mobiNovel'
+import { createPalmDocNovelSource } from './palmDocNovel'
 import { createTextNovelSource } from './textFile'
 import { createZipTextNovelSource, zipTextEntryCount } from './zipText'
 import { readZipDirectory } from '../archive/zipDirectory'
+import { isPalmDocIdent, palmIdentOf } from '../mobi/palmDocContainer'
 import type { NovelSource, OpenNovelOptions } from './types'
 
-const TEXT_EXTENSIONS = new Set(['txt', 'md', 'markdown', 'text'])
+const TEXT_EXTENSIONS = new Set(['txt', 'md', 'markdown', 'mdown', 'mkd', 'text'])
 const PROBE_BYTES = 4096
 /** PalmDB 头里 ident 的位置：type(4) + creator(4) = 'BOOKMOBI' */
 const PALM_IDENT_OFFSET = 60
@@ -110,6 +112,13 @@ async function openNovelChecked(options: OpenNovelOptions): Promise<NovelSource>
   // 所以必须单独判一次，不能靠扩展名（改名的 .mobi 也要能读）。
   if (isMobiMagic(head)) {
     return createMobiNovelSource({ name, size, range })
+  }
+
+  // 纯 PalmDOC（TEXtREAd）：老式 `.prc` 没有 MOBI 头，正文是「记录 1..N」的
+  // PalmDOC 压缩。扩展名是 prc 且 ident 不是 BOOKMOBI 时也走这条，避免把
+  // 改名的 PDB 直接判死。
+  if (isPalmDocIdent(palmIdentOf(head)) || (extensionOf(name) === 'prc' && !isMobiMagic(head))) {
+    return createPalmDocNovelSource({ name, size, range })
   }
 
   if (isZipMagic(head)) {

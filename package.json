@@ -32,6 +32,7 @@
     "verify:i18n": "esbuild tools/verify-i18n.ts --bundle --platform=node --format=esm --outfile=.tmp/verify-i18n.mjs --external:electron --external:better-sqlite3 && node .tmp/verify-i18n.mjs",
     "verify:plugins": "esbuild tools/verify-plugins.ts --bundle --platform=node --format=esm --outfile=.tmp/verify-plugins.mjs --external:electron --external:better-sqlite3 && node .tmp/verify-plugins.mjs",
     "verify:mobi": "esbuild tools/verify-mobi.ts --bundle --platform=node --format=esm --outfile=.tmp/verify-mobi.mjs --external:electron --external:better-sqlite3 && node .tmp/verify-mobi.mjs",
+    "verify:formats": "esbuild tools/verify-formats.ts --bundle --platform=node --format=esm --outfile=.tmp/verify-formats.mjs --external:electron --external:better-sqlite3 && node .tmp/verify-formats.mjs",
     "verify:autoread": "esbuild tools/verify-auto-read.ts --bundle --platform=node --format=esm --outfile=.tmp/verify-autoread.mjs --external:electron --external:better-sqlite3 && node .tmp/verify-autoread.mjs",
     "qa:exe": "node tools/qa-exe-launch.cjs",
     "qa6:prepare": "esbuild tools/qa6-prepare.ts --bundle --platform=node --format=esm --outfile=.tmp/qa6-prepare.mjs --external:electron --external:better-sqlite3 && node .tmp/qa6-prepare.mjs",

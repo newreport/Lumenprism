@@ -541,6 +541,11 @@ export class CoverService {
     if (book.format === 'mobi' || book.format === 'azw3') {
       const stats = await provider.stat(book.uri)
       if (stats === null) return false
+      // 纯 PalmDOC（TEXtREAd）没有 MOBI 头，也就没有封面记录；
+      // 先看 78 字节的 PalmDB ident，别让 readMobiCover 在每本 PRC 上抛一次错。
+      const head = await provider.readRange(book.uri, 0, 78)
+      const ident = Buffer.from(head.subarray(60, 68)).toString('latin1')
+      if (ident !== 'BOOKMOBI') return false
       // 封面在记录表里是一条独立记录，只需读头 + 那一条，不碰 43 MB 的图片区
       const bytes = await readMobiCover(
         (offset, length) => provider.readRange(book.uri, offset, length),

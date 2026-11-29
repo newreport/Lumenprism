@@ -16,7 +16,7 @@ import { normalizePath, resolvePath, safeDecodeUri } from './paths'
 import { splitTextChapters, toBlocks, type TextChapterSlice } from './text'
 import type { NovelBlock, NovelBookMeta, NovelChapterContent, NovelChapterMeta, NovelSource } from './types'
 
-const TEXT_EXTENSIONS = new Set(['txt', 'md', 'markdown', 'text'])
+const TEXT_EXTENSIONS = new Set(['txt', 'md', 'markdown', 'mdown', 'mkd', 'text'])
 const HTML_EXTENSIONS = new Set(['htm', 'html', 'xhtml', 'xht'])
 
 function isPlainTextName(name: string): boolean {

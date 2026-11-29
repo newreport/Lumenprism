@@ -325,9 +325,24 @@ pip install mobi
 python -c "
 import mobi, os, tempfile
 tmpd = tempfile.mkdtemp(); os.chdir(tmpd)
-mobi.extract(r'D:\library\xs\[完结][西尾维新]世界系列1-4\Ni Wo De Beng Huai Shi Jie  - Xi Wei Wei Xin.mobi')
+mobi.extract(r'D:\library\books\sample.mobi')
 "
 ```
 产出 EPUB，可直接 diff 本项目的解压结果。
 
 **验证脚本**：`tools/verify-mobi.ts`（`npm run verify:mobi`）
+
+
+## 5. 纯 PalmDOC（.prc / .pdb）
+
+老式电子书站导出的 `.prc` 大多数没有 MOBI 头：PalmDB 的 type+creator 是 `TEXtREAd`，
+记录 0 就是 16 字节 PalmDOC 头，正文是记录 1..N。
+
+- 判定：`palmDocContainer.ts` 的 `palmIdentOf()` 直接看 offset 60 的 8 字节，
+  `TEXtREAd` 走 PalmDOC 分支，`BOOKMOBI` 仍走 MOBI 分支；
+  扩展名 `.prc` / `.pdb` 只是先验，文件头优先。
+- 压缩：`1`（不压缩）与 `2`（PalmDOC LZ77，复用 `palmdoc.ts`）支持；
+  `17480`（HUFF/CDIC）与带 DRM 的文件明确拒绝，不输出乱码。
+- 没有 EXTH，就没有封面与 guide 目录：正文交给通用文本装配线（编码探测 + 「第 N 章」切章），
+  也不做漫画判定 —— 纯 PalmDOC 没有可寻址的图片记录表，硬判 comic 会打开即失败。
+- 验收：`tools/verify-formats.ts` 的 A 组（内存构造的 PRC，不依赖本机书库）。
