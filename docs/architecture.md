@@ -139,7 +139,19 @@ JSON 快照（`library.json` / `progress.json` / `settings.json`）现在只在�
 3. `main/ipc.ts`（≈1.1k 行）：handler 全在一个函数里，可按域拆文件（受远程冻结影响，暂不动 `sources` 段）。
 4. 封面第一页缓存的预热逻辑寄生在 `ipc.ts` 内，适合下沉为独立服务。
 
-## 8. 加代码时的规矩
+## 8. 参考项目与取舍
+
+重构时对照了三类同类项目，只借结构，不搬代码（许可见各仓库）。
+
+| 项目 | 栈与做法 | 我们借了什么 / 没借什么 |
+| --- | --- | --- |
+| [HomuraReader](https://github.com/Leon-Ning-san/HomuraReader) | Vue 3 + Tauri 2（Rust），IndexedDB 为真值、SQLite 只做元数据镜像，`services / stores / composables / components` 四层，文档分「功能细则 + references 规范」 | 借：纯逻辑层与视图层彻底分开、文档分「现状 / 批次 / 参考」、验收清单化。没借：Tauri 换栈（会打断现有 IPC、插件宿主与打包链）；「IndexedDB 主 + SQLite 镜像」也不适合桌面端（我们反过来，SQLite 才是真值） |
+| [Koodo Reader](https://github.com/koodo-reader/koodo-reader) | Electron + React，解析抽成独立 `kookit` 包；`ConfigService` / `DatabaseService` 把「Electron+SQLite」与「浏览器+IndexedDB」抽象成同一接口（AGPL-3.0） | 借：解析与渲染下沉成可复用包、存储接口与实现分离 —— 我们的 `@reader/core` 与 `LibraryStore` / `sqliteStore` 是同一条思路。没借：云同步与账号体系；**AGPL 代码一律不抄** |
+| [Foliate](https://github.com/johnfactotum/foliate) | GTK4 + WebKitGTK + 自研 `foliate-js` 解析库；进度与批注存成纯 JSON，便于导出 | 借：解析入口单一、进度数据保持可读可导出（`progress` 仍在库里，`STORAGE.md` 的 JSON 结构可当导出格式）。没借：GTK/WebKit 渲染管线 |
+
+结论：**不换栈**。当前分层（core 纯函数 → main 服务 → IPC → renderer）已经与上述项目的主流做法一致，问题不在架构方向，而在几个超大文件没拆（见 §7）。
+
+## 9. 加代码时的规矩
 
 - 新纯逻辑优先进 `packages/core` 并配 `tools/verify-*.ts`；只在桌面端成立的逻辑才留在 `main/`。
 - 新增 IPC 通道：先改 `shared/ipc.ts` 常量与类型，再改 preload、main handler、renderer 调用点，四处一起提。
