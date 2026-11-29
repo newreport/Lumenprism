@@ -75,6 +75,8 @@ export interface ComicPagerReaderProps extends ReaderCommonProps {
   direction: Extract<ComicDirection, 'ltr' | 'rtl'>
   /** 双页阅读：一屏放两页，翻页按「跨页」步进 */
   doublePage?: boolean
+  /** 双页时首页单独一屏（封面不被右页挤掉一半） */
+  firstPageSingle?: boolean
   /** 双页中缝像素；正值为间隙，负值表示两页重叠；0 = 两页紧贴 */
   spreadGap?: number
 }
@@ -239,7 +241,7 @@ function PagerPage({
  */
 export const ComicPagerReader = forwardRef<ReaderHandle, ComicPagerReaderProps>(
   function ComicPagerReader(
-    { bookId, pageCount, initialPage, zoom, onPageChange, onReachEnd, onReachStart, direction, doublePage = false, spreadGap = 0 },
+    { bookId, pageCount, initialPage, zoom, onPageChange, onReachEnd, onReachStart, direction, doublePage = false, firstPageSingle = false, spreadGap = 0 },
     ref
   ) {
     const scrollRef = useRef<HTMLDivElement | null>(null)
@@ -248,11 +250,54 @@ export const ComicPagerReader = forwardRef<ReaderHandle, ComicPagerReaderProps>(
     const slotWidth = measured > 0 ? measured : 720
 
     /**
+     * 「首页单排」只在双页模式且不止一页时成立：
+     * 第 0 屏 = 第 1 页（封面）独占，之后每屏两页。
+     * 槽位（view）仍然是等宽的一屏，核心几何函数无需感知非均匀页组。
+     */
+    const firstSingleActive = doublePage && firstPageSingle && pageCount > 1
+
+    /**
      * 核心几何只认识「槽位数」，不认识「这本书多少页」。
      * 双页模式把每两页合成一个槽位，其他逻辑（rtl 反序、越界判定、自动翻页）
      * 全部继续复用 core 的纯函数 —— 不需要在每个函数里再判别一次单/双页。
      */
-    const viewCount = doublePage ? Math.max(1, Math.ceil(pageCount / 2)) : pageCount
+    const viewCount = firstSingleActive
+      ? 1 + Math.max(0, Math.ceil((pageCount - 1) / 2))
+      : doublePage
+        ? Math.max(1, Math.ceil(pageCount / 2))
+        : pageCount
+
+    /** 槽位 → 该屏实际渲染的页号（阅读顺序，未按 rtl 反排）。 */
+    const pagesOfView = useCallback(
+      (view: number): number[] => {
+        if (!doublePage) {
+          const page = Math.min(Math.max(0, view), Math.max(0, pageCount - 1))
+          return pageCount > 0 ? [page] : []
+        }
+        if (firstSingleActive) {
+          if (view <= 0) return [0]
+          const first = 1 + (view - 1) * 2
+          if (first >= pageCount) return []
+          return first + 1 < pageCount ? [first, first + 1] : [first]
+        }
+        const first = view * 2
+        if (first >= pageCount) return []
+        return first + 1 < pageCount ? [first, first + 1] : [first]
+      },
+      [doublePage, firstSingleActive, pageCount]
+    )
+
+    /** 页号 → 所在槽位（用于跳页与进度回填）。 */
+    const viewOfPage = useCallback(
+      (page: number): number => {
+        if (!doublePage) return Math.min(Math.max(0, page), Math.max(0, viewCount - 1))
+        if (firstSingleActive) {
+          return page <= 0 ? 0 : 1 + Math.floor((page - 1) / 2)
+        }
+        return Math.floor(Math.max(0, page) / 2)
+      },
+      [doublePage, firstSingleActive, viewCount]
+    )
 
     const layout = useMemo<ComicLayout>(
       () => ({ slotWidth, sentinelPx: SENTINEL_PX, pageCount: viewCount }),
@@ -263,7 +308,7 @@ export const ComicPagerReader = forwardRef<ReaderHandle, ComicPagerReaderProps>(
 
     const [current, setCurrent] = useState(() =>
       Math.min(
-        Math.max(0, Math.floor(initialPage / (doublePage ? 2 : 1))),
+        Math.max(0, viewOfPage(initialPage)),
         Math.max(0, viewCount - 1)
       )
     )
@@ -289,9 +334,10 @@ export const ComicPagerReader = forwardRef<ReaderHandle, ComicPagerReaderProps>(
     useEffect(() => stopPageAnimation, [stopPageAnimation])
 
     useEffect(() => {
-      // 双页模式下槽位号是「跨页号」，进度仍按书页落盘：取跨页第一页
-      onPageChange(Math.min(Math.max(0, pageCount - 1), current * (doublePage ? 2 : 1)))
-    }, [current, onPageChange, pageCount, doublePage])
+      // 双页模式下槽位号是「跨页号」，进度仍按书页落盘：取该屏第一页
+      const firstPage = pagesOfView(current)[0] ?? 0
+      onPageChange(Math.min(Math.max(0, pageCount - 1), firstPage))
+    }, [current, onPageChange, pageCount, pagesOfView])
 
     /** 可见槽位区间（闭区间） */
     const [visible, setVisible] = useState({ first: 0, last: 0 })
@@ -310,9 +356,7 @@ export const ComicPagerReader = forwardRef<ReaderHandle, ComicPagerReaderProps>(
         if (slot <= 0 || slot >= viewCount + 1) continue
         const view = pageOfSlot(slot, viewCount, direction)
         if (view < 0 || view >= viewCount) continue
-        const first = view * (doublePage ? 2 : 1)
-        const last = Math.min(pageCount - 1, first + (doublePage ? 1 : 0))
-        for (let page = first; page <= last; page += 1) {
+        for (const page of pagesOfView(view)) {
           if (pagerPrefetchQueue.current.includes(page)) continue
           pagerPrefetchQueue.current.push(page)
         }
@@ -330,7 +374,7 @@ export const ComicPagerReader = forwardRef<ReaderHandle, ComicPagerReaderProps>(
           pagerPrefetching.current = false
         }
       })()
-    }, [visible.first, visible.last, pageCount, viewCount, doublePage, direction, load])
+    }, [visible.first, visible.last, pageCount, viewCount, pagesOfView, direction, load])
 
     /* ---------------------------- 边缘判定（跨书连续） ---------------------------- */
 
@@ -509,7 +553,7 @@ export const ComicPagerReader = forwardRef<ReaderHandle, ComicPagerReaderProps>(
         if (pageCount <= 0) return
         const targetPage = Math.min(Math.max(0, page), pageCount - 1)
         const target = Math.min(
-          Math.max(0, Math.floor(targetPage / (doublePage ? 2 : 1))),
+          Math.max(0, viewOfPage(targetPage)),
           Math.max(0, viewCount - 1)
         )
         const node = scrollRef.current
@@ -603,7 +647,7 @@ export const ComicPagerReader = forwardRef<ReaderHandle, ComicPagerReaderProps>(
           })
         }
       },
-      [pageCount, viewCount, doublePage, direction, layout, pageTurnAnimation, syncFromScroll, stopPageAnimation]
+      [pageCount, viewCount, viewOfPage, direction, layout, pageTurnAnimation, syncFromScroll, stopPageAnimation]
     )
 
     /**
@@ -624,9 +668,9 @@ export const ComicPagerReader = forwardRef<ReaderHandle, ComicPagerReaderProps>(
           onReachStartRef.current?.()
           return
         }
-        goTo((page + step) * (doublePage ? 2 : 1))
+        goTo(pagesOfView(page + step)[0] ?? 0)
       },
-      [viewCount, doublePage, goTo]
+      [viewCount, goTo, pagesOfView]
     )
 
     /**
@@ -643,9 +687,9 @@ export const ComicPagerReader = forwardRef<ReaderHandle, ComicPagerReaderProps>(
     const nextAuto = useCallback((): boolean => {
       const next = nextAutoPage(currentRef.current, viewCount)
       if (next === null) return false
-      goTo(next * (doublePage ? 2 : 1))
+      goTo(pagesOfView(next)[0] ?? 0)
       return true
-    }, [viewCount, doublePage, goTo])
+    }, [viewCount, goTo, pagesOfView])
 
     useImperativeHandle(
       ref,
@@ -790,18 +834,14 @@ export const ComicPagerReader = forwardRef<ReaderHandle, ComicPagerReaderProps>(
         continue
       }
       const view = pageOfSlot(slot, viewCount, direction)
-      const first = view * (doublePage ? 2 : 1)
-      const indices = doublePage
-        ? direction === 'rtl'
-          ? [Math.min(pageCount - 1, first + 1), first]
-          : [first, Math.min(pageCount - 1, first + 1)]
-        : [first]
+      const indices = pagesOfView(view)
+      if (direction === 'rtl') indices.reverse()
       slots.push(
         <div
           key={slot}
           data-index={slot}
-          data-page={first}
-          data-spread={doublePage ? 'true' : 'false'}
+          data-page={indices[0] ?? 0}
+          data-spread={indices.length > 1 ? 'true' : 'false'}
           className="absolute left-0 top-0 flex items-center justify-center overflow-hidden"
           style={style}
         >

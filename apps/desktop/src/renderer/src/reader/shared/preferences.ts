@@ -7,6 +7,7 @@
  * 字号、主题、阅读方向这类跨端语义更强的设置走 settings.json。
  */
 import type { PageTurnAnimation } from '@reader/core'
+import { clampNovelFontSize, NOVEL_FONT_MAX, NOVEL_FONT_MIN } from '@reader/core'
 import type { NovelTextAlign, NovelVerticalAlign } from '../novel/novelTheme'
 
 export type ComicSpread = 'single' | 'double'
@@ -24,13 +25,20 @@ export type ComicWidthMode = 'fit' | 'wide' | 'full'
 
 const COMIC_WIDTH_MODE_KEY = 'lumenprism.comic.widthMode'
 
-export function loadComicWidthMode(): ComicWidthMode {
-  const value = read(COMIC_WIDTH_MODE_KEY)
+/**
+ * 读纵向漫画宽度档位。
+ *
+ * 传 bookId 时按书保存（HomuraReader 口径：一本条漫用满屏、另一本用适中，
+ * 互不覆盖）；不传则读旧的全局键，供还没有按书记录的书兜底。
+ */
+export function loadComicWidthMode(bookId?: string): ComicWidthMode {
+  const scoped = bookId === undefined ? null : read(`${COMIC_WIDTH_MODE_KEY}.${bookId}`)
+  const value = scoped ?? read(COMIC_WIDTH_MODE_KEY)
   return value === 'fit' || value === 'full' ? value : 'wide'
 }
 
-export function saveComicWidthMode(value: ComicWidthMode): void {
-  write(COMIC_WIDTH_MODE_KEY, value)
+export function saveComicWidthMode(value: ComicWidthMode, bookId?: string): void {
+  write(bookId === undefined ? COMIC_WIDTH_MODE_KEY : `${COMIC_WIDTH_MODE_KEY}.${bookId}`, value)
 }
 
 export const COMIC_WIDTH_MODE_OPTIONS: ReadonlyArray<{
@@ -42,6 +50,21 @@ export const COMIC_WIDTH_MODE_OPTIONS: ReadonlyArray<{
   { key: 'wide', label: '适中', max: 900 },
   { key: 'full', label: '满屏', max: null }
 ]
+
+const COMIC_FIRST_SINGLE_KEY = 'lumenprism.comic.firstPageSingle'
+
+/** 双页漫画的「首页单排」：封面/扉页单独一屏，从第 2 页起才两页一跨。 */
+export function loadComicFirstPageSingle(bookId?: string): boolean {
+  const scoped = bookId === undefined ? null : read(`${COMIC_FIRST_SINGLE_KEY}.${bookId}`)
+  return (scoped ?? read(COMIC_FIRST_SINGLE_KEY)) === 'true'
+}
+
+export function saveComicFirstPageSingle(value: boolean, bookId?: string): void {
+  write(
+    bookId === undefined ? COMIC_FIRST_SINGLE_KEY : `${COMIC_FIRST_SINGLE_KEY}.${bookId}`,
+    value ? 'true' : 'false'
+  )
+}
 
 /* ───────────────────────── 小说排版（对标 HomuraReader） ───────────────────────── */
 
@@ -123,13 +146,19 @@ export interface NovelLayoutPrefs {
   lineSpacing: NovelLineSpacing
   pageMargin: NovelPageMargin
   spread: NovelSpread
+  /**
+   * 本书字号。HomuraReader 按书保存字号，换书不互相覆盖；
+   * null 表示沿用设置页的全局字号（旧书升级后仍走全局默认）。
+   */
+  fontSize: number | null
 }
 
 export const DEFAULT_NOVEL_LAYOUT: NovelLayoutPrefs = {
   fontFamily: 'system',
   lineSpacing: 'normal',
   pageMargin: 'normal',
-  spread: 'single'
+  spread: 'single',
+  fontSize: null
 }
 
 const NOVEL_LAYOUT_PREFIX = 'lumenprism.novel.layout.'
@@ -167,7 +196,14 @@ export function loadNovelLayout(bookId: string): NovelLayoutPrefs {
       pageMargin: isNovelPageMargin(parsed.pageMargin)
         ? parsed.pageMargin
         : DEFAULT_NOVEL_LAYOUT.pageMargin,
-      spread: parsed.spread === 'double' ? 'double' : 'single'
+      spread: parsed.spread === 'double' ? 'double' : 'single',
+      fontSize:
+        typeof parsed.fontSize === 'number' &&
+        Number.isFinite(parsed.fontSize) &&
+        parsed.fontSize >= NOVEL_FONT_MIN &&
+        parsed.fontSize <= NOVEL_FONT_MAX
+          ? clampNovelFontSize(parsed.fontSize)
+          : null
     }
   } catch {
     return DEFAULT_NOVEL_LAYOUT

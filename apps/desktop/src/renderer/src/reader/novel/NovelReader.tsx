@@ -228,7 +228,7 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
    * 用选择器订阅而不是 `getState()`：改字号后面板高亮、正文大小都要立刻重渲染。
    */
   const theme = useAppStore((state) => state.novelTheme)
-  const fontSize = useAppStore((state) => state.novelFontSize)
+  const storeFontSize = useAppStore((state) => state.novelFontSize)
   const novelDirection = useAppStore((state) => state.novelDirection)
   const updateSettings = useAppStore((state) => state.updateSettings)
   const pushToast = useAppStore((state) => state.pushToast)
@@ -302,6 +302,8 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
    * 就是这个粒度；换书时组件会按 book.id 重新读一次。
    */
   const [layout, setLayout] = useState<NovelLayoutPrefs>(() => loadNovelLayout(book.id))
+  /** 每本书的字号覆盖；未设置时沿用全局默认。 */
+  const fontSize = layout.fontSize ?? storeFontSize
   const applyLayout = useCallback(
     (patch: Partial<NovelLayoutPrefs>) => {
       setLayout((prev) => {
@@ -1959,9 +1961,10 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
       // 越界一律夹紧（REQ-07.3 的合法区间 12–40 由 core 定义），
       // 但**自由输入框**走的是另一条路：越界退回上一个有效值 + toast，
       // 见 commitFontDraft —— 那条是 REQ-07.3 的明文行为。
-      updateSettings({ novelFontSize: clampNovelFontSize(next) })
+      // 字号按书保存：A 书调到 24 不该让 B 书也跟着变大。
+      applyLayout({ fontSize: clampNovelFontSize(next) })
     },
-    [updateSettings]
+    [applyLayout]
   )
 
   const applyDirection = useCallback(

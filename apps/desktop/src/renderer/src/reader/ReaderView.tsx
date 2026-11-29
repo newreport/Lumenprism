@@ -25,10 +25,12 @@ import {
   loadComicPageGap,
   loadComicSpread,
   loadComicSpreadGap,
+  loadComicFirstPageSingle,
   loadComicWidthMode,
   saveComicPageGap,
   saveComicSpread,
   saveComicSpreadGap,
+  saveComicFirstPageSingle,
   saveComicWidthMode,
   COMIC_WIDTH_MODE_OPTIONS,
   type ComicWidthMode,
@@ -192,6 +194,20 @@ function ReaderShell({
     saveComicSpread(next)
   }, [])
   /**
+   * 双页漫画的「首页单排」：封面单独一屏，避免封面被右页顶掉一半。
+   * 按书保存，只影响横向翻页的双页模式。
+   */
+  const [comicFirstPageSingle, setComicFirstPageSingle] = useState<boolean>(() =>
+    loadComicFirstPageSingle(book.id)
+  )
+  const applyComicFirstPageSingle = useCallback(
+    (next: boolean) => {
+      setComicFirstPageSingle(next)
+      saveComicFirstPageSingle(next, book.id)
+    },
+    [book.id]
+  )
+  /**
    * 双页中缝：-40–40px，负值让两页重叠。与单/双页共用 localStorage 的纯视图偏好，
    * 设置页改同一个键，进阅读器读到的就是同一个值。
    */
@@ -212,11 +228,16 @@ function ReaderShell({
     saveComicPageGap(clamped)
   }, [])
   /** 纵向漫画单页宽度：完整 / 适中 / 满屏（只影响 ttb） */
-  const [comicWidthMode, setComicWidthMode] = useState<ComicWidthMode>(loadComicWidthMode)
-  const applyComicWidthMode = useCallback((next: ComicWidthMode) => {
-    setComicWidthMode(next)
-    saveComicWidthMode(next)
-  }, [])
+  const [comicWidthMode, setComicWidthMode] = useState<ComicWidthMode>(() =>
+    loadComicWidthMode(book.id)
+  )
+  const applyComicWidthMode = useCallback(
+    (next: ComicWidthMode) => {
+      setComicWidthMode(next)
+      saveComicWidthMode(next, book.id)
+    },
+    [book.id]
+  )
   /**
    * 缩放状态：**整数百分比**，60–200。
    * 初值从 settings.json 读（倍率 ×100 取整），见文件头的浮点说明。
@@ -874,6 +895,7 @@ function ReaderShell({
           onReachStart={autoReadBlocksBoundary ? undefined : continuous.handleReachStart}
           direction={semantics.reversed ? 'rtl' : 'ltr'}
           doublePage={comicSpread === 'double'}
+          firstPageSingle={comicFirstPageSingle}
           spreadGap={comicSpreadGap}
         />
       ) : (
@@ -1045,6 +1067,27 @@ function ReaderShell({
               {comicSpreadGap}px
             </span>
           </div>
+        ) : null}
+        {open.kind === 'comic' && semantics.horizontal && comicSpread === 'double' ? (
+          <button
+            type="button"
+            role="switch"
+            aria-checked={comicFirstPageSingle}
+            data-testid="comic-first-page-single"
+            data-active={comicFirstPageSingle}
+            onClick={() => {
+              applyComicFirstPageSingle(!comicFirstPageSingle)
+              bumpChrome()
+            }}
+            className={cn(
+              'flex h-9 shrink-0 items-center whitespace-nowrap rounded-full border px-3 text-[11px] font-medium backdrop-blur-xl transition-colors',
+              comicFirstPageSingle
+                ? 'border-white/25 bg-white/20 text-white'
+                : 'border-white/10 bg-white/10 text-white/60 hover:text-white'
+            )}
+          >
+            首页单排
+          </button>
         ) : null}
         {open.kind === 'comic' && !semantics.horizontal && open.format !== 'pdf' ? (
           <div
