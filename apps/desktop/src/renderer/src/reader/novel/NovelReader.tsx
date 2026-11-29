@@ -272,7 +272,15 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
   /** 翻页模式的当前页 / 总页数（只用于页码与进度，不参与布局） */
   const [pagedPage, setPagedPage] = useState(0)
   const [pagedPages, setPagedPages] = useState(1)
-  /** 翻页模式的视口宽度：列宽 = 视口宽 − 48，列间距 48，滚动步长恰好一屏 */
+  /**
+   * 翻页模式的视口宽。
+   *
+   * 几何约定（2026-11-29 修正）：正文列宽 = 视口宽 − 48，左右各留 24 的
+   * 页边，列间距 48 —— 「列宽 + 列间距 = 视口宽」，所以第 N 页的列顶
+   * 一定落在 (N-1) × 视口宽 + 24 的位置。**列容器必须与这个列宽等宽**，
+   * 否则多列布局会把列拉伸到容器内容宽，步长变成「列宽 + 间距 + 边距」，
+   * 每翻一页文本就右移 24px（这就是上一版「没对齐」的根因）。
+   */
   const [pagedWidth, setPagedWidth] = useState(0)
 
   const [tocOpen, setTocOpen] = useState(false)
@@ -308,11 +316,9 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
   pagedRtlRef.current = novelDirection === 'rtl'
   /**
    * 切换「从左向右读 / 从右向左读」时，物理列序会整体镜像。
-   * 那一刻旧 scrollLeft 仍在旧坐标系里，滚动事件会把逻辑页号算反；
-   * 用这两个 ref 把「切换前的逻辑页」护住，等布局测量完再落位。
+   * 用这个 ref 把「切换前的逻辑页」护住，等布局测量完再落位。
    */
   const pagedPreserveRef = useRef<number | null>(null)
-  const pagedDirChangingRef = useRef(false)
   pagedPageRef.current = pagedPage
   pagedPagesRef.current = pagedPages
   /** 返回上一章时落到最后一页（而不是开头） */
@@ -321,16 +327,38 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
   const pagedRestoreRatioRef = useRef<number | null>(null)
   /** 刚跳完章：自动阅读放过一拍，避免把新章第 1 页直接翻过去 */
   const pagedHoldRef = useRef(false)
-  /** 左右翻页动画正在跑：期间不按 scrollLeft 回算页号 */
+  /** 左右翻页动画正在跑 */
   const pagedAnimatingRef = useRef(false)
   const pagedAnimRafRef = useRef<number | null>(null)
+  /** 滑动翻页的 Web Animation（合成器线程跑，窗口被遮挡也不会停在半程） */
+  const pagedWebAnimRef = useRef<Animation | null>(null)
+  /** 平移舞台（真正承载多列正文的那一层） */
+  const pagedStageRef = useRef<HTMLDivElement | null>(null)
+  /** 多列正文容器：列宽、列数、页数都从它量出来 */
+  const pagedContentRef = useRef<HTMLDivElement | null>(null)
+  /** 一页的物理步长（= 视口宽，px） */
+  const pagedStepRef = useRef(0)
+  /** 当前落地的物理列号（rtl 下与逻辑页相反） */
+  const pagedPhysicalRef = useRef(0)
+  /** 上一次测量结果：用来判断「换字号 / 改窗口宽」后是否需要按比例保位 */
+  const pagedMetricsRef = useRef({ step: 0, pages: 1 })
 
   const stopPagedAnimation = useCallback((): void => {
     if (pagedAnimRafRef.current !== null) {
       window.cancelAnimationFrame(pagedAnimRafRef.current)
       pagedAnimRafRef.current = null
     }
+    if (pagedWebAnimRef.current !== null) {
+      pagedWebAnimRef.current.cancel()
+      pagedWebAnimRef.current = null
+    }
     pagedAnimatingRef.current = false
+    // 动画被打断时把舞台拉回「已落地的那一页」，否则下一次翻页会从中间位置起跳
+    const stage = pagedStageRef.current
+    const step = pagedStepRef.current
+    if (stage !== null && step > 0) {
+      stage.style.transform = `translate3d(${-pagedPhysicalRef.current * step}px, 0, 0)`
+    }
   }, [])
 
   useEffect(() => stopPagedAnimation, [stopPagedAnimation])
@@ -892,9 +920,10 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
   }, [autoRead.notifyUserAction])
 
   /**
-   * 左右翻页下，竖向滚轮 = 上一页 / 下一页。
+   * 左右翻页下，竖向滚轮 = 上一页 / 下一页；触控板横向滑动也走同一条路。
    *
-   * 触控板横向滑动（deltaX 为主）仍交给原生 `overflow-x`，不劫持；
+   * 舞台平移后容器不再有原生横向滚动（否则滚动条和被夹紧的
+   * `scrollLeft` 会把对齐重新弄坏），所以 deltaX 也必须在这里接管。
    * 400ms 锁定避免一次惯性滚动连翻好几页。自动阅读的「用户操作即停」
    * 由上面的 passive 监听负责，这里只管翻页。
    */
@@ -904,13 +933,17 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
     if (node === null) return
     function onPagedWheel(event: WheelEvent): void {
       if (flowRef.current !== 'paged') return
-      if (event.ctrlKey || event.deltaY === 0) return
-      if (Math.abs(event.deltaX) >= Math.abs(event.deltaY)) return
+      if (event.ctrlKey) return
+      const deltaX = event.deltaX
+      const deltaY = event.deltaY
+      // 横向手势优先；没有横向位移才看竖向滚轮
+      const primary = Math.abs(deltaX) > Math.abs(deltaY) ? deltaX : deltaY
+      if (primary === 0) return
       event.preventDefault()
       const now = performance.now()
       if (now - pagedWheelLockRef.current < 400) return
       pagedWheelLockRef.current = now
-      pagedFlipRef.current(event.deltaY > 0 ? 1 : -1)
+      pagedFlipRef.current(primary > 0 ? 1 : -1)
     }
     node.addEventListener('wheel', onPagedWheel, { passive: false })
     return () => node.removeEventListener('wheel', onPagedWheel)
@@ -1080,26 +1113,10 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
       rafRef.current = null
       const scroller = scrollRef.current
       if (scroller === null) return
-      // 翻页动画自己每帧在写 scrollLeft：此时回算页号只会拿到中间页
+      // 翻页动画自己每帧在写 transform
       if (pagedAnimatingRef.current) return
-      if (flowRef.current === 'paged') {
-        // 方向切换的落位帧还没写完：此时 scrollLeft 仍是旧坐标，算出来必反
-        if (pagedDirChangingRef.current) return
-        // 横向翻页：当前页只由 scrollLeft 决定，不参与章节定位 / 接章。
-        // `pagedPage` 始终是**逻辑页**（0 = 本章第一屏）：rtl 下物理列序
-        // 仍是左→右，但第一屏在最右列，所以要反过来映射。
-        const step = Math.max(1, scroller.clientWidth)
-        const pages = Math.max(1, pagedPagesRef.current)
-        const physical = Math.min(
-          Math.max(0, pages - 1),
-          Math.max(0, Math.round(scroller.scrollLeft / step))
-        )
-        const next = pagedRtlRef.current ? pages - 1 - physical : physical
-        setPagedPage(next)
-        pagedPageRef.current = next
-        scheduleSave()
-        return
-      }
+      // 左右翻页是「舞台平移」，不产生原生滚动；页号只由 flipPage 写
+      if (flowRef.current === 'paged') return
       if (pendingTargetRef.current !== null) return
       if (chapterElsRef.current.size === 0) return
 
@@ -1230,91 +1247,105 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
     [loadChapter, stopPagedAnimation, totalChapters]
   )
 
-  /* ---------------------------- 左右翻页（2026-11-22） ---------------------------- */
+  /* ---------------------------- 左右翻页（2026-11-22 / 几何修正 2026-11-29） ---------------------------- */
   /**
    * 翻一页。
    *
-   * 页宽 = 滚动容器可视宽（列宽 + 列间距的合计恰好一屏），所以翻页就是
-   * `scrollLeft ± clientWidth`——不用算文本高度，也不用拆章节 DOM。
-   * 章末：向后跳到下一章第 1 页；向前落到上一章最后一页。
+   * 为什么不再用 `scrollLeft ± clientWidth`：横向滚动容器的可滚区间由
+   * `scrollWidth` 决定，而多列布局的 `scrollWidth` 只到「最后一列文字」为止，
+   * 不含右侧 24px 页边 —— 最后一页永远滚不到列首，末页会整页右移；
+   * 同时 `clientWidth` 与真实列步长之间只要差 1px，误差就会逐页累加。
+   *
+   * 现在用「舞台平移」：正文列宽固定为视口宽 − 48、列间距 48、左右各
+   * 24 页边，列步长严格等于视口宽。第 p 页就是把舞台左移 p × 视口宽，
+   * 不经过浏览器滚动夹紧，因此每一页（含末页、含 rtl 镜像）都从同一个
+   * x = 24 起排。翻页动画也改成对 transform 补间，仍然走合成器。
    */
   const flipPage = useCallback(
     (direction: 1 | -1): AutoReadAdvanceResult => {
       const scroller = scrollRef.current
-      if (scroller === null) return { ok: false, reason: 'end' }
-      const step = Math.max(1, scroller.clientWidth)
-      /*
-       * 页数按「可滚到的最后一个整列」算，而不是 `ceil(scrollWidth / step)`：
-       * 多列布局的 `scrollWidth` 含左右 padding，`ceil` 会多出 1 个滚不到的
-       * 虚拟页。rtl 下这个多出来的页会让映射整体偏 1 页（第一屏落不到最右列）。
-       */
-      const lastPhysical = Math.max(
-        0,
-        Math.round((scroller.scrollWidth - step) / step)
+      const stage = pagedStageRef.current
+      if (scroller === null || stage === null) return { ok: false, reason: 'end' }
+      const step = Math.max(
+        1,
+        pagedStepRef.current > 0
+          ? pagedStepRef.current
+          : Math.round(scroller.getBoundingClientRect().width)
       )
-      const pages = lastPhysical + 1
-      if (pages !== pagedPagesRef.current) {
-        pagedPagesRef.current = pages
-        setPagedPages(pages)
-      }
+      const pages = Math.max(1, pagedPagesRef.current)
       const rtl = pagedRtlRef.current
-      const logical = Math.min(
-        Math.max(0, pages - 1),
-        Math.max(0, pagedPageRef.current)
-      )
+      const logical = Math.min(Math.max(0, pages - 1), Math.max(0, pagedPageRef.current))
       /** 逻辑页 → 物理列：rtl 时第一屏在最右列（pages-1），向前翻是往左走 */
       const physicalOf = (value: number): number => (rtl ? pages - 1 - value : value)
 
+      const commitPhysical = (physical: number): void => {
+        stage.style.transform = `translate3d(${-physical * step}px, 0, 0)`
+        pagedPhysicalRef.current = physical
+      }
+
       /**
-       * 真正落地到某一页：三档动画都收敛到这里。
+       * 真正落地到某一页：四档动画都收敛到这里。
        *
-       * `none` 直接写位置；`slide` 按 scrollLeft 的物理差值做 rAF 补间
-       * （左右方向由差值符号自然决定，不额外传一个「左/右」参数）；
-       * `fade` 瞬时切页，再在新页上叠 180ms 透明度过渡。
+       * `none` 直接写 transform；`slide` 按物理列差值做 rAF 补间；
+       * `fade` 瞬时切页，再叠 180ms 透明度过渡；`simulate` 旧页快照卷走。
        */
       const landOnPage = (targetLogical: number): void => {
         const targetPage = physicalOf(targetLogical)
-        const targetLeft = targetPage * step
-        const from = scroller.scrollLeft
+        const from = pagedPhysicalRef.current
+        const delta = targetPage - from
         stopPagedAnimation()
         setPagedPage(targetLogical)
         pagedPageRef.current = targetLogical
 
         if (novelPageTurn === 'slide' || novelPageTurn === 'simulate') {
-          const duration =
-            novelPageTurn === 'simulate' ? NOVEL_SIMULATE_MS : NOVEL_SLIDE_MS
-          const delta = targetLeft - from
-          if (Math.abs(delta) < 1) {
-            scroller.scrollLeft = targetLeft
+          const duration = novelPageTurn === 'simulate' ? NOVEL_SIMULATE_MS : NOVEL_SLIDE_MS
+          if (delta === 0) {
+            commitPhysical(targetPage)
             return
           }
           if (novelPageTurn === 'simulate') {
-            // 与漫画同口径：旧页克隆层卷走，scrollLeft 瞬时落到目标页
-            playSimulatedTurn(scroller, delta, duration, () => {
-              scroller.scrollLeft = targetLeft
-              pagedAnimatingRef.current = false
-            })
+            // 与漫画同口径：旧页克隆层卷走，舞台瞬时落到目标页
+            pagedAnimatingRef.current = true
+            playSimulatedTurn(
+              scroller,
+              delta * step,
+              duration,
+              () => {
+                commitPhysical(targetPage)
+                pagedAnimatingRef.current = false
+              },
+              { x: from * step }
+            )
+            return
+          }
+          /*
+           * 滑动用 Web Animations，而不是 rAF 写 transform：
+           * 合成器线程的动画在窗口被遮挡 / 最小化时仍会跑完，
+           * rAF 会被节流停在半程 —— 后台切页再回来看就是「停在两页之间」。
+           * 先写最终内联位置，动画只作覆盖层，结束即自动露出终点。
+           */
+          if (typeof stage.animate !== 'function') {
+            commitPhysical(targetPage)
             return
           }
           pagedAnimatingRef.current = true
-          const startedAt = performance.now()
-          const stepFrame = (now: number): void => {
-            const progress = Math.min(1, (now - startedAt) / duration)
-            const eased = 1 - Math.pow(1 - progress, 3)
-            scroller.scrollLeft = from + delta * eased
-            if (progress < 1) {
-              pagedAnimRafRef.current = window.requestAnimationFrame(stepFrame)
-              return
-            }
-            pagedAnimRafRef.current = null
+          commitPhysical(targetPage)
+          const anim = stage.animate(
+            [
+              { transform: `translate3d(${-from * step}px, 0, 0)` },
+              { transform: `translate3d(${-targetPage * step}px, 0, 0)` }
+            ],
+            { duration, easing: 'cubic-bezier(0.32, 0.72, 0, 1)' }
+          )
+          pagedWebAnimRef.current = anim
+          anim.onfinish = () => {
+            if (pagedWebAnimRef.current === anim) pagedWebAnimRef.current = null
             pagedAnimatingRef.current = false
-            scroller.scrollLeft = targetLeft
           }
-          pagedAnimRafRef.current = window.requestAnimationFrame(stepFrame)
           return
         }
 
-        scroller.scrollLeft = targetLeft
+        commitPhysical(targetPage)
         if (novelPageTurn === 'fade' && typeof scroller.animate === 'function') {
           scroller.animate([{ opacity: 0.35 }, { opacity: 1 }], {
             duration: NOVEL_FADE_MS,
@@ -1370,73 +1401,97 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
   )
 
   /* ---------------------------- 翻页布局测量 ---------------------------- */
+  /**
+   * 量一次分栏几何，并决定落到哪一页。
+   *
+   * 页数 = ceil(列内容宽 / 视口宽)。多列容器的 `scrollWidth` 只覆盖到
+   * 最后一列文字的右缘，不含右侧页边 —— 所以用 `ceil` 而不是四舍五入，
+   * 保证最后一列（哪怕只写了两行）也算一页；同时不做 `scrollWidth - step`
+   * 的减法，避免把正常页数减掉一页。
+   */
+  const measurePagedLayout = useCallback((): void => {
+    const scroller = scrollRef.current
+    const stage = pagedStageRef.current
+    const content = pagedContentRef.current
+    if (scroller === null || stage === null || content === null) return
+    const width = Math.round(scroller.getBoundingClientRect().width)
+    if (width <= 1) return
+    setPagedWidth((prev) => (Math.abs(prev - width) < 1 ? prev : width))
+    const step = Math.max(1, width)
+    pagedStepRef.current = step
+    const extent = Math.max(step, content.scrollWidth)
+    const pages = Math.max(1, Math.ceil(extent / step))
+    const rtl = pagedRtlRef.current
+    const physicalOf = (value: number): number => (rtl ? pages - 1 - value : value)
+    const prev = pagedMetricsRef.current
+    pagedPagesRef.current = pages
+    setPagedPages(pages)
+
+    let target: number
+    if (pagedPreserveRef.current !== null) {
+      // 方向切换：沿用切换前的逻辑页，只换物理列
+      target = Math.min(pages - 1, Math.max(0, pagedPreserveRef.current))
+      pagedPreserveRef.current = null
+    } else if (pagedRestoreRatioRef.current !== null) {
+      const ratio = pagedRestoreRatioRef.current
+      pagedRestoreRatioRef.current = null
+      target = Math.min(pages - 1, Math.max(0, Math.round(ratio * (pages - 1))))
+    } else if (pagedLandLastRef.current) {
+      pagedLandLastRef.current = false
+      target = pages - 1
+    } else if (prev.pages > 1 && pages !== prev.pages) {
+      /*
+       * 页数变了（换字号 / 拖窗口 / webfont 晚到）：按「当前页中心」在
+       * 章内的比例保位。只守页码会把读者推到相邻几段之外 —— 页数从
+       * 8 变 24 时，第 3 页和第 3 页不是同一段文字。
+       */
+      const center = (Math.min(pagedPageRef.current, prev.pages - 1) + 0.5) / prev.pages
+      target = Math.min(pages - 1, Math.max(0, Math.floor(center * pages)))
+    } else {
+      target = Math.min(pages - 1, Math.max(0, pagedPageRef.current))
+    }
+
+    const physical = physicalOf(target)
+    if (prev.step !== step || physical !== pagedPhysicalRef.current) {
+      stage.style.transform = `translate3d(${-physical * step}px, 0, 0)`
+    }
+    pagedPhysicalRef.current = physical
+    pagedPageRef.current = target
+    setPagedPage(target)
+    pagedMetricsRef.current = { step, pages }
+  }, [])
+
   useLayoutEffect(() => {
     if (flow !== 'paged') return
     const scroller = scrollRef.current
     if (scroller === null) return
     let frame = 0
-    const measure = (): void => {
-      const width = scroller.clientWidth
-      if (width <= 0) return
-      setPagedWidth((prev) => (Math.abs(prev - width) < 1 ? prev : width))
-      const step = Math.max(1, width)
-      const lastPhysical = Math.max(
-        0,
-        Math.round((scroller.scrollWidth - step) / step)
-      )
-      const pages = lastPhysical + 1
-      const rtl = pagedRtlRef.current
-      const physicalOf = (value: number): number => (rtl ? pages - 1 - value : value)
-      pagedPagesRef.current = pages
-      setPagedPages(pages)
-      if (pagedPreserveRef.current !== null) {
-        // 方向切换：沿用切换前的逻辑页，只换物理列
-        const target = Math.min(pages - 1, Math.max(0, pagedPreserveRef.current))
-        pagedPreserveRef.current = null
-        scroller.scrollLeft = physicalOf(target) * step
-        pagedPageRef.current = target
-        setPagedPage(target)
-        // 等这一帧的 scroll 事件走完再解除保护，否则它会把页号按旧坐标改掉
-        window.requestAnimationFrame(() => {
-          window.requestAnimationFrame(() => {
-            pagedDirChangingRef.current = false
-          })
+    const measureLater = (): void => {
+      if (frame !== 0) cancelAnimationFrame(frame)
+      // 两帧后再量：第一帧列布局还没结算完，scrollWidth 会是 0 或单页宽
+      frame = requestAnimationFrame(() => {
+        frame = requestAnimationFrame(() => {
+          measurePagedLayout()
         })
-        window.setTimeout(() => {
-          pagedDirChangingRef.current = false
-        }, 250)
-      } else if (pagedRestoreRatioRef.current !== null) {
-        const ratio = pagedRestoreRatioRef.current
-        pagedRestoreRatioRef.current = null
-        const target = Math.min(pages - 1, Math.round(ratio * (pages - 1)))
-        scroller.scrollLeft = physicalOf(target) * step
-        pagedPageRef.current = target
-        setPagedPage(target)
-      } else if (pagedLandLastRef.current) {
-        pagedLandLastRef.current = false
-        const target = pages - 1
-        scroller.scrollLeft = physicalOf(target) * step
-        pagedPageRef.current = target
-        setPagedPage(target)
-      } else {
-        // 初始 / 换章后：`scroller.scrollLeft` 已被 jumpToChapter 置 0，
-        // rtl 下 0 是逻辑最后一页 —— 必须按逻辑页号重新落位到正确的物理列。
-        const logical = Math.min(pages - 1, Math.max(0, pagedPageRef.current))
-        const left = physicalOf(logical) * step
-        if (Math.abs(scroller.scrollLeft - left) > 1) scroller.scrollLeft = left
-      }
+      })
     }
-    // 两帧后再量：第一帧列布局还没结算完，scrollWidth 会是 0 或单页宽
-    frame = requestAnimationFrame(() => {
-      frame = requestAnimationFrame(measure)
+    measureLater()
+    const observer = new ResizeObserver(() => {
+      measureLater()
     })
-    const observer = new ResizeObserver(measure)
     observer.observe(scroller)
+    // 字体是异步的：webfont 落地后列数会变，但容器盒子尺寸不变，
+    // ResizeObserver 收不到信号，所以补一次延时测量 + fonts.ready
+    const timer = window.setTimeout(measurePagedLayout, 300)
+    void document.fonts?.ready.then(() => {
+      measurePagedLayout()
+    })
     return () => {
       cancelAnimationFrame(frame)
       observer.disconnect()
+      window.clearTimeout(timer)
     }
-  }, [flow, chapters, fontSize, novelDirection, pagedWidth])
+  }, [flow, chapters, fontSize, novelDirection, pagedWidth, textAlign, verticalAlign, measurePagedLayout])
 
   /* ---------------------------- TTS（novel-tts 插件） ---------------------------- */
   const tts = useNovelTts({
@@ -1600,7 +1655,6 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
     (next: NovelDirection) => {
       if (flowRef.current === 'paged' && next !== novelDirection) {
         pagedPreserveRef.current = pagedPageRef.current
-        pagedDirChangingRef.current = true
       }
       updateSettings({ novelDirection: next })
     },
@@ -1914,29 +1968,46 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
         onContextMenu={handleContextMenu}
         className={cn(
           'min-h-0 flex-1 overscroll-contain',
-          flow === 'paged' ? 'overflow-x-auto overflow-y-hidden' : 'overflow-y-auto',
+          flow === 'paged' ? 'overflow-hidden' : 'overflow-y-auto',
           theme === 'dark' && 'lp-dark-scroll'
         )}
-        style={{ scrollbarColor: tokens.line, scrollBehavior: 'auto' }}
+        style={{
+          scrollbarColor: tokens.line,
+          scrollBehavior: 'auto',
+          ...(flow === 'paged' ? { scrollbarWidth: 'none' as const } : {})
+        }}
       >
         {flow === 'paged' ? (
+          /*
+           * 三层结构，缺一不可：
+           *   1. 舞台：transform 平移，第 p 页 = -p × 视口宽；
+           *   2. 页边层：左右各 24 / 上下 32 的 padding；
+           *   3. 列容器：**宽度必须等于列宽**（视口宽 − 48），
+           *      否则多列布局会把列拉伸到容器内容宽，步长就不再是视口宽。
+           */
           <div
+            ref={pagedStageRef}
             data-testid="novel-content"
-            style={{
-              height: '100%',
-              width: '100%',
-              boxSizing: 'border-box',
-              // 列宽 + 列间距 = 视口宽，翻页步长才与 clientWidth 严格对齐
-              padding: '32px 0 32px 24px',
-              columnWidth: `${Math.max(240, pagedWidth - 48)}px`,
-              columnGap: '48px',
-              columnFill: 'auto',
-              overflowWrap: 'break-word',
-              // 阅读菜单里的「版式」：左右翻页也按用户的对齐偏好排
-              textAlign
-            }}
+            data-lp-paged-stage="true"
+            style={{ height: '100%', width: '100%', willChange: 'transform' }}
           >
-            {body}
+            <div style={{ height: '100%', boxSizing: 'border-box', padding: '32px 24px' }}>
+              <div
+                ref={pagedContentRef}
+                style={{
+                  height: '100%',
+                  width: pagedWidth > 48 ? `${pagedWidth - 48}px` : '100%',
+                  columnWidth: pagedWidth > 48 ? `${pagedWidth - 48}px` : undefined,
+                  columnGap: '48px',
+                  columnFill: 'auto',
+                  overflowWrap: 'break-word',
+                  // 阅读菜单里的「版式」：左右翻页也按用户的对齐偏好排
+                  textAlign
+                }}
+              >
+                {body}
+              </div>
+            </div>
           </div>
         ) : (
           <div

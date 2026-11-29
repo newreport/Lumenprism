@@ -51,12 +51,16 @@ function curledPolygon(width: number, height: number, edge: number, bulge: numbe
  * @param deltaPx  物理位移方向：>0 表示内容往左走（下一页）
  * @param duration 动画时长
  * @param commit   旧页克隆完成后的瞬时落位；必须在这里把 scrollLeft 写到目标
+ * @param offsets  克隆层的当前偏移。小说左右翻页改用 transform 定位后
+ *                 `scrollLeft` 恒为 0，必须由调用方把「当前第几列」传进来，
+ *                 否则快照会克隆到第一页。
  */
 export function playSimulatedTurn(
   host: HTMLElement,
   deltaPx: number,
   duration: number,
-  commit: () => void
+  commit: () => void,
+  offsets?: { x?: number; y?: number }
 ): void {
   if (Math.abs(deltaPx) < 1 || typeof document === 'undefined') {
     commit()
@@ -72,8 +76,8 @@ export function playSimulatedTurn(
   const rect = host.getBoundingClientRect()
   const width = Math.max(1, host.clientWidth)
   const height = Math.max(1, host.clientHeight)
-  const scrollLeft = host.scrollLeft
-  const scrollTop = host.scrollTop
+  const scrollLeft = offsets?.x ?? host.scrollLeft
+  const scrollTop = offsets?.y ?? host.scrollTop
   const dir: 1 | -1 = deltaPx > 0 ? 1 : -1
 
   // 上一次翻页还没收尾：先撤掉，避免两层纸叠在一起

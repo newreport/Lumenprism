@@ -4837,6 +4837,38 @@ app.whenReady().then(async () => {
     `
     const readNovelScroll = async () => parseJson(await nativeEval(wc, H_SCROLL_EXPRESSION))
 
+    /**
+     * 左右翻页的 DOM 快照（2026-11-29 改为「舞台 transform」定位后）。
+     *
+     * 读三样东西：逻辑页号、舞台的 translateX、当前屏内正文块的左右边缘。
+     * `minX` 是这一页列首的位置（正文块是列宽满宽的 block，left 即列起点），
+     * `maxRight` 是列尾。对齐判据：每页 minX 都应是 24（页边），
+     * maxRight 不超过 step − 24；末页也一样。
+     */
+    const NOVEL_PAGED_EXPRESSION = `
+      const root = document.querySelector('[data-lp-reader-book]')
+      const stage = document.querySelector('[data-lp-paged-stage]')
+      const scroller = document.querySelector('[data-testid="novel-scroller"]')
+      if (!root || !stage || !scroller) return null
+      const step = scroller.clientWidth
+      const rects = [...document.querySelectorAll('[data-novel-block]')]
+        .map((el) => el.getBoundingClientRect())
+        .filter((r) => r.right > 0 && r.left < step)
+      const minX = rects.length ? Math.round(Math.min(...rects.map((r) => r.left))) : null
+      const maxRight = rects.length ? Math.round(Math.max(...rects.map((r) => r.right))) : null
+      const matrix = new DOMMatrixReadOnly(getComputedStyle(stage).transform)
+      return JSON.stringify({
+        page: Number(root.getAttribute('data-lp-novel-page')),
+        pages: Number(root.getAttribute('data-lp-novel-pages')),
+        step,
+        x: Math.round(matrix.m41),
+        physical: Math.round(-matrix.m41 / step),
+        minX,
+        maxRight
+      })
+    `
+    const readNovelPaged = async () => parseJson(await nativeEval(wc, NOVEL_PAGED_EXPRESSION))
+
     if (longNovel === null || longNovel.id === null) {
       check('H-0 前置：manifest.longNovel 有 id', false, '多章小说没有落库（先跑 npm run qa6:prepare）')
     } else {
@@ -5340,26 +5372,14 @@ app.whenReady().then(async () => {
         `
         )
         await sleep(700)
-        const hPagedAfter = parseJson(
-          await nativeEval(
-            wc,
-            `
-            const root = document.querySelector('[data-lp-reader-book]')
-            const el = document.querySelector('[data-testid="novel-scroller"]')
-            if (!root || !el) return null
-            return JSON.stringify({
-              page: Number(root.getAttribute('data-lp-novel-page')),
-              left: el.scrollLeft,
-              step: el.clientWidth
-            })
-          `
-          )
-        )
+        const hPagedAfter = await readNovelPaged()
         check(
-          'H-10b 点「下一页」后横向 scrollLeft 前进一屏（不是原地不动）',
+          'H-10b 点「下一页」后舞台左移一屏，且正文仍从 24px 页边起排',
           hPagedNext === 'clicked' &&
             hPagedAfter !== null &&
-            hPagedAfter.left >= hPagedAfter.step - 2,
+            hPagedAfter.physical === 1 &&
+            hPagedAfter.minX !== null &&
+            Math.abs(hPagedAfter.minX - 24) <= 2,
           `${String(hPagedNext)} / ${JSON.stringify(hPagedAfter)}`
         )
 
@@ -5379,29 +5399,16 @@ app.whenReady().then(async () => {
         `
         )
         await sleep(650)
-        const wheelAfter = parseJson(
-          await nativeEval(
-            wc,
-            `
-            const root = document.querySelector('[data-lp-reader-book]')
-            const el = document.querySelector('[data-testid="novel-scroller"]')
-            if (!root || !el) return null
-            return JSON.stringify({
-              page: Number(root.getAttribute('data-lp-novel-page')),
-              pages: Number(root.getAttribute('data-lp-novel-pages')),
-              left: el.scrollLeft,
-              step: el.clientWidth
-            })
-          `
-          )
-        )
+        const wheelAfter = await readNovelPaged()
         check(
           'H-10b2 ★ 小说左右翻页：竖向滚轮真的翻到下一页',
           wheelForward !== 'not-found' &&
             wheelAfter !== null &&
             wheelAfter.pages > 2 &&
             wheelAfter.page === Number(wheelForward) + 1 &&
-            wheelAfter.left >= wheelAfter.step - 2,
+            wheelAfter.x <= -wheelAfter.step + 2 &&
+            wheelAfter.minX !== null &&
+            Math.abs(wheelAfter.minX - 24) <= 2,
           `${String(wheelForward)} / ${JSON.stringify(wheelAfter)}`
         )
         // 滚回上一页，给下面的「上一页 → 第 1 页」复位留确定位置
@@ -5466,29 +5473,16 @@ app.whenReady().then(async () => {
         `
         )
         await sleep(900)
-        const hRtlStart = parseJson(
-          await nativeEval(
-            wc,
-            `
-            const root = document.querySelector('[data-lp-reader-book]')
-            const el = document.querySelector('[data-testid="novel-scroller"]')
-            if (!root || !el) return null
-            return JSON.stringify({
-              page: Number(root.getAttribute('data-lp-novel-page')),
-              pages: Number(root.getAttribute('data-lp-novel-pages')),
-              left: el.scrollLeft,
-              step: el.clientWidth
-            })
-          `
-          )
-        )
+        const hRtlStart = await readNovelPaged()
         check(
-          'H-10d ★ rtl：小说左右翻页第一屏落在最右列（scrollLeft = 最后一列）',
+          'H-10d ★ rtl：小说左右翻页第一屏落在最右列（物理页 = 末列）',
           hRtlApplied === 'clicked' &&
             hRtlStart !== null &&
             hRtlStart.pages > 1 &&
             hRtlStart.page === 0 &&
-            Math.abs(hRtlStart.left - (hRtlStart.pages - 1) * hRtlStart.step) <= 2,
+            hRtlStart.physical === hRtlStart.pages - 1 &&
+            hRtlStart.minX !== null &&
+            Math.abs(hRtlStart.minX - 24) <= 2,
           `${String(hRtlDir)} / ${JSON.stringify(hRtlStart)}`
         )
         const hRtlNext = await nativeEval(
@@ -5501,30 +5495,85 @@ app.whenReady().then(async () => {
         `
         )
         await sleep(700)
-        const hRtlAfter = parseJson(
-          await nativeEval(
-            wc,
-            `
-            const root = document.querySelector('[data-lp-reader-book]')
-            const el = document.querySelector('[data-testid="novel-scroller"]')
-            if (!root || !el) return null
-            return JSON.stringify({
-              page: Number(root.getAttribute('data-lp-novel-page')),
-              left: el.scrollLeft,
-              step: el.clientWidth
-            })
-          `
-          )
-        )
+        const hRtlAfter = await readNovelPaged()
         check(
-          'H-10e ★ rtl：点「下一页」scrollLeft 减小一屏（往左翻），逻辑页号 +1',
+          'H-10e ★ rtl：点「下一页」舞台右移一屏（往左翻），逻辑页号 +1',
           hRtlNext === 'clicked' &&
             hRtlStart !== null &&
             hRtlAfter !== null &&
             hRtlAfter.page === 1 &&
-            Math.abs(hRtlAfter.left - (hRtlStart.left - hRtlStart.step)) <= 2,
+            hRtlAfter.physical === hRtlStart.physical - 1 &&
+            hRtlAfter.minX !== null &&
+            Math.abs(hRtlAfter.minX - 24) <= 2,
           `${String(hRtlNext)} / before=${JSON.stringify(hRtlStart)} after=${JSON.stringify(hRtlAfter)}`
         )
+
+        /*
+         * H-10f ★ 逐页对齐（2026-11-29 用户报「没对齐」的回归闸门）。
+         *
+         * 判据不是「翻页有反应」，而是每一页（含末页）的正文列首都落在
+         * 同一条 24px 页边上、列尾不越出右侧 24px 页边。旧实现里
+         * 列宽 852 被容器拉伸成 876，每翻一页右移 24px，末页还会被
+         * scrollLeft 夹紧再偏一次 —— 只断言 page+1 是抓不到的。
+         */
+        {
+          const visit = [hRtlStart, hRtlAfter]
+          // 再翻 4 页，覆盖中段
+          for (let i = 0; i < 4; i += 1) {
+            await nativeEval(
+              wc,
+              `
+              const btn = document.querySelector('[data-testid="novel-paged-bar"] button[aria-label="下一页"]')
+              if (btn) btn.click()
+              return 'ok'
+            `
+            )
+            await sleep(650)
+            visit.push(await readNovelPaged())
+          }
+          // 跳到末页：一直点下一页，直到 page = pages - 1（上限 40 次）
+          let last = await readNovelPaged()
+          for (let i = 0; last !== null && last.page < last.pages - 1 && i < 40; i += 1) {
+            await nativeEval(
+              wc,
+              `
+              const btn = document.querySelector('[data-testid="novel-paged-bar"] button[aria-label="下一页"]')
+              if (btn) btn.click()
+              return 'ok'
+            `
+            )
+            await sleep(300)
+            last = await readNovelPaged()
+          }
+          visit.push(last)
+          const aligned = visit.every(
+            (item) =>
+              item !== null &&
+              item.minX !== null &&
+              Math.abs(item.minX - 24) <= 2 &&
+              item.maxRight !== null &&
+              item.maxRight <= item.step - 22
+          )
+          check(
+            'H-10f ★ 左右翻页每一页（含末页）都从同一 24px 页边起排，列尾不越界',
+            aligned,
+            JSON.stringify(visit)
+          )
+          // 收尾：退回第 2 页，给后面的动画断言一个不在章末的位置
+          let back = await readNovelPaged()
+          for (let i = 0; back !== null && back.page > 1 && i < 40; i += 1) {
+            await nativeEval(
+              wc,
+              `
+              const btn = document.querySelector('[data-testid="novel-paged-bar"] button[aria-label="上一页"]')
+              if (btn) btn.click()
+              return 'ok'
+            `
+            )
+            await sleep(250)
+            back = await readNovelPaged()
+          }
+        }
 
         // 还原滑动动画，H-10c 及后续默认档位断言不受影响
         await nativeEval(
@@ -5627,13 +5676,16 @@ app.whenReady().then(async () => {
             wc,
             `
             const overlay = document.querySelector('[data-lp-page-curl]')
-            const el = document.querySelector('[data-testid="novel-scroller"]')
-            if (!overlay || !el) return JSON.stringify({ overlay: false })
+            const stage = document.querySelector('[data-lp-paged-stage]')
+            const root = document.querySelector('[data-lp-reader-book]')
+            if (!overlay || !stage || !root) return JSON.stringify({ overlay: false })
             const text = overlay.textContent || ''
+            const matrix = new DOMMatrixReadOnly(stage.style.transform || 'none')
             return JSON.stringify({
               overlay: true,
               hasText: text.length > 30,
-              scrollLeft: el.scrollLeft
+              page: Number(root.getAttribute('data-lp-novel-page')),
+              inlineX: Math.round(matrix.m41)
             })
           `
           )
@@ -5646,7 +5698,8 @@ app.whenReady().then(async () => {
             simulateBefore !== null &&
             simulateCurl?.overlay === true &&
             simulateCurl.hasText === true &&
-            Math.abs(Math.abs(simulateCurl.scrollLeft - simulateBefore.left) - simulateBefore.step) <= 2,
+            simulateCurl.page === simulateBefore.page + 1 &&
+            Math.abs(Math.abs(simulateCurl.inlineX) % simulateBefore.step) <= 2,
           `${String(simulateMode)} / mode=${String(simulateModeApplied)} / ${JSON.stringify(simulateBefore)} / ${JSON.stringify(simulateCurl)}`
         )
         // 等卷页层收尾，切回滑动，避免影响后续方向断言
