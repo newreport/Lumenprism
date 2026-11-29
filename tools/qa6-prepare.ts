@@ -402,10 +402,29 @@ function section(title: string): void {
   console.log(`\n── ${title} ──`)
 }
 
+/**
+ * 把上一次的夹具目录挪开，保证这次从零重建。
+ *
+ * 先试删；删不掉就**改名让路**而不是中断：
+ * 受控环境里 `rmSync` 会被安全删除层接管（整目录送回收站），文件一多就超时，
+ * 而这里并不在乎「旧目录有没有真的消失」，只在乎「重建时它是空的」。
+ * 改名留下的 `*.stale-*` 目录在 `.tmp/` 里，随时可以整体清掉。
+ */
+function resetDir(dir: string): void {
+  if (!fs.existsSync(dir)) return
+  try {
+    fs.rmSync(dir, { recursive: true, force: true })
+    return
+  } catch {
+    /* 删不掉：改名让路 */
+  }
+  fs.renameSync(dir, `${dir}.stale-${Date.now()}`)
+}
+
 async function main(): Promise<void> {
   // 每次都重建，保证起点一致（可重复执行）
-  fs.rmSync(SRC, { recursive: true, force: true })
-  fs.rmSync(DATA, { recursive: true, force: true })
+  resetDir(SRC)
+  resetDir(DATA)
   fs.mkdirSync(SRC, { recursive: true })
   fs.mkdirSync(DATA, { recursive: true })
   fs.mkdirSync(path.join(DATA, 'covers'), { recursive: true })

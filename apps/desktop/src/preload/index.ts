@@ -44,6 +44,8 @@ import type {
 
 /** 与主进程约定的私有通道：无边框窗口最大化状态变化（见 main/index.ts） */
 const WINDOW_MAXIMIZED_CHANNEL = 'lp:window-maximized'
+/** 与主进程约定的私有通道：全屏状态变化（见 main/index.ts） */
+const WINDOW_FULLSCREEN_CHANNEL = 'lp:window-fullscreen'
 
 const windowApi: ReaderApi['window'] = {
   minimize(): void {
@@ -58,6 +60,12 @@ const windowApi: ReaderApi['window'] = {
   setThemeSource(source: 'light' | 'dark' | 'system'): void {
     ipcRenderer.send(IPC.windowSetThemeSource, source)
   },
+  toggleFullScreen(): Promise<boolean> {
+    return ipcRenderer.invoke(IPC.windowToggleFullScreen) as Promise<boolean>
+  },
+  isFullScreen(): Promise<boolean> {
+    return ipcRenderer.invoke(IPC.windowIsFullScreen) as Promise<boolean>
+  },
 }
 
 /** 额外的窗口事件（不改变 ReaderApi 契约，只是加法） */
@@ -70,6 +78,15 @@ const extraWindowApi = {
     ipcRenderer.on(WINDOW_MAXIMIZED_CHANNEL, handler)
     return () => {
       ipcRenderer.removeListener(WINDOW_MAXIMIZED_CHANNEL, handler)
+    }
+  },
+  onFullScreenChange(listener: (fullScreen: boolean) => void): () => void {
+    const handler = (_event: IpcRendererEvent, fullScreen: boolean): void => {
+      listener(fullScreen === true)
+    }
+    ipcRenderer.on(WINDOW_FULLSCREEN_CHANNEL, handler)
+    return () => {
+      ipcRenderer.removeListener(WINDOW_FULLSCREEN_CHANNEL, handler)
     }
   },
 }

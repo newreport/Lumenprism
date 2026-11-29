@@ -1,0 +1,138 @@
+/**
+ * 阅读器手势与全屏的验收 —— node 直跑，不开 Electron。
+ *
+ * 覆盖：
+ *   A  点击分区 30 / 40 / 30（含 rtl 镜像）
+ *   B  跟手拖拽：位移门槛 / 甩动 / 停顿 / rtl 镜像 / 弹回
+ *   C  窄窗口双页自动收成单页（< 768）
+ *   D  全屏：IPC 五处同步（通道常量 / 主进程 handler / preload / 类型）+ Esc 逐层退出
+ *   E  静态接线：ReaderView / ComicPagerReader 真的走了上面这些纯函数
+ *
+ * 为什么这一层必须存在：手势错了界面照样「能动」，只是手感不对——
+ * 左右反了、轻轻一碰就翻页、拖完松手多翻一页。这些靠截图都看不出来。
+ *
+ * 运行：npm run verify:gestures
+ */
+
+import {
+  DOUBLE_PAGE_MIN_WIDTH,
+  DRAG_COMMIT_RATIO,
+  DRAG_FLICK_MIN_PX,
+  DRAG_SLOP_PX,
+  TAP_EDGE_RATIO,
+  directionSemantics,
+  doublePageFits,
+  dragTurnStep,
+  tapZoneAction
+} from '@reader/core'
+import { IPC } from '../apps/desktop/src/shared/ipc'
+import fs from 'node:fs'
+import path from 'node:path'
+
+const REPO = path.resolve(import.meta.dirname, '..')
+const read = (rel: string): string => fs.readFileSync(path.join(REPO, rel), 'utf8')
+
+// ── 断言基础设施 ────────────────────────────────────────────────────────────
+
+let failures = 0
+let passes = 0
+
+function check(name: string, ok: boolean, detail = ''): void {
+  if (ok) {
+    passes += 1
+    console.log(`PASS ${name}${detail.length > 0 ? ' :: ' + detail : ''}`)
+  } else {
+    failures += 1
+    console.log(`FAIL ${name}${detail.length > 0 ? ' :: ' + detail : ''}`)
+  }
+}
+
+function section(title: string): void {
+  console.log(`\n── ${title} ──`)
+}
+
+const ltr = directionSemantics('ltr').rightStep
+const rtl = directionSemantics('rtl').rightStep
+
+// ── A 点击分区 ──────────────────────────────────────────────────────────────
+
+section('A 点击分区')
+
+check('A1 两侧各 30%、中间 40%', TAP_EDGE_RATIO === 0.3 && Math.abs(1 - TAP_EDGE_RATIO * 2 - 0.4) < 1e-9)
+check('A2 ltr 左缘 = 上一页', tapZoneAction(0, ltr) === 'prev' && tapZoneAction(0.299, ltr) === 'prev')
+check('A3 ltr 右缘 = 下一页', tapZoneAction(1, ltr) === 'next' && tapZoneAction(0.701, ltr) === 'next')
+check('A4 ltr 中间 = 切换工具条', tapZoneAction(0.3, ltr) === 'toggle' && tapZoneAction(0.5, ltr) === 'toggle' && tapZoneAction(0.7, ltr) === 'toggle')
+check('A5 边界归属：0.3 与 0.7 都算中间（不因浮点抖动误翻页）', tapZoneAction(TAP_EDGE_RATIO, ltr) === 'toggle' && tapZoneAction(1 - TAP_EDGE_RATIO, ltr) === 'toggle')
+check('A6 rtl 左右镜像', tapZoneAction(0.1, rtl) === 'next' && tapZoneAction(0.9, rtl) === 'prev' && tapZoneAction(0.5, rtl) === 'toggle')
+check('A7 比例越界 / NaN 不会当成 toggle 以外的东西', tapZoneAction(-1, ltr) === 'prev' && tapZoneAction(2, ltr) === 'next' && tapZoneAction(Number.NaN, ltr) === 'toggle')
+
+// ── B 跟手拖拽 ──────────────────────────────────────────────────────────────
+
+section('B 跟手拖拽')
+
+const W = 1000
+const threshold = W * DRAG_COMMIT_RATIO
+check('B1 没过门槛、没甩动 → 弹回（0）', dragTurnStep(-DRAG_SLOP_PX, W, 0, ltr) === 0 && dragTurnStep(-(threshold - 1), W, 0, ltr) === 0)
+check('B2 向左拖过门槛 → ltr 下一页 / rtl 上一页', dragTurnStep(-(threshold + 1), W, 0, ltr) === 1 && dragTurnStep(-(threshold + 1), W, 0, rtl) === -1)
+check('B3 向右拖过门槛 → ltr 上一页 / rtl 下一页', dragTurnStep(threshold + 1, W, 0, ltr) === -1 && dragTurnStep(threshold + 1, W, 0, rtl) === 1)
+check('B4 快速甩动：位移小但够快也算翻', dragTurnStep(-DRAG_FLICK_MIN_PX, W, -0.9, ltr) === 1 && dragTurnStep(DRAG_FLICK_MIN_PX, W, 0.9, ltr) === -1)
+check('B5 甩动但位移太小 → 不算（手抖）', dragTurnStep(-DRAG_FLICK_MIN_PX + 1, W, -5, ltr) === 0)
+check('B6 位移与速度反向（往回拉了一半）以位移为准', dragTurnStep(-(threshold + 1), W, 0.9, ltr) === 1)
+check('B7 位移恰为 0 且速度为 0 → 0', dragTurnStep(0, W, 0, ltr) === 0)
+check('B8 视口再窄门槛也不低于拖拽判定阈值（1px 视口）', dragTurnStep(-(DRAG_SLOP_PX + 1), 1, 0, ltr) === 1 && dragTurnStep(-(DRAG_SLOP_PX - 1), 1, 0, ltr) === 0)
+check('B9 视口宽为 0 / 负数不崩', dragTurnStep(-50, 0, 0, ltr) === 1 && dragTurnStep(-1, -10, 0, ltr) === 0)
+
+// ── C 窄窗口单页 ────────────────────────────────────────────────────────────
+
+section('C 窄窗口双页')
+
+check('C1 768 起可以双页', doublePageFits(DOUBLE_PAGE_MIN_WIDTH) && doublePageFits(1280))
+check('C2 767 一律单页', !doublePageFits(DOUBLE_PAGE_MIN_WIDTH - 1) && !doublePageFits(0) && !doublePageFits(360))
+check('C3 尚未测到宽度（0）时按单页，避免首帧闪一下双页', !doublePageFits(0))
+
+// ── D 全屏 IPC 五处同步 ─────────────────────────────────────────────────────
+
+section('D 全屏 IPC')
+
+const ipcSource = read('apps/desktop/src/shared/ipc.ts')
+const mainWindow = read('apps/desktop/src/main/ipc/window.ts')
+const preload = read('apps/desktop/src/preload/index.ts')
+const mainIndex = read('apps/desktop/src/main/index.ts')
+
+check('D1 通道常量存在', IPC.windowToggleFullScreen === 'window:toggle-fullscreen' && IPC.windowIsFullScreen === 'window:is-fullscreen')
+check('D2 类型契约声明了 toggleFullScreen / isFullScreen', /toggleFullScreen\(\): Promise<boolean>/.test(ipcSource) && /isFullScreen\(\): Promise<boolean>/.test(ipcSource))
+check('D3 主进程：toggle 翻转并返回新状态', /ipcMain\.handle\(IPC\.windowToggleFullScreen[^]*?setFullScreen\(!win\.isFullScreen\(\)\)[^]*?return win\.isFullScreen\(\)/.test(mainWindow))
+check('D4 主进程：isFullScreen 查询', /ipcMain\.handle\(IPC\.windowIsFullScreen/.test(mainWindow))
+check('D5 preload：两个 invoke 都走通道常量', /invoke\(IPC\.windowToggleFullScreen\)/.test(preload) && /invoke\(IPC\.windowIsFullScreen\)/.test(preload))
+check('D6 主进程在全屏进/出时广播', /window\.on\('enter-full-screen', notifyFullScreen\)/.test(mainIndex) && /window\.on\('leave-full-screen', notifyFullScreen\)/.test(mainIndex))
+check('D7 preload 与主进程用同一个私有通道', preload.includes("'lp:window-fullscreen'") && mainIndex.includes("'lp:window-fullscreen'"))
+
+// ── E 静态接线 ──────────────────────────────────────────────────────────────
+
+section('E 静态接线')
+
+const readerView = read('apps/desktop/src/renderer/src/reader/ReaderView.tsx')
+const pager = read('apps/desktop/src/renderer/src/reader/comic/ComicPagerReader.tsx')
+
+check('E1 点击分区走 tapZoneAction（不再写死 1/3）', /const action = tapZoneAction\(ratio, semantics\.rightStep\)/.test(readerView) && !/ratio < 1 \/ 3/.test(readerView) && !/ratio > 2 \/ 3/.test(readerView))
+check('E2 双页传给翻页器的是 doubleActive（含窄窗口判定）', /doublePage=\{doubleActive\}/.test(readerView) && /const doubleActive = comicSpread === 'double' && doublePageFits\(contentWidth\)/.test(readerView))
+check('E3 窄窗口时中缝 / 首页单排禁用并给出提示', /disabled=\{!doubleActive\}/.test(readerView) && readerView.includes('窗口过窄，暂按单页'))
+check('E4 F 键切全屏，输入框里不触发', /event\.key === 'f' \|\| event\.key === 'F'/.test(readerView) && /if \(event\.target instanceof HTMLInputElement\) return[\s\S]*?event\.key === 'f'/.test(readerView))
+check('E5 Esc 逐层退出：全屏时先退全屏再退阅读器', /if \(fullScreenRef\.current\) \{[\s\S]*?return\s*\}\s*exit\(\)/.test(readerView))
+check('E6 全屏状态跟随主进程广播（F11 / 系统手势也能同步）', /api\.onFullScreenChange\(setFullScreen\)/.test(readerView))
+check('E7 翻页器挂了 pointer down/move/up/cancel 四件套', /onPointerDown=\{onDragPointerDown\}/.test(pager) && /onPointerMove=\{onDragPointerMove\}/.test(pager) && /onPointerUp=\{\(event\) => endDrag\(event, false\)\}/.test(pager) && /onPointerCancel=\{\(event\) => endDrag\(event, true\)\}/.test(pager))
+check('E8 松手后吞掉紧跟的 click（拖拽不当点击分区）', /onClickCapture=\{\(event\) => \{[\s\S]*?swallowClickRef\.current = false[\s\S]*?stopPropagation\(\)/.test(pager))
+check('E9 拖拽期间不做边缘判定（压在哨兵带上不会误换书）', /if \(!draggingRef\.current\) evaluateEdges\(\)/.test(pager))
+check('E10 松手按 dragTurnStep 判翻页，且以拖拽起点为基准页', /dragTurnStep\(event\.clientX - drag\.startX, node\.clientWidth, velocity,/.test(pager) && /turnFrom\(drag\.base, step\)/.test(pager))
+check('E11 翻页器 touch-action: none（触控拖拽也走同一手势）', /touchAction: 'none'/.test(pager))
+check('E12 拖动超过 slop 才算拖，小于它的仍按点击', /if \(Math\.abs\(dx\) < DRAG_SLOP_PX\) return/.test(pager))
+
+// ── 收尾 ────────────────────────────────────────────────────────────────────
+
+console.log(`\n═══ 结果：${passes} 通过 / ${failures} 失败 ═══`)
+if (failures > 0) {
+  console.log('\n有失败')
+  process.exitCode = 1
+} else {
+  console.log('\n全部通过')
+}

@@ -21,12 +21,12 @@ export interface DirectionSemantics {
   /** 页序在数据层反转（只有 rtl） */
   reversed: boolean
   /**
-   * 键盘 `→` / 点击右侧 1/3 区对应的**页号增量**。
+   * 键盘 `→` / 点击右侧分区（30%）对应的**页号增量**。
    * +1 = 下一页，-1 = 上一页。
    */
   rightStep: 1 | -1
   /**
-   * 键盘 `←` / 点击左侧 1/3 区对应的页号增量。
+   * 键盘 `←` / 点击左侧分区（30%）对应的页号增量。
    */
   leftStep: 1 | -1
 }
@@ -148,6 +148,75 @@ export function flipBeyond(
   if (pageCount <= 0) return null
   if (step > 0) return page >= pageCount - 1 ? 'next-book' : null
   return page <= 0 ? 'prev-book' : null
+}
+
+/* ───────────────────────── 手势：点击分区 / 跟手拖拽 ───────────────────────── */
+
+/** 点击分区：左右各占 `TAP_EDGE_RATIO`，中间剩下的归「切换工具条」。 */
+export const TAP_EDGE_RATIO = 0.3
+
+export type TapZoneAction = 'prev' | 'toggle' | 'next'
+
+/**
+ * 点击落点 → 动作。
+ *
+ * @param ratio    落点在视口内的横向比例（0 = 左缘，1 = 右缘）
+ * @param rightStep `directionSemantics().rightStep`：物理右侧对应的页号增量
+ *
+ * 为什么要 30 / 40 / 30 而不是三等分：中间那条是「叫出工具条」，误触的代价是
+ * 多点一下；两侧误触的代价是翻页、丢位置。把中间放宽到 40%，两侧自然收窄。
+ */
+export function tapZoneAction(ratio: number, rightStep: 1 | -1): TapZoneAction {
+  const forward = rightStep > 0 ? 'next' : 'prev'
+  const backward = rightStep > 0 ? 'prev' : 'next'
+  if (ratio < TAP_EDGE_RATIO) return backward
+  if (ratio > 1 - TAP_EDGE_RATIO) return forward
+  return 'toggle'
+}
+
+/** 拖拽「算翻页」的位移门槛（占视口宽的比例）：拖过这么多就翻，没到就弹回。 */
+export const DRAG_COMMIT_RATIO = 0.3
+/** 快速甩动也算翻页（px / ms），配合最小位移 `DRAG_FLICK_MIN_PX` 一起判。 */
+export const DRAG_FLICK_VELOCITY = 0.45
+export const DRAG_FLICK_MIN_PX = 24
+/** 位移超过这个值才算「拖」而不是「点」：小于它的抖动仍然按点击处理。 */
+export const DRAG_SLOP_PX = 4
+
+/**
+ * 跟手拖拽松手后的页号增量。
+ *
+ * @param dx         手指沿屏幕横向的净位移（向右为正）
+ * @param viewport   视口宽（px）
+ * @param velocity   松手前的横向速度（px / ms，向右为正）
+ * @param rightStep  物理右侧对应的页号增量（见 `tapZoneAction`）
+ * @returns `1` 下一页 / `-1` 上一页 / `0` 弹回原页
+ *
+ * 手指向左拖（dx < 0）是在「露出右边的内容」，所以物理方向是向右；
+ * 而「物理向右 = 页号 +1」只在 ltr 成立，rtl 由 `rightStep` 反过来。
+ * 位移没到门槛、也不是甩动 ⇒ `0`：弹回原页，不该把一次轻轻一碰当成翻页。
+ */
+export function dragTurnStep(
+  dx: number,
+  viewport: number,
+  velocity: number,
+  rightStep: 1 | -1
+): 1 | -1 | 0 {
+  const distance = Math.abs(dx)
+  const committed =
+    distance >= Math.max(DRAG_SLOP_PX, viewport * DRAG_COMMIT_RATIO) ||
+    (distance >= DRAG_FLICK_MIN_PX && Math.abs(velocity) >= DRAG_FLICK_VELOCITY)
+  if (!committed) return 0
+  const toPhysicalRight = dx !== 0 ? -Math.sign(dx) : velocity !== 0 ? -Math.sign(velocity) : 0
+  if (toPhysicalRight === 0) return 0
+  return rightStep > 0 === toPhysicalRight > 0 ? 1 : -1
+}
+
+/** 窄窗口下双页展开的最低视口宽（px）：不到这个宽度一律按单页。 */
+export const DOUBLE_PAGE_MIN_WIDTH = 768
+
+/** 当前视口宽是否够宽、可以把双页展开。 */
+export function doublePageFits(viewport: number): boolean {
+  return viewport >= DOUBLE_PAGE_MIN_WIDTH
 }
 
 /* ───────────────────────── 横向翻页器的槽位几何 ───────────────────────── */

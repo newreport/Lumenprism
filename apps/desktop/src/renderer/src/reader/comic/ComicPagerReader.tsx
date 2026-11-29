@@ -8,6 +8,8 @@ import {
   useState
 } from 'react'
 import {
+  DRAG_SLOP_PX,
+  dragTurnStep,
   edgeState,
   flipBeyond,
   landedOnSlot,
@@ -320,6 +322,27 @@ export const ComicPagerReader = forwardRef<ReaderHandle, ComicPagerReaderProps>(
     /** 滑动动画正在跑：期间不按滚动位置回算页号，避免页码在中间态乱跳 */
     const animatingRef = useRef(false)
     const animRafRef = useRef<number | null>(null)
+    /**
+     * 跟手拖拽的状态（鼠标 / 触控 / 触控笔统一走 Pointer Events）。
+     *
+     * 鼠标在横向滚动容器上本来拖不动（原生只认滚轮与触控板），桌面漫画阅读器的
+     * 惯例是「按住往左拖 = 翻下一页」。拖动期间直接写 `scrollLeft` 让页面跟手，
+     * 松手按「位移够不够 / 甩得快不快」决定翻过去还是弹回（`dragTurnStep`）。
+     */
+    const dragRef = useRef<{
+      pointerId: number
+      startX: number
+      startScroll: number
+      base: number
+      lastX: number
+      lastT: number
+      velocity: number
+      moved: boolean
+    } | null>(null)
+    /** 拖拽进行中：滚动事件只做页号回算，不做边缘判定（哨兵带里停久了会触发换书） */
+    const draggingRef = useRef(false)
+    /** 刚结束了一次拖拽：紧随其后的那一下 click 必须吞掉，不能再当成点击分区 */
+    const swallowClickRef = useRef(false)
     /** 挂起中的落位重试帧：用户一旦主动翻页，必须立刻取消，不能把位置抢回锚点 */
     const anchorRaf = useRef<number | null>(null)
 
@@ -529,7 +552,8 @@ export const ComicPagerReader = forwardRef<ReaderHandle, ComicPagerReaderProps>(
      */
     const scrollRaf = useRef<number | null>(null)
     const handleScroll = useCallback(() => {
-      evaluateEdges()
+      // 拖拽中视口可能压在哨兵带上，那不是「读完了」，等松手后再判边缘
+      if (!draggingRef.current) evaluateEdges()
       // 动画自己每帧都在改 scrollLeft：此时回算页号/可见区只会拿到中间态
       if (animatingRef.current) return
       if (scrollRaf.current !== null) return
@@ -651,15 +675,17 @@ export const ComicPagerReader = forwardRef<ReaderHandle, ComicPagerReaderProps>(
     )
 
     /**
-     * 翻一页。
+     * 从 `base` 这一屏出发翻 `step`。
      *
      * 越界时**不**夹紧，而是触发跨书切换（REQ-06.8「翻过末页继续翻」）：
      * 已在末页还按「下一页」= 想读下一本。
+     *
+     * `base` 由调用方给而不是直接读 `currentRef`：跟手拖拽期间页号会跟着视口中点
+     * 实时变化，松手时若按「当前页」再加一步，拖过半页的那一下就会连翻两页。
      */
-    const turn = useCallback(
-      (step: 1 | -1) => {
-        const page = currentRef.current
-        const beyond = flipBeyond(page, viewCount, step)
+    const turnFrom = useCallback(
+      (base: number, step: 1 | -1) => {
+        const beyond = flipBeyond(base, viewCount, step)
         if (beyond === 'next-book') {
           onReachEndRef.current?.()
           return
@@ -668,9 +694,15 @@ export const ComicPagerReader = forwardRef<ReaderHandle, ComicPagerReaderProps>(
           onReachStartRef.current?.()
           return
         }
-        goTo(pagesOfView(page + step)[0] ?? 0)
+        goTo(pagesOfView(base + step)[0] ?? 0)
       },
       [viewCount, goTo, pagesOfView]
+    )
+
+    /** 翻一页（从当前屏出发）。 */
+    const turn = useCallback(
+      (step: 1 | -1) => turnFrom(currentRef.current, step),
+      [turnFrom]
     )
 
     /**
@@ -807,6 +839,85 @@ export const ComicPagerReader = forwardRef<ReaderHandle, ComicPagerReaderProps>(
       return () => node.removeEventListener('wheel', onWheel)
     }, [turn])
 
+    /* ---------------------------- 跟手拖拽（鼠标 / 触控 / 触控笔） ---------------------------- */
+
+    const onDragPointerDown = useCallback((event: React.PointerEvent<HTMLDivElement>) => {
+      if (!event.isPrimary || event.button !== 0) return
+      dragRef.current = {
+        pointerId: event.pointerId,
+        startX: event.clientX,
+        startScroll: event.currentTarget.scrollLeft,
+        base: currentRef.current,
+        lastX: event.clientX,
+        lastT: event.timeStamp,
+        velocity: 0,
+        moved: false
+      }
+    }, [])
+
+    const onDragPointerMove = useCallback(
+      (event: React.PointerEvent<HTMLDivElement>) => {
+        const drag = dragRef.current
+        if (drag === null || drag.pointerId !== event.pointerId) return
+        const dx = event.clientX - drag.startX
+        if (!drag.moved) {
+          // 还在「点」的范围内：不当成拖，交给 click（点击分区）
+          if (Math.abs(dx) < DRAG_SLOP_PX) return
+          drag.moved = true
+          draggingRef.current = true
+          stopPageAnimation()
+          // 落位重试帧会把位置写回旧锚点，拖拽中必须让路
+          if (anchorRaf.current !== null) {
+            window.cancelAnimationFrame(anchorRaf.current)
+            anchorRaf.current = null
+          }
+          event.currentTarget.setPointerCapture(event.pointerId)
+          event.currentTarget.dataset.lpComicDragging = 'true'
+        }
+        // 速度 = 最近两次采样的位移 / 时间，指数平滑一下，免得单次抖动被当成甩动
+        const dt = event.timeStamp - drag.lastT
+        if (dt > 0) drag.velocity = drag.velocity * 0.7 + ((event.clientX - drag.lastX) / dt) * 0.3
+        drag.lastX = event.clientX
+        drag.lastT = event.timeStamp
+        event.currentTarget.scrollLeft = drag.startScroll - dx
+      },
+      [stopPageAnimation]
+    )
+
+    const endDrag = useCallback(
+      (event: React.PointerEvent<HTMLDivElement>, cancelled: boolean) => {
+        const drag = dragRef.current
+        dragRef.current = null
+        if (drag === null || drag.pointerId !== event.pointerId) return
+        const node = event.currentTarget
+        delete node.dataset.lpComicDragging
+        if (!drag.moved) return
+        draggingRef.current = false
+        // 松手前停顿过（80ms 没有新采样）不算甩动，只看位移；取消事件一律弹回
+        const idleFor = event.timeStamp - drag.lastT
+        const velocity = idleFor > 80 ? 0 : drag.velocity
+        const step = cancelled
+          ? 0
+          : dragTurnStep(event.clientX - drag.startX, node.clientWidth, velocity, direction === 'rtl' ? -1 : 1)
+        swallowClickRef.current = true
+        // 保险：正常情况下 click 紧跟着 pointerup 派发；万一没有（比如被系统吞了），
+        // 下一拍自动解除，免得把之后第一次真正的点击给吞了
+        window.setTimeout(() => {
+          swallowClickRef.current = false
+        }, 0)
+        if (step === 0) {
+          goTo(pagesOfView(drag.base)[0] ?? 0)
+          return
+        }
+        if (pageTurnAnimation === 'simulate') {
+          // 仿真卷页是从「整页」开始卷的：先把被拖偏的半页瞬时放回槽位，再卷
+          node.scrollLeft = drag.startScroll
+        }
+        turnFrom(drag.base, step)
+      },
+      [direction, goTo, pageTurnAnimation, pagesOfView, turnFrom]
+    )
+
     const slots: JSX.Element[] = []
     for (let slot = visible.first; slot <= visible.last; slot += 1) {
       const isBand = slot === 0 || slot === viewCount + 1
@@ -854,12 +965,24 @@ export const ComicPagerReader = forwardRef<ReaderHandle, ComicPagerReaderProps>(
       <div
         ref={scrollRef}
         onScroll={handleScroll}
+        onPointerDown={onDragPointerDown}
+        onPointerMove={onDragPointerMove}
+        onPointerUp={(event) => endDrag(event, false)}
+        onPointerCancel={(event) => endDrag(event, true)}
+        onClickCapture={(event) => {
+          // 拖拽松手后浏览器还会补一下 click：那不是点击，不能再翻一页
+          if (!swallowClickRef.current) return
+          swallowClickRef.current = false
+          event.preventDefault()
+          event.stopPropagation()
+        }}
         data-lp-comic-pager
         data-page-count={pageCount}
         data-lp-comic-ready={ready ? 'true' : 'false'}
         data-lp-comic-direction={direction}
         data-lp-page-turn-anim={pageTurnAnimation}
-        className="lp-hide-scrollbar h-full w-full overflow-x-auto overflow-y-hidden overscroll-contain bg-[#0e0e12]"
+        className="lp-hide-scrollbar h-full w-full cursor-grab select-none overflow-x-auto overflow-y-hidden overscroll-contain bg-[#0e0e12] active:cursor-grabbing"
+        style={{ touchAction: 'none' }}
       >
         <div className="relative h-full" style={{ width: slotExtent(layout) }}>
           {slots}

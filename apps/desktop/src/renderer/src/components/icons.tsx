@@ -314,6 +314,29 @@ export function ImageIcon(props: IconProps): JSX.Element {
   )
 }
 
+/** 全屏 / 退出全屏（四角箭头；`exit` 时箭头朝内） */
+export function FullScreenIcon({ exit = false, ...props }: IconProps & { exit?: boolean }): JSX.Element {
+  return (
+    <Icon {...props}>
+      {exit ? (
+        <>
+          <path d="M8 3v3a2 2 0 0 1-2 2H3" />
+          <path d="M21 8h-3a2 2 0 0 1-2-2V3" />
+          <path d="M3 16h3a2 2 0 0 1 2 2v3" />
+          <path d="M16 21v-3a2 2 0 0 1 2-2h3" />
+        </>
+      ) : (
+        <>
+          <path d="M3 8h3a2 2 0 0 0 2-2V3" />
+          <path d="M21 3h-3a2 2 0 0 0-2 2v3" />
+          <path d="M3 21h3a2 2 0 0 0 2-2v-3" />
+          <path d="M21 21h-3a2 2 0 0 1-2-2v-3" />
+        </>
+      )}
+    </Icon>
+  )
+}
+
 /** 清除筛选（小叉） */
 export function XIcon(props: IconProps): JSX.Element {
   return (

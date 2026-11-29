@@ -3,16 +3,18 @@ import { motion } from 'framer-motion'
 import {
   clampZoomPercent,
   directionSemantics,
+  doublePageFits,
   nextQueueBookId,
   READER_ZOOM_MAX,
   READER_ZOOM_MIN,
   readingBoundary,
+  tapZoneAction,
   zoomPercentOf,
   zoomScaleOf
 } from '@reader/core'
 import { useAppStore, type ReadingSession } from '@/store/appStore'
 import { cn } from '@/lib/cn'
-import { ChevronLeftIcon, GearIcon, InfoIcon, MinusIcon, PlusIcon } from '@/components/icons'
+import { ChevronLeftIcon, FullScreenIcon, GearIcon, InfoIcon, MinusIcon, PlusIcon } from '@/components/icons'
 import { FavoriteButton } from '@/components/FavoriteButton'
 import { ImageEnhanceSettings } from '@/components/ImageEnhanceSettings'
 import { PageTurnAnimationControl } from '@/components/PageTurnAnimationControl'
@@ -38,6 +40,7 @@ import {
   type ComicSpread
 } from './shared/preferences'
 import type { ReaderHandle } from './shared/types'
+import { useElementWidth } from './shared/hooks'
 
 /*
  * ── 缩放为什么用「整数百分比」而不是「倍率」 ──────────────────────────
@@ -592,6 +595,32 @@ function ReaderShell({
     }
   }, [bumpChrome])
 
+  /* ---------- 全屏（F / F11）：Esc 先退全屏，再退阅读器 ---------- */
+  const [fullScreen, setFullScreen] = useState(false)
+  const fullScreenRef = useRef(false)
+  fullScreenRef.current = fullScreen
+  useEffect(() => {
+    const api = window.reader.window as typeof window.reader.window & {
+      onFullScreenChange?: (listener: (next: boolean) => void) => () => void
+    }
+    if (typeof api.onFullScreenChange !== 'function') return undefined
+    return api.onFullScreenChange(setFullScreen)
+  }, [])
+  const toggleFullScreen = useCallback(() => {
+    void window.reader.window
+      .toggleFullScreen()
+      .then(setFullScreen)
+      .catch(() => undefined)
+    bumpChrome()
+  }, [bumpChrome])
+
+  /**
+   * 双页展开要求视口够宽：窄窗口里两页各摊到三四百像素，字都糊成一团，
+   * 不如老老实实单页。宽度从内容区量（不含边框），`< 768` 一律单页。
+   */
+  const contentWidth = useElementWidth(contentRef)
+  const doubleActive = comicSpread === 'double' && doublePageFits(contentWidth)
+
   /* ---------------------------- 缩放：状态与持久化 ---------------------------- */
 
   const zoomControlRef = useRef<HTMLDivElement | null>(null)
@@ -752,15 +781,29 @@ function ReaderShell({
     [beginZoomEdit, persistZoomNow]
   )
 
-  /* ---------- 键盘：Esc 返回，←/→/空格 翻页 ---------- */
+  /* ---------- 键盘：Esc 逐层退出（全屏 → 阅读器），←/→/空格 翻页，F 全屏 ---------- */
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent): void {
       if (event.key === 'Escape') {
         event.preventDefault()
+        // 全屏下 Esc 只退全屏：读者想先回到窗口，而不是被直接踢回书架。
+        // macOS 自己就把 Esc 绑成了退全屏，这里再切一次反而会重新进全屏。
+        if (fullScreenRef.current) {
+          if (window.reader.platform !== 'darwin') {
+            void window.reader.window.toggleFullScreen().then(setFullScreen).catch(() => undefined)
+          }
+          return
+        }
         exit()
         return
       }
       if (event.target instanceof HTMLInputElement) return
+      if (event.key === 'f' || event.key === 'F') {
+        if (event.ctrlKey || event.metaKey || event.altKey) return
+        event.preventDefault()
+        toggleFullScreen()
+        return
+      }
       // rtl 下语义整体反转：→ 是「上一页」（REQ-06.5）。
       // 翻页内核的 next/prev 永远按**阅读顺序**定义，所以这里做一次映射。
       if (event.key === 'ArrowRight' || event.key === 'PageDown' || event.code === 'Space') {
@@ -782,7 +825,7 @@ function ReaderShell({
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [autoRead.notifyUserAction, bumpChrome, exit])
+  }, [autoRead.notifyUserAction, bumpChrome, exit, setFullScreen, toggleFullScreen])
 
   /* ---------- Ctrl + 滚轮缩放（保留 v5 行为，与控件上的滚轮互不冲突） ---------- */
   useEffect(() => {
@@ -817,14 +860,13 @@ function ReaderShell({
       const rect = event.currentTarget.getBoundingClientRect()
       if (rect.width <= 0) return
       const ratio = (event.clientX - rect.left) / rect.width
-      // rtl 下左右分区语义反转：右侧 1/3 是上一页（REQ-06.5）。
-      if (ratio < 1 / 3) {
-        if (semantics.leftStep > 0) readerRef.current?.next()
+      // 左右各 30% 翻页、中间 40% 叫出工具条（规则在 core 的 tapZoneAction）；
+      // rtl 下左右分区语义反转（REQ-06.5）由 rightStep 体现。
+      const action = tapZoneAction(ratio, semantics.rightStep)
+      if (action === 'next' || action === 'prev') {
+        if (action === 'next') readerRef.current?.next()
         else readerRef.current?.prev()
-        bumpChrome()
-      } else if (ratio > 2 / 3) {
-        if (semantics.rightStep > 0) readerRef.current?.next()
-        else readerRef.current?.prev()
+        autoRead.notifyUserAction()
         bumpChrome()
       } else {
         setChrome((value) => {
@@ -834,7 +876,7 @@ function ReaderShell({
         })
       }
     },
-    [bumpChrome, enhanceOpen, semantics]
+    [autoRead.notifyUserAction, bumpChrome, enhanceOpen, semantics]
   )
 
   /* ---------- 底部进度条拖拽跳页 ---------- */
@@ -898,7 +940,7 @@ function ReaderShell({
           onReachEnd={autoReadBlocksBoundary ? undefined : continuous.handleReachEnd}
           onReachStart={autoReadBlocksBoundary ? undefined : continuous.handleReachStart}
           direction={semantics.reversed ? 'rtl' : 'ltr'}
-          doublePage={comicSpread === 'double'}
+          doublePage={doubleActive}
           firstPageSingle={comicFirstPageSingle}
           spreadGap={comicSpreadGap}
         />
@@ -1053,6 +1095,7 @@ function ReaderShell({
           <div
             data-testid="comic-spread-gap"
             data-gap={comicSpreadGap}
+            data-narrow={doubleActive ? 'false' : 'true'}
             className="flex h-9 shrink-0 items-center gap-2 rounded-full border border-white/10 bg-white/10 px-3 backdrop-blur-xl"
           >
             <span className="whitespace-nowrap text-[10.5px] text-white/55">中缝</span>
@@ -1063,6 +1106,7 @@ function ReaderShell({
               max={40}
               step={1}
               value={comicSpreadGap}
+              disabled={!doubleActive}
               onChange={(event) => {
                 applyComicSpreadGap(Number(event.target.value))
                 bumpChrome()
@@ -1074,6 +1118,14 @@ function ReaderShell({
             </span>
           </div>
         ) : null}
+        {open.kind === 'comic' && semantics.horizontal && comicSpread === 'double' && !doubleActive ? (
+          <span
+            data-testid="comic-spread-narrow-hint"
+            className="shrink-0 whitespace-nowrap text-[10.5px] text-white/45"
+          >
+            窗口过窄，暂按单页
+          </span>
+        ) : null}
         {open.kind === 'comic' && semantics.horizontal && comicSpread === 'double' ? (
           <button
             type="button"
@@ -1081,6 +1133,7 @@ function ReaderShell({
             aria-checked={comicFirstPageSingle}
             data-testid="comic-first-page-single"
             data-active={comicFirstPageSingle}
+            disabled={!doubleActive}
             onClick={() => {
               applyComicFirstPageSingle(!comicFirstPageSingle)
               bumpChrome()
@@ -1201,6 +1254,24 @@ function ReaderShell({
             阅读设置
           </button>
         ) : null}
+        {/* 全屏（快捷键 F；Esc 逐层退出）—— 所有阅读类型通用 */}
+        <button
+          type="button"
+          aria-pressed={fullScreen}
+          aria-label={fullScreen ? '退出全屏' : '全屏'}
+          title={fullScreen ? '退出全屏（Esc）' : '全屏（F）'}
+          data-testid="reader-fullscreen-toggle"
+          data-fullscreen={fullScreen ? 'true' : 'false'}
+          onClick={toggleFullScreen}
+          className={cn(
+            'flex h-9 w-9 shrink-0 items-center justify-center rounded-full border backdrop-blur-md transition-colors',
+            fullScreen
+              ? 'border-white/30 bg-white/85 text-ink-900'
+              : 'border-white/10 bg-white/10 text-white/70 hover:bg-white/20 hover:text-white'
+          )}
+        >
+          <FullScreenIcon size={13} exit={fullScreen} />
+        </button>
       </motion.header>
 
       {/*

@@ -42,6 +42,8 @@ import { registerPluginIpc } from './plugins/ipc'
 
 /** 无边框窗口最大化状态。shared/ipc.ts 是只读契约，这里用带前缀的私有通道。 */
 const WINDOW_MAXIMIZED_CHANNEL = 'lp:window-maximized'
+/** 与 preload 约定的私有通道：全屏状态变化（F11 / 系统手势 / 渲染层按 F 都会触发） */
+const WINDOW_FULLSCREEN_CHANNEL = 'lp:window-fullscreen'
 const COVER_SCHEME = 'lpcover'
 const COVER_EXTENSIONS = ['jpg', 'jpeg', 'png', 'webp', 'gif', 'avif', 'bmp', 'jxl'] as const
 
@@ -383,6 +385,12 @@ function createMainWindow(): BrowserWindow {
     notifyMaximized()
     schedulePersist()
   })
+  const notifyFullScreen = (): void => {
+    if (window.isDestroyed()) return
+    window.webContents.send(WINDOW_FULLSCREEN_CHANNEL, window.isFullScreen())
+  }
+  window.on('enter-full-screen', notifyFullScreen)
+  window.on('leave-full-screen', notifyFullScreen)
   window.on('close', () => {
     if (saveTimer !== null) {
       clearTimeout(saveTimer)

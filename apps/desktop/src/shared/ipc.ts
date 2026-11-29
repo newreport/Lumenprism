@@ -151,7 +151,9 @@ export const IPC = {
   windowMinimize: 'window:minimize',
   windowToggleMaximize: 'window:toggle-maximize',
   windowClose: 'window:close',
-  windowSetThemeSource: 'window:set-theme-source'
+  windowSetThemeSource: 'window:set-theme-source',
+  windowToggleFullScreen: 'window:toggle-fullscreen',
+  windowIsFullScreen: 'window:is-fullscreen'
 } as const
 
 /** 打开一本书后拿到的容器信息，渲染进程据此选择渲染内核。 */
@@ -454,6 +456,9 @@ export interface ReaderApi {
      * 媒体查询才会回到真实系统值（之前手动选过深色的话它会被钉在 dark）。
      */
     setThemeSource(source: 'light' | 'dark' | 'system'): void
+    /** 切换全屏，返回切换后的全屏状态 */
+    toggleFullScreen(): Promise<boolean>
+    isFullScreen(): Promise<boolean>
   }
   platform: NodeJS.Platform | 'web'
 }

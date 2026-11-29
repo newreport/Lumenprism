@@ -3,10 +3,10 @@
  */
 
 import { BrowserWindow, ipcMain, nativeTheme } from 'electron'
-import type { IpcMainEvent } from 'electron'
+import type { IpcMainEvent, IpcMainInvokeEvent } from 'electron'
 import { IPC } from '../../shared/ipc'
 
-function windowOf(event: IpcMainEvent): BrowserWindow | null {
+function windowOf(event: IpcMainEvent | IpcMainInvokeEvent): BrowserWindow | null {
   return BrowserWindow.fromWebContents(event.sender)
 }
 
@@ -30,4 +30,11 @@ export function registerWindowHandlers(): void {
   ipcMain.on(IPC.windowSetThemeSource, (_event, source: unknown) => {
     if (source === 'light' || source === 'dark' || source === 'system') nativeTheme.themeSource = source
   })
+  ipcMain.handle(IPC.windowToggleFullScreen, (event) => {
+    const win = windowOf(event)
+    if (win === null) return false
+    win.setFullScreen(!win.isFullScreen())
+    return win.isFullScreen()
+  })
+  ipcMain.handle(IPC.windowIsFullScreen, (event) => windowOf(event)?.isFullScreen() ?? false)
 }
