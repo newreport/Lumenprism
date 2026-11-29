@@ -211,6 +211,36 @@ export function dragTurnStep(
   return rightStep > 0 === toPhysicalRight > 0 ? 1 : -1
 }
 
+/** 边缘判定：「离开过这一侧」至少要在稳定位置上停留这么久才算数（ms）。 */
+export const EDGE_SETTLE_MS = 320
+/** 用户主动操作（滚轮 / 指针 / 跳页）之后这么久内的移动都算「用户到过外面」。 */
+export const EDGE_INTENT_WINDOW_MS = 1000
+
+/**
+ * 「视口此刻不在边缘」要不要算成「用户到过这一侧的外面」（即 `armed`）。
+ *
+ * 为什么不能一看到「不在边缘」就置 armed —— 首次定位本身就会经过「不在边缘」：
+ * 虚拟列表先按估算行高落到目标页，图片逐张解码、行高换成真实值，位置被一步步
+ * 顶到位（实测每 250ms 一步，持续 0.6 ~ 2.4s）。这期间每一次都「不在末尾」，
+ * armed 被置上；等真正落位到末页，800ms 停留计时立刻起算，一本「打开在末页」的
+ * 书就被判成读完，自动跳进下一本 —— 而且下一本若也停在末页，会一路连锁跳下去。
+ *
+ * 所以只有两种情况算数：
+ *   1. 位置已经**静置** ≥ `EDGE_SETTLE_MS`（落地过程结束了）；
+ *   2. 最近 `EDGE_INTENT_WINDOW_MS` 内有用户主动操作（滚轮 / 指针 / 跳页），
+ *      哪怕还在动也算 —— 用户自己滚离边缘不该被「还没静置」吞掉。
+ *
+ * @param atEdge       此刻是否就在这一侧边缘上（在边缘上永远不算离开）
+ * @param now          `performance.now()`
+ * @param lastMoveAt   最近一次滚动位置变化的时间；首次定位时由调用方设为定位时刻
+ * @param lastIntentAt 最近一次用户主动操作的时间；没有过传 `null`
+ */
+export function edgeAwayCounts(atEdge: boolean, now: number, lastMoveAt: number, lastIntentAt: number | null): boolean {
+  if (atEdge) return false
+  if (lastIntentAt !== null && now - lastIntentAt <= EDGE_INTENT_WINDOW_MS) return true
+  return now - lastMoveAt >= EDGE_SETTLE_MS
+}
+
 /** 窄窗口下双页展开的最低视口宽（px）：不到这个宽度一律按单页。 */
 export const DOUBLE_PAGE_MIN_WIDTH = 768
 

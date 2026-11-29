@@ -7,6 +7,7 @@
  *   C  窄窗口双页自动收成单页（< 768）
  *   D  全屏：IPC 五处同步（通道常量 / 主进程 handler / preload / 类型）+ Esc 逐层退出
  *   E  静态接线：ReaderView / ComicPagerReader 真的走了上面这些纯函数
+ *   F  边缘判定：首次定位的落位过程不算「离开过边缘」（打开在末页不会自己跳书）
  *
  * 为什么这一层必须存在：手势错了界面照样「能动」，只是手感不对——
  * 左右反了、轻轻一碰就翻页、拖完松手多翻一页。这些靠截图都看不出来。
@@ -19,10 +20,13 @@ import {
   DRAG_COMMIT_RATIO,
   DRAG_FLICK_MIN_PX,
   DRAG_SLOP_PX,
+  EDGE_INTENT_WINDOW_MS,
+  EDGE_SETTLE_MS,
   TAP_EDGE_RATIO,
   directionSemantics,
   doublePageFits,
   dragTurnStep,
+  edgeAwayCounts,
   tapZoneAction
 } from '@reader/core'
 import { IPC } from '../apps/desktop/src/shared/ipc'
@@ -126,6 +130,23 @@ check('E9 拖拽期间不做边缘判定（压在哨兵带上不会误换书）'
 check('E10 松手按 dragTurnStep 判翻页，且以拖拽起点为基准页', /dragTurnStep\(event\.clientX - drag\.startX, node\.clientWidth, velocity,/.test(pager) && /turnFrom\(drag\.base, step\)/.test(pager))
 check('E11 翻页器 touch-action: none（触控拖拽也走同一手势）', /touchAction: 'none'/.test(pager))
 check('E12 拖动超过 slop 才算拖，小于它的仍按点击', /if \(Math\.abs\(dx\) < DRAG_SLOP_PX\) return/.test(pager))
+
+// ── F 边缘判定：首次定位的落位过程不算「离开过边缘」 ─────────────────────────
+
+section('F 边缘判定')
+
+const t = 10_000
+check('F1 刚落地（< 320ms）不算离开边缘', !edgeAwayCounts(false, t + 100, t, null) && !edgeAwayCounts(false, t + EDGE_SETTLE_MS - 1, t, null))
+check('F2 静置满 320ms 才算离开边缘', edgeAwayCounts(false, t + EDGE_SETTLE_MS, t, null) && edgeAwayCounts(false, t + 5000, t, null))
+check('F3 落位还在动（每 250ms 一步）永远不算 —— 正是「打开在末页被当成读完」的成因', !edgeAwayCounts(false, t + 250, t + 0, null) && !edgeAwayCounts(false, t + 500, t + 250, null) && !edgeAwayCounts(false, t + 750, t + 500, null))
+check('F4 用户主动操作（滚轮 / 跳页）之后即使还在动也算', edgeAwayCounts(false, t + 50, t + 40, t + 40) && edgeAwayCounts(false, t + EDGE_INTENT_WINDOW_MS, t + 40, t))
+check('F5 用户操作超过 1000ms 后失效，回到看静置（位置还在动就不算）', !edgeAwayCounts(false, t + EDGE_INTENT_WINDOW_MS + 1, t + EDGE_INTENT_WINDOW_MS - 10, t))
+check('F6 在边缘上永远不算离开', !edgeAwayCounts(true, t + 5000, t - 5000, null) && !edgeAwayCounts(true, t + 1, t, t))
+const scrollReader = read('apps/desktop/src/renderer/src/reader/comic/ComicScrollReader.tsx')
+check('F7 纵向阅读器：armed 只在 away 时置位，且 scroll 事件与挂载评估都等 ready', /if \(away\) edge\.armedEnd = true/.test(scrollReader) && /if \(away\) edge\.armedStart = true/.test(scrollReader) && /if \(readyRef\.current\) evaluateEdges\(\)/.test(scrollReader) && /if \(!readyRef\.current\) return\s+evaluateEdges\(\)/.test(scrollReader))
+check('F8 纵向阅读器：定位本身记为一次移动', /lastScrollAtRef\.current = performance\.now\(\)\s+virtualizer\.scrollToIndex\(targetPage \+ 1/.test(scrollReader))
+check('F9 横向翻页器：同一套 armed 规则', /if \(away\) edge\.armedEnd = true/.test(pager) && /if \(away\) edge\.armedStart = true/.test(pager) && /lastScrollAtRef\.current = performance\.now\(\)\s+node\.scrollLeft = anchor\.left/.test(pager))
+check('F10 滚轮 / 跳页 / 拖拽都算用户主动操作（noteIntent）', /event\.deltaY === 0\) return\s+noteIntent\(\)/.test(pager) && /noteIntent\(\)\s+\/\/ 真实页号/.test(scrollReader) && /setPointerCapture\(event\.pointerId\)\s+noteIntent\(\)/.test(pager))
 
 // ── 收尾 ────────────────────────────────────────────────────────────────────
 

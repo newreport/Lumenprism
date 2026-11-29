@@ -30,6 +30,38 @@ for (const required of [QA_DATA, path.join(REPO, 'apps/desktop/out/main/index.js
   }
 }
 const settingsSnapshot = fs.existsSync(SETTINGS) ? fs.readFileSync(SETTINGS) : null
+// 起点消毒：上一轮 harness 可能把自动阅读留在「开」—— 开着的话阅读器会自己翻页、读完自己切书，
+// 手势断言全被它带偏。纵向起跑（手势部分再切横向），自动阅读关。
+if (settingsSnapshot !== null) {
+  const settings = JSON.parse(settingsSnapshot.toString('utf8'))
+  settings.autoReadEnabled = false
+  settings.comicDirection = 'ttb'
+  fs.writeFileSync(SETTINGS, JSON.stringify(settings, null, 2))
+}
+/*
+ * 「打开在末页」用例的起点：把一本 8 页漫画的进度写成末页。
+ * 它验证的是边缘判定 —— 首次定位逐步落位时经过的「不在末尾」不该算成「离开过末尾」，
+ * 否则一本停在末页的书一打开就被判成读完，800ms 后自动跳进下一本。
+ */
+const PROGRESS = path.join(QA_DATA, 'progress.json')
+const progressSnapshot = fs.existsSync(PROGRESS) ? fs.readFileSync(PROGRESS) : null
+let lastPageBookId = null
+let lastPageTarget = null
+let lastPageRoot = null
+if (progressSnapshot !== null) {
+  const manifest = JSON.parse(fs.readFileSync(path.join(REPO, '.tmp', 'qa6-manifest.json'), 'utf8'))
+  // 用 8 页那一本：末页 = 第 7 页
+  const target = manifest.books.find((b) => b.relPath === '少年漫/作品A/番外/002.cbz')
+  if (target) {
+    lastPageBookId = target.id
+    lastPageTarget = target
+    lastPageRoot = manifest.srcDir
+    lastPageTarget.dirs = target.relPath.split('/').slice(0, -1)
+    const progress = JSON.parse(progressSnapshot.toString('utf8'))
+    progress.entries[target.id] = { permille: 1000, pageIndex: target.pageCount - 1, charOffset: 0, updatedAt: Date.now() }
+    fs.writeFileSync(PROGRESS, JSON.stringify(progress))
+  }
+}
 try { fs.rmSync(QA_USERDATA, { recursive: true, force: true }) } catch { /* 让路 */ }
 fs.mkdirSync(QA_USERDATA, { recursive: true })
 app.setPath('userData', QA_USERDATA)
@@ -101,15 +133,60 @@ app.whenReady().then(async () => {
   win.setSize(1280, 800)
   await sleep(600)
 
-  await waitFor(wc, `document.querySelectorAll('[data-book-card]').length >= 5`)
+  /*
+   * 目录视图在根层只摆文件夹卡：按书所在的目录逐层点进去，再点书卡。
+   * 不依赖书架停在哪个文件夹、也不依赖「继续阅读」那一排里有谁。
+   */
+  if (lastPageTarget === null) {
+    console.error('[qa-gestures] 夹具里找不到目标漫画，无法继续')
+    app.exit(2)
+  }
+  // 文件夹卡上的 data-dir 是相对书库根的展示路径（根层那一张是空串）
+  let relative = ''
+  const folderMisses = []
+  for (const segment of lastPageTarget.dirs) {
+    relative = relative === '' ? segment : `${relative}/${segment}`
+    const clicked = await wc.executeJavaScript(`(() => {
+      const norm = (value) => (value || '').replace(/\\\\/g, '/').replace(/^\\/+|\\/+$/g, '')
+      const card = [...document.querySelectorAll('[data-testid="folder-card"]')].find((el) => norm(el.getAttribute('data-dir')) === ${JSON.stringify(relative)})
+      if (!card) return false
+      card.click()
+      return true
+    })()`)
+    if (!clicked) folderMisses.push(relative)
+    await sleep(600)
+  }
+  const cardReady = await waitFor(wc, `document.querySelector('[data-book-card="${lastPageBookId}"]') !== null`, 15000)
+  if (cardReady === null) {
+    console.log('CARDS', await wc.executeJavaScript(`JSON.stringify([...document.querySelectorAll('[data-book-card]')].map((el) => el.getAttribute('data-book-card') + ':' + (el.textContent || '').slice(0, 12)))`))
+    console.log('FOLDERS', await wc.executeJavaScript(`JSON.stringify([...document.querySelectorAll('[data-testid="folder-card"]')].map((el) => el.getAttribute('data-dir')))`), '未找到的文件夹：', JSON.stringify(folderMisses))
+  }
   const opened = await wc.executeJavaScript(`(() => {
-    const card = [...document.querySelectorAll('[data-book-card]')].find((el) => (el.querySelector('p, span, div')?.textContent || el.textContent || '').includes('002'))
+    const card = document.querySelector('[data-book-card="${lastPageBookId}"]')
     if (!card) return false
     card.click()
     return true
   })()`)
   check('打开 8 页漫画', opened === true)
   await waitFor(wc, `document.querySelector('[data-lp-reader-kind="comic"]') !== null`)
+
+  /* ---------- E 打开在末页：什么都不做，不能自己跳进下一本 ---------- */
+  // 自动阅读必须关：开着的话阅读器会自己翻页、读完自己切书，那是它的设计行为。
+  // 状态不只在 settings.json 里（按书覆盖表），所以像用户一样用开关关掉。
+  const autoOn = await wc.executeJavaScript(`document.querySelector('[data-testid="auto-read-toggle"]')?.getAttribute('data-auto-read-enabled') ?? null`)
+  if (autoOn === 'true') {
+    await wc.executeJavaScript(`document.querySelector('[data-testid="auto-read-toggle"]')?.click()`)
+    await sleep(150)
+  }
+  const autoOff = await wc.executeJavaScript(`document.querySelector('[data-testid="auto-read-toggle"]')?.getAttribute('data-auto-read-enabled') ?? null`)
+  check('E3 自动阅读是关的（否则下面的「不跳书」不成立）', autoOff === 'false', { before: autoOn, after: autoOff })
+  await sleep(2600)
+  const stillBook = await wc.executeJavaScript(`document.querySelector('[data-lp-reader-book]')?.getAttribute('data-lp-reader-book') ?? null`)
+  const lastPage = await pageOf(wc)
+  check('E1 停在末页的书打开 2.6s 后还是这一本（首次落位不算「离开过末尾」）', stillBook === lastPageBookId, { stillBook, lastPageBookId })
+  // 已知限制：纵向虚拟列表按估算行高落位，上方页没解码时落点会偏前（这里可能落在第 2 页附近）。
+  // 只记录，不判定 —— 它是「继续阅读落点精度」的问题，不是边缘判定的问题。
+  console.log(`INFO E2 打开时落在第 ${lastPage} 页（进度写的是第 7 页）`)
 
   /* ---------- 切到横向翻页器（ltr） ---------- */
   await wc.executeJavaScript(`document.querySelector('[data-testid="comic-direction-inline-ltr"]')?.click()`)
@@ -256,5 +333,6 @@ app.whenReady().then(async () => {
   const failed = results.filter((ok) => !ok).length
   console.log(`\n═══ qa:gestures：${results.length - failed} 通过 / ${failed} 失败 ═══`)
   if (settingsSnapshot !== null) fs.writeFileSync(SETTINGS, settingsSnapshot)
+  if (progressSnapshot !== null) fs.writeFileSync(PROGRESS, progressSnapshot)
   app.exit(failed > 0 ? 1 : 0)
 })

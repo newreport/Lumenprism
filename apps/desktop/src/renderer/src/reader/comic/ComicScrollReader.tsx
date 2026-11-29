@@ -12,6 +12,7 @@ import {
   autoReadScrollDurationMs,
   autoReadScrollProgress,
   easedScrollTop,
+  edgeAwayCounts,
   nextAutoPage
 } from '@reader/core'
 import { cn } from '@/lib/cn'
@@ -657,6 +658,18 @@ export const ComicScrollReader = forwardRef<ReaderHandle, ComicScrollReaderProps
   const readyRef = useRef(false)
 
   /**
+   * 「离开过边缘」的判定依据（规则见 core 的 `edgeAwayCounts`）：
+   * - `lastScrollAtRef`：最近一次滚动位置变化的时刻 —— 首次定位的逐步落位也算「在动」；
+   * - `intentAtRef`：最近一次用户主动操作（滚轮 / 指针 / 跳页）的时刻。
+   * 只有「静置过」或「用户自己动的」才算用户到过边缘外面。
+   */
+  const lastScrollAtRef = useRef(0)
+  const intentAtRef = useRef<number | null>(null)
+  const noteIntent = useCallback((): void => {
+    intentAtRef.current = performance.now()
+  }, [])
+
+  /**
    * 边缘状态机的**可观测快照**（暴露成 data-lp-comic-edge）。
    *
    * 为什么把它摊到 DOM 上：这个状态机有 4 个标志 + 2 个计时器，
@@ -717,8 +730,11 @@ export const ComicScrollReader = forwardRef<ReaderHandle, ComicScrollReaderProps
       node.setAttribute('data-lp-comic-edge', label)
     }
 
+    // 「到过边缘外面」只有静置过 / 用户主动动过才算（首次定位的逐步落位不算）
+    const away = readyRef.current && edgeAwayCounts(false, performance.now(), lastScrollAtRef.current, intentAtRef.current)
+
     if (!atEnd) {
-      edge.armedEnd = true
+      if (away) edge.armedEnd = true
       edge.firedEnd = false
       if (edge.timerEnd !== null) {
         window.clearTimeout(edge.timerEnd)
@@ -743,7 +759,7 @@ export const ComicScrollReader = forwardRef<ReaderHandle, ComicScrollReaderProps
     }
 
     if (!atStart) {
-      edge.armedStart = true
+      if (away) edge.armedStart = true
       edge.firedStart = false
       if (edge.timerStart !== null) {
         window.clearTimeout(edge.timerStart)
@@ -764,8 +780,11 @@ export const ComicScrollReader = forwardRef<ReaderHandle, ComicScrollReaderProps
     }
   }, [computeEdges])
 
-  // 挂载后先评估一次：短于一屏的书在这里被判定为「已在末尾」→ 不 armed → 不会自动跳书
+  // 挂载后 / 宽度变化后评估一次 —— 但必须等首次定位完成：定位之前位置在 0，
+  // 此刻判定「不在末尾」会把 armedEnd 置上，落位到末页的那一下就直接起算停留，
+  // 800ms 后把一本「打开在末页」的书误判成读完 → 自动跳下一本。
   useEffect(() => {
+    if (!readyRef.current) return
     evaluateEdges()
   }, [evaluateEdges, width])
 
@@ -859,7 +878,9 @@ export const ComicScrollReader = forwardRef<ReaderHandle, ComicScrollReaderProps
 
   const handleScroll = useCallback(() => {
     trackAnchor()
-    evaluateEdges()
+    lastScrollAtRef.current = performance.now()
+    // 首次定位的滚动不参与边缘判定：它一路经过「不在末尾」的位置，会把 armedEnd 置上
+    if (readyRef.current) evaluateEdges()
     /**
      * 自动滚动动画进行中**不重算当前页**。
      *
@@ -939,12 +960,14 @@ export const ComicScrollReader = forwardRef<ReaderHandle, ComicScrollReaderProps
     (index: number) => {
       if (pageCount <= 0) return
       const target = Math.min(Math.max(0, index), pageCount - 1)
+      // 跳页是用户主动操作：滚离边缘要算数（键盘 / 进度条都走这里）
+      noteIntent()
       // 真实页号 → 虚拟下标（+1 是顶部哨兵）
       virtualizer.scrollToIndex(target + 1, { align: 'start' })
       currentRef.current = target
       setCurrent(target)
     },
-    [pageCount, virtualizer]
+    [pageCount, virtualizer, noteIntent]
   )
 
   /**
@@ -1019,6 +1042,9 @@ export const ComicScrollReader = forwardRef<ReaderHandle, ComicScrollReaderProps
       })
       .catch(() => undefined)
       .finally(() => {
+        // 定位本身算一次「在动」：落位是逐步完成的（行高随解码变化），
+        // 在它静置下来之前，离开边缘的判定不成立（见 core 的 edgeAwayCounts）
+        lastScrollAtRef.current = performance.now()
         virtualizer.scrollToIndex(targetPage + 1, { align: 'start' })
         // 初始跳转之后立刻评估一次：此刻若已经在末尾（短书），
         // armed 保持 false，用户必须先离开末尾再回来才会触发切书。
@@ -1027,6 +1053,21 @@ export const ComicScrollReader = forwardRef<ReaderHandle, ComicScrollReaderProps
         setReady(true)
       })
   }, [width, virtualizer, evaluateEdges, load, pageCount])
+
+  /**
+   * 用户主动操作（滚轮 / 指针按下）记一笔：哪怕位置还在动，
+   * 滚离边缘也算「到过外面」—— 否则快速一甩滚离末尾再回来，切书判定会不认。
+   */
+  useEffect(() => {
+    const node = scrollRef.current
+    if (node === null) return
+    node.addEventListener('wheel', noteIntent, { passive: true })
+    node.addEventListener('pointerdown', noteIntent, { passive: true })
+    return () => {
+      node.removeEventListener('wheel', noteIntent)
+      node.removeEventListener('pointerdown', noteIntent)
+    }
+  }, [noteIntent])
 
   /**
    * 连续自动滚动的启停。

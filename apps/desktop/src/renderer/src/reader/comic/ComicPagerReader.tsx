@@ -10,6 +10,7 @@ import {
 import {
   DRAG_SLOP_PX,
   dragTurnStep,
+  edgeAwayCounts,
   edgeState,
   flipBeyond,
   landedOnSlot,
@@ -427,6 +428,16 @@ export const ComicPagerReader = forwardRef<ReaderHandle, ComicPagerReaderProps>(
      * 用 ref 而不是 state：轮询回调不在 React 渲染流程里，闭包捕获的 state 可能是上一帧的值。
      */
     const readyRef = useRef(false)
+    /**
+     * 「离开过边缘外面」的判定依据（规则见 core 的 `edgeAwayCounts`）：
+     * 首次定位可能被浏览器夹短再逐帧落位，中途也「不在末尾」；
+     * 只有静置过、或用户主动动过，才算用户到过边缘外面。
+     */
+    const lastScrollAtRef = useRef(0)
+    const intentAtRef = useRef<number | null>(null)
+    const noteIntent = useCallback((): void => {
+      intentAtRef.current = performance.now()
+    }, [])
     /** 首次定位是否完成：给顶栏的 data 钩子用，也是「可翻页」的 UI 信号 */
     const [ready, setReady] = useState(false)
 
@@ -458,8 +469,12 @@ export const ComicPagerReader = forwardRef<ReaderHandle, ComicPagerReaderProps>(
         SENTINEL_PX
       )
 
+      // 「到过边缘外面」只有静置过 / 用户主动动过才算（首次定位的落位过程不算）
+      const away =
+        readyRef.current && edgeAwayCounts(false, performance.now(), lastScrollAtRef.current, intentAtRef.current)
+
       if (!state.atEnd) {
-        edge.armedEnd = true
+        if (away) edge.armedEnd = true
         edge.firedEnd = false
         if (edge.timerEnd !== null) {
           window.clearTimeout(edge.timerEnd)
@@ -480,7 +495,7 @@ export const ComicPagerReader = forwardRef<ReaderHandle, ComicPagerReaderProps>(
       }
 
       if (!state.atStart) {
-        edge.armedStart = true
+        if (away) edge.armedStart = true
         edge.firedStart = false
         if (edge.timerStart !== null) {
           window.clearTimeout(edge.timerStart)
@@ -534,6 +549,7 @@ export const ComicPagerReader = forwardRef<ReaderHandle, ComicPagerReaderProps>(
       const node = scrollRef.current
       if (node === null) return
       const scroll = node.scrollLeft
+      if (readyRef.current) lastScrollAtRef.current = performance.now()
       const next = visibleSlots(scroll, node.clientWidth, layout)
       setVisible((prev) =>
         prev.first === next.first && prev.last === next.last ? prev : next
@@ -575,6 +591,8 @@ export const ComicPagerReader = forwardRef<ReaderHandle, ComicPagerReaderProps>(
     const goTo = useCallback(
       (page: number) => {
         if (pageCount <= 0) return
+        // 跳页是用户主动操作（键盘 / 点击分区 / 进度条都走这里）：滚离边缘要算数
+        noteIntent()
         const targetPage = Math.min(Math.max(0, page), pageCount - 1)
         const target = Math.min(
           Math.max(0, viewOfPage(targetPage)),
@@ -671,7 +689,7 @@ export const ComicPagerReader = forwardRef<ReaderHandle, ComicPagerReaderProps>(
           })
         }
       },
-      [pageCount, viewCount, viewOfPage, direction, layout, pageTurnAnimation, syncFromScroll, stopPageAnimation]
+      [pageCount, viewCount, viewOfPage, direction, layout, pageTurnAnimation, syncFromScroll, stopPageAnimation, noteIntent]
     )
 
     /**
@@ -788,6 +806,8 @@ export const ComicPagerReader = forwardRef<ReaderHandle, ComicPagerReaderProps>(
       const step = (): void => {
         anchorRaf.current = null
         attempts += 1
+        // 定位本身算一次「在动」：落位可能被夹短再逐帧重试，静置前不算离开边缘
+        lastScrollAtRef.current = performance.now()
         node.scrollLeft = anchor.left
         const landed = landedOnSlot(node.scrollLeft, node.clientWidth, anchor.slot, layout)
         if (!landed && attempts < ANCHOR_MAX_FRAMES) {
@@ -831,13 +851,14 @@ export const ComicPagerReader = forwardRef<ReaderHandle, ComicPagerReaderProps>(
       function onWheel(event: WheelEvent): void {
         if (event.ctrlKey) return
         if (event.deltaY === 0) return
+        noteIntent()
         if (Math.abs(event.deltaX) >= Math.abs(event.deltaY)) return
         event.preventDefault()
         turn(event.deltaY > 0 ? 1 : -1)
       }
       node.addEventListener('wheel', onWheel, { passive: false })
       return () => node.removeEventListener('wheel', onWheel)
-    }, [turn])
+    }, [turn, noteIntent])
 
     /* ---------------------------- 跟手拖拽（鼠标 / 触控 / 触控笔） ---------------------------- */
 
@@ -872,6 +893,7 @@ export const ComicPagerReader = forwardRef<ReaderHandle, ComicPagerReaderProps>(
             anchorRaf.current = null
           }
           event.currentTarget.setPointerCapture(event.pointerId)
+          noteIntent()
           event.currentTarget.dataset.lpComicDragging = 'true'
         }
         // 速度 = 最近两次采样的位移 / 时间，指数平滑一下，免得单次抖动被当成甩动
@@ -881,7 +903,7 @@ export const ComicPagerReader = forwardRef<ReaderHandle, ComicPagerReaderProps>(
         drag.lastT = event.timeStamp
         event.currentTarget.scrollLeft = drag.startScroll - dx
       },
-      [stopPageAnimation]
+      [stopPageAnimation, noteIntent]
     )
 
     const endDrag = useCallback(
