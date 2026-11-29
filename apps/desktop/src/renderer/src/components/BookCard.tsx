@@ -305,7 +305,7 @@ export function BookCard({
       }
       className={cn(
         // iOS 风格卡片：白底、圆角 18px、极轻阴影，hover 时只做 2px 上浮 + 阴影加深
-        'lp-pressable lp-cv-auto group cursor-pointer rounded-xl2 border border-black/[0.04] bg-white p-2 shadow-card',
+        'lp-pressable lp-cv-auto group cursor-pointer rounded-xl2 border border-ink-900/[0.04] bg-surface p-2 shadow-card',
         'transition-[transform,box-shadow] duration-300 [transition-timing-function:cubic-bezier(0.32,0.72,0,1)]',
         'hover:-translate-y-0.5 hover:shadow-lift focus-visible:-translate-y-0.5',
         unsupported && 'bg-paper-200/60',
@@ -348,7 +348,7 @@ export function BookCard({
               data-testid="book-select-mark"
               className={cn(
                 'absolute left-1.5 top-1.5 z-20 flex h-5 w-5 items-center justify-center rounded-full border text-white shadow-sm',
-                selected ? 'border-accent bg-accent' : 'border-white/80 bg-black/25'
+                selected ? 'border-accent bg-accent' : 'border-surface/80 bg-scrim/25'
               )}
             >
               {selected ? (
@@ -372,7 +372,7 @@ export function BookCard({
             <span
               data-testid="book-favorite-mark"
               title="已收藏"
-              className="pointer-events-none absolute left-1.5 top-1.5 z-20 flex h-[22px] w-[22px] items-center justify-center rounded-full bg-amber-DEFAULT text-white shadow-[0_1px_3px_rgba(0,0,0,0.25)] ring-2 ring-white/90"
+              className="pointer-events-none absolute left-1.5 top-1.5 z-20 flex h-[22px] w-[22px] items-center justify-center rounded-full bg-amber-DEFAULT text-white shadow-[0_1px_3px_rgba(0,0,0,0.25)] ring-2 ring-surface/90"
             >
               <svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true">
                 <path
@@ -384,7 +384,7 @@ export function BookCard({
           ) : null}
           {unsupported ? (
             <div className="flex h-full w-full flex-col items-center justify-center gap-2 bg-paper-200/70 px-3 text-center">
-              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/70 text-ink-400">
+              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-surface/70 text-ink-400">
                 <BrokenFileIcon size={17} />
               </span>
               <span className="text-[11px] font-medium leading-tight text-ink-500">无法识别</span>
@@ -437,13 +437,13 @@ export function BookCard({
 
           {book.needsConfirm && !unsupported ? (
             <span
-              className="pointer-events-auto absolute right-1.5 top-1.5 h-2.5 w-2.5 rounded-full bg-amber-400 ring-2 ring-white/90"
+              className="pointer-events-auto absolute right-1.5 top-1.5 h-2.5 w-2.5 rounded-full bg-amber-400 ring-2 ring-surface/90"
               title="自动识别存疑，右键可改判"
             />
           ) : null}
 
           {permille > 0 ? (
-            <span className="absolute inset-x-0 bottom-0 h-[3px] bg-black/15">
+            <span className="absolute inset-x-0 bottom-0 h-[3px] bg-scrim/15">
               <span
                 className="block h-full rounded-r-full bg-accent transition-[width] duration-500"
                 style={{ width: `${Math.max(2, Math.min(100, permille / 10))}%` }}

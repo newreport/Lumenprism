@@ -90,7 +90,7 @@ export function FileOpsDialog({ book, mode, onClose }: FileOpsDialogProps): JSX.
       onPointerDown={onClose}
     >
       <div
-        className="w-full max-w-[420px] rounded-xl3 border border-white/70 bg-white/95 p-5 shadow-lift"
+        className="w-full max-w-[420px] rounded-xl3 border border-surface/70 bg-surface/95 p-5 shadow-lift"
         onPointerDown={(event) => event.stopPropagation()}
       >
         <div className="flex items-start gap-3">
@@ -98,7 +98,7 @@ export function FileOpsDialog({ book, mode, onClose }: FileOpsDialogProps): JSX.
             className={cn(
               'flex h-9 w-9 shrink-0 items-center justify-center rounded-xl',
               mode === 'delete'
-                ? 'bg-[#fff1f1] text-[#c0303a]'
+                ? 'bg-rose-soft text-rose-deep'
                 : 'bg-accent-soft text-accent'
             )}
           >
@@ -128,7 +128,7 @@ export function FileOpsDialog({ book, mode, onClose }: FileOpsDialogProps): JSX.
                   if (event.key === 'Enter' && confirmable) void run()
                 }}
                 placeholder="只改这一层的文件名"
-                className="mt-1.5 h-9 w-full rounded-xl border border-ink-100 bg-white px-3 text-[13px] text-ink-900 placeholder:text-ink-300 focus:border-accent/40 focus:shadow-[0_0_0_4px_rgba(0,122,255,0.08)]"
+                className="mt-1.5 h-9 w-full rounded-xl border border-ink-100 bg-surface px-3 text-[13px] text-ink-900 placeholder:text-ink-300 focus:border-accent/40 focus:shadow-[0_0_0_4px_rgb(var(--accent)_/_0.08)]"
               />
             </label>
             <p className="mt-1.5 text-[11px] leading-relaxed text-ink-400">
@@ -142,7 +142,7 @@ export function FileOpsDialog({ book, mode, onClose }: FileOpsDialogProps): JSX.
             <p className="mt-4 text-[11px] font-semibold uppercase tracking-wider text-ink-300">
               目标目录（{directories.length} 个可选）
             </p>
-            <div className="lp-hide-scrollbar mt-1.5 max-h-[220px] min-h-0 overflow-y-auto rounded-xl border border-black/[0.06] bg-white/60 p-1">
+            <div className="lp-hide-scrollbar mt-1.5 max-h-[220px] min-h-0 overflow-y-auto rounded-xl border border-ink-900/[0.06] bg-surface/60 p-1">
               {directories.map((dir) => (
                 <button
                   key={dir === '' ? '__root__' : dir}
@@ -152,7 +152,7 @@ export function FileOpsDialog({ book, mode, onClose }: FileOpsDialogProps): JSX.
                     'flex w-full items-center gap-2 rounded-lg px-2.5 py-[7px] text-left transition-colors',
                     dest === dir
                       ? 'bg-accent-soft font-medium text-accent-deep'
-                      : 'text-ink-700 hover:bg-black/[0.035]'
+                      : 'text-ink-700 hover:bg-ink-900/[0.035]'
                   )}
                 >
                   <MoveIcon size={12} className="shrink-0 text-ink-300" />
@@ -170,11 +170,11 @@ export function FileOpsDialog({ book, mode, onClose }: FileOpsDialogProps): JSX.
 
         {mode === 'delete' ? (
           <>
-            <div className="mt-4 rounded-xl border border-[#f3d4d4] bg-[#fff8f8] px-3.5 py-3">
-              <p className="text-[12.5px] leading-relaxed text-[#8a2f33]">
+            <div className="mt-4 rounded-xl border border-rose/25 bg-rose-soft px-3.5 py-3">
+              <p className="text-[12.5px] leading-relaxed text-rose-deep">
                 这会<strong className="font-semibold">删除磁盘上的原文件</strong>，不是只从书架移除。删掉之后需要重新下载才能恢复。
               </p>
-              <p className="mt-1.5 truncate text-[11px] text-[#b0565a]" title={book.relPath}>
+              <p className="mt-1.5 truncate text-[11px] text-rose-deep" title={book.relPath}>
                 {book.relPath}
               </p>
             </div>
@@ -191,7 +191,7 @@ export function FileOpsDialog({ book, mode, onClose }: FileOpsDialogProps): JSX.
                 inputMode="numeric"
                 autoFocus
                 placeholder="1"
-                className="mt-1.5 h-9 w-full rounded-xl border border-ink-100 bg-white px-3 text-[13px] text-ink-900 placeholder:text-ink-300 focus:border-accent/40 focus:shadow-[0_0_0_4px_rgba(0,122,255,0.08)]"
+                className="mt-1.5 h-9 w-full rounded-xl border border-ink-100 bg-surface px-3 text-[13px] text-ink-900 placeholder:text-ink-300 focus:border-accent/40 focus:shadow-[0_0_0_4px_rgb(var(--accent)_/_0.08)]"
               />
             </label>
           </>

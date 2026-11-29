@@ -5,45 +5,49 @@ module.exports = {
   theme: {
     extend: {
       colors: {
-        // ── ink：文字层级。深到浅共五级，对应 iOS 的 label 1..4 与 tertiary ──
+        /*
+         * ink / paper / surface / accent 全部是 CSS 变量（RGB 三元组）：
+         * 根元素换 data-theme，整套用色同一帧反转，组件里不用写任何 dark: 变体。
+         * `paper` 三档是页面底 / 卡片 / 凹槽；`surface` 是「实底卡片」语义。
+         */
         ink: {
-          900: '#000000',
-          700: '#1c1c1e',
-          500: '#3a3a3c',
-          400: '#8e8e93',
-          300: '#aeaeb2',
-          100: '#e5e5ea'
+          900: 'rgb(var(--ink-900) / <alpha-value>)',
+          700: 'rgb(var(--ink-700) / <alpha-value>)',
+          500: 'rgb(var(--ink-500) / <alpha-value>)',
+          400: 'rgb(var(--ink-400) / <alpha-value>)',
+          300: 'rgb(var(--ink-300) / <alpha-value>)',
+          100: 'rgb(var(--ink-100) / <alpha-value>)'
         },
-        // ── paper：背景层级。对应 iOS 的 systemGroupedBackground / secondary / tertiary ──
         paper: {
-          0: '#ffffff',
-          50: '#f2f2f7',
-          100: '#ffffff',
-          200: '#e5e5ea'
+          50: 'rgb(var(--paper-50) / <alpha-value>)',
+          100: 'rgb(var(--paper-100) / <alpha-value>)',
+          200: 'rgb(var(--paper-200) / <alpha-value>)'
         },
-        // ── accent：iOS 系统蓝。深色模式另有一套，由 .dark 变体处理 ──
+        surface: 'rgb(var(--surface) / <alpha-value>)',
+        scrim: 'rgb(var(--scrim) / <alpha-value>)',
+        // ── accent：主题色。默认 iOS 系统蓝，用户可在 10 套预设里换 ──
         accent: {
-          DEFAULT: '#007aff',
-          soft: '#e5f1ff',
-          deep: '#0062cc',
-          tint: '#f2f9ff'
+          DEFAULT: 'rgb(var(--accent) / <alpha-value>)',
+          soft: 'rgb(var(--accent-soft) / <alpha-value>)',
+          deep: 'rgb(var(--accent-deep) / <alpha-value>)',
+          tint: 'rgb(var(--accent-tint) / <alpha-value>)',
+          contrast: 'rgb(var(--accent-contrast) / <alpha-value>)'
         },
-        // ── 语义色：与 iOS system colors 对齐 ──
+        // ── 语义色：与 iOS system colors 对齐；soft 在深色下换成深色里透一点色 ──
         rose: {
-          DEFAULT: '#ff3b30',
-          soft: '#ffeceb'
+          DEFAULT: 'rgb(var(--rose) / <alpha-value>)',
+          soft: 'rgb(var(--rose-soft) / <alpha-value>)',
+          deep: 'rgb(var(--rose-deep) / <alpha-value>)'
         },
         amber: {
-          DEFAULT: '#ff9500',
-          soft: '#fff5e6'
+          DEFAULT: 'rgb(var(--amber) / <alpha-value>)',
+          soft: 'rgb(var(--amber-soft) / <alpha-value>)',
+          deep: 'rgb(var(--amber-deep) / <alpha-value>)'
         },
         green: {
-          DEFAULT: '#34c759',
-          soft: '#e8f9ee'
-        },
-        gray: {
-          DEFAULT: '#8e8e93',
-          soft: '#f2f2f7'
+          DEFAULT: 'rgb(var(--green) / <alpha-value>)',
+          soft: 'rgb(var(--green-soft) / <alpha-value>)',
+          deep: 'rgb(var(--green-deep) / <alpha-value>)'
         }
       },
       borderRadius: {

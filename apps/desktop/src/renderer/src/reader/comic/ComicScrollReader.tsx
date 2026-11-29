@@ -132,7 +132,7 @@ function ComicPage({
         onLoad={() => setLoaded(true)}
         onError={() => setFailed('图片解码失败')}
         className={cn(
-          'block select-none transition-opacity duration-300',
+          'lp-page-image block select-none transition-opacity duration-300',
           loaded ? 'opacity-100' : 'opacity-0'
         )}
         style={{

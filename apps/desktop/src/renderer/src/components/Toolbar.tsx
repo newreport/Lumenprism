@@ -205,14 +205,14 @@ export function Toolbar({
             value={query}
             onChange={(event) => onQueryChange(event.target.value)}
             placeholder="搜索书名、作者、系列"
-            className="h-9 w-full rounded-lg border border-black/[0.06] bg-white/80 pl-9 pr-8 text-[13px] text-ink-700 placeholder:text-ink-300 transition-all duration-200 focus:border-accent/40 focus:bg-white focus:shadow-[0_0_0_3px_rgba(0,122,255,0.10)]"
+            className="h-9 w-full rounded-lg border border-ink-900/[0.06] bg-surface/80 pl-9 pr-8 text-[13px] text-ink-700 placeholder:text-ink-300 transition-all duration-200 focus:border-accent/40 focus:bg-surface focus:shadow-[0_0_0_3px_rgb(var(--accent)_/_0.10)]"
           />
           {query ? (
             <button
               type="button"
               aria-label="清除搜索"
               onClick={() => onQueryChange('')}
-              className="absolute right-2.5 top-1/2 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-full text-ink-300 transition-colors hover:bg-black/[0.05] hover:text-ink-700"
+              className="absolute right-2.5 top-1/2 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-full text-ink-300 transition-colors hover:bg-ink-900/[0.05] hover:text-ink-700"
             >
               <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
                 <path
@@ -227,7 +227,7 @@ export function Toolbar({
         </div>
 
         {/* ── 视图模式：iOS 分段控件 ─────────────────────────────────── */}
-        <div className="flex rounded-lg bg-black/[0.04] p-[2px]" role="group" aria-label="视图模式">
+        <div className="flex rounded-lg bg-ink-900/[0.04] p-[2px]" role="group" aria-label="视图模式">
           {VIEW_MODES.map((item) => {
             const active = viewMode === item.key
             return (
@@ -241,7 +241,7 @@ export function Toolbar({
                 className={cn(
                   'flex h-[30px] w-8 items-center justify-center rounded-md transition-all duration-200',
                   active
-                    ? 'bg-white text-accent shadow-card'
+                    ? 'bg-surface text-accent shadow-card'
                     : 'text-ink-400 hover:text-ink-700'
                 )}
               >
@@ -255,7 +255,7 @@ export function Toolbar({
         {showLayoutToggle ? (
           <div
             data-testid="layout-toggle"
-            className="flex rounded-lg bg-black/[0.04] p-[2px]"
+            className="flex rounded-lg bg-ink-900/[0.04] p-[2px]"
             role="group"
             aria-label="显示样式"
           >
@@ -274,7 +274,7 @@ export function Toolbar({
                   className={cn(
                     'flex h-[30px] items-center gap-1 rounded-md px-2 text-[12px] transition-all duration-200',
                     active
-                      ? 'bg-white font-medium text-accent shadow-card'
+                      ? 'bg-surface font-medium text-accent shadow-card'
                       : 'text-ink-400 hover:text-ink-700'
                   )}
                 >
@@ -293,8 +293,8 @@ export function Toolbar({
             className={cn(
               'flex h-9 items-center gap-1.5 rounded-lg border px-2.5 text-[13px] transition-colors duration-200',
               open
-                ? 'border-accent/40 bg-white text-ink-700'
-                : 'border-black/[0.06] bg-white/80 text-ink-500 hover:text-ink-900'
+                ? 'border-accent/40 bg-surface text-ink-700'
+                : 'border-ink-900/[0.06] bg-surface/80 text-ink-500 hover:text-ink-900'
             )}
           >
             <SortIcon size={13} />
@@ -311,13 +311,13 @@ export function Toolbar({
             onClick={() => onSortDirChange(sortDir === 'desc' ? 'asc' : 'desc')}
             title={sortDir === 'desc' ? '当前：降序，点一下改成升序' : '当前：升序，点一下改成降序'}
             aria-label={sortDir === 'desc' ? '改为升序' : '改为降序'}
-            className="flex h-9 w-9 items-center justify-center rounded-lg border border-black/[0.06] bg-white/80 text-ink-500 transition-colors duration-200 hover:text-ink-900"
+            className="flex h-9 w-9 items-center justify-center rounded-lg border border-ink-900/[0.06] bg-surface/80 text-ink-500 transition-colors duration-200 hover:text-ink-900"
           >
             <SortDirIcon size={14} direction={sortDir} />
           </button>
 
           {open ? (
-            <div className="absolute right-0 top-11 z-30 w-[148px] rounded-xl2 border border-black/[0.06] bg-white/95 p-1.5 shadow-popover backdrop-blur-xl">
+            <div className="absolute right-0 top-11 z-30 w-[148px] rounded-xl2 border border-ink-900/[0.06] bg-surface/95 p-1.5 shadow-popover backdrop-blur-xl">
               {(Object.keys(SORT_LABELS) as SortKey[]).map((key) => (
                 <button
                   key={key}
@@ -328,7 +328,7 @@ export function Toolbar({
                   }}
                   className={cn(
                     'flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-[13px] transition-colors',
-                    key === sort ? 'bg-accent-soft font-medium text-accent-deep' : 'text-ink-700 hover:bg-black/[0.04]'
+                    key === sort ? 'bg-accent-soft font-medium text-accent-deep' : 'text-ink-700 hover:bg-ink-900/[0.04]'
                   )}
                 >
                   {SORT_LABELS[key]}
@@ -351,7 +351,7 @@ export function Toolbar({
          */}
         <div
           data-testid="shelf-size-control"
-          className="flex items-center gap-1 rounded-lg border border-black/[0.06] bg-white/80 px-1.5 py-1"
+          className="flex items-center gap-1 rounded-lg border border-ink-900/[0.06] bg-surface/80 px-1.5 py-1"
           title="拖动或点 −/+ 调整书架卡片的大小"
         >
           {/*
@@ -369,7 +369,7 @@ export function Toolbar({
             aria-label="减小书架卡片"
             disabled={!canBumpShelfScale(shelfCardScale, -1)}
             onClick={() => onShelfCardScaleChange(bumpShelfScale(shelfCardScale, -1))}
-            className="flex h-5 w-5 items-center justify-center rounded text-ink-400 transition-colors hover:bg-black/[0.05] hover:text-ink-900 disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:bg-transparent"
+            className="flex h-5 w-5 items-center justify-center rounded text-ink-400 transition-colors hover:bg-ink-900/[0.05] hover:text-ink-900 disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:bg-transparent"
           >
             <MinusIcon size={11} />
           </button>
@@ -387,7 +387,7 @@ export function Toolbar({
             data-testid="shelf-size-slider"
             data-lp-toolbar-shelfScale={String(shelfCardScale)}
             onChange={(event) => onShelfCardScaleChange(Number(event.target.value))}
-            className="h-1 w-[96px] cursor-pointer appearance-none rounded-full bg-black/10 accent-accent"
+            className="h-1 w-[96px] cursor-pointer appearance-none rounded-full bg-scrim/10 accent-accent"
           />
           <button
             type="button"
@@ -395,7 +395,7 @@ export function Toolbar({
             aria-label="增大书架卡片"
             disabled={!canBumpShelfScale(shelfCardScale, 1)}
             onClick={() => onShelfCardScaleChange(bumpShelfScale(shelfCardScale, 1))}
-            className="flex h-5 w-5 items-center justify-center rounded text-ink-400 transition-colors hover:bg-black/[0.05] hover:text-ink-900 disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:bg-transparent"
+            className="flex h-5 w-5 items-center justify-center rounded text-ink-400 transition-colors hover:bg-ink-900/[0.05] hover:text-ink-900 disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:bg-transparent"
           >
             <PlusIcon size={11} />
           </button>
@@ -411,7 +411,7 @@ export function Toolbar({
           type="button"
           onClick={onRescan}
           disabled={scanning}
-          className="flex h-9 items-center gap-1.5 rounded-lg border border-black/[0.06] bg-white/80 px-2.5 text-[13px] text-ink-500 transition-colors duration-200 hover:text-ink-900 disabled:cursor-wait disabled:opacity-60"
+          className="flex h-9 items-center gap-1.5 rounded-lg border border-ink-900/[0.06] bg-surface/80 px-2.5 text-[13px] text-ink-500 transition-colors duration-200 hover:text-ink-900 disabled:cursor-wait disabled:opacity-60"
         >
           <RefreshIcon size={13} className={cn(scanning && 'animate-spin')} />
           <span className="hidden sm:inline">{scanning ? '扫描中' : '重新扫描'}</span>
@@ -437,7 +437,7 @@ export function Toolbar({
             'lp-pressable flex h-7 items-center gap-1.5 rounded-full px-2.5 text-[12px] transition-colors duration-200',
             onlyFavorites
               ? 'bg-amber-soft font-semibold text-amber-DEFAULT'
-              : 'bg-white/70 text-ink-500 hover:text-ink-900'
+              : 'bg-surface/70 text-ink-500 hover:text-ink-900'
           )}
         >
           <StarIcon size={12} filled={onlyFavorites} />
@@ -464,7 +464,7 @@ export function Toolbar({
                 'lp-pressable flex h-7 items-center gap-1.5 rounded-full px-2.5 text-[12px] transition-colors duration-200',
                 active
                   ? 'bg-accent-soft font-semibold text-accent-deep'
-                  : 'bg-white/70 text-ink-500 hover:text-ink-900'
+                  : 'bg-surface/70 text-ink-500 hover:text-ink-900'
               )}
             >
               {item.label}
@@ -497,7 +497,7 @@ export function Toolbar({
               type="button"
               data-testid="format-clear"
               onClick={() => onFormatFilterChange(null)}
-              className="lp-pressable flex h-7 items-center gap-1 rounded-full bg-black/[0.05] px-2.5 text-[12px] text-ink-500 transition-colors duration-200 hover:text-ink-900"
+              className="lp-pressable flex h-7 items-center gap-1 rounded-full bg-ink-900/[0.05] px-2.5 text-[12px] text-ink-500 transition-colors duration-200 hover:text-ink-900"
             >
               <XIcon size={11} />
               全部格式
@@ -516,7 +516,7 @@ export function Toolbar({
                   'lp-pressable flex h-7 items-center gap-1.5 rounded-full px-2.5 font-mono text-[11.5px] tracking-wide transition-colors duration-200',
                   active
                     ? 'bg-accent-soft font-semibold text-accent-deep'
-                    : 'bg-white/70 text-ink-500 hover:text-ink-900'
+                    : 'bg-surface/70 text-ink-500 hover:text-ink-900'
                 )}
               >
                 {item.label}
@@ -545,7 +545,7 @@ export function Toolbar({
             <button
               type="button"
               onClick={() => onTagChange(null)}
-              className="lp-pressable flex h-7 items-center rounded-full bg-black/[0.05] px-2.5 text-[12px] text-ink-500 transition-colors duration-200 hover:text-ink-900"
+              className="lp-pressable flex h-7 items-center rounded-full bg-ink-900/[0.05] px-2.5 text-[12px] text-ink-500 transition-colors duration-200 hover:text-ink-900"
             >
               清除标签筛选
             </button>
@@ -562,7 +562,7 @@ export function Toolbar({
                   'lp-pressable flex h-7 items-center gap-1.5 rounded-full px-2.5 text-[12px] transition-colors duration-200',
                   active
                     ? 'bg-accent-soft font-semibold text-accent-deep'
-                    : 'bg-white/70 text-ink-400 hover:text-ink-900'
+                    : 'bg-surface/70 text-ink-400 hover:text-ink-900'
                 )}
               >
                 {tag.name}

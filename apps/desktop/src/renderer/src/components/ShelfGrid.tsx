@@ -184,7 +184,7 @@ function findScrollParent(start: HTMLElement | null): HTMLElement | null {
 function SkeletonCard({ index }: { index: number }): JSX.Element {
   return (
     <div
-      className="rounded-xl2 border border-black/[0.03] bg-white p-2 shadow-card"
+      className="rounded-xl2 border border-ink-900/[0.03] bg-surface p-2 shadow-card"
       style={{ animationDelay: `${index * 90}ms` }}
     >
       <div className="aspect-[2/3] animate-pulse rounded-[14px] bg-paper-200/80" />
@@ -279,7 +279,7 @@ function SectionHeader({
         aria-expanded={!collapsed}
         onClick={onToggle}
         title={collapsed ? '展开这一组' : '收起这一组'}
-        className="lp-pressable flex items-baseline gap-2 rounded px-1 py-0.5 text-left transition-colors hover:bg-black/[0.03]"
+        className="lp-pressable flex items-baseline gap-2 rounded px-1 py-0.5 text-left transition-colors hover:bg-ink-900/[0.03]"
       >
         <ChevronRightIcon
           size={11}
@@ -312,7 +312,7 @@ function SectionHeader({
         onClick={onToggleFull}
         title={full ? '收起为默认显示' : '展开这一组全部'}
         aria-label={full ? `收起 ${title} 的完整列表` : `展开 ${title} 的完整列表`}
-        className="lp-pressable flex h-5 w-5 shrink-0 items-center justify-center rounded text-ink-300 transition-colors hover:bg-black/[0.04] hover:text-ink-700"
+        className="lp-pressable flex h-5 w-5 shrink-0 items-center justify-center rounded text-ink-300 transition-colors hover:bg-ink-900/[0.04] hover:text-ink-700"
       >
         {full ? <MinusIcon size={11} /> : <PlusIcon size={11} />}
       </button>
@@ -332,7 +332,7 @@ function SectionHeader({
           onClick={onDrill}
           title={`进入 ${title}`}
           aria-label={`进入目录 ${title}`}
-          className="lp-pressable flex h-5 w-5 shrink-0 items-center justify-center rounded text-ink-300 transition-colors hover:bg-black/[0.04] hover:text-ink-700"
+          className="lp-pressable flex h-5 w-5 shrink-0 items-center justify-center rounded text-ink-300 transition-colors hover:bg-ink-900/[0.04] hover:text-ink-700"
         >
           <ChevronRightIcon size={12} />
         </button>

@@ -1,10 +1,22 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import type { SourceRecord } from '@reader/core'
-import { parseFolderName } from '@reader/core'
+import {
+  ACCENTS,
+  COMIC_BRIGHTNESS_MAX,
+  COMIC_BRIGHTNESS_MIN,
+  COMIC_WARMTH_MAX,
+  COMIC_WARMTH_MIN,
+  accentOf,
+  comicFilterCss,
+  parseFolderName,
+  themeModeOf,
+  type AppTheme
+} from '@reader/core'
 import { useAppStore } from '@/store/appStore'
 import { cn } from '@/lib/cn'
 import { formatDate, formatRelative, truncateMiddle } from '@/lib/format'
+import { useResolvedTheme } from '@/lib/useTheme'
 import {
   COVER_KB_MAX,
   COVER_KB_MIN,
@@ -50,6 +62,14 @@ import {
 const EASE = [0.22, 1, 0.36, 1] as const
 const APP_VERSION = '0.1.0'
 
+/** 明暗四选一；顺序即展示顺序，「跟随系统」放最后（它是兜底选项，不是首选）。 */
+const APP_THEME_OPTIONS: ReadonlyArray<{ key: AppTheme; label: string }> = [
+  { key: 'light', label: '浅色' },
+  { key: 'dark', label: '深色' },
+  { key: 'black', label: '纯黑' },
+  { key: 'system', label: '跟随系统' }
+]
+
 /** 目录名识别的演示样本：与用户给的例子一致，用来实时预览规则效果。 */
 const FOLDER_NAME_SAMPLE = '[连载][作者甲][作者乙]样例书名 副标题'
 /** 点「填入示例」写入的规则：状态 + 最多三个作者 + 书名。 */
@@ -68,7 +88,7 @@ function GroupHeading({ children }: { children: string }): JSX.Element {
 /** 设置卡片：白底 + 极轻阴影，与书架、阅读器面板同一套语言。 */
 function SettingCard({ children }: { children: ReactNode }): JSX.Element {
   return (
-    <div className="rounded-xl2 border border-white/70 bg-white/70 p-5 shadow-card backdrop-blur-sm">
+    <div className="rounded-xl2 border border-surface/70 bg-surface/70 p-5 shadow-card backdrop-blur-sm">
       {children}
     </div>
   )
@@ -118,6 +138,13 @@ export function SettingsView(): JSX.Element {
   const coverSizeMode = useAppStore((state) => state.coverSizeMode)
   const setCoverSizeMode = useAppStore((state) => state.setCoverSizeMode)
   const updateSettings = useAppStore((state) => state.updateSettings)
+  /** 外观主题（明暗 / 主题色 / 漫画滤镜） */
+  const appTheme = useAppStore((state) => state.appTheme)
+  const accentColor = useAppStore((state) => state.accentColor)
+  const comicWarmth = useAppStore((state) => state.comicWarmth)
+  const comicBrightness = useAppStore((state) => state.comicBrightness)
+  const resolvedTheme = useResolvedTheme()
+  const pageFilter = comicFilterCss(comicWarmth, comicBrightness)
   /** 目录名正则（settings.json）；编辑中的草稿与落盘值分开，避免每敲一个字就写盘 */
   const folderNamePattern = useAppStore((state) => state.folderNamePattern)
   const [folderPatternDraft, setFolderPatternDraft] = useState(folderNamePattern)
@@ -181,10 +208,148 @@ export function SettingsView(): JSX.Element {
     }
   }
 
-  /** 外观：封面尺寸 + 书架卡片大小说明（滑杆在书架工具栏上）。 */
+  /** 外观：明暗与主题色 + 封面尺寸 + 书架卡片大小说明（滑杆在书架工具栏上）。 */
   function renderAppearance(): JSX.Element {
     return (
       <div className="flex flex-col gap-7">
+        <section className="space-y-2">
+          <GroupHeading>外观主题</GroupHeading>
+          <SettingCard>
+            <p className="text-[13.5px] font-semibold tracking-tight text-ink-900">明暗</p>
+            <p className="mt-1 text-[11.5px] leading-relaxed text-ink-500">
+              纯黑模式下界面底色是真正的黑色，OLED 屏幕不发光，夜里更护眼。
+              「跟随系统」会随操作系统的浅色 / 深色实时切换。
+            </p>
+            <div
+              role="radiogroup"
+              aria-label="应用外观"
+              data-testid="app-theme"
+              className="mt-3 flex flex-wrap gap-2"
+            >
+              {APP_THEME_OPTIONS.map((option) => (
+                <button
+                  key={option.key}
+                  type="button"
+                  role="radio"
+                  aria-checked={appTheme === option.key}
+                  data-theme-choice={option.key}
+                  onClick={() => void updateSettings({ appTheme: option.key })}
+                  className={cn(
+                    'rounded-full border px-3.5 py-1.5 text-[12.5px] font-medium transition-colors',
+                    appTheme === option.key
+                      ? 'border-ink-900 bg-ink-900 text-paper-100'
+                      : 'border-ink-100 bg-surface/70 text-ink-500 hover:border-ink-300 hover:text-ink-700'
+                  )}
+                >
+                  {option.label}
+                </button>
+              ))}
+            </div>
+
+            <p className="mt-6 text-[13.5px] font-semibold tracking-tight text-ink-900">主题色</p>
+            <p className="mt-1 text-[11.5px] leading-relaxed text-ink-500">
+              选中的颜色用在链接、选中态、按钮与收藏角标之外的强调处；整站统一，不逐处覆盖。
+            </p>
+            <div
+              role="radiogroup"
+              aria-label="主题色"
+              data-testid="accent-swatches"
+              className="mt-3 flex flex-wrap gap-2.5"
+            >
+              {ACCENTS.map((accent) => {
+                const active = accentColor === accent.id
+                return (
+                  <button
+                    key={accent.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    aria-label={`${accent.label}主题色`}
+                    title={`${accent.label}（${accent.en}）`}
+                    data-accent={accent.id}
+                    onClick={() => void updateSettings({ accentColor: accent.id })}
+                    className={cn(
+                      'flex h-9 w-9 items-center justify-center rounded-full border transition-transform',
+                      active
+                        ? 'border-ink-900 ring-2 ring-accent-soft scale-110'
+                        : 'border-ink-900/10 hover:scale-110'
+                    )}
+                    style={{ backgroundColor: accentOf(accent.id)[themeModeOf(resolvedTheme)] }}
+                  >
+                    {active ? (
+                      <span className="h-1.5 w-1.5 rounded-full bg-accent-contrast" aria-hidden="true" />
+                    ) : null}
+                  </button>
+                )
+              })}
+            </div>
+
+            <p className="mt-6 text-[13.5px] font-semibold tracking-tight text-ink-900">漫画显示</p>
+            <p className="mt-1 text-[11.5px] leading-relaxed text-ink-500">
+              只作用于阅读器里的整页图（漫画 / PDF），书架封面不受影响。
+              暖色把画面往纸黄偏一点，夜里看降低蓝光；亮度往下压，纯黑夜里整页白底不再刺眼。
+            </p>
+            <div className="mt-3 space-y-3">
+              <div>
+                <div className="flex items-center justify-between text-[11.5px] text-ink-500">
+                  <span>暖色</span>
+                  <span className="tabular-nums text-ink-700">
+                    {comicWarmth === 0 ? '关' : `${comicWarmth}%`}
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  data-testid="comic-warmth"
+                  min={COMIC_WARMTH_MIN}
+                  max={COMIC_WARMTH_MAX}
+                  step={5}
+                  value={comicWarmth}
+                  aria-label="漫画暖色强度"
+                  onChange={(event) => void updateSettings({ comicWarmth: Number(event.target.value) })}
+                  className="lp-range mt-1.5 w-full"
+                />
+              </div>
+              <div>
+                <div className="flex items-center justify-between text-[11.5px] text-ink-500">
+                  <span>亮度</span>
+                  <span className="tabular-nums text-ink-700">{comicBrightness}%</span>
+                </div>
+                <input
+                  type="range"
+                  data-testid="comic-brightness"
+                  min={COMIC_BRIGHTNESS_MIN}
+                  max={COMIC_BRIGHTNESS_MAX}
+                  step={5}
+                  value={comicBrightness}
+                  aria-label="漫画亮度"
+                  onChange={(event) => void updateSettings({ comicBrightness: Number(event.target.value) })}
+                  className="lp-range mt-1.5 w-full"
+                />
+              </div>
+              {/* 实时预览：用同一份 filter 字符串，所见即阅读器所得 */}
+              <div
+                className="mt-3 flex items-center gap-3"
+                data-testid="comic-filter-preview"
+                data-filter={pageFilter}
+              >
+                <span className="h-10 w-16 shrink-0 overflow-hidden rounded-lg border border-ink-900/10 bg-paper-200">
+                  <span
+                    className="block h-full w-full"
+                    style={{
+                      filter: pageFilter === 'none' ? undefined : pageFilter,
+                      background:
+                        'linear-gradient(135deg, #ffffff 0%, #dbe9ff 38%, #b9c6d6 62%, #ffffff 100%)'
+                    }}
+                  />
+                </span>
+                <span className="text-[11px] leading-relaxed text-ink-400">
+                  {pageFilter === 'none' ? '当前不滤镜，按原图显示' : `当前滤镜：${pageFilter}`}
+                </span>
+              </div>
+            </div>
+          </SettingCard>
+        </section>
+
         <section className="space-y-2">
           <GroupHeading>封面尺寸</GroupHeading>
           <SettingCard>
@@ -224,8 +389,8 @@ export function SettingsView(): JSX.Element {
                   className={cn(
                     'rounded-full border px-3.5 py-1.5 text-[12.5px] font-medium transition-colors',
                     coverSizeMode === option.key
-                      ? 'border-ink-900 bg-ink-900 text-white'
-                      : 'border-ink-100 bg-white/70 text-ink-500 hover:border-ink-300 hover:text-ink-700'
+                      ? 'border-ink-900 bg-ink-900 text-paper-100'
+                      : 'border-ink-100 bg-surface/70 text-ink-500 hover:border-ink-300 hover:text-ink-700'
                   )}
                 >
                   {option.label}
@@ -348,8 +513,8 @@ export function SettingsView(): JSX.Element {
                   className={cn(
                     'rounded-full border px-3.5 py-1.5 text-[12.5px] font-medium transition-colors',
                     comicDirection === option.key
-                      ? 'border-ink-900 bg-ink-900 text-white'
-                      : 'border-ink-100 bg-white/70 text-ink-500 hover:border-ink-300 hover:text-ink-700'
+                      ? 'border-ink-900 bg-ink-900 text-paper-100'
+                      : 'border-ink-100 bg-surface/70 text-ink-500 hover:border-ink-300 hover:text-ink-700'
                   )}
                 >
                   {option.label}
@@ -383,8 +548,8 @@ export function SettingsView(): JSX.Element {
                   className={cn(
                     'rounded-full border px-3.5 py-1.5 text-[12.5px] font-medium transition-colors',
                     comicSpread === option.key
-                      ? 'border-ink-900 bg-ink-900 text-white'
-                      : 'border-ink-100 bg-white/70 text-ink-500 hover:border-ink-300 hover:text-ink-700'
+                      ? 'border-ink-900 bg-ink-900 text-paper-100'
+                      : 'border-ink-100 bg-surface/70 text-ink-500 hover:border-ink-300 hover:text-ink-700'
                   )}
                 >
                   {option.label}
@@ -500,8 +665,8 @@ export function SettingsView(): JSX.Element {
                   className={cn(
                     'rounded-full border px-3.5 py-1.5 text-[12.5px] font-medium transition-colors',
                     novelFlow === option.key
-                      ? 'border-ink-900 bg-ink-900 text-white'
-                      : 'border-ink-100 bg-white/70 text-ink-500 hover:border-ink-300 hover:text-ink-700'
+                      ? 'border-ink-900 bg-ink-900 text-paper-100'
+                      : 'border-ink-100 bg-surface/70 text-ink-500 hover:border-ink-300 hover:text-ink-700'
                   )}
                 >
                   {option.label}
@@ -530,8 +695,8 @@ export function SettingsView(): JSX.Element {
                   className={cn(
                     'rounded-full border px-3.5 py-1.5 text-[12.5px] font-medium transition-colors',
                     novelDirection === option.key
-                      ? 'border-ink-900 bg-ink-900 text-white'
-                      : 'border-ink-100 bg-white/70 text-ink-500 hover:border-ink-300 hover:text-ink-700'
+                      ? 'border-ink-900 bg-ink-900 text-paper-100'
+                      : 'border-ink-100 bg-surface/70 text-ink-500 hover:border-ink-300 hover:text-ink-700'
                   )}
                 >
                   {option.label}
@@ -587,8 +752,8 @@ export function SettingsView(): JSX.Element {
                   className={cn(
                     'rounded-full border px-3.5 py-1.5 text-[12.5px] font-medium transition-colors',
                     novelTheme === option.key
-                      ? 'border-ink-900 bg-ink-900 text-white'
-                      : 'border-ink-100 bg-white/70 text-ink-500 hover:border-ink-300 hover:text-ink-700'
+                      ? 'border-ink-900 bg-ink-900 text-paper-100'
+                      : 'border-ink-100 bg-surface/70 text-ink-500 hover:border-ink-300 hover:text-ink-700'
                   )}
                 >
                   {option.label}
@@ -660,7 +825,7 @@ export function SettingsView(): JSX.Element {
               spellCheck={false}
               data-testid="folder-name-pattern"
               placeholder="留空 = 不识别。点下方「填入示例规则」可直接套用。"
-              className="mt-3 w-full resize-y rounded-xl border border-ink-100 bg-white/80 px-3 py-2 font-mono text-[11.5px] leading-relaxed text-ink-700 outline-none transition-colors focus:border-accent/50"
+              className="mt-3 w-full resize-y rounded-xl border border-ink-100 bg-surface/80 px-3 py-2 font-mono text-[11.5px] leading-relaxed text-ink-700 outline-none transition-colors focus:border-accent/50"
             />
             <div className="mt-2 flex flex-wrap items-center gap-2">
               <button
@@ -670,7 +835,7 @@ export function SettingsView(): JSX.Element {
                   setFolderPatternDraft(FOLDER_NAME_SAMPLE_PATTERN)
                   setFolderPatternSaved(false)
                 }}
-                className="rounded-full border border-ink-100 bg-white/70 px-3 py-1 text-[11.5px] text-ink-500 transition-colors hover:border-ink-300 hover:text-ink-700"
+                className="rounded-full border border-ink-100 bg-surface/70 px-3 py-1 text-[11.5px] text-ink-500 transition-colors hover:border-ink-300 hover:text-ink-700"
               >
                 填入示例规则
               </button>
@@ -685,7 +850,7 @@ export function SettingsView(): JSX.Element {
                     rescanAll()
                   )
                 }}
-                className="rounded-full bg-ink-900 px-3.5 py-1 text-[11.5px] font-medium text-white transition-opacity hover:opacity-90"
+                className="rounded-full bg-ink-900 px-3.5 py-1 text-[11.5px] font-medium text-paper-100 transition-opacity hover:opacity-90"
               >
                 保存并重新扫描
               </button>
@@ -758,8 +923,8 @@ export function SettingsView(): JSX.Element {
                   className={cn(
                     'rounded-full border px-3.5 py-1.5 text-[12.5px] font-medium transition-colors',
                     continuousScope === option.key
-                      ? 'border-ink-900 bg-ink-900 text-white'
-                      : 'border-ink-100 bg-white/70 text-ink-500 hover:border-ink-300 hover:text-ink-700'
+                      ? 'border-ink-900 bg-ink-900 text-paper-100'
+                      : 'border-ink-100 bg-surface/70 text-ink-500 hover:border-ink-300 hover:text-ink-700'
                   )}
                 >
                   {option.label}
@@ -794,7 +959,7 @@ export function SettingsView(): JSX.Element {
             <span className="text-[11px] text-ink-300">{sources.length} 个</span>
           </div>
 
-          <div className="overflow-hidden rounded-xl2 border border-white/70 bg-white/70 shadow-card backdrop-blur-sm">
+          <div className="overflow-hidden rounded-xl2 border border-surface/70 bg-surface/70 shadow-card backdrop-blur-sm">
             {sources.length === 0 ? (
               <p className="px-5 py-8 text-center text-[13px] text-ink-300">
                 还没有挂载源，回到书架点「挂载本地目录」。
@@ -935,7 +1100,7 @@ export function SettingsView(): JSX.Element {
                         <button
                           type="button"
                           onClick={() => setPending(source)}
-                          className="flex h-7 items-center gap-1 rounded-full px-2.5 text-[11.5px] text-ink-500 transition-colors hover:bg-[#fff1f1] hover:text-[#c0303a]"
+                          className="flex h-7 items-center gap-1 rounded-full px-2.5 text-[11.5px] text-ink-500 transition-colors hover:bg-rose-soft hover:text-rose-deep"
                         >
                           <TrashIcon size={12} />
                           移除
@@ -1029,7 +1194,7 @@ export function SettingsView(): JSX.Element {
             <button
               type="button"
               onClick={() => setView('shelf')}
-              className="flex h-8 items-center gap-1 rounded-full border border-ink-100 bg-white/70 pl-2 pr-3 text-[12.5px] font-medium text-ink-500 transition-colors hover:text-ink-900"
+              className="flex h-8 items-center gap-1 rounded-full border border-ink-100 bg-surface/70 pl-2 pr-3 text-[12.5px] font-medium text-ink-500 transition-colors hover:text-ink-900"
             >
               <ChevronLeftIcon size={14} />
               书架
@@ -1040,7 +1205,7 @@ export function SettingsView(): JSX.Element {
             type="button"
             onClick={() => void rescanAll()}
             disabled={scanning || sources.length === 0}
-            className="flex h-8 items-center gap-1.5 rounded-full border border-ink-100 bg-white/70 px-3 text-[12.5px] text-ink-500 transition-colors hover:text-ink-900 disabled:cursor-not-allowed disabled:opacity-50"
+            className="flex h-8 items-center gap-1.5 rounded-full border border-ink-100 bg-surface/70 px-3 text-[12.5px] text-ink-500 transition-colors hover:text-ink-900 disabled:cursor-not-allowed disabled:opacity-50"
           >
             <RefreshIcon size={13} className={cn(scanning && 'animate-spin')} />
             全部重新扫描
@@ -1082,7 +1247,7 @@ export function SettingsView(): JSX.Element {
               exit={{ opacity: 0, y: 6, scale: 0.98 }}
               transition={{ duration: 0.28, ease: EASE }}
               onClick={(event) => event.stopPropagation()}
-              className="w-full max-w-[360px] rounded-xl3 border border-white/70 bg-white/95 p-5 shadow-lift backdrop-blur-xl"
+              className="w-full max-w-[360px] rounded-xl3 border border-surface/70 bg-surface/95 p-5 shadow-lift backdrop-blur-xl"
             >
               <h3 className="text-[16px] font-semibold tracking-tight text-ink-900">移除这个源？</h3>
               <p className="mt-2 text-[12.5px] leading-relaxed text-ink-500">

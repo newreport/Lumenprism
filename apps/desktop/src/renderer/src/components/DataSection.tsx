@@ -264,7 +264,7 @@ export function DataSection(): JSX.Element {
         ) : null}
       </div>
 
-      <div className="mt-2 rounded-xl2 border border-white/70 bg-white/70 p-5 shadow-card backdrop-blur-sm">
+      <div className="mt-2 rounded-xl2 border border-surface/70 bg-surface/70 p-5 shadow-card backdrop-blur-sm">
         {loadingInfo ? (
           <InfoSkeleton />
         ) : infoError ? (
@@ -423,7 +423,7 @@ export function DataSection(): JSX.Element {
               exit={{ opacity: 0, y: 6, scale: 0.98 }}
               transition={{ duration: 0.28, ease: EASE }}
               onClick={(event) => event.stopPropagation()}
-              className="w-full max-w-[420px] rounded-xl3 border border-white/70 bg-white/95 p-5 shadow-lift backdrop-blur-xl"
+              className="w-full max-w-[420px] rounded-xl3 border border-surface/70 bg-surface/95 p-5 shadow-lift backdrop-blur-xl"
             >
               {stage === 'confirm' ? (
                 <>

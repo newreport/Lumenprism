@@ -23,6 +23,7 @@ import {
 import { toggleCollapse, toggleFull, type GroupViewState } from '@/lib/groupCollapse'
 import { cn } from '@/lib/cn'
 import { useNarrowViewport } from '@/lib/useViewport'
+import { useThemeApplier } from '@/lib/useTheme'
 import { useAppStore } from '@/store/appStore'
 import { matchesFormatFilter, SHELF_FORMAT_FILTERS } from '@/store/slices/organization'
 import { ShelfGrid } from '@/components/ShelfGrid'
@@ -75,7 +76,7 @@ const SKELETON_GRID: React.CSSProperties = {
 function BootSkeleton(): JSX.Element {
   return (
     <div className="flex h-full min-h-0">
-      <aside className="w-[232px] shrink-0 bg-white/50 px-3 pt-6">
+      <aside className="w-[232px] shrink-0 bg-surface/50 px-3 pt-6">
         <div className="mb-4 ml-1 h-2.5 w-16 animate-pulse rounded-full bg-paper-200" />
         {[0, 1, 2].map((index) => (
           <div
@@ -91,7 +92,7 @@ function BootSkeleton(): JSX.Element {
         <div className="mt-5 h-9 w-full animate-pulse rounded-full bg-paper-200/70" />
         <div className="mt-6" style={SKELETON_GRID}>
           {Array.from({ length: 6 }, (_, index) => (
-            <div key={index} className="rounded-xl2 border border-black/[0.03] bg-white p-2 shadow-card">
+            <div key={index} className="rounded-xl2 border border-ink-900/[0.03] bg-surface p-2 shadow-card">
               <div className="aspect-[2/3] animate-pulse rounded-[14px] bg-paper-200/80" />
               <div className="px-0.5 pb-0.5 pt-2.5">
                 <div className="h-3 w-4/5 animate-pulse rounded-full bg-paper-200" />
@@ -857,8 +858,8 @@ function ShelfScreen(): JSX.Element {
                     className={cn(
                       'flex h-8 items-center rounded-full px-3 text-[12px] transition-colors',
                       selectMode
-                        ? 'bg-accent text-white hover:opacity-90'
-                        : 'border border-black/[0.06] bg-white text-ink-500 hover:bg-paper-100 hover:text-ink-900'
+                        ? 'bg-accent text-accent-contrast hover:opacity-90'
+                        : 'border border-ink-900/[0.06] bg-surface text-ink-500 hover:bg-paper-100 hover:text-ink-900'
                     )}
                   >
                     {selectMode ? '退出批量' : '批量操作'}
@@ -880,7 +881,7 @@ function ShelfScreen(): JSX.Element {
                     onClick={() =>
                       setSelectedIds(new Set(visibleBooks.map((book) => book.id)))
                     }
-                    className="rounded-full bg-white px-2.5 py-1 text-[11.5px] text-ink-500 transition-colors hover:text-ink-900"
+                    className="rounded-full bg-surface px-2.5 py-1 text-[11.5px] text-ink-500 transition-colors hover:text-ink-900"
                   >
                     全选当前 {visibleBooks.length} 本
                   </button>
@@ -888,7 +889,7 @@ function ShelfScreen(): JSX.Element {
                     type="button"
                     data-testid="bulk-kind-comic"
                     onClick={() => void applyKindToSelection('comic')}
-                    className="rounded-full bg-white px-2.5 py-1 text-[11.5px] font-medium text-accent transition-colors hover:bg-paper-100"
+                    className="rounded-full bg-surface px-2.5 py-1 text-[11.5px] font-medium text-accent transition-colors hover:bg-paper-100"
                   >
                     设为漫画
                   </button>
@@ -896,7 +897,7 @@ function ShelfScreen(): JSX.Element {
                     type="button"
                     data-testid="bulk-kind-novel"
                     onClick={() => void applyKindToSelection('novel')}
-                    className="rounded-full bg-white px-2.5 py-1 text-[11.5px] font-medium text-accent transition-colors hover:bg-paper-100"
+                    className="rounded-full bg-surface px-2.5 py-1 text-[11.5px] font-medium text-accent transition-colors hover:bg-paper-100"
                   >
                     设为小说
                   </button>
@@ -908,7 +909,7 @@ function ShelfScreen(): JSX.Element {
                       setSelectMode(false)
                       setSelectedIds(new Set<string>())
                     }}
-                    className="rounded-full bg-white px-2.5 py-1 text-[11.5px] font-medium text-accent transition-colors hover:bg-paper-100"
+                    className="rounded-full bg-surface px-2.5 py-1 text-[11.5px] font-medium text-accent transition-colors hover:bg-paper-100"
                   >
                     收藏
                   </button>
@@ -920,7 +921,7 @@ function ShelfScreen(): JSX.Element {
                       setSelectMode(false)
                       setSelectedIds(new Set<string>())
                     }}
-                    className="rounded-full bg-white px-2.5 py-1 text-[11.5px] font-medium text-accent transition-colors hover:bg-paper-100"
+                    className="rounded-full bg-surface px-2.5 py-1 text-[11.5px] font-medium text-accent transition-colors hover:bg-paper-100"
                   >
                     取消收藏
                   </button>
@@ -928,7 +929,7 @@ function ShelfScreen(): JSX.Element {
                     type="button"
                     data-testid="bulk-move"
                     onClick={() => openBatchOps('move')}
-                    className="rounded-full bg-white px-2.5 py-1 text-[11.5px] font-medium text-ink-700 transition-colors hover:bg-paper-100"
+                    className="rounded-full bg-surface px-2.5 py-1 text-[11.5px] font-medium text-ink-700 transition-colors hover:bg-paper-100"
                   >
                     移动…
                   </button>
@@ -936,7 +937,7 @@ function ShelfScreen(): JSX.Element {
                     type="button"
                     data-testid="bulk-delete"
                     onClick={() => openBatchOps('delete')}
-                    className="rounded-full bg-white px-2.5 py-1 text-[11.5px] font-medium text-[#c0303a] transition-colors hover:bg-[#fff1f1]"
+                    className="rounded-full bg-surface px-2.5 py-1 text-[11.5px] font-medium text-rose-deep transition-colors hover:bg-rose-soft"
                   >
                     删除…
                   </button>
@@ -1124,6 +1125,8 @@ export default function App(): JSX.Element {
   const session = useAppStore((state) => state.session)
   const load = useAppStore((state) => state.load)
   const hydrateEnhance = useAppStore((state) => state.hydrateEnhance)
+  /** 外观 → 根元素 data-theme 与主题色变量（整页生效，不触发组件重渲染） */
+  useThemeApplier()
 
   /*
    * 启动时一次拿齐两样东西：

@@ -37,7 +37,7 @@ export function ScanToast(): JSX.Element {
           animate={{ opacity: 1, y: 0, scale: 1 }}
           exit={{ opacity: 0, y: 12, scale: 0.98 }}
           transition={{ duration: 0.35, ease: EASE }}
-          className="fixed bottom-5 right-5 z-40 w-[286px] rounded-2xl border border-white/70 bg-white/80 p-3.5 shadow-lift backdrop-blur-xl"
+          className="fixed bottom-5 right-5 z-40 w-[286px] rounded-2xl border border-surface/70 bg-surface/80 p-3.5 shadow-lift backdrop-blur-xl"
         >
           <div className="flex items-center gap-2">
             <span

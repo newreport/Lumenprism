@@ -206,7 +206,7 @@ function PagerPage({
               alt={`第 ${page + 1} 页`}
               draggable={false}
               decoding="async"
-              className="max-h-full max-w-full select-none object-contain"
+              className="lp-page-image max-h-full max-w-full select-none object-contain"
               style={{
                 // 贴中线一侧：左页贴右、右页贴左。这样即使图比半屏窄，
                 // 图像边缘也落在中线上，0 中缝不会留出黑边。

@@ -245,14 +245,14 @@ export function CollectionPanel({ onClose }: CollectionPanelProps): JSX.Element 
   )
 
   return (
-    <div className="flex h-full w-[320px] shrink-0 flex-col border-l border-black/[0.06] bg-white/70">
+    <div className="flex h-full w-[320px] shrink-0 flex-col border-l border-ink-900/[0.06] bg-surface/70">
       <div className="flex items-center justify-between px-4 pb-2 pt-5">
         <h2 className="text-[15px] font-semibold tracking-tight text-ink-700">合集</h2>
         <button
           type="button"
           onClick={onClose}
           aria-label="关闭合集面板"
-          className="lp-pressable flex h-7 w-7 items-center justify-center rounded-lg text-ink-400 transition-colors hover:bg-black/[0.04] hover:text-ink-700"
+          className="lp-pressable flex h-7 w-7 items-center justify-center rounded-lg text-ink-400 transition-colors hover:bg-ink-900/[0.04] hover:text-ink-700"
         >
           <ChevronRightIcon size={14} />
         </button>
@@ -264,7 +264,7 @@ export function CollectionPanel({ onClose }: CollectionPanelProps): JSX.Element 
 
       {/* ── 新建 ────────────────────────────────────────────────────── */}
       <div className="mt-3 px-3">
-        <div className="flex rounded-lg bg-black/[0.04] p-[2px]">
+        <div className="flex rounded-lg bg-ink-900/[0.04] p-[2px]">
           {(
             [
               { key: 'manual' as const, label: '手动挑选' },
@@ -277,7 +277,7 @@ export function CollectionPanel({ onClose }: CollectionPanelProps): JSX.Element 
               onClick={() => setMode(item.key)}
               className={cn(
                 'flex-1 rounded-md py-1.5 text-[12px] font-medium transition-all duration-200',
-                mode === item.key ? 'bg-white text-ink-700 shadow-card' : 'text-ink-500 hover:text-ink-700'
+                mode === item.key ? 'bg-surface text-ink-700 shadow-card' : 'text-ink-500 hover:text-ink-700'
               )}
             >
               {item.label}
@@ -289,7 +289,7 @@ export function CollectionPanel({ onClose }: CollectionPanelProps): JSX.Element 
           value={name}
           onChange={(event) => setName(event.target.value)}
           placeholder="合集名称"
-          className="mt-2.5 h-8 w-full rounded-md border border-black/[0.08] bg-white px-2 text-[12px] text-ink-700 placeholder:text-ink-300 focus:border-accent/50 focus:shadow-[0_0_0_3px_rgba(0,122,255,0.12)]"
+          className="mt-2.5 h-8 w-full rounded-md border border-ink-900/[0.08] bg-surface px-2 text-[12px] text-ink-700 placeholder:text-ink-300 focus:border-accent/50 focus:shadow-[0_0_0_3px_rgb(var(--accent)_/_0.12)]"
         />
 
         {/* 上级合集：默认顶层；选了就成为它的子合集（书架里在父合集下缩进一层） */}
@@ -298,7 +298,7 @@ export function CollectionPanel({ onClose }: CollectionPanelProps): JSX.Element 
           <select
             value={createParentId ?? ''}
             onChange={(event) => setCreateParentId(event.target.value === '' ? null : event.target.value)}
-            className="h-8 w-full rounded-md border border-black/[0.08] bg-white px-1.5 text-[12px] text-ink-700"
+            className="h-8 w-full rounded-md border border-ink-900/[0.08] bg-surface px-1.5 text-[12px] text-ink-700"
           >
             <option value="">顶层（不挂靠）</option>
             {parentCandidates.map((item) => (
@@ -319,7 +319,7 @@ export function CollectionPanel({ onClose }: CollectionPanelProps): JSX.Element 
                 const first = ruleOptionsFor(kind, books, sources, tags)
                 setRuleValue(first)
               }}
-              className="h-8 min-w-0 flex-1 rounded-md border border-black/[0.08] bg-white px-1.5 text-[12px] text-ink-700"
+              className="h-8 min-w-0 flex-1 rounded-md border border-ink-900/[0.08] bg-surface px-1.5 text-[12px] text-ink-700"
             >
               {(Object.keys(RULE_LABELS) as RuleKind[]).map((kind) => (
                 <option key={kind} value={kind}>
@@ -330,7 +330,7 @@ export function CollectionPanel({ onClose }: CollectionPanelProps): JSX.Element 
             <select
               value={ruleValue}
               onChange={(event) => setRuleValue(event.target.value)}
-              className="h-8 min-w-0 flex-1 rounded-md border border-black/[0.08] bg-white px-1.5 text-[12px] text-ink-700"
+              className="h-8 min-w-0 flex-1 rounded-md border border-ink-900/[0.08] bg-surface px-1.5 text-[12px] text-ink-700"
             >
               {ruleOptions.map((option) => (
                 <option key={option.value} value={option.value}>
@@ -354,7 +354,7 @@ export function CollectionPanel({ onClose }: CollectionPanelProps): JSX.Element 
           type="button"
           onClick={() => void handleCreate()}
           disabled={name.trim().length === 0 || (mode === 'manual' && selected.size === 0)}
-          className="lp-pressable mt-2 flex w-full items-center justify-center gap-1.5 rounded-lg bg-accent py-2 text-[12px] font-semibold text-white shadow-card transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
+          className="lp-pressable mt-2 flex w-full items-center justify-center gap-1.5 rounded-lg bg-accent py-2 text-[12px] font-semibold text-accent-contrast shadow-card transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
         >
           <PlusIcon size={12} />
           创建合集
@@ -363,7 +363,7 @@ export function CollectionPanel({ onClose }: CollectionPanelProps): JSX.Element 
 
       {/* 手动选书：可滚动的候选列表 */}
       {mode === 'manual' ? (
-        <div className="lp-hide-scrollbar mt-3 max-h-[240px] min-h-0 overflow-y-auto rounded-lg border border-black/[0.06] bg-white/60 px-1">
+        <div className="lp-hide-scrollbar mt-3 max-h-[240px] min-h-0 overflow-y-auto rounded-lg border border-ink-900/[0.06] bg-surface/60 px-1">
           {candidates.length === 0 ? (
             <p className="px-2 py-6 text-center text-[11px] text-ink-400">这个库里还没有可读的书</p>
           ) : (
@@ -391,7 +391,7 @@ export function CollectionPanel({ onClose }: CollectionPanelProps): JSX.Element 
           tree.map(({ collection, depth }) => (
             <div key={collection.id} data-collection-id={collection.id} data-collection-depth={depth}>
               <div
-                className="group mb-1 flex items-center gap-1 rounded-lg px-2 py-2 transition-colors hover:bg-black/[0.035]"
+                className="group mb-1 flex items-center gap-1 rounded-lg px-2 py-2 transition-colors hover:bg-ink-900/[0.035]"
                 style={{ paddingLeft: 8 + depth * 16 }}
               >
                 {depth > 0 ? (
@@ -408,7 +408,7 @@ export function CollectionPanel({ onClose }: CollectionPanelProps): JSX.Element 
                   title="移到其它合集下"
                   aria-label={`移动 ${collection.name}`}
                   aria-expanded={movingId === collection.id}
-                  className="flex h-5 w-5 items-center justify-center rounded text-ink-300 opacity-0 transition-opacity hover:bg-black/[0.06] hover:text-ink-700 focus-visible:opacity-100 group-hover:opacity-100"
+                  className="flex h-5 w-5 items-center justify-center rounded text-ink-300 opacity-0 transition-opacity hover:bg-ink-900/[0.06] hover:text-ink-700 focus-visible:opacity-100 group-hover:opacity-100"
                 >
                   <HierarchyIcon size={12} />
                 </button>
@@ -417,7 +417,7 @@ export function CollectionPanel({ onClose }: CollectionPanelProps): JSX.Element 
                   onClick={() => handleDelete(collection)}
                   title="删除合集"
                   aria-label={`删除 ${collection.name}`}
-                  className="flex h-5 w-5 items-center justify-center rounded text-ink-300 opacity-0 transition-opacity hover:bg-black/[0.06] hover:text-rose focus-visible:opacity-100 group-hover:opacity-100"
+                  className="flex h-5 w-5 items-center justify-center rounded text-ink-300 opacity-0 transition-opacity hover:bg-ink-900/[0.06] hover:text-rose focus-visible:opacity-100 group-hover:opacity-100"
                 >
                   <TrashIcon size={12} />
                 </button>
@@ -431,14 +431,14 @@ export function CollectionPanel({ onClose }: CollectionPanelProps): JSX.Element 
               {movingId === collection.id ? (
                 <div
                   data-testid="collection-move-targets"
-                  className="mb-1.5 flex flex-wrap gap-1 rounded-md border border-black/[0.05] bg-paper-50 px-1.5 py-1.5"
+                  className="mb-1.5 flex flex-wrap gap-1 rounded-md border border-ink-900/[0.05] bg-paper-50 px-1.5 py-1.5"
                   style={{ marginLeft: 8 + depth * 16 }}
                 >
                   <button
                     type="button"
                     onClick={() => moveTo(collection, null)}
                     disabled={collection.parentId === null}
-                    className="rounded-full border border-black/[0.06] bg-white px-2 py-0.5 text-[11px] text-ink-700 transition-colors hover:bg-paper-100 disabled:opacity-40"
+                    className="rounded-full border border-ink-900/[0.06] bg-surface px-2 py-0.5 text-[11px] text-ink-700 transition-colors hover:bg-paper-100 disabled:opacity-40"
                   >
                     顶层
                   </button>
@@ -448,7 +448,7 @@ export function CollectionPanel({ onClose }: CollectionPanelProps): JSX.Element 
                       type="button"
                       onClick={() => moveTo(collection, target.id)}
                       disabled={collection.parentId === target.id}
-                      className="max-w-[150px] truncate rounded-full border border-black/[0.06] bg-white px-2 py-0.5 text-[11px] text-ink-700 transition-colors hover:bg-paper-100 disabled:opacity-40"
+                      className="max-w-[150px] truncate rounded-full border border-ink-900/[0.06] bg-surface px-2 py-0.5 text-[11px] text-ink-700 transition-colors hover:bg-paper-100 disabled:opacity-40"
                     >
                       {target.label}
                     </button>
@@ -460,7 +460,7 @@ export function CollectionPanel({ onClose }: CollectionPanelProps): JSX.Element 
         )}
       </div>
 
-      <div className="border-t border-black/[0.06] px-3 py-2.5">
+      <div className="border-t border-ink-900/[0.06] px-3 py-2.5">
         <button
           type="button"
           onClick={() => {
@@ -498,7 +498,7 @@ function BookPickRow({
   onToggle(): void
 }): JSX.Element {
   return (
-    <label className="flex cursor-pointer items-center gap-2 rounded-md px-1.5 py-1 transition-colors hover:bg-black/[0.03]">
+    <label className="flex cursor-pointer items-center gap-2 rounded-md px-1.5 py-1 transition-colors hover:bg-ink-900/[0.03]">
       <input
         type="checkbox"
         checked={checked}

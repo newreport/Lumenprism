@@ -102,8 +102,8 @@ export function PageTurnAnimationControl({
               'rounded-full border px-3 py-1.5 text-[12px] font-medium transition-colors',
               !dark &&
                 (mode === item
-                  ? 'border-ink-900 bg-ink-900 text-white'
-                  : 'border-ink-100 bg-white/70 text-ink-500 hover:border-ink-300 hover:text-ink-700')
+                  ? 'border-ink-900 bg-ink-900 text-paper-100'
+                  : 'border-ink-100 bg-surface/70 text-ink-500 hover:border-ink-300 hover:text-ink-700')
             )}
             style={
               dark

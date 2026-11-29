@@ -14,6 +14,8 @@ import type {
   AppSettingsPayload
 } from '../../../../shared/ipc'
 import type {
+  AccentId,
+  AppTheme,
   ContinuousScope,
   CoverSizeMode,
   DirectoryLayout,
@@ -27,6 +29,9 @@ import type {
 import {
   AUTO_READ_DEFAULT_COMIC_MS,
   AUTO_READ_DEFAULT_NOVEL_MS,
+  COMIC_BRIGHTNESS_DEFAULT,
+  COMIC_WARMTH_DEFAULT,
+  DEFAULT_ACCENT_ID,
   SHELF_SCALE_DEFAULT,
   clampShelfScale,
   normalizeAutoReadInterval
@@ -83,6 +88,14 @@ export interface PreferencesSlice {
   autoReadNovelIntervalMs: number
   /** 目录名正则（空串 = 关闭）；扫描时解析状态 / 作者 / 书名 / 合集名 */
   folderNamePattern: string
+  /** 应用外观：浅色 / 深色 / 纯黑 / 跟随系统 */
+  appTheme: AppTheme
+  /** 主题色预设（10 套之一） */
+  accentColor: AccentId
+  /** 漫画暖色滤镜 0–100 */
+  comicWarmth: number
+  /** 漫画亮度 60–100 */
+  comicBrightness: number
 
   /** 切视图模式（持久化到 settings.json） */
   setShelfView(mode: ShelfViewMode): void
@@ -152,7 +165,11 @@ export const PREFERENCE_KEYS = [
   'autoReadEnabled',
   'autoReadComicIntervalMs',
   'autoReadNovelIntervalMs',
-  'folderNamePattern'
+  'folderNamePattern',
+  'appTheme',
+  'accentColor',
+  'comicWarmth',
+  'comicBrightness'
 ] as const satisfies readonly (keyof AppSettingsPayload)[]
 
 export type PreferenceKey = (typeof PREFERENCE_KEYS)[number]
@@ -184,7 +201,11 @@ export const PREFERENCE_DEFAULTS: StoredPreferences = {
   autoReadEnabled: false,
   autoReadComicIntervalMs: AUTO_READ_DEFAULT_COMIC_MS,
   autoReadNovelIntervalMs: AUTO_READ_DEFAULT_NOVEL_MS,
-  folderNamePattern: ''
+  folderNamePattern: '',
+  appTheme: 'system',
+  accentColor: DEFAULT_ACCENT_ID,
+  comicWarmth: COMIC_WARMTH_DEFAULT,
+  comicBrightness: COMIC_BRIGHTNESS_DEFAULT
 }
 
 /**
@@ -213,7 +234,11 @@ export function settingsIntoStore(settings: AppSettingsPayload): StoredPreferenc
     autoReadEnabled: settings.autoReadEnabled,
     autoReadComicIntervalMs: settings.autoReadComicIntervalMs,
     autoReadNovelIntervalMs: settings.autoReadNovelIntervalMs,
-    folderNamePattern: settings.folderNamePattern
+    folderNamePattern: settings.folderNamePattern,
+    appTheme: settings.appTheme,
+    accentColor: settings.accentColor,
+    comicWarmth: settings.comicWarmth,
+    comicBrightness: settings.comicBrightness
   }
 }
 

@@ -3,6 +3,8 @@
  * 任何一端想加能力，先改这里，再改两侧实现 —— 不允许出现「隐式字段」。
  */
 import type {
+  AccentId,
+  AppTheme,
   BookFormat,
   BookItem,
   BookKind,
@@ -148,7 +150,8 @@ export const IPC = {
 
   windowMinimize: 'window:minimize',
   windowToggleMaximize: 'window:toggle-maximize',
-  windowClose: 'window:close'
+  windowClose: 'window:close',
+  windowSetThemeSource: 'window:set-theme-source'
 } as const
 
 /** 打开一本书后拿到的容器信息，渲染进程据此选择渲染内核。 */
@@ -444,6 +447,13 @@ export interface ReaderApi {
     minimize(): void
     toggleMaximize(): void
     close(): void
+    /**
+     * 把明暗同步给 Electron 的 `nativeTheme.themeSource`：窗口边框、系统滚动条、
+     * 以及渲染层里的 `prefers-color-scheme` 媒体查询才会跟着应用外观走，
+     * 否则纯黑界面配一条系统浅色滚动条。跟随系统时传 `system`，
+     * 媒体查询才会回到真实系统值（之前手动选过深色的话它会被钉在 dark）。
+     */
+    setThemeSource(source: 'light' | 'dark' | 'system'): void
   }
   platform: NodeJS.Platform | 'web'
 }
@@ -508,6 +518,16 @@ export interface AppSettingsPayload {
    * 结果落到 BookItem 的 status / author / series / title。
    */
   folderNamePattern: string
+
+  // ── 主题：同样必须与主进程 AppSettings 逐字段一致 ──
+  /** 应用外观：light / dark / black（OLED 纯黑）/ system（跟随系统） */
+  appTheme: AppTheme
+  /** 主题色预设 id（core 的 ACCENTS，共 10 套） */
+  accentColor: AccentId
+  /** 漫画暖色滤镜强度 0–100；0 = 不滤镜 */
+  comicWarmth: number
+  /** 漫画亮度百分比 60–100 */
+  comicBrightness: number
 }
 
 /** 缓存目录的占用情况 */

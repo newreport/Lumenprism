@@ -288,7 +288,7 @@ export function ImageEnhanceSettings({
     <section
       data-testid="reader-enhance"
       data-enhance-active={enhance.active ? 'true' : 'false'}
-      className="rounded-xl2 border border-white/70 bg-white/70 p-5 shadow-card backdrop-blur-sm"
+      className="rounded-xl2 border border-surface/70 bg-surface/70 p-5 shadow-card backdrop-blur-sm"
     >
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
@@ -329,7 +329,7 @@ export function ImageEnhanceSettings({
             >
               <span
                 className={cn(
-                  'absolute top-[3px] h-4 w-4 rounded-full bg-white shadow-sm transition-all',
+                  'absolute top-[3px] h-4 w-4 rounded-full bg-surface shadow-sm transition-all',
                   enhance.enabled ? 'left-[25px]' : 'left-[3px]'
                 )}
               />
@@ -361,8 +361,8 @@ export function ImageEnhanceSettings({
                   className={cn(
                     'rounded-full border px-3.5 py-1.5 text-[12.5px] font-medium transition-colors',
                     enhance.scale === option.value
-                      ? 'border-ink-900 bg-ink-900 text-white'
-                      : 'border-ink-100 bg-white/70 text-ink-500 hover:border-ink-300 hover:text-ink-700',
+                      ? 'border-ink-900 bg-ink-900 text-paper-100'
+                      : 'border-ink-100 bg-surface/70 text-ink-500 hover:border-ink-300 hover:text-ink-700',
                     'disabled:cursor-not-allowed disabled:opacity-40'
                   )}
                 >
@@ -407,8 +407,8 @@ export function ImageEnhanceSettings({
                   className={cn(
                     'rounded-full border px-3.5 py-1.5 text-[12.5px] font-medium transition-colors',
                     enhance.denoise === option.value
-                      ? 'border-ink-900 bg-ink-900 text-white'
-                      : 'border-ink-100 bg-white/70 text-ink-500 hover:border-ink-300 hover:text-ink-700',
+                      ? 'border-ink-900 bg-ink-900 text-paper-100'
+                      : 'border-ink-100 bg-surface/70 text-ink-500 hover:border-ink-300 hover:text-ink-700',
                     'disabled:cursor-not-allowed disabled:opacity-40'
                   )}
                 >
@@ -435,7 +435,7 @@ export function ImageEnhanceSettings({
                 data-testid="enhance-backend"
                 className={cn(
                   'text-[12px] font-medium',
-                  unavailable ? 'text-[#c0303a]' : 'text-ink-700'
+                  unavailable ? 'text-rose-deep' : 'text-ink-700'
                 )}
               >
                 {backendText}
@@ -460,7 +460,7 @@ export function ImageEnhanceSettings({
                   data-testid="enhance-compare-refresh"
                   disabled={!enhance.enabled || comparing}
                   onClick={() => setCompareNonce((value) => value + 1)}
-                  className="rounded-full border border-ink-100 bg-white/70 px-2.5 py-1 text-[10.5px] font-medium text-ink-500 transition-colors hover:border-ink-300 hover:text-ink-700 disabled:opacity-40"
+                  className="rounded-full border border-ink-100 bg-surface/70 px-2.5 py-1 text-[10.5px] font-medium text-ink-500 transition-colors hover:border-ink-300 hover:text-ink-700 disabled:opacity-40"
                 >
                   {comparing ? '处理中…' : '重新对照'}
                 </button>
@@ -472,7 +472,7 @@ export function ImageEnhanceSettings({
               ) : compareError !== null ? (
                 <p
                   data-testid="enhance-compare-error"
-                  className="mt-1.5 break-words rounded-lg bg-[#fff4f4] px-2.5 py-2 text-[11px] leading-relaxed text-[#a33135]"
+                  className="mt-1.5 break-words rounded-lg bg-rose-soft px-2.5 py-2 text-[11px] leading-relaxed text-rose-deep"
                 >
                   对照失败：{compareError}
                 </p>

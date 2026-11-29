@@ -111,10 +111,10 @@ export function SettingsDock({ active, onChange, narrow }: SettingsDockProps): J
                 : 'h-9 w-full rounded-md px-2.5 text-[13px] text-left',
               selected
                 ? cn(
-                    'bg-white/85 text-ink-900 shadow-card',
-                    narrow ? 'border border-ink-900/10' : 'border border-white/70'
+                    'bg-surface/85 text-ink-900 shadow-card',
+                    narrow ? 'border border-ink-900/10' : 'border border-surface/70'
                   )
-                : 'border border-transparent text-ink-500 hover:bg-white/50 hover:text-ink-900'
+                : 'border border-transparent text-ink-500 hover:bg-surface/50 hover:text-ink-900'
             )}
           >
             <Icon size={14} className={selected ? 'text-accent' : 'text-ink-300'} />

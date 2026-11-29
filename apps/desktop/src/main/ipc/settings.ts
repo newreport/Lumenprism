@@ -1,9 +1,8 @@
 /**
  * IPC 域：设置与缓存目录。
  *
- * `settings:set` 的白名单是三方契约（main / preload / renderer）：**漏一个字段，
- * 渲染层的写入会被静默丢弃**（改了不生效、没报错、没日志）。新增设置项时这里必须同步。
  * 这里只搬值、不校验 —— 校验统一在 SettingsStore.sanitizeSettings。
+ * `settings:set` 的白名单见 store/settingsPatch.ts。
  */
 
 import { dialog } from 'electron'
@@ -12,105 +11,17 @@ import * as path from 'node:path'
 import type { AppSettingsPayload, CacheInfo, CacheMoveResult } from '../../shared/ipc'
 import { IPC } from '../../shared/ipc'
 import { cacheSize } from '../store/cacheRoot'
+import { pickSettingsPatch } from '../store/settingsPatch'
 import { messageOf, requireString, type IpcContext, type IpcHandle } from './shared'
+
+/* 设置白名单是纯函数、不依赖 Electron，放在 store/settingsPatch.ts（验证脚本在纯 node
+ * 下能直接 import 断言）。这里原样再导出，调用方的 import 路径不用改。 */
+export { SETTINGS_PATCH_KEYS, pickSettingsPatch } from '../store/settingsPatch'
 
 /** 缓存搬迁时的最大文件数：超过这个量级说明用户指错了目录 */
 const CACHE_MOVE_MAX_FILES = 200000
 /** 统计缓存体积时的最大递归深度（covers / remote 在第一、二层，够用） */
 const CACHE_SIZE_DEPTH = 3
-
-/**
- * 从渲染层 patch 里挑出 settings 白名单字段。
- *
- * 拆成纯函数是为了能被 `verify-settings` 直接断言「每个 AppSettingsPayload 键都在白名单里」——
- * 以前它埋在 1100 行的 handler 里，漏字段只能靠用户发现。
- */
-export function pickSettingsPatch(patchArg: unknown): Partial<AppSettingsPayload> {
-  if (typeof patchArg !== 'object' || patchArg === null) throw new Error('参数 patch 无效')
-  const raw = patchArg as Record<string, unknown>
-  const patch: Partial<AppSettingsPayload> = {}
-  if ('cacheDir' in raw) {
-    patch.cacheDir = typeof raw['cacheDir'] === 'string' && (raw['cacheDir'] as string).length > 0 ? (raw['cacheDir'] as string) : null
-  }
-  if ('viewMode' in raw) patch.viewMode = raw['viewMode'] as AppSettingsPayload['viewMode']
-  if ('sortKey' in raw) patch.sortKey = raw['sortKey'] as AppSettingsPayload['sortKey']
-  if ('sortDir' in raw) patch.sortDir = raw['sortDir'] as AppSettingsPayload['sortDir']
-  if ('sidebarCollapsed' in raw) patch.sidebarCollapsed = raw['sidebarCollapsed'] === true
-  if ('locale' in raw) patch.locale = raw['locale'] as AppSettingsPayload['locale']
-  if ('directoryLayout' in raw) {
-    patch.directoryLayout = raw['directoryLayout'] as AppSettingsPayload['directoryLayout']
-  }
-  if ('readerZoom' in raw) patch.readerZoom = raw['readerZoom'] as AppSettingsPayload['readerZoom']
-  if ('comicDirection' in raw) {
-    patch.comicDirection = raw['comicDirection'] as AppSettingsPayload['comicDirection']
-  }
-  if ('novelDirection' in raw) {
-    patch.novelDirection = raw['novelDirection'] as AppSettingsPayload['novelDirection']
-  }
-  if ('novelFontSize' in raw) {
-    patch.novelFontSize = raw['novelFontSize'] as AppSettingsPayload['novelFontSize']
-  }
-  if ('novelTheme' in raw) patch.novelTheme = raw['novelTheme'] as AppSettingsPayload['novelTheme']
-  if ('pageTurnAnimation' in raw) {
-    patch.pageTurnAnimation = raw['pageTurnAnimation'] as AppSettingsPayload['pageTurnAnimation']
-  }
-  if ('groupCollapse' in raw) {
-    patch.groupCollapse = raw['groupCollapse'] as AppSettingsPayload['groupCollapse']
-  }
-  if ('continuousScope' in raw) {
-    patch.continuousScope = raw['continuousScope'] as AppSettingsPayload['continuousScope']
-  }
-  if ('shelfCardScale' in raw) {
-    patch.shelfCardScale = raw['shelfCardScale'] as AppSettingsPayload['shelfCardScale']
-  }
-  if ('coverSizeMode' in raw) {
-    patch.coverSizeMode = raw['coverSizeMode'] as AppSettingsPayload['coverSizeMode']
-  }
-  if ('folderCardCover' in raw) {
-    patch.folderCardCover = raw['folderCardCover'] === true
-  }
-  if ('autoReadEnabled' in raw) {
-    patch.autoReadEnabled = raw['autoReadEnabled'] === true
-  }
-  if ('autoReadComicIntervalMs' in raw) {
-    patch.autoReadComicIntervalMs =
-      raw['autoReadComicIntervalMs'] as AppSettingsPayload['autoReadComicIntervalMs']
-  }
-  if ('autoReadNovelIntervalMs' in raw) {
-    patch.autoReadNovelIntervalMs =
-      raw['autoReadNovelIntervalMs'] as AppSettingsPayload['autoReadNovelIntervalMs']
-  }
-  if ('folderNamePattern' in raw) {
-    patch.folderNamePattern = raw['folderNamePattern'] as AppSettingsPayload['folderNamePattern']
-  }
-  return patch
-}
-
-/** 设置键的白名单。新增设置项时必须加到这里，否则 `pickSettingsPatch` 会丢掉它。 */
-export const SETTINGS_PATCH_KEYS: ReadonlyArray<keyof AppSettingsPayload> = [
-  'cacheDir',
-  'viewMode',
-  'sortKey',
-  'sortDir',
-  'sidebarCollapsed',
-  'locale',
-  'directoryLayout',
-  'readerZoom',
-  'comicDirection',
-  'novelDirection',
-  'novelFontSize',
-  'novelTheme',
-  'pageTurnAnimation',
-  'groupCollapse',
-  'continuousScope',
-  'shelfCardScale',
-  'coverSizeMode',
-  'folderCardCover',
-  'autoReadEnabled',
-  'autoReadComicIntervalMs',
-  'autoReadNovelIntervalMs',
-  'folderNamePattern'
-]
 
 async function cacheInfoOf(cacheRoot: IpcContext['cacheRoot']): Promise<CacheInfo> {
   const stat = await cacheSize(cacheRoot.cacheDir, CACHE_SIZE_DEPTH)

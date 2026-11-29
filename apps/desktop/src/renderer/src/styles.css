@@ -2,20 +2,61 @@
 @tailwind components;
 @tailwind utilities;
 
+/*
+ * ── 主题令牌 ──────────────────────────────────────────────────────────────
+ * 根节点的 data-theme 决定整套纸面 / 文字层级：light / dark / black（OLED 纯黑）。
+ * 主题色（--accent*）由渲染层按用户选的预设写在根元素的内联 style 上，
+ * 这里只给默认值（蓝），文件本身不随预设变化。
+ *
+ * 全部用 RGB 三元组，方便 Tailwind 的 <alpha-value> 拼透明度。
+ */
 :root {
   color-scheme: light;
 
-  /* ── iOS 系统色（浅色模式）─────────────────────────────────────────────
-     数值取自 Apple HIG 的 system colors，浅/深两套在 .dark 下切换。
-     这里用 RGB 三元组，方便 Tailwind 的 <alpha-value> 拼装透明度。 */
-  --lp-accent: 0 122 255;
-  --lp-accent-soft: 229 241 255;
-  --lp-label: 0 0 0;
-  --lp-label-secondary: 60 60 67;
-  --lp-label-tertiary: 142 142 147;
-  --lp-separator: 60 60 67;
-  --lp-bg: 242 242 247;
-  --lp-surface: 255 255 255;
+  /* 文字层级：ink。深色模式下整条阶梯反转（900 最亮）。 */
+  --ink-900: 0 0 0;
+  --ink-700: 28 28 30;
+  --ink-500: 58 58 60;
+  --ink-400: 142 142 147;
+  --ink-300: 174 174 178;
+  --ink-100: 229 229 234;
+  /* 纸面层级：50 = 页面底，100 = 卡片，200 = 凹槽 / 占位 */
+  --paper-50: 242 242 247;
+  --paper-100: 255 255 255;
+  --paper-200: 229 229 234;
+  /* 卡片 / 面板实底（原 bg-white） */
+  --surface: 255 255 255;
+  --scrim: 0 0 0;
+  /* 语义色：与 iOS system colors 对齐；soft 是它们的淡底 */
+  --rose: 255 59 48;
+  --rose-deep: 192 48 58;
+  --rose-soft: 255 236 235;
+  --amber: 255 149 0;
+  --amber-deep: 138 90 18;
+  --amber-soft: 255 245 230;
+  --green: 52 199 89;
+  --green-deep: 28 122 88;
+  --green-soft: 232 247 241;
+
+  /* 主题色（默认蓝；渲染层按预设覆盖） */
+  --accent: 0 122 255;
+  --accent-deep: 0 98 204;
+  --accent-soft: 229 241 255;
+  --accent-tint: 247 251 255;
+  --accent-contrast: 255 255 255;
+
+  /* 漫画 / PDF 页面图滤镜（none 时页面图不挂滤镜） */
+  --comic-filter: none;
+
+  /* ── iOS 系统色（浅色模式）───────────────────────────────────────────── */
+  --lp-accent: var(--accent);
+  --lp-accent-soft: var(--accent-soft);
+  --lp-label: var(--ink-900);
+  --lp-label-secondary: var(--ink-500);
+  --lp-label-tertiary: var(--ink-400);
+  --lp-separator: var(--ink-500);
+  --lp-bg: var(--paper-50);
+  --lp-surface: var(--surface);
   --lp-fill: 118 118 128;
 
   /* 动效时长：iOS 的动画普遍在 250-350ms 之间 */
@@ -24,19 +65,53 @@
   --lp-ease: cubic-bezier(0.32, 0.72, 0, 1);
 }
 
-/* 深色模式：根节点挂 `.dark` 时整套系统色反转。
-   原来注释写了「浅/深两套在 .dark 下切换」，但实际没有定义深色变量 ——
-   一旦将来加外观开关，会直接出现「深色背景 + 黑色文字」。这里把缺口补齐。 */
-.dark {
+/* 深色 / 纯黑：文字阶梯反转，纸面压暗。两套只差纸面三档（纯黑 = 0 底）。 */
+[data-theme='dark'],
+[data-theme='black'] {
   color-scheme: dark;
-  --lp-label: 255 255 255;
-  --lp-label-secondary: 235 235 245;
-  --lp-label-tertiary: 152 152 164;
-  --lp-separator: 84 84 88;
-  --lp-bg: 0 0 0;
-  --lp-surface: 28 28 30;
+  --ink-900: 245 245 247;
+  --ink-700: 229 229 234;
+  --ink-500: 199 199 204;
+  --ink-400: 152 152 163;
+  --ink-300: 99 99 102;
+  --ink-100: 58 58 60;
+  --scrim: 0 0 0;
+  /* 语义色在深色下提亮；soft 换成「深色里透一点色」，不是浅色淡底 */
+  --rose: 255 107 96;
+  --rose-deep: 255 138 128;
+  --rose-soft: 61 24 26;
+  --amber: 255 159 10;
+  --amber-deep: 255 194 106;
+  --amber-soft: 52 38 12;
+  --green: 48 209 88;
+  --green-deep: 95 215 154;
+  --green-soft: 15 43 28;
   --lp-fill: 120 120 128;
-  --lp-accent-soft: 10 36 66;
+}
+
+[data-theme='dark'] {
+  --paper-50: 18 18 20;
+  --paper-100: 28 28 30;
+  --paper-200: 44 44 47;
+  --surface: 28 28 30;
+}
+
+/* OLED 纯黑：卡片只浮起一点，避免「黑底黑框」看不出层次。 */
+[data-theme='black'] {
+  --paper-50: 0 0 0;
+  --paper-100: 10 10 10;
+  --paper-200: 30 30 30;
+  --surface: 10 10 10;
+}
+
+/*
+ * 页面图滤镜（漫画暖色 / 夜间压暗）：挂在 <img> 上，由根元素的 --comic-filter 驱动。
+ * 只给阅读区的整页图用，书架封面缩略图不受影响。
+ * 刻意不加「全局颜色过渡」规则：它的选择器优先级会压过组件里的
+ * transition-all / transition-transform，把按钮的位移与透明度动画一起废掉。
+ */
+.lp-page-image {
+  filter: var(--comic-filter);
 }
 
 html,
@@ -211,10 +286,10 @@ body {
   padding: 1px;
   background: linear-gradient(
     110deg,
-    rgba(0, 122, 255, 0.15),
-    rgba(0, 122, 255, 0.9),
-    rgba(90, 200, 250, 0.85),
-    rgba(0, 122, 255, 0.15)
+    rgb(var(--accent) / 0.15),
+    rgb(var(--accent) / 0.9),
+    rgb(var(--accent) / 0.85),
+    rgb(var(--accent) / 0.15)
   );
   background-size: 200% 100%;
   animation: lp-shimmer 3.2s linear infinite;
@@ -251,15 +326,15 @@ body {
   width: 12px;
   height: 12px;
   border-radius: 999px;
-  background: #007aff;
-  border: 2px solid #ffffff;
+  background: rgb(var(--accent));
+  border: 2px solid rgb(var(--surface));
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
 }
 
 .lp-range::-webkit-slider-runnable-track {
   height: 3px;
   border-radius: 999px;
-  background: rgba(60, 60, 67, 0.16);
+  background: rgb(var(--ink-500) / 0.16);
 }
 
 /* 封面抽取中的极轻扫光：不引入动画库，纯 CSS */
@@ -339,7 +414,7 @@ body {
   text-underline-offset: 3px;
 }
 
-/* 深色主题下灯光更接近「高亮笔」，不刺白 */
-.dark ::highlight(lp-tts) {
+/* 小说选了深色时，灯光更接近「高亮笔」，不刺白（跟随小说自己的主题，不是应用外观） */
+[data-novel-theme='dark'] ::highlight(lp-tts) {
   background-color: rgba(255, 196, 0, 0.42);
 }

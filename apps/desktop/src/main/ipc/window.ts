@@ -2,7 +2,7 @@
  * IPC 域：窗口控制（无返回值，走 `ipcMain.on` + `send`，不是 `handle` + `invoke`）。
  */
 
-import { BrowserWindow, ipcMain } from 'electron'
+import { BrowserWindow, ipcMain, nativeTheme } from 'electron'
 import type { IpcMainEvent } from 'electron'
 import { IPC } from '../../shared/ipc'
 
@@ -22,5 +22,12 @@ export function registerWindowHandlers(): void {
   })
   ipcMain.on(IPC.windowClose, (event) => {
     windowOf(event)?.close()
+  })
+  /**
+   * 明暗同步给系统层：渲染层把 `appTheme` 解析成 light / dark 后推过来。
+   * 只接受 light / dark / system —— 其它值说明调用方没解析，忽略而不是猜。
+   */
+  ipcMain.on(IPC.windowSetThemeSource, (_event, source: unknown) => {
+    if (source === 'light' || source === 'dark' || source === 'system') nativeTheme.themeSource = source
   })
 }

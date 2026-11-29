@@ -3,9 +3,9 @@ import { useAppStore } from '@/store/appStore'
 import { cn } from '@/lib/cn'
 
 const TONE_CLASS = {
-  info: 'bg-white/85 text-ink-700 border-white/70',
-  success: 'bg-white/85 text-ink-700 border-white/70',
-  error: 'bg-[#fff5f5]/95 text-[#b4232a] border-[#ffd7d7]'
+  info: 'bg-surface/85 text-ink-700 border-surface/70',
+  success: 'bg-surface/85 text-ink-700 border-surface/70',
+  error: 'bg-rose-soft text-rose-deep border-rose/25'
 } as const
 
 const DOT_CLASS = {
@@ -57,7 +57,7 @@ export function ToastHost(): JSX.Element {
                         dismiss(toast.id)
                         action.onSelect()
                       }}
-                      className="rounded-full border border-black/10 bg-white/75 px-2.5 py-1 text-[11.5px] font-medium text-inherit transition-colors hover:bg-white"
+                      className="rounded-full border border-ink-900/10 bg-surface/75 px-2.5 py-1 text-[11.5px] font-medium text-inherit transition-colors hover:bg-surface"
                     >
                       {action.label}
                     </button>

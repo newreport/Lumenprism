@@ -224,7 +224,7 @@ export function BookInfoDialog({ book, onClose }: BookInfoDialogProps): JSX.Elem
       <label
         key={node.tag.id}
         className={cn(
-          'flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 transition-colors hover:bg-black/[0.03]',
+          'flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 transition-colors hover:bg-ink-900/[0.03]',
           tagIds.includes(node.tag.id) && 'bg-accent-soft'
         )}
         style={{ paddingLeft: `${8 + node.depth * 14}px` }}
@@ -254,7 +254,7 @@ export function BookInfoDialog({ book, onClose }: BookInfoDialogProps): JSX.Elem
       onPointerDown={onClose}
     >
       <div
-        className="max-h-[86vh] w-full max-w-[440px] overflow-y-auto rounded-xl3 border border-white/70 bg-white/95 p-5 shadow-lift"
+        className="max-h-[86vh] w-full max-w-[440px] overflow-y-auto rounded-xl3 border border-surface/70 bg-surface/95 p-5 shadow-lift"
         onPointerDown={(event) => event.stopPropagation()}
       >
         <h2 className="truncate text-[15px] font-semibold text-ink-900" title={live.title}>
@@ -306,7 +306,7 @@ export function BookInfoDialog({ book, onClose }: BookInfoDialogProps): JSX.Elem
             还没有任何标签。在下面输入名字可以立刻建一个。
           </p>
         ) : (
-          <div className="lp-hide-scrollbar mt-2 max-h-[168px] min-h-0 overflow-y-auto rounded-xl border border-black/[0.06] bg-white/60 p-1">
+          <div className="lp-hide-scrollbar mt-2 max-h-[168px] min-h-0 overflow-y-auto rounded-xl border border-ink-900/[0.06] bg-surface/60 p-1">
             {renderTree(tree)}
           </div>
         )}
@@ -320,7 +320,7 @@ export function BookInfoDialog({ book, onClose }: BookInfoDialogProps): JSX.Elem
               if (event.key === 'Enter') void handleCreateTag()
             }}
             placeholder="新建标签并挂上"
-            className="h-8 min-w-0 flex-1 rounded-lg border border-ink-100 bg-white px-2.5 text-[12.5px] text-ink-900 placeholder:text-ink-300 focus:border-accent/40 focus:shadow-[0_0_0_4px_rgba(0,122,255,0.08)]"
+            className="h-8 min-w-0 flex-1 rounded-lg border border-ink-100 bg-surface px-2.5 text-[12.5px] text-ink-900 placeholder:text-ink-300 focus:border-accent/40 focus:shadow-[0_0_0_4px_rgb(var(--accent)_/_0.08)]"
           />
           {allTags.length > 0 ? (
             <select
@@ -329,7 +329,7 @@ export function BookInfoDialog({ book, onClose }: BookInfoDialogProps): JSX.Elem
                 setNewTagParent(event.target.value === '' ? null : event.target.value)
               }
               title="新标签挂在谁下面"
-              className="h-8 max-w-[112px] shrink-0 rounded-lg border border-ink-100 bg-white px-1.5 text-[11.5px] text-ink-700"
+              className="h-8 max-w-[112px] shrink-0 rounded-lg border border-ink-100 bg-surface px-1.5 text-[11.5px] text-ink-700"
             >
               <option value="">顶级</option>
               {allTags.map((tag) => (
@@ -345,7 +345,7 @@ export function BookInfoDialog({ book, onClose }: BookInfoDialogProps): JSX.Elem
             disabled={newTagName.trim().length === 0}
             title="新建并挂上"
             aria-label="新建并挂上"
-            className="lp-pressable flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-accent text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
+            className="lp-pressable flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-accent text-accent-contrast transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
           >
             <PlusIcon size={13} />
           </button>
@@ -362,7 +362,7 @@ export function BookInfoDialog({ book, onClose }: BookInfoDialogProps): JSX.Elem
         ) : null}
 
         {/* ── 早期版本的扁平标签（兼容区）─────────────────────────── */}
-        <details className="mt-3 rounded-xl border border-black/[0.06] bg-paper-50/70 px-3 py-2">
+        <details className="mt-3 rounded-xl border border-ink-900/[0.06] bg-paper-50/70 px-3 py-2">
           <summary className="cursor-pointer list-none text-[11.5px] font-medium text-ink-500">
             <span className="inline-flex items-center gap-1.5">
               <CheckIcon size={11} className="text-ink-300" />
@@ -375,14 +375,14 @@ export function BookInfoDialog({ book, onClose }: BookInfoDialogProps): JSX.Elem
                 {tags.map((tag) => (
                   <span
                     key={tag}
-                    className="flex h-7 items-center gap-1.5 rounded-full border border-ink-100 bg-white pl-3 pr-2 text-[12px] text-ink-700"
+                    className="flex h-7 items-center gap-1.5 rounded-full border border-ink-100 bg-surface pl-3 pr-2 text-[12px] text-ink-700"
                   >
                     {tag}
                     <button
                       type="button"
                       aria-label={`删除标签 ${tag}`}
                       onClick={() => removeTag(tag)}
-                      className="flex h-4 w-4 items-center justify-center rounded-full transition-colors hover:bg-black/[0.06]"
+                      className="flex h-4 w-4 items-center justify-center rounded-full transition-colors hover:bg-ink-900/[0.06]"
                     >
                       <svg width="9" height="9" viewBox="0 0 10 10" aria-hidden="true">
                         <path
@@ -409,7 +409,7 @@ export function BookInfoDialog({ book, onClose }: BookInfoDialogProps): JSX.Elem
               }}
               onBlur={commitDraft}
               placeholder="输入标签后回车添加（可用逗号分隔，最多 12 个）"
-              className="mt-2 h-9 w-full rounded-xl border border-ink-100 bg-white px-3 text-[13px] text-ink-900 placeholder:text-ink-300 focus:border-accent/40 focus:shadow-[0_0_0_4px_rgba(0,122,255,0.08)]"
+              className="mt-2 h-9 w-full rounded-xl border border-ink-100 bg-surface px-3 text-[13px] text-ink-900 placeholder:text-ink-300 focus:border-accent/40 focus:shadow-[0_0_0_4px_rgb(var(--accent)_/_0.08)]"
             />
             {suggestions.length > 0 ? (
               <div className="mt-2 flex flex-wrap gap-1.5">
@@ -424,7 +424,7 @@ export function BookInfoDialog({ book, onClose }: BookInfoDialogProps): JSX.Elem
                           : applyTagsResult(current, [tag])
                       )
                     }}
-                    className="h-6 rounded-full border border-ink-100/70 bg-white px-2.5 text-[11px] text-ink-400 transition-colors hover:border-ink-100 hover:text-ink-700"
+                    className="h-6 rounded-full border border-ink-100/70 bg-surface px-2.5 text-[11px] text-ink-400 transition-colors hover:border-ink-100 hover:text-ink-700"
                   >
                     + {tag}
                   </button>
@@ -444,7 +444,7 @@ export function BookInfoDialog({ book, onClose }: BookInfoDialogProps): JSX.Elem
               value={author}
               onChange={(event) => setAuthor(event.target.value)}
               placeholder="可留空"
-              className="mt-1.5 h-9 w-full rounded-xl border border-ink-100 bg-white px-3 text-[13px] text-ink-900 placeholder:text-ink-300 focus:border-accent/40 focus:shadow-[0_0_0_4px_rgba(0,122,255,0.08)]"
+              className="mt-1.5 h-9 w-full rounded-xl border border-ink-100 bg-surface px-3 text-[13px] text-ink-900 placeholder:text-ink-300 focus:border-accent/40 focus:shadow-[0_0_0_4px_rgb(var(--accent)_/_0.08)]"
             />
           </label>
           <label className="block">
@@ -455,7 +455,7 @@ export function BookInfoDialog({ book, onClose }: BookInfoDialogProps): JSX.Elem
               value={series}
               onChange={(event) => setSeries(event.target.value)}
               placeholder={live.series ?? '可留空'}
-              className="mt-1.5 h-9 w-full rounded-xl border border-ink-100 bg-white px-3 text-[13px] text-ink-900 placeholder:text-ink-300 focus:border-accent/40 focus:shadow-[0_0_0_4px_rgba(0,122,255,0.08)]"
+              className="mt-1.5 h-9 w-full rounded-xl border border-ink-100 bg-surface px-3 text-[13px] text-ink-900 placeholder:text-ink-300 focus:border-accent/40 focus:shadow-[0_0_0_4px_rgb(var(--accent)_/_0.08)]"
             />
           </label>
         </div>
@@ -468,7 +468,7 @@ export function BookInfoDialog({ book, onClose }: BookInfoDialogProps): JSX.Elem
             onChange={(event) => setSeriesIndex(event.target.value.replace(/[^0-9]/g, ''))}
             placeholder="未知"
             inputMode="numeric"
-            className="mt-1.5 h-9 w-full rounded-xl border border-ink-100 bg-white px-3 text-[13px] tabular-nums text-ink-900 placeholder:text-ink-300 focus:border-accent/40 focus:shadow-[0_0_0_4px_rgba(0,122,255,0.08)]"
+            className="mt-1.5 h-9 w-full rounded-xl border border-ink-100 bg-surface px-3 text-[13px] tabular-nums text-ink-900 placeholder:text-ink-300 focus:border-accent/40 focus:shadow-[0_0_0_4px_rgb(var(--accent)_/_0.08)]"
           />
         </label>
 

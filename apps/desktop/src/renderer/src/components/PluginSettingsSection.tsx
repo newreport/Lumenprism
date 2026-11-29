@@ -75,9 +75,9 @@ const PERMISSION_LABELS: Record<PluginPermission, string> = {
 
 /** 状态徽标的三态配色。红/绿只表示「能不能用」，不表示操作结果。 */
 const STATUS_META: Record<PluginStatus, { label: string; className: string }> = {
-  active: { label: '已启用', className: 'bg-[#e8f7f1] text-[#1c7a58]' },
+  active: { label: '已启用', className: 'bg-green-soft text-green-deep' },
   disabled: { label: '已停用', className: 'bg-paper-100 text-ink-500' },
-  failed: { label: '加载失败', className: 'bg-[#fff1f1] text-[#c0303a]' }
+  failed: { label: '加载失败', className: 'bg-rose-soft text-rose-deep' }
 }
 
 /** 权限状态文案：已授权 / 待确认 / 已拒绝（待确认 ≠ 已拒绝，见 PluginPermissionState）。 */
@@ -175,7 +175,7 @@ function ToggleSwitch({
     >
       <span
         className={cn(
-          'absolute top-[3px] h-4 w-4 rounded-full bg-white shadow-sm transition-all',
+          'absolute top-[3px] h-4 w-4 rounded-full bg-surface shadow-sm transition-all',
           checked ? 'left-[25px]' : 'left-[3px]'
         )}
       />
@@ -305,7 +305,7 @@ function StringSetting({
           event.currentTarget.blur()
         }
       }}
-      className="h-8 w-full rounded-lg border border-ink-100 bg-white/80 px-2.5 text-[12.5px] text-ink-900 outline-none transition-colors placeholder:text-ink-300 focus:border-ink-300 disabled:cursor-not-allowed disabled:opacity-40"
+      className="h-8 w-full rounded-lg border border-ink-100 bg-surface/80 px-2.5 text-[12.5px] text-ink-900 outline-none transition-colors placeholder:text-ink-300 focus:border-ink-300 disabled:cursor-not-allowed disabled:opacity-40"
     />
   )
 }
@@ -383,7 +383,7 @@ function SettingRow({
             // 带 options 的情况很少见，仍按选项字符串原样提交，由插件自己转数字。
             onCommit(schema.key, event.target.value)
           }}
-          className="h-8 w-full rounded-lg border border-ink-100 bg-white/80 px-2 text-[12.5px] text-ink-900 outline-none transition-colors focus:border-ink-300 disabled:cursor-not-allowed disabled:opacity-40"
+          className="h-8 w-full rounded-lg border border-ink-100 bg-surface/80 px-2 text-[12.5px] text-ink-900 outline-none transition-colors focus:border-ink-300 disabled:cursor-not-allowed disabled:opacity-40"
         >
           {(schema.options ?? []).map((option) => (
             <option key={option.value} value={option.value}>
@@ -667,13 +667,13 @@ export function PluginSettingsSection(): JSX.Element {
         </div>
 
         {groupItems.length === 0 ? (
-          <div className="rounded-xl2 border border-white/70 bg-white/70 px-4 py-5 shadow-card backdrop-blur-sm">
+          <div className="rounded-xl2 border border-surface/70 bg-surface/70 px-4 py-5 shadow-card backdrop-blur-sm">
             <p data-testid="plugin-empty" className="text-center text-[12.5px] text-ink-300">
               {emptyText}
             </p>
           </div>
         ) : (
-          <div className="overflow-hidden rounded-xl2 border border-white/70 bg-white/70 shadow-card backdrop-blur-sm">
+          <div className="overflow-hidden rounded-xl2 border border-surface/70 bg-surface/70 shadow-card backdrop-blur-sm">
             {groupItems.map((item, index) => {
               const detail = details[item.id] ?? null
               const open = openId === item.id
@@ -726,7 +726,7 @@ export function PluginSettingsSection(): JSX.Element {
                         <p className="mt-0.5 text-[11px] text-ink-300">v{item.version}</p>
                         {item.status === 'failed' && item.error !== null ? (
                           // 加载失败的具体原因：这是用户唯一能看到原因的地方，不截断
-                          <p className="mt-1 break-words text-[11px] leading-relaxed text-[#c0303a]">
+                          <p className="mt-1 break-words text-[11px] leading-relaxed text-rose-deep">
                             {item.error}
                           </p>
                         ) : null}
@@ -757,7 +757,7 @@ export function PluginSettingsSection(): JSX.Element {
                     >
                       <span
                         className={cn(
-                          'absolute top-[3px] h-4 w-4 rounded-full bg-white shadow-sm transition-all',
+                          'absolute top-[3px] h-4 w-4 rounded-full bg-surface shadow-sm transition-all',
                           item.status === 'active' ? 'left-[25px]' : 'left-[3px]'
                         )}
                       />
@@ -769,9 +769,9 @@ export function PluginSettingsSection(): JSX.Element {
                   {trustId === item.id ? (
                     <div
                       data-testid="plugin-trust"
-                      className="mx-4 mb-3 rounded-xl border border-amber-200/80 bg-[#fffaf0] px-3 py-2.5"
+                      className="mx-4 mb-3 rounded-xl border border-amber-200/80 bg-amber-soft px-3 py-2.5"
                     >
-                      <p className="flex items-start gap-1.5 text-[11.5px] leading-relaxed text-[#8a5a12]">
+                      <p className="flex items-start gap-1.5 text-[11.5px] leading-relaxed text-amber-deep">
                         <span className="mt-[2px] shrink-0">
                           <InfoIcon size={12} />
                         </span>
@@ -782,7 +782,7 @@ export function PluginSettingsSection(): JSX.Element {
                           type="button"
                           onClick={() => void writeEnabled(item.id, true)}
                           disabled={busy}
-                          className="h-7 rounded-full bg-ink-900 px-3 text-[11.5px] font-medium text-white transition-opacity hover:opacity-90 disabled:opacity-40"
+                          className="h-7 rounded-full bg-ink-900 px-3 text-[11.5px] font-medium text-paper-100 transition-opacity hover:opacity-90 disabled:opacity-40"
                         >
                           本次允许
                         </button>
@@ -810,7 +810,7 @@ export function PluginSettingsSection(): JSX.Element {
                     <div
                       data-testid="plugin-detail"
                       data-plugin-id={item.id}
-                      className="border-t border-ink-100/70 bg-white/40 px-4 py-4"
+                      className="border-t border-ink-100/70 bg-surface/40 px-4 py-4"
                     >
                       {detail === null ? (
                         <p className="text-[12px] text-ink-300">正在读取插件详情…</p>
@@ -862,21 +862,21 @@ export function PluginSettingsSection(): JSX.Element {
       </div>
 
       {loading && items === null ? (
-        <div className="flex items-center gap-2 rounded-xl2 border border-white/70 bg-white/70 px-4 py-5 shadow-card backdrop-blur-sm">
+        <div className="flex items-center gap-2 rounded-xl2 border border-surface/70 bg-surface/70 px-4 py-5 shadow-card backdrop-blur-sm">
           <SparkIcon size={14} className="text-ink-300" />
           <p className="text-[12.5px] text-ink-300">正在加载插件…</p>
         </div>
       ) : listError !== null ? (
         // 不白屏：说清哪一步失败，并给一个当场可点的重试
-        <div className="rounded-xl2 border border-white/70 bg-white/70 px-4 py-5 shadow-card backdrop-blur-sm">
-          <p className="text-[12.5px] font-medium text-[#c0303a]">插件列表读不出来</p>
+        <div className="rounded-xl2 border border-surface/70 bg-surface/70 px-4 py-5 shadow-card backdrop-blur-sm">
+          <p className="text-[12.5px] font-medium text-rose-deep">插件列表读不出来</p>
           <p className="mt-1 break-words text-[11.5px] leading-relaxed text-ink-500">
             {listError}
           </p>
           <button
             type="button"
             onClick={() => void fetchList()}
-            className="mt-3 h-7 rounded-full bg-ink-900 px-3 text-[11.5px] font-medium text-white transition-opacity hover:opacity-90"
+            className="mt-3 h-7 rounded-full bg-ink-900 px-3 text-[11.5px] font-medium text-paper-100 transition-opacity hover:opacity-90"
           >
             重试
           </button>
@@ -927,7 +927,7 @@ function PluginDetailBody({
                 {pickText(group.description, locale, '')}
               </p>
             ) : null}
-            <div className="space-y-3 rounded-xl border border-white/70 bg-white/70 px-3.5 py-3">
+            <div className="space-y-3 rounded-xl border border-surface/70 bg-surface/70 px-3.5 py-3">
               {group.items.map((item) => (
                 <SettingRow
                   key={item.schema.key}
@@ -950,7 +950,7 @@ function PluginDetailBody({
         {detail.permissions.length === 0 ? (
           <p className="text-[12px] text-ink-300">这个插件没有申请任何权限。</p>
         ) : (
-          <div className="overflow-hidden rounded-xl border border-white/70 bg-white/70">
+          <div className="overflow-hidden rounded-xl border border-surface/70 bg-surface/70">
             {detail.permissions.map((permission, index) => (
               <div
                 key={permission.name}
@@ -972,9 +972,9 @@ function PluginDetailBody({
                   className={cn(
                     'shrink-0 rounded-full px-1.5 py-[1px] text-[10px] font-medium',
                     permission.granted
-                      ? 'bg-[#e8f7f1] text-[#1c7a58]'
+                      ? 'bg-green-soft text-green-deep'
                       : permission.pending
-                        ? 'bg-paper-100 text-[#8a5a12]'
+                        ? 'bg-paper-100 text-amber-deep'
                         : 'bg-paper-100 text-ink-500'
                   )}
                 >
@@ -985,7 +985,7 @@ function PluginDetailBody({
                     type="button"
                     disabled={busy}
                     onClick={() => onGrant(permission.name, 'deny')}
-                    className="h-6 shrink-0 rounded-full px-2 text-[11px] text-ink-500 transition-colors hover:bg-[#fff1f1] hover:text-[#c0303a] disabled:opacity-40"
+                    className="h-6 shrink-0 rounded-full px-2 text-[11px] text-ink-500 transition-colors hover:bg-rose-soft hover:text-rose-deep disabled:opacity-40"
                   >
                     撤销
                   </button>
@@ -1011,7 +1011,7 @@ function PluginDetailBody({
         </p>
         <div
           data-testid="plugin-log"
-          className="max-h-[180px] overflow-y-auto rounded-xl border border-white/70 bg-white/70 px-3.5 py-2.5"
+          className="max-h-[180px] overflow-y-auto rounded-xl border border-surface/70 bg-surface/70 px-3.5 py-2.5"
         >
           {logs.length === 0 ? (
             <p className="text-[11.5px] text-ink-300">暂无日志</p>
@@ -1023,9 +1023,9 @@ function PluginDetailBody({
                   className={cn(
                     'break-words font-mono text-[10.5px] leading-relaxed',
                     entry.level === 'error'
-                      ? 'text-[#c0303a]'
+                      ? 'text-rose-deep'
                       : entry.level === 'warn'
-                        ? 'text-[#8a5a12]'
+                        ? 'text-amber-deep'
                         : 'text-ink-500'
                   )}
                 >

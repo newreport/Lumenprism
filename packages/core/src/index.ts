@@ -3,6 +3,7 @@
  * 结构即契约：main / renderer / 未来的 RN 端都只从 '`@reader/core`' 导入。
  */
 export * from './types'
+export * from './theme'
 export * from './provider'
 export * from './util/natural'
 export * from './util/progress'

@@ -97,7 +97,7 @@ function PdfPage({
         ) : null}
         <canvas
           ref={canvasRef}
-          className="block h-full w-full bg-white shadow-[0_8px_30px_-12px_rgba(0,0,0,0.6)] transition-opacity duration-300"
+          className="lp-page-image block h-full w-full bg-white shadow-[0_8px_30px_-12px_rgba(0,0,0,0.6)] transition-opacity duration-300"
           style={{ opacity: status === 'ready' ? 1 : 0.3 }}
         />
       </div>

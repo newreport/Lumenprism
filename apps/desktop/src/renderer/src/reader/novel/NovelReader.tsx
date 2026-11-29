@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import {
   AUTO_READ_MIN_INTERVAL_MS,
   clampNovelFontSize,
@@ -14,6 +14,7 @@ import type { BookItem, NovelDirection } from '@reader/core'
 import type { NovelChapterResult, NovelOpenResult } from '../../../../shared/ipc'
 import { useAppStore } from '@/store/appStore'
 import { cn } from '@/lib/cn'
+import { useResolvedTheme } from '@/lib/useTheme'
 import { ChevronLeftIcon, ChevronRightIcon, InfoIcon } from '@/components/icons'
 import { NovelChapterBody } from './NovelChapter'
 import { NovelTocDrawer } from './NovelToc'
@@ -337,7 +338,14 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
   const overlayOpenRef = useRef(false)
   overlayOpenRef.current = tocOpen || settingsOpen || ttsMenu !== null
 
-  const tokens = NOVEL_TOKENS[theme]
+  const resolvedTheme = useResolvedTheme()
+  const tokens = useMemo(() => {
+    const base = NOVEL_TOKENS[theme]
+    // 应用是「纯黑」且小说选了深色：纸面跟到纯黑（OLED 不发光），面板留一点浮起
+    return resolvedTheme === 'black' && theme === 'dark'
+      ? { ...base, bg: '#000000', raised: '#0c0c0c', panel: 'rgba(12,12,12,0.78)' }
+      : base
+  }, [resolvedTheme, theme])
 
   /* ── 排版几何 ────────────────────────────────────────────────────────────
    * 契约仍然是「列宽 + 列间距 = 视口宽」：
@@ -2291,6 +2299,7 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
       data-lp-novel-line-spacing={layout.lineSpacing}
       data-lp-novel-page-margin={layout.pageMargin}
       data-lp-novel-chrome={chromeVisible ? 'visible' : 'hidden'}
+      data-novel-theme={theme}
       style={{ background: tokens.bg, color: tokens.text }}
     >
       <div

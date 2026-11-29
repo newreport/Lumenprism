@@ -55,6 +55,9 @@ const windowApi: ReaderApi['window'] = {
   close(): void {
     ipcRenderer.send(IPC.windowClose)
   },
+  setThemeSource(source: 'light' | 'dark' | 'system'): void {
+    ipcRenderer.send(IPC.windowSetThemeSource, source)
+  },
 }
 
 /** 额外的窗口事件（不改变 ReaderApi 契约，只是加法） */

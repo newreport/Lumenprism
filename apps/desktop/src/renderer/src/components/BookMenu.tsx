@@ -96,7 +96,7 @@ export function BookMenu({ book, x, y, onClose, onEditInfo, onFileOps }: BookMen
         data-testid="book-menu"
         role="menu"
         aria-label={`${book.title} 的操作菜单`}
-        className="absolute w-[208px] rounded-2xl border border-white/70 bg-white/90 p-1.5 shadow-lift backdrop-blur-xl"
+        className="absolute w-[208px] rounded-2xl border border-surface/70 bg-surface/90 p-1.5 shadow-lift backdrop-blur-xl"
         style={{ left: pos.left, top: pos.top }}
         onPointerDown={(event) => event.stopPropagation()}
       >
@@ -124,7 +124,7 @@ export function BookMenu({ book, x, y, onClose, onEditInfo, onFileOps }: BookMen
           <span
             className={cn(
               'flex h-6 w-6 items-center justify-center rounded-lg',
-              favorite ? 'bg-white/80 text-amber-DEFAULT' : 'bg-white/70 text-ink-500'
+              favorite ? 'bg-surface/80 text-amber-DEFAULT' : 'bg-surface/70 text-ink-500'
             )}
           >
             <StarIcon size={14} filled={favorite} />
@@ -147,7 +147,7 @@ export function BookMenu({ book, x, y, onClose, onEditInfo, onFileOps }: BookMen
           }}
           className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-ink-700 transition-colors duration-150 hover:bg-paper-100"
         >
-          <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-white/70 text-ink-500">
+          <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-surface/70 text-ink-500">
             <CopyIcon size={14} />
           </span>
           <span className="min-w-0 flex-1">
@@ -174,7 +174,7 @@ export function BookMenu({ book, x, y, onClose, onEditInfo, onFileOps }: BookMen
                   active ? 'bg-accent-soft text-accent-deep' : 'text-ink-700 hover:bg-paper-100'
                 )}
               >
-                <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-white/70 text-ink-500">
+                <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-surface/70 text-ink-500">
                   {option.kind === 'comic' ? (
                     <BookIcon size={14} />
                   ) : option.kind === 'novel' ? (
@@ -208,7 +208,7 @@ export function BookMenu({ book, x, y, onClose, onEditInfo, onFileOps }: BookMen
               }}
               className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-ink-500 transition-colors duration-150 hover:bg-paper-100"
             >
-              <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-white/70">
+              <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-surface/70">
                 <RefreshIcon size={14} />
               </span>
               <span className="min-w-0 flex-1">
@@ -230,7 +230,7 @@ export function BookMenu({ book, x, y, onClose, onEditInfo, onFileOps }: BookMen
           }}
           className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-ink-700 transition-colors duration-150 hover:bg-paper-100"
         >
-          <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-white/70 text-ink-500">
+          <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-surface/70 text-ink-500">
             <EditIcon size={14} />
           </span>
           <span className="min-w-0 flex-1">
@@ -253,7 +253,7 @@ export function BookMenu({ book, x, y, onClose, onEditInfo, onFileOps }: BookMen
               }}
               className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-ink-700 transition-colors duration-150 hover:bg-paper-100"
             >
-              <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-white/70 text-ink-500">
+              <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-surface/70 text-ink-500">
                 <ImageIcon size={14} />
               </span>
               <span className="min-w-0 flex-1">
@@ -275,7 +275,7 @@ export function BookMenu({ book, x, y, onClose, onEditInfo, onFileOps }: BookMen
                 }}
                 className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-ink-500 transition-colors duration-150 hover:bg-paper-100"
               >
-                <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-white/70">
+                <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-surface/70">
                   <RefreshIcon size={14} />
                 </span>
                 <span className="min-w-0 flex-1">
@@ -303,7 +303,7 @@ export function BookMenu({ book, x, y, onClose, onEditInfo, onFileOps }: BookMen
           }}
           className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-ink-700 transition-colors duration-150 hover:bg-paper-100"
         >
-          <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-white/70 text-ink-500">
+          <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-surface/70 text-ink-500">
             <PencilIcon size={14} />
           </span>
           <span className="min-w-0 flex-1">
@@ -322,7 +322,7 @@ export function BookMenu({ book, x, y, onClose, onEditInfo, onFileOps }: BookMen
           }}
           className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-ink-700 transition-colors duration-150 hover:bg-paper-100"
         >
-          <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-white/70 text-ink-500">
+          <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-surface/70 text-ink-500">
             <MoveIcon size={14} />
           </span>
           <span className="min-w-0 flex-1">
@@ -339,14 +339,14 @@ export function BookMenu({ book, x, y, onClose, onEditInfo, onFileOps }: BookMen
             onClose()
             onFileOps(book, 'delete')
           }}
-          className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-[#c0303a] transition-colors duration-150 hover:bg-[#fff1f1]"
+          className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-rose-deep transition-colors duration-150 hover:bg-rose-soft"
         >
-          <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-[#fff1f1] text-[#c0303a]">
+          <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-rose-soft text-rose-deep">
             <TrashIcon size={14} />
           </span>
           <span className="min-w-0 flex-1">
             <span className="block truncate text-[13px] font-medium leading-tight">删除文件</span>
-            <span className="block truncate text-[11px] leading-tight text-[#c0303a]/70">
+            <span className="block truncate text-[11px] leading-tight text-rose-deep/70">
               连磁盘上的原文件一起删
             </span>
           </span>

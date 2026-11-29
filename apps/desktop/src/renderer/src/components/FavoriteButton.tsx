@@ -51,7 +51,8 @@ export function FavoriteButton({
       className={cn(
         'flex shrink-0 items-center justify-center rounded-full transition-all duration-200 active:scale-90',
         size === 'sm' ? 'h-7 w-7' : 'h-9 w-9',
-        tone === 'light' ? 'bg-white/10 text-white/85 hover:bg-white/20' : 'text-ink-500 hover:bg-black/[0.05] hover:text-ink-900',
+        // light：压在漫画阅读器永远的深色渐变顶栏上，所以是真白，不随主题走
+        tone === 'light' ? 'bg-white/10 text-white/85 hover:bg-white/20' : 'text-ink-500 hover:bg-ink-900/[0.05] hover:text-ink-900',
         // 收藏态统一琥珀色实心星（iOS system orange），两种底色下都读得清
         favorite && 'text-amber-DEFAULT hover:text-amber-DEFAULT',
         className

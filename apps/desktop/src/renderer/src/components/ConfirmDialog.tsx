@@ -48,7 +48,7 @@ export function ConfirmDialog({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[120] flex items-center justify-center bg-black/25 px-6 backdrop-blur-[2px]"
+      className="fixed inset-0 z-[120] flex items-center justify-center bg-scrim/25 px-6 backdrop-blur-[2px]"
       data-testid={`${testId}-mask`}
       role="presentation"
       onMouseDown={(event) => {
@@ -60,7 +60,7 @@ export function ConfirmDialog({
         aria-modal="true"
         aria-labelledby={`${testId}-title`}
         data-testid={testId}
-        className="w-full max-w-[360px] overflow-hidden rounded-2xl border border-white/80 bg-white/95 shadow-lift backdrop-blur-xl"
+        className="w-full max-w-[360px] overflow-hidden rounded-2xl border border-surface/80 bg-surface/95 shadow-lift backdrop-blur-xl"
       >
         <div className="px-5 pb-4 pt-5">
           <h3
@@ -73,12 +73,12 @@ export function ConfirmDialog({
             {message}
           </p>
         </div>
-        <div className="flex items-center justify-end gap-2 border-t border-black/[0.06] bg-black/[0.015] px-4 py-3">
+        <div className="flex items-center justify-end gap-2 border-t border-ink-900/[0.06] bg-ink-900/[0.015] px-4 py-3">
           <button
             type="button"
             data-testid={`${testId}-cancel`}
             onClick={onCancel}
-            className="lp-pressable h-8 rounded-lg px-3.5 text-[12.5px] font-medium text-ink-500 transition-colors hover:bg-black/[0.05] hover:text-ink-700"
+            className="lp-pressable h-8 rounded-lg px-3.5 text-[12.5px] font-medium text-ink-500 transition-colors hover:bg-ink-900/[0.05] hover:text-ink-700"
           >
             {cancelLabel}
           </button>

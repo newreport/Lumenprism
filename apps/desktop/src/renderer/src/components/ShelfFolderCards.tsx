@@ -317,7 +317,7 @@ function FolderCoverStack({
                  漫画与小说都会进来，`kind` 如实标注。 */
               data-lp-folder-cover={book.id}
               data-lp-folder-cover-kind={book.kind}
-              className="absolute bottom-0 rounded-[4px] border border-white/90 object-cover shadow-sm"
+              className="absolute bottom-0 rounded-[4px] border border-surface/90 object-cover shadow-sm"
               style={shellStyle}
             />
           )
@@ -332,7 +332,7 @@ function FolderCoverStack({
               data-lp-folder-cover={book.id}
               data-lp-folder-cover-kind={book.kind}
               data-lp-folder-cover-fallback="true"
-              className="absolute bottom-0 flex items-center justify-center overflow-hidden rounded-[4px] border border-white/90 shadow-sm"
+              className="absolute bottom-0 flex items-center justify-center overflow-hidden rounded-[4px] border border-surface/90 shadow-sm"
               style={{
                 ...shellStyle,
                 backgroundImage: `linear-gradient(150deg, ${gradient.from}, ${gradient.to})`
@@ -394,7 +394,7 @@ export function ShelfFolderCards({
             data-bytes={folder.bytes}
             onClick={() => onOpenDir(folder.path)}
             title={folder.path === '' ? folder.name : folder.path}
-            className="lp-pressable flex w-full items-center gap-3 rounded-lg border border-black/[0.04] bg-white px-2.5 py-1.5 text-left transition-colors duration-200 hover:border-accent/30"
+            className="lp-pressable flex w-full items-center gap-3 rounded-lg border border-ink-900/[0.04] bg-surface px-2.5 py-1.5 text-left transition-colors duration-200 hover:border-accent/30"
           >
             <span className="flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-[5px] bg-paper-100 text-ink-500">
               <FolderIcon size={13} />
@@ -424,7 +424,7 @@ export function ShelfFolderCards({
           onClick={() => onOpenDir(folder.path)}
           title={folder.path === '' ? folder.name : folder.path}
           className={cn(
-            'lp-pressable group relative flex flex-col items-start rounded-xl2 border border-black/[0.05] bg-white text-left shadow-card transition-colors',
+            'lp-pressable group relative flex flex-col items-start rounded-xl2 border border-ink-900/[0.05] bg-surface text-left shadow-card transition-colors',
             'hover:border-accent/40',
             narrow ? 'gap-1 p-2.5' : 'gap-1.5 p-3.5'
           )}
@@ -505,7 +505,7 @@ export function ShelfBreadcrumb({
         data-testid="breadcrumb-node"
         data-dir="."
         onClick={() => onNavigate(null)}
-        className="lp-pressable max-w-[10rem] truncate rounded px-1 py-0.5 text-ink-500 transition-colors hover:bg-black/[0.04] hover:text-ink-900"
+        className="lp-pressable max-w-[10rem] truncate rounded px-1 py-0.5 text-ink-500 transition-colors hover:bg-ink-900/[0.04] hover:text-ink-900"
       >
         {sourceLabel}
       </button>
@@ -522,7 +522,7 @@ export function ShelfBreadcrumb({
               'lp-pressable max-w-[12rem] truncate rounded px-1 py-0.5 transition-colors',
               isLast(index)
                 ? 'font-medium text-ink-700'
-                : 'text-ink-500 hover:bg-black/[0.04] hover:text-ink-900'
+                : 'text-ink-500 hover:bg-ink-900/[0.04] hover:text-ink-900'
             )}
           >
             {segment}

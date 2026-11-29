@@ -133,7 +133,7 @@ export function TagPanel({ onClose }: TagPanelProps): JSX.Element {
     nodes.flatMap((node) => [
       <div
         key={node.tag.id}
-        className="group flex items-center gap-1.5 rounded-lg px-2 py-1.5 transition-colors hover:bg-black/[0.035]"
+        className="group flex items-center gap-1.5 rounded-lg px-2 py-1.5 transition-colors hover:bg-ink-900/[0.035]"
         style={{ paddingLeft: `${8 + node.depth * 14}px` }}
       >
         <span className="min-w-0 flex-1 truncate text-[13px] text-ink-700" title={node.tag.name}>
@@ -148,7 +148,7 @@ export function TagPanel({ onClose }: TagPanelProps): JSX.Element {
           }}
           title="加子标签"
           aria-label={`给 ${node.tag.name} 加子标签`}
-          className="flex h-5 w-5 items-center justify-center rounded text-ink-300 opacity-0 transition-opacity hover:bg-black/[0.06] hover:text-ink-700 focus-visible:opacity-100 group-hover:opacity-100"
+          className="flex h-5 w-5 items-center justify-center rounded text-ink-300 opacity-0 transition-opacity hover:bg-ink-900/[0.06] hover:text-ink-700 focus-visible:opacity-100 group-hover:opacity-100"
         >
           <SubtreeIcon size={12} />
         </button>
@@ -157,7 +157,7 @@ export function TagPanel({ onClose }: TagPanelProps): JSX.Element {
           onClick={() => handleDelete(node.tag)}
           title="删除标签"
           aria-label={`删除 ${node.tag.name}`}
-          className="flex h-5 w-5 items-center justify-center rounded text-ink-300 opacity-0 transition-opacity hover:bg-black/[0.06] hover:text-rose focus-visible:opacity-100 group-hover:opacity-100"
+          className="flex h-5 w-5 items-center justify-center rounded text-ink-300 opacity-0 transition-opacity hover:bg-ink-900/[0.06] hover:text-rose focus-visible:opacity-100 group-hover:opacity-100"
         >
           <TrashIcon size={12} />
         </button>
@@ -166,14 +166,14 @@ export function TagPanel({ onClose }: TagPanelProps): JSX.Element {
     ])
 
   return (
-    <div className="flex h-full w-[300px] shrink-0 flex-col border-l border-black/[0.06] bg-white/70">
+    <div className="flex h-full w-[300px] shrink-0 flex-col border-l border-ink-900/[0.06] bg-surface/70">
       <div className="flex items-center justify-between px-4 pb-2 pt-5">
         <h2 className="text-[15px] font-semibold tracking-tight text-ink-700">标签</h2>
         <button
           type="button"
           onClick={onClose}
           aria-label="关闭标签面板"
-          className="lp-pressable flex h-7 w-7 items-center justify-center rounded-lg text-ink-400 transition-colors hover:bg-black/[0.04] hover:text-ink-700"
+          className="lp-pressable flex h-7 w-7 items-center justify-center rounded-lg text-ink-400 transition-colors hover:bg-ink-900/[0.04] hover:text-ink-700"
         >
           <ChevronRightIcon size={14} />
         </button>
@@ -193,14 +193,14 @@ export function TagPanel({ onClose }: TagPanelProps): JSX.Element {
               if (event.key === 'Enter') void handleCreate()
             }}
             placeholder={parentOf === null ? '新建标签' : '新建子标签'}
-            className="h-8 min-w-0 flex-1 rounded-md border border-black/[0.08] bg-white px-2 text-[12px] text-ink-700 placeholder:text-ink-300 focus:border-accent/50 focus:shadow-[0_0_0_3px_rgba(0,122,255,0.12)]"
+            className="h-8 min-w-0 flex-1 rounded-md border border-ink-900/[0.08] bg-surface px-2 text-[12px] text-ink-700 placeholder:text-ink-300 focus:border-accent/50 focus:shadow-[0_0_0_3px_rgb(var(--accent)_/_0.12)]"
           />
           <button
             type="button"
             onClick={() => void handleCreate()}
             title="创建标签"
             aria-label="创建标签"
-            className="lp-pressable flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-accent text-white transition-opacity hover:opacity-90"
+            className="lp-pressable flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-accent text-accent-contrast transition-opacity hover:opacity-90"
           >
             <PlusIcon size={13} />
           </button>
@@ -229,7 +229,7 @@ export function TagPanel({ onClose }: TagPanelProps): JSX.Element {
         )}
       </div>
 
-      <div className="border-t border-black/[0.06] px-3 py-2.5">
+      <div className="border-t border-ink-900/[0.06] px-3 py-2.5">
         <button
           type="button"
           onClick={() => {

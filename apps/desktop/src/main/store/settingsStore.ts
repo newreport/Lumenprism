@@ -18,10 +18,18 @@
 import * as fs from 'node:fs'
 import * as path from 'node:path'
 import {
+  APP_THEMES,
   AUTO_READ_DEFAULT_COMIC_MS,
   AUTO_READ_DEFAULT_NOVEL_MS,
   AUTO_READ_MAX_INTERVAL_MS,
   AUTO_READ_MIN_INTERVAL_MS,
+  COMIC_BRIGHTNESS_DEFAULT,
+  COMIC_BRIGHTNESS_MAX,
+  COMIC_BRIGHTNESS_MIN,
+  COMIC_WARMTH_DEFAULT,
+  COMIC_WARMTH_MAX,
+  COMIC_WARMTH_MIN,
+  DEFAULT_ACCENT_ID,
   NOVEL_FONT_MAX,
   NOVEL_FONT_MIN,
   PAGE_TURN_ANIMATIONS,
@@ -29,9 +37,12 @@ import {
   READER_ZOOM_MIN,
   SHELF_SCALE_DEFAULT,
   clampShelfScale,
+  isAccentId,
   normalizeAutoReadInterval
 } from '@reader/core'
 import type {
+  AccentId,
+  AppTheme,
   ContinuousScope,
   CoverSizeMode,
   DirectoryLayout,
@@ -185,6 +196,16 @@ export interface AppSettings {
    * 不参与阅读器行为；非法正则由 core 的 `parseFolderName` 吞掉，不落盘错误。
    */
   folderNamePattern: string
+
+  // ── 主题（对标 HomuraReader：多主题色 / 纯黑夜间 / 跟随系统 / 漫画暖色） ──
+  /** 应用外观：light / dark / black（OLED 纯黑）/ system（跟随系统） */
+  appTheme: AppTheme
+  /** 主题色预设 id（core 的 ACCENTS） */
+  accentColor: AccentId
+  /** 漫画暖色滤镜强度 0–100；0 = 不滤镜 */
+  comicWarmth: number
+  /** 漫画亮度百分比 60–100 */
+  comicBrightness: number
 }
 
 export function defaultSettings(): AppSettings {
@@ -224,6 +245,12 @@ export function defaultSettings(): AppSettings {
     autoReadNovelIntervalMs: AUTO_READ_DEFAULT_NOVEL_MS,
     // 目录名正则：默认关闭。用户库里目录命名千差万别，硬编码一条只会误伤。
     folderNamePattern: '',
+    // 外观默认跟随系统：用户在系统里定了明暗，应用没理由另起一套。
+    appTheme: 'system',
+    accentColor: DEFAULT_ACCENT_ID,
+    // 滤镜默认全关：原图是什么样就是什么样，暖色 / 压暗是用户主动选的。
+    comicWarmth: COMIC_WARMTH_DEFAULT,
+    comicBrightness: COMIC_BRIGHTNESS_DEFAULT
   }
 }
 
@@ -384,6 +411,15 @@ export function sanitizeSettings(raw: unknown): AppSettings {
       typeof raw['folderNamePattern'] === 'string'
         ? raw['folderNamePattern'].trim().slice(0, FOLDER_NAME_PATTERN_MAX_LENGTH)
         : '',
+    appTheme: oneOf(raw['appTheme'], APP_THEMES, base.appTheme),
+    accentColor: isAccentId(raw['accentColor']) ? raw['accentColor'] : base.accentColor,
+    comicWarmth: clampNumber(raw['comicWarmth'], COMIC_WARMTH_MIN, COMIC_WARMTH_MAX, base.comicWarmth),
+    comicBrightness: clampNumber(
+      raw['comicBrightness'],
+      COMIC_BRIGHTNESS_MIN,
+      COMIC_BRIGHTNESS_MAX,
+      base.comicBrightness
+    )
   }
 }
 

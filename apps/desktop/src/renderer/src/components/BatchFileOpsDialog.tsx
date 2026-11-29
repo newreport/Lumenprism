@@ -157,14 +157,14 @@ export function BatchFileOpsDialog({
     >
       <div
         data-testid={isDelete ? 'batch-delete-dialog' : 'batch-move-dialog'}
-        className="w-full max-w-[520px] rounded-xl3 border border-white/70 bg-white/95 p-5 shadow-lift"
+        className="w-full max-w-[520px] rounded-xl3 border border-surface/70 bg-surface/95 p-5 shadow-lift"
         onPointerDown={(event) => event.stopPropagation()}
       >
         <div className="flex items-start gap-3">
           <span
             className={cn(
               'flex h-9 w-9 shrink-0 items-center justify-center rounded-xl',
-              isDelete ? 'bg-[#fff1f1] text-[#c0303a]' : 'bg-accent-soft text-accent'
+              isDelete ? 'bg-rose-soft text-rose-deep' : 'bg-accent-soft text-accent'
             )}
           >
             {isDelete ? <TrashIcon size={16} /> : <MoveIcon size={16} />}
@@ -182,12 +182,12 @@ export function BatchFileOpsDialog({
 
         {isDelete ? (
           <>
-            <div className="mt-4 rounded-xl border border-[#f3d4d4] bg-[#fff8f8] px-3.5 py-3">
-              <p className="text-[12.5px] leading-relaxed text-[#8a2f33]">
+            <div className="mt-4 rounded-xl border border-rose/25 bg-rose-soft px-3.5 py-3">
+              <p className="text-[12.5px] leading-relaxed text-rose-deep">
                 这会<strong className="font-semibold">删除磁盘上的原文件</strong>，不是只从书架移除。
                 {sourceIds.length > 1 ? ` 本批跨 ${sourceIds.length} 个挂载源，会逐本删除。` : ''}
               </p>
-              <p className="mt-1.5 text-[11px] leading-relaxed text-[#b0565a]">
+              <p className="mt-1.5 text-[11px] leading-relaxed text-rose-deep">
                 {previewTitles(books)}
               </p>
             </div>
@@ -210,7 +210,7 @@ export function BatchFileOpsDialog({
                 }}
                 inputMode="numeric"
                 placeholder="2"
-                className="mt-1.5 h-9 w-full rounded-xl border border-ink-100 bg-white px-3 text-[13px] text-ink-900 placeholder:text-ink-300 focus:border-accent/40 focus:shadow-[0_0_0_4px_rgba(0,122,255,0.08)]"
+                className="mt-1.5 h-9 w-full rounded-xl border border-ink-100 bg-surface px-3 text-[13px] text-ink-900 placeholder:text-ink-300 focus:border-accent/40 focus:shadow-[0_0_0_4px_rgb(var(--accent)_/_0.08)]"
               />
             </label>
           </>
@@ -221,7 +221,7 @@ export function BatchFileOpsDialog({
             {!sameSource ? (
               <div
                 data-testid="batch-move-cross-source"
-                className="mt-4 rounded-xl border border-[#f5dab0] bg-[#fffaf0] px-3.5 py-3 text-[12px] leading-relaxed text-[#8a5a12]"
+                className="mt-4 rounded-xl border border-amber/35 bg-amber-soft px-3.5 py-3 text-[12px] leading-relaxed text-amber-deep"
               >
                 选中了 {sourceIds.length} 个挂载源的书。批量移动只能在同一个挂载点内完成，
                 请先只勾选同一源的书。
@@ -230,7 +230,7 @@ export function BatchFileOpsDialog({
             <p className="mt-4 text-[11px] font-semibold uppercase tracking-wider text-ink-300">
               目标目录（{directories.length} 个可选）
             </p>
-            <div className="lp-hide-scrollbar mt-1.5 max-h-[220px] min-h-0 overflow-y-auto rounded-xl border border-black/[0.06] bg-white/60 p-1">
+            <div className="lp-hide-scrollbar mt-1.5 max-h-[220px] min-h-0 overflow-y-auto rounded-xl border border-ink-900/[0.06] bg-surface/60 p-1">
               {directories.map((dir, index) => (
                 <button
                   key={dir === '' ? '__root__' : dir}
@@ -241,7 +241,7 @@ export function BatchFileOpsDialog({
                     'flex w-full items-center gap-2 rounded-lg px-2.5 py-[7px] text-left transition-colors',
                     dest === dir
                       ? 'bg-accent-soft font-medium text-accent-deep'
-                      : 'text-ink-700 hover:bg-black/[0.035]'
+                      : 'text-ink-700 hover:bg-ink-900/[0.035]'
                   )}
                 >
                   <MoveIcon size={12} className="shrink-0 text-ink-300" />
@@ -261,12 +261,12 @@ export function BatchFileOpsDialog({
         {failures.length > 0 ? (
           <div
             data-testid="batch-failures"
-            className="mt-4 rounded-xl border border-[#f3d4d4] bg-[#fff8f8] px-3.5 py-3"
+            className="mt-4 rounded-xl border border-rose/25 bg-rose-soft px-3.5 py-3"
           >
-            <p className="text-[12px] font-medium text-[#8a2f33]">{summary}</p>
+            <p className="text-[12px] font-medium text-rose-deep">{summary}</p>
             <div className="lp-hide-scrollbar mt-1.5 max-h-[120px] overflow-y-auto">
               {failures.map((item) => (
-                <p key={item.bookId} className="truncate text-[11px] leading-relaxed text-[#b0565a]">
+                <p key={item.bookId} className="truncate text-[11px] leading-relaxed text-rose-deep">
                   {item.title}：{item.message}
                 </p>
               ))}

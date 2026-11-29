@@ -97,7 +97,7 @@ export function CacheSection(): JSX.Element {
         <h2 className="px-1 text-[11px] font-semibold uppercase tracking-[0.12em] text-ink-300">
           缓存
         </h2>
-        <div className="mt-2 animate-pulse rounded-xl2 border border-white/70 bg-white/70 p-5 shadow-card">
+        <div className="mt-2 animate-pulse rounded-xl2 border border-surface/70 bg-surface/70 p-5 shadow-card">
           <div className="h-3 w-20 rounded-full bg-paper-200" />
           <div className="mt-3 h-6 w-full rounded-lg bg-paper-100" />
           <div className="mt-2 h-3 w-2/5 rounded-full bg-paper-100" />
@@ -115,7 +115,7 @@ export function CacheSection(): JSX.Element {
         </span>
       </div>
 
-      <div className="mt-2 rounded-xl2 border border-white/70 bg-white/70 p-5 shadow-card backdrop-blur-sm">
+      <div className="mt-2 rounded-xl2 border border-surface/70 bg-surface/70 p-5 shadow-card backdrop-blur-sm">
         {info === null ? (
           <p className="text-[12.5px] text-ink-400">缓存信息读取失败。</p>
         ) : (
@@ -164,7 +164,7 @@ export function CacheSection(): JSX.Element {
                 type="button"
                 onClick={() => void handleChoose()}
                 disabled={busy !== null}
-                className="flex h-8 items-center gap-1.5 rounded-full border border-black/[0.06] bg-white/80 px-3 text-[12px] font-medium text-ink-700 transition-colors hover:bg-paper-100 disabled:cursor-not-allowed disabled:opacity-50"
+                className="flex h-8 items-center gap-1.5 rounded-full border border-ink-900/[0.06] bg-surface/80 px-3 text-[12px] font-medium text-ink-700 transition-colors hover:bg-paper-100 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <FolderIcon size={13} />
                 {busy === 'move' ? '搬迁中…' : '更换位置'}
@@ -174,7 +174,7 @@ export function CacheSection(): JSX.Element {
                 type="button"
                 onClick={() => setConfirmClear(true)}
                 disabled={busy !== null}
-                className="flex h-8 items-center gap-1.5 rounded-full border border-black/[0.06] bg-white/80 px-3 text-[12px] font-medium text-ink-500 transition-colors hover:bg-[#fff1f1] hover:text-[#c0303a] disabled:cursor-not-allowed disabled:opacity-50"
+                className="flex h-8 items-center gap-1.5 rounded-full border border-ink-900/[0.06] bg-surface/80 px-3 text-[12px] font-medium text-ink-500 transition-colors hover:bg-rose-soft hover:text-rose-deep disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <TrashIcon size={13} />
                 清理缓存
@@ -186,7 +186,7 @@ export function CacheSection(): JSX.Element {
                 disabled={busy !== null}
                 title="刷新占用"
                 aria-label="刷新缓存占用"
-                className="flex h-8 w-8 items-center justify-center rounded-full border border-black/[0.06] bg-white/80 text-ink-400 transition-colors hover:bg-paper-100 hover:text-ink-700 disabled:opacity-50"
+                className="flex h-8 w-8 items-center justify-center rounded-full border border-ink-900/[0.06] bg-surface/80 text-ink-400 transition-colors hover:bg-paper-100 hover:text-ink-700 disabled:opacity-50"
               >
                 <RefreshIcon size={13} />
               </button>
@@ -217,7 +217,7 @@ export function CacheSection(): JSX.Element {
               exit={{ opacity: 0, y: 6, scale: 0.98 }}
               transition={{ duration: 0.28, ease: EASE }}
               onClick={(event) => event.stopPropagation()}
-              className="w-full max-w-[360px] rounded-xl3 border border-white/70 bg-white/95 p-5 shadow-lift backdrop-blur-xl"
+              className="w-full max-w-[360px] rounded-xl3 border border-surface/70 bg-surface/95 p-5 shadow-lift backdrop-blur-xl"
             >
               <h3 className="text-[16px] font-semibold tracking-tight text-ink-900">清空缓存？</h3>
               <p className="mt-2 text-[12.5px] leading-relaxed text-ink-500">
@@ -259,7 +259,7 @@ export function CacheSection(): JSX.Element {
               exit={{ opacity: 0, y: 6, scale: 0.98 }}
               transition={{ duration: 0.28, ease: EASE }}
               onClick={(event) => event.stopPropagation()}
-              className="w-full max-w-[380px] rounded-xl3 border border-white/70 bg-white/95 p-5 shadow-lift backdrop-blur-xl"
+              className="w-full max-w-[380px] rounded-xl3 border border-surface/70 bg-surface/95 p-5 shadow-lift backdrop-blur-xl"
             >
               <h3 className="flex items-center gap-2 text-[16px] font-semibold tracking-tight text-ink-900">
                 {pendingMove.ok ? (
