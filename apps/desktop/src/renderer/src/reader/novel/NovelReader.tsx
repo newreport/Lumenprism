@@ -229,7 +229,7 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
    */
   const theme = useAppStore((state) => state.novelTheme)
   const storeFontSize = useAppStore((state) => state.novelFontSize)
-  const novelDirection = useAppStore((state) => state.novelDirection)
+  const storeDirection = useAppStore((state) => state.novelDirection)
   const updateSettings = useAppStore((state) => state.updateSettings)
   const pushToast = useAppStore((state) => state.pushToast)
 
@@ -304,6 +304,8 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
   const [layout, setLayout] = useState<NovelLayoutPrefs>(() => loadNovelLayout(book.id))
   /** 每本书的字号覆盖；未设置时沿用全局默认。 */
   const fontSize = layout.fontSize ?? storeFontSize
+  /** 每本书的阅读方向覆盖；未设置时沿用全局默认。 */
+  const novelDirection = layout.direction ?? storeDirection
   const applyLayout = useCallback(
     (patch: Partial<NovelLayoutPrefs>) => {
       setLayout((prev) => {
@@ -1886,6 +1888,12 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
           setTocOpen(false)
           return
         }
+        // HomuraReader 的逐层退出：抽屉都关了之后，先唤出工具栏，再按一次才退出阅读
+        if (!chromeVisible) {
+          event.preventDefault()
+          bumpChrome()
+          return
+        }
         event.preventDefault()
         exit()
         return
@@ -1972,9 +1980,9 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
       if (flowRef.current === 'paged' && next !== novelDirection) {
         pagedPreserveRef.current = pagedPageRef.current
       }
-      updateSettings({ novelDirection: next })
+      applyLayout({ direction: next })
     },
-    [novelDirection, updateSettings]
+    [applyLayout, novelDirection, updateSettings]
   )
 
   const applyTextAlign = useCallback((next: NovelTextAlign) => {

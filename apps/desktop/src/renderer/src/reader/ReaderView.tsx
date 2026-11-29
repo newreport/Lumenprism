@@ -188,11 +188,14 @@ function ReaderShell({
    * 放 localStorage 而不是全局 settings：这是「这本漫画怎么看」的阅读偏好，
    * 与小说设置、以及同页的其他漫画设置互不覆盖（用户要求小说/漫画设置隔离）。
    */
-  const [comicSpread, setComicSpread] = useState<ComicSpread>(loadComicSpread)
-  const applyComicSpread = useCallback((next: ComicSpread) => {
-    setComicSpread(next)
-    saveComicSpread(next)
-  }, [])
+  const [comicSpread, setComicSpread] = useState<ComicSpread>(() => loadComicSpread(book.id))
+  const applyComicSpread = useCallback(
+    (next: ComicSpread) => {
+      setComicSpread(next)
+      saveComicSpread(next, book.id)
+    },
+    [book.id]
+  )
   /**
    * 双页漫画的「首页单排」：封面单独一屏，避免封面被右页顶掉一半。
    * 按书保存，只影响横向翻页的双页模式。

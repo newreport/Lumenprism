@@ -6,7 +6,7 @@
  * 这些偏好不需要主进程做校验 / 迁移，所以仍然留在 localStorage；
  * 字号、主题、阅读方向这类跨端语义更强的设置走 settings.json。
  */
-import type { PageTurnAnimation } from '@reader/core'
+import type { NovelDirection, PageTurnAnimation } from '@reader/core'
 import { clampNovelFontSize, NOVEL_FONT_MAX, NOVEL_FONT_MIN } from '@reader/core'
 import type { NovelTextAlign, NovelVerticalAlign } from '../novel/novelTheme'
 
@@ -151,6 +151,8 @@ export interface NovelLayoutPrefs {
    * null 表示沿用设置页的全局字号（旧书升级后仍走全局默认）。
    */
   fontSize: number | null
+  /** 本书阅读方向；null 表示沿用设置页的全局方向。 */
+  direction: NovelDirection | null
 }
 
 export const DEFAULT_NOVEL_LAYOUT: NovelLayoutPrefs = {
@@ -158,7 +160,8 @@ export const DEFAULT_NOVEL_LAYOUT: NovelLayoutPrefs = {
   lineSpacing: 'normal',
   pageMargin: 'normal',
   spread: 'single',
-  fontSize: null
+  fontSize: null,
+  direction: null
 }
 
 const NOVEL_LAYOUT_PREFIX = 'lumenprism.novel.layout.'
@@ -203,6 +206,12 @@ export function loadNovelLayout(bookId: string): NovelLayoutPrefs {
         parsed.fontSize >= NOVEL_FONT_MIN &&
         parsed.fontSize <= NOVEL_FONT_MAX
           ? clampNovelFontSize(parsed.fontSize)
+          : null,
+      direction:
+        parsed.direction === 'ltr' ||
+        parsed.direction === 'rtl' ||
+        parsed.direction === 'vertical'
+          ? parsed.direction
           : null
     }
   } catch {
@@ -258,12 +267,13 @@ function write(key: string, value: string): void {
   }
 }
 
-export function loadComicSpread(): ComicSpread {
-  return read(COMIC_SPREAD_KEY) === 'double' ? 'double' : 'single'
+export function loadComicSpread(bookId?: string): ComicSpread {
+  const scoped = bookId === undefined ? null : read(`${COMIC_SPREAD_KEY}.${bookId}`)
+  return (scoped ?? read(COMIC_SPREAD_KEY)) === 'double' ? 'double' : 'single'
 }
 
-export function saveComicSpread(value: ComicSpread): void {
-  write(COMIC_SPREAD_KEY, value)
+export function saveComicSpread(value: ComicSpread, bookId?: string): void {
+  write(bookId === undefined ? COMIC_SPREAD_KEY : `${COMIC_SPREAD_KEY}.${bookId}`, value)
 }
 
 /** 双页中缝，-40–40px；负值表示两页重叠，存整数。 */
