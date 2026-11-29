@@ -15,6 +15,7 @@
     "@marsaud/smb2": "^0.18.0",
     "@reader/core": "*",
     "basic-ftp": "^6.2.6",
+    "better-sqlite3": "^12.11.1",
     "webdav": "^5.11.0"
   },
   "devDependencies": {

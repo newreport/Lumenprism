@@ -2,7 +2,7 @@
  * 独立复核脚本：四期扫描语义（schema v3）的真实验收。
  *
  * 验证点（对应用户需求）：
- *  1. 目录分组：G:\sync\benzi 下顶层目录成为 groupPath，书架可按「巨乳 / 待归档 / …」分组显示
+ *  1. 目录分组：本地书库下顶层目录成为 groupPath，书架可按「连载 / 短篇 / …」分组显示
  *  2. 目录型漫画：文件夹里只有图片才算漫画，页数 = 图片数，大小 = 图片字节和
  *  3. EPUB 漫画：vol.moe 风格的图片型 EPUB 判为 comic，spine 顺序出页可翻
  *  4. 标签 / 作者 / 系列字段随扫描落库，meta 覆盖表在重扫时不被冲掉
@@ -74,11 +74,19 @@ const getProvider = (source: { uri: string }): ReturnType<typeof createLocalProv
 }
 
 const store = new LibraryStore(ROOT)
+/**
+ * 目录名正则（模拟 settings.folderNamePattern）。
+ *
+ * 只在 xs 扫描时打开：真实目录名就是 `[完结][作者]书名` 的形态，
+ * 用它验证「扫描器 → parseFolderName → BookItem」这条线真的通了。
+ */
+let folderNamePattern = ''
 const scanner = new Scanner({
   store,
   getProvider,
   coverService: coverStub as never,
-  emit: () => undefined
+  emit: () => undefined,
+  getFolderNamePattern: () => folderNamePattern
 })
 
 async function scanRoot(label: string, absolute: string): Promise<void> {
@@ -105,9 +113,33 @@ async function main(): Promise<void> {
   // ── 1) 真实目录扫描 ───────────────────────────────────────────────
   await scanRoot('benzi', 'G:\\sync\\benzi')
   await scanRoot('mh', 'G:\\sync\\mh')
+  folderNamePattern =
+    '^\\[(?<status>[^\\]]+)\\](?:\\[(?<author1>[^\\]]+)\\])?(?:\\[(?<author2>[^\\]]+)\\])?(?:\\[(?<author3>[^\\]]+)\\])?\\s*(?<title>.+)$'
   await scanRoot('xs', 'G:\\sync\\xs')
+  folderNamePattern = ''
 
   const books = store.listBooks()
+
+  /*
+   * 目录名正则 → 扫描结果 的端到端断言。
+   *
+   * 期望来自 xs 里真实存在的目录：
+   *   `[完结][十本スイ][すまき俊悟]金色文字使 被四名勇者波及的独特外挂`
+   * 书名不覆盖每卷自己的文件名（同目录 13 本），但 series / status / author 要落上。
+   */
+  const parsedCollectionBooks = books.filter(
+    (book) =>
+      book.sourceId === sourceIdFor('local', 'G:\\sync\\xs') &&
+      book.series === '金色文字使 被四名勇者波及的独特外挂'
+  )
+  check(
+    '目录名正则：解析出 status / 多作者 / 合集名',
+    parsedCollectionBooks.length > 0 &&
+      parsedCollectionBooks.every(
+        (book) => book.status === '完结' && book.author === '十本スイ / すまき俊悟'
+      ),
+    `${parsedCollectionBooks.length} 本；样例=${parsedCollectionBooks[0] === undefined ? 'none' : `${parsedCollectionBooks[0].title} | ${parsedCollectionBooks[0].status} | ${parsedCollectionBooks[0].author}`}`
+  )
   // ★ 版本号从源码读，不写死 —— 升 schema 时这条断言不该跟着改
   //   （写死的话每次升版本都会红一轮，人会习惯性改断言，那就失去了断言的意义）
   const expectedVersion = readSnapshotVersionFromSource()
@@ -236,6 +268,64 @@ async function main(): Promise<void> {
     }
     check('落盘 books 不含 progress', raw.books.every((book) => !('progress' in book)))
   }
+
+  // ── 7) 远程边界：0 字节占位 & 目录全列失败不盖章 ─────────────────
+  /*
+   * 这两条都来自真实 NAS 故障：
+   *  ① 共享里 575/581 个文件是 0 字节占位，旧逻辑会去读中央目录，最后报「损坏」；
+   *  ② SMB 协商被对端 reset 时，根目录一次都没列出来，旧逻辑仍把 classifierVersion
+   *     写成最新，导致下次启动再也不重扫，书架永远卡在 unknown。
+   */
+  const edgeRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'lp-scan-edge-'))
+  const emptyZip = path.join(edgeRoot, 'empty.zip')
+  fs.writeFileSync(emptyZip, '')
+  const edgeSourceId = sourceIdFor('local', edgeRoot)
+  store.addSource({
+    id: edgeSourceId,
+    kind: 'local',
+    label: 'empty',
+    uri: edgeRoot,
+    createdAt: Date.now()
+  })
+  await scanner.scan(edgeSourceId)
+  const emptyBook = store.listBooks().find((book) => book.sourceId === edgeSourceId)
+  check(
+    '0 字节文件直接判未同步，不再报「损坏」',
+    emptyBook !== undefined &&
+      emptyBook.format === 'unknown' &&
+      emptyBook.kind === 'unsupported' &&
+      (emptyBook.evidence[0] ?? '').includes('0 字节'),
+    emptyBook === undefined ? '没有落库' : `${emptyBook.format}/${emptyBook.kind} ${emptyBook.evidence[0] ?? ''}`
+  )
+
+  const failStore = new LibraryStore(fs.mkdtempSync(path.join(os.tmpdir(), 'lp-scan-fail-')))
+  const failSourceId = 'fail-source'
+  failStore.addSource({
+    id: failSourceId,
+    kind: 'smb',
+    label: 'fail',
+    uri: 'smb://192.168.1.x/share',
+    createdAt: Date.now()
+  })
+  const beforeVersion = failStore.getSource(failSourceId)?.classifierVersion ?? null
+  const failingScanner = new Scanner({
+    store: failStore,
+    getProvider: (() => ({
+      list: async () => {
+        throw new Error('read ECONNRESET')
+      }
+    })) as never,
+    coverService: coverStub as never,
+    emit: () => undefined,
+    getFolderNamePattern: () => ''
+  })
+  const failResult = await failingScanner.scan(failSourceId)
+  check(
+    '目录一次都没列出来时不推进 classifierVersion（下次启动还能重扫）',
+    (failStore.getSource(failSourceId)?.classifierVersion ?? null) === beforeVersion &&
+      failResult.warnings.some((warning) => warning.includes('不更新分类器版本')),
+    `version=${String(failStore.getSource(failSourceId)?.classifierVersion)} warnings=${failResult.warnings.join(' | ')}`
+  )
 
   console.log(`TEMP ${ROOT}`)
   if (failed > 0) {

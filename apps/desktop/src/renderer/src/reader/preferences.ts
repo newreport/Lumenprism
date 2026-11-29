@@ -14,6 +14,7 @@ export type NovelFlow = 'scroll' | 'paged'
 
 const COMIC_SPREAD_KEY = 'lumenprism.comic.spread'
 const COMIC_SPREAD_GAP_KEY = 'lumenprism.comic.spreadGap'
+const COMIC_PAGE_GAP_KEY = 'lumenprism.comic.pageGap'
 const NOVEL_FLOW_KEY = 'lumenprism.novel.flow'
 const NOVEL_PAGE_TURN_KEY = 'lumenprism.novel.pageTurn'
 const NOVEL_TEXT_ALIGN_KEY = 'lumenprism.novel.textAlign'
@@ -54,6 +55,27 @@ export function saveComicSpreadGap(value: number): void {
   const clamped = Math.min(40, Math.max(-40, Math.round(value)))
   write(COMIC_SPREAD_GAP_KEY, String(clamped))
 }
+
+/**
+ * 上下滚动模式的页间距，-40–40px。
+ *
+ * 与双页中缝共用同一套档位与控件形态；默认 8px 保持之前的视觉节奏。
+ * 负值会让相邻页轻微重叠，交给虚拟列表的绝对定位自然叠加。
+ */
+export function loadComicPageGap(): number {
+  const raw = read(COMIC_PAGE_GAP_KEY)
+  if (raw === null) return DEFAULT_COMIC_PAGE_GAP
+  const value = Number(raw)
+  if (!Number.isFinite(value)) return DEFAULT_COMIC_PAGE_GAP
+  return Math.min(40, Math.max(-40, Math.round(value)))
+}
+
+export function saveComicPageGap(value: number): void {
+  const clamped = Math.min(40, Math.max(-40, Math.round(value)))
+  write(COMIC_PAGE_GAP_KEY, String(clamped))
+}
+
+export const DEFAULT_COMIC_PAGE_GAP = 8
 
 export function loadNovelFlow(): NovelFlow {
   return read(NOVEL_FLOW_KEY) === 'paged' ? 'paged' : 'scroll'

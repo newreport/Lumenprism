@@ -1891,6 +1891,181 @@ app.whenReady().then(async () => {
     }
     check('沙箱已装载（书架有渲染内容）', typeof rendered === 'number' && rendered > 0, `${rendered} 个卡片元素`)
 
+    /*
+     * 远程挂载弹窗的「空间」与字段形态。
+     *
+     * 旧实现把 `fixed inset-0` 渲染在侧栏里，而侧栏有 backdrop-filter（创建包含块），
+     * 结果弹窗被裁成 232px 宽（用户截图里只露出左半截）。
+     * 这里直接量视口下的宽度 + 是否仍在 `<aside>` 里，并验证 WebDAV 的
+     * 「主机 + 路径」参数化地址能实时生成预览。
+     */
+    {
+      const remoteButton = await nativeEval(
+        wc,
+        `
+        const btn = document.querySelector('button[aria-label="挂载 SMB / FTP / WebDAV"]')
+        if (!btn) return 'not-found'
+        btn.click()
+        return 'clicked'
+      `
+      )
+      await waitFor(
+        wc,
+        `return !!document.querySelector('[data-testid="remote-mount-dialog"]')`,
+        (value) => value === true,
+        8000
+      )
+      const mountDialog = parseJson(
+        await nativeEval(
+          wc,
+          `
+          const dialog = document.querySelector('[data-testid="remote-mount-dialog"]')
+          const overlay = document.querySelector('[data-testid="remote-mount-overlay"]')
+          const rect = dialog ? dialog.getBoundingClientRect() : null
+          return JSON.stringify({
+            width: rect ? Math.round(rect.width) : 0,
+            inAside: dialog ? !!dialog.closest('aside') : true,
+            overlayInBody: overlay ? overlay.parentElement === document.body : false,
+            hasHost: !!document.querySelector('[data-testid="remote-host"]'),
+            hasShare: !!document.querySelector('[data-testid="remote-share"]'),
+            hasPath: !!document.querySelector('[data-testid="remote-path"]'),
+            hasTest: !!document.querySelector('[data-testid="remote-test"]'),
+            hasWindowsIdentity: !!document.querySelector('[data-testid="remote-windows-identity"]'),
+            windowsIdentityChecked: !!document.querySelector('[data-testid="remote-windows-identity"]')?.checked,
+            usernameDisabled: !!document.querySelector('[data-testid="remote-username"]')?.disabled
+          })
+        `
+        )
+      )
+      check(
+        'REQ-26.1 远程挂载弹窗铺满视口、不再被侧栏裁成 232px',
+        remoteButton === 'clicked' &&
+          mountDialog?.width >= 520 &&
+          mountDialog?.inAside === false &&
+          mountDialog?.overlayInBody === true,
+        `${remoteButton} / ${JSON.stringify(mountDialog)}`
+      )
+      check(
+        'REQ-26.2 SMB 表单拆成地址 / 共享名 / 路径，并提供测试连接',
+        mountDialog?.hasHost === true &&
+          mountDialog?.hasShare === true &&
+          mountDialog?.hasPath === true &&
+          mountDialog?.hasTest === true,
+        JSON.stringify(mountDialog)
+      )
+      check(
+        'REQ-26.4 SMB 默认使用当前 Windows 身份，账号输入被禁用',
+        mountDialog?.hasWindowsIdentity === true &&
+          mountDialog?.windowsIdentityChecked === true &&
+          mountDialog?.usernameDisabled === true,
+        JSON.stringify(mountDialog)
+      )
+
+      const smbPathOnly = await nativeEval(
+        wc,
+        `
+          const host = document.querySelector('[data-testid="remote-host"]')
+          const path = document.querySelector('[data-testid="remote-path"]')
+          const share = document.querySelector('[data-testid="remote-share"]')
+          if (!host || !path || !share) return 'fields-missing'
+          const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set
+          setter.call(host, '192.168.1.10')
+          host.dispatchEvent(new Event('input', { bubbles: true }))
+          setter.call(path, 'sync/benzi')
+          path.dispatchEvent(new Event('input', { bubbles: true }))
+          setter.call(share, '')
+          share.dispatchEvent(new Event('input', { bubbles: true }))
+          return 'armed'
+        `
+      )
+      await sleep(250)
+      const smbPathOnlyPreview = await nativeEval(
+        wc,
+        `return document.querySelector('[data-testid="remote-preview"]')?.textContent ?? null`
+      )
+      check(
+        'REQ-26.5 SMB 共享名留空，路径第一段自动作为共享名',
+        smbPathOnly === 'armed' && smbPathOnlyPreview === 'smb://192.168.1.10/sync/benzi',
+        `${String(smbPathOnly)} / ${String(smbPathOnlyPreview)}`
+      )
+
+      const smbDuplicate = await nativeEval(
+        wc,
+        `
+          const share = document.querySelector('[data-testid="remote-share"]')
+          const path = document.querySelector('[data-testid="remote-path"]')
+          if (!share || !path) return 'fields-missing'
+          const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set
+          setter.call(share, 'sync')
+          share.dispatchEvent(new Event('input', { bubbles: true }))
+          setter.call(path, 'sync/benzi')
+          path.dispatchEvent(new Event('input', { bubbles: true }))
+          return 'armed'
+        `
+      )
+      await sleep(250)
+      const smbDuplicatePreview = await nativeEval(
+        wc,
+        `return document.querySelector('[data-testid="remote-preview"]')?.textContent ?? null`
+      )
+      check(
+        'REQ-26.6 SMB 共享名重复写进路径时只保留一次',
+        smbDuplicate === 'armed' && smbDuplicatePreview === 'smb://192.168.1.10/sync/benzi',
+        `${String(smbDuplicate)} / ${String(smbDuplicatePreview)}`
+      )
+
+      const webdavPreview = await nativeEval(
+        wc,
+        `
+          const btn = document.querySelector('[data-testid="remote-protocol-webdav"]')
+          if (!btn) return 'not-found'
+          btn.click()
+          const host = document.querySelector('[data-testid="remote-host"]')
+          const path = document.querySelector('[data-testid="remote-path"]')
+          if (!host || !path) return 'fields-missing'
+          const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set
+          setter.call(host, 'dav.local')
+          host.dispatchEvent(new Event('input', { bubbles: true }))
+          setter.call(path, 'remote.php/dav/files/用户/漫画')
+          path.dispatchEvent(new Event('input', { bubbles: true }))
+          return 'armed'
+        `
+      )
+      await sleep(250)
+      const previewText = await nativeEval(
+        wc,
+        `
+        const preview = document.querySelector('[data-testid="remote-preview"]')
+        const share = document.querySelector('[data-testid="remote-share"]')
+        return JSON.stringify({
+          preview: preview ? preview.textContent : null,
+          shareHidden: !share
+        })
+      `
+      )
+      const previewState = parseJson(previewText)
+      check(
+        'REQ-26.3 WebDAV 只填主机 + 路径即可生成规范地址（共享名隐藏）',
+        webdavPreview === 'armed' &&
+          previewState?.shareHidden === true &&
+          typeof previewState?.preview === 'string' &&
+          previewState.preview.startsWith('http://dav.local/remote.php/dav/files/'),
+        `${String(webdavPreview)} / ${String(previewText)}`
+      )
+
+      await nativeEval(
+        wc,
+        `
+        const dialog = document.querySelector('[data-testid="remote-mount-dialog"]')
+        if (!dialog) return 'not-found'
+        const cancel = [...dialog.querySelectorAll('button')].find((node) => (node.textContent || '').trim() === '取消')
+        if (cancel) cancel.click()
+        return 'closed'
+      `
+      )
+      await sleep(250)
+    }
+
     const expectedBooks = manifest === null ? null : manifest.totals.count
 
     // ── 平铺视图：书卡数 = fixture 总书数 ────────────────────────────
@@ -1999,48 +2174,50 @@ app.whenReady().then(async () => {
       '上面按 manifest 的**递归**口径对照（含子目录）。若实现改回直接口径，期望值要换成 directCount/directLabel —— manifest 两个都存了'
     )
 
-    // REQ-20.1（推翻旧 REQ-02.7）：文件夹卡现在**会**渲染组内漫画的随机封面。
+    // REQ-20.1（2026-11-22 口径更新）：文件夹卡**漫画与小说**都可渲染组内随机封面。
     // 断言口径：
-    //   ① 每个文件夹卡的 <img> 数 ∈ [0, 3]（0 = 组内无可出图漫画 ⇒ 纯图标卡）；
-    //   ② 带图的卡上，img 数量必须等于它声明的 data-lp-folder-cover 数量；
-    //   ③ 封面来源必须**是漫画**（data-lp-folder-cover-kind="comic"）——
-    //      「组内无漫画就无图」是用户原话，不许退化显示小说封面。
-    // 旧断言是「img 数为 0」，现在改成「等于期望张数」而不是「等于 0」。
+    //   ① 每张文件夹卡的封面节点数 ∈ [0, 3]（0 = 组内无书 ⇒ 纯图标卡）；
+    //   ② 封面节点数必须等于它声明的 data-count；
+    //   ③ 来源只允许 comic / novel（unsupported 不进候选池）；
+    //   ④ 小说没有可抽封面（TXT）时用渐变首字占位，不能退回纯图标卡。
     //
     // ★ 渲染层必须提供的 DOM 钩子（契约）：
     //   [data-testid="folder-card"][data-dir="<相对路径>"]
-    //   卡内每张小封面：<img data-lp-folder-cover="<bookId>" data-lp-folder-cover-kind="comic|novel">
-    //   组内无漫画 ⇒ 卡内**不渲染任何 <img>**（连 data-lp-folder-cover 都没有）
+    //   卡内每张封面：img 或 div，都带 data-lp-folder-cover="<bookId>"
+    //   与 data-lp-folder-cover-kind="comic|novel"
     const folderCoverInfo = await nativeEval(
       wc,
       `
       const cards = [...document.querySelectorAll('[data-testid="folder-card"]')]
       return cards.map((card) => ({
         dir: card.getAttribute('data-dir'),
+        covers: card.querySelectorAll('[data-lp-folder-cover]').length,
+        declared: card.querySelector('[data-testid="folder-covers"]')?.getAttribute('data-count') ?? null,
         imgs: card.querySelectorAll('img').length,
-        hooks: card.querySelectorAll('[data-lp-folder-cover]').length,
         kinds: [...card.querySelectorAll('[data-lp-folder-cover]')]
           .map((el) => el.getAttribute('data-lp-folder-cover-kind'))
       }))
     `
     )
     const folderCoverCards = Array.isArray(folderCoverInfo) ? folderCoverInfo : []
-    const folderImgTotal = folderCoverCards.reduce((total, c) => total + (c.imgs || 0), 0)
-    const folderImgWithinLimit = folderCoverCards.every((c) => c.imgs >= 0 && c.imgs <= 3)
-    const folderImgMatchesHook = folderCoverCards.every((c) => c.imgs === c.hooks)
-    const folderOnlyComic = folderCoverCards.every((c) =>
-      (c.kinds || []).every((k) => k === 'comic' || k === null || k === undefined)
+    const folderCoverTotal = folderCoverCards.reduce((total, c) => total + (c.covers || 0), 0)
+    const folderCoverWithinLimit = folderCoverCards.every((c) => c.covers >= 0 && c.covers <= 3)
+    const folderCoverMatchesCount = folderCoverCards.every(
+      (c) => c.covers === 0 ? c.declared === null || Number(c.declared) === 0 : Number(c.declared) === c.covers
+    )
+    const folderKindsAllowed = folderCoverCards.every((c) =>
+      (c.kinds || []).every((k) => k === 'comic' || k === 'novel')
     )
     check(
-      'REQ-20.1 文件夹卡封面数 ∈ [0,3]，且与 data-lp-folder-cover 钩子数一致',
-      folderCoverCards.length > 0 && folderImgWithinLimit && folderImgMatchesHook,
-      `${folderCoverCards.length} 张文件夹卡 / 共 ${folderImgTotal} 个 img / 钩子匹配=${folderImgMatchesHook}`
+      'REQ-20.1 文件夹卡封面数 ∈ [0,3]，且与 data-count 一致',
+      folderCoverCards.length > 0 && folderCoverWithinLimit && folderCoverMatchesCount,
+      `${folderCoverCards.length} 张文件夹卡 / 共 ${folderCoverTotal} 个封面 / 计数匹配=${folderCoverMatchesCount}`
     )
     check(
-      'REQ-20.1 文件夹卡封面只来自「漫画」（不退化显示小说封面）',
-      folderOnlyComic,
+      'REQ-20.1 文件夹卡封面只来自漫画或小说（不支持的内容不进候选）',
+      folderKindsAllowed,
       folderCoverCards
-        .filter((c) => c.imgs > 0)
+        .filter((c) => c.covers > 0)
         .map((c) => `${c.dir}:${(c.kinds || []).join(',')}`)
         .join(' | ')
     )
@@ -2053,9 +2230,9 @@ app.whenReady().then(async () => {
       await nativeEval(
         wc,
         `
-        const imgs = [...document.querySelectorAll('img[data-lp-folder-cover]')]
-        return JSON.stringify(imgs.map((img) => {
-          const rect = img.getBoundingClientRect()
+        const nodes = [...document.querySelectorAll('[data-lp-folder-cover]')]
+        return JSON.stringify(nodes.map((node) => {
+          const rect = node.getBoundingClientRect()
           return { w: Math.round(rect.width), h: Math.round(rect.height) }
         }))
       `
@@ -2072,11 +2249,10 @@ app.whenReady().then(async () => {
     /*
      * ★ 上面两条在「全是 0 张图」时**天然通过** —— 那是假绿。
      *
-     * 判据必须两侧都有：既要有卡真的出了图（证明功能在），
-     * 又要有卡确实没出图（证明「组内无漫画就无图」没退化成「有小说就画小说」）。
-     * fixture 里天然凑齐了两侧：
-     *   · `少年漫`（2 漫画 + 1 小说）⇒ 有漫画 ⇒ 应出图（≤3 张）；
-     *   · `长篇`（只有 1 本小说）    ⇒ 无漫画 ⇒ 必须 0 张图。
+     * 判据必须两侧都有：
+     *   · `少年漫`（2 漫画 + 1 小说）⇒ 应出封面；
+     *   · `长篇`（只有 1 本小说）⇒ **也要出封面**（2026-11-22 用户要求小说目录
+     *     同样有封面；TXT 没有可抽资源时走渐变首字占位）。
      * 期望值来自 `manifest.books[].coverable`（qa6-prepare 独立算的）。
      */
     const coverableDirs = new Set(
@@ -2084,7 +2260,7 @@ app.whenReady().then(async () => {
         .filter((book) => book.coverable === true)
         .map((book) => book.relPath.includes('/') ? book.relPath.slice(0, book.relPath.lastIndexOf('/')) : '')
     )
-    const dirsWithCovers = folderCoverCards.filter((c) => (c.imgs || 0) > 0).map((c) => c.dir)
+    const dirsWithCovers = folderCoverCards.filter((c) => (c.covers || 0) > 0).map((c) => c.dir)
     check(
       'REQ-20.1 ★ 组内有漫画的文件夹卡真的出了封面（不是全 0 张的假绿）',
       dirsWithCovers.length > 0 && dirsWithCovers.some((dir) => coverableDirs.has(dir)),
@@ -2092,9 +2268,9 @@ app.whenReady().then(async () => {
     )
     const novelOnlyCard = folderCoverCards.find((c) => c.dir === '长篇')
     check(
-      'REQ-20.1 ★ 组内只有小说（「长篇」）⇒ 一个封面都不出（无图可退化为小说封面）',
-      novelOnlyCard !== undefined && (novelOnlyCard.imgs || 0) === 0,
-      novelOnlyCard === undefined ? '没找到「长篇」卡' : `img 数=${String(novelOnlyCard.imgs)}`
+      'REQ-20.1 ★ 组内只有小说（「长篇」）⇒ 也要出封面（可抽则真图，否则文字占位）',
+      novelOnlyCard !== undefined && (novelOnlyCard.covers || 0) > 0,
+      novelOnlyCard === undefined ? '没找到「长篇」卡' : `封面数=${String(novelOnlyCard.covers)}`
     )
 
     // ── 面包屑旁的总计（`dir-summary`）：也走 data-*，不解析文案 ────────
@@ -2846,6 +3022,7 @@ app.whenReady().then(async () => {
         menuActions !== null &&
         Array.isArray(menuActions.actions) &&
         menuActions.actions.includes('edit-info') &&
+        menuActions.actions.includes('copy-title') &&
         menuActions.actions.includes('delete'),
       `${rowMenu} / 菜单可见=${String(menuVisible)} / 动作集=${JSON.stringify(menuActions === null ? null : menuActions.actions)}`
     )
@@ -3837,6 +4014,88 @@ app.whenReady().then(async () => {
         `纵向=${String(scrollPath)} 横向=${String(pagerPath)}`
       )
 
+      /*
+       * REQ-06.15：上下滚动模式的页间距。
+       * 只认两个原始量：滑块写进 `data-lp-page-gap` 的值，
+       * 以及第一页虚拟项 `data-page-height` 随间距变化的差值。
+       * 差值必须等于滑块的增量（8 → 40 应 +32px），证明间距真的进了虚拟列表，
+       * 而不是只改了个数字没影响布局。
+       */
+      {
+        const beforeGap = parseJson(
+          await nativeEval(
+            wc,
+            `
+            const root = document.querySelector('[data-lp-comic-scroll]')
+            const first = document.querySelector('[data-lp-comic-scroll] [data-lp-comic-page-index="0"]')
+            const inner = first ? first.firstElementChild : null
+            const itemBox = first ? first.getBoundingClientRect() : null
+            const innerBox = inner ? inner.getBoundingClientRect() : null
+            return JSON.stringify({
+              gap: root ? root.getAttribute('data-lp-page-gap') : null,
+              itemHeight: itemBox ? Math.round(itemBox.height) : null,
+              imageHeight: innerBox ? Math.round(innerBox.height) : null,
+              visualGap: itemBox && innerBox ? Math.round(itemBox.height - innerBox.height) : null,
+              hasControl: !!document.querySelector('[data-testid="comic-page-gap"] input[type="range"]')
+            })
+          `
+          )
+        )
+        const setPageGap = await nativeEval(
+          wc,
+          `
+          const input = document.querySelector('[data-testid="comic-page-gap"] input[type="range"]')
+          if (!input) return 'not-found'
+          const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set
+          setter.call(input, '40')
+          input.dispatchEvent(new Event('input', { bubbles: true }))
+          return input.getAttribute('min')
+        `
+        )
+        await sleep(350)
+        const afterGap = parseJson(
+          await nativeEval(
+            wc,
+            `
+            const root = document.querySelector('[data-lp-comic-scroll]')
+            const first = document.querySelector('[data-lp-comic-scroll] [data-lp-comic-page-index="0"]')
+            const inner = first ? first.firstElementChild : null
+            const itemBox = first ? first.getBoundingClientRect() : null
+            const innerBox = inner ? inner.getBoundingClientRect() : null
+            return JSON.stringify({
+              gap: root ? root.getAttribute('data-lp-page-gap') : null,
+              itemHeight: itemBox ? Math.round(itemBox.height) : null,
+              imageHeight: innerBox ? Math.round(innerBox.height) : null,
+              visualGap: itemBox && innerBox ? Math.round(itemBox.height - innerBox.height) : null
+            })
+          `
+          )
+        )
+        check(
+          'REQ-06.15 ★ 上下滚动页间距可调，且页项留白真实变化（8px → 40px）',
+          beforeGap?.hasControl === true &&
+            setPageGap === '-40' &&
+            beforeGap?.gap === '8' &&
+            beforeGap?.visualGap === 8 &&
+            afterGap?.gap === '40' &&
+            afterGap?.visualGap === 40,
+          `${String(setPageGap)} / before=${JSON.stringify(beforeGap)} after=${JSON.stringify(afterGap)}`
+        )
+        // 复位到默认 8px，避免影响后续自动阅读的速度采样
+        await nativeEval(
+          wc,
+          `
+          const input = document.querySelector('[data-testid="comic-page-gap"] input[type="range"]')
+          if (!input) return 'not-found'
+          const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set
+          setter.call(input, '8')
+          input.dispatchEvent(new Event('input', { bubbles: true }))
+          return 'reset'
+        `
+        )
+        await sleep(250)
+      }
+
       // ── H · 自动阅读（REQ-21）──────────────────────────────────
       //
       // 场景：漫画阅读器打开自动阅读 → 等待 → 页码自动 +1。
@@ -4235,13 +4494,15 @@ app.whenReady().then(async () => {
           const root = document.querySelector('[data-testid="comic-spread-gap"]')
           const spreads = [...document.querySelectorAll('[data-lp-comic-pager] [data-spread="true"]')]
           const spread = spreads.find((slot) => slot.querySelectorAll('img').length === 2)
-          const imgs = spread ? [...spread.querySelectorAll('img')] : []
-          const a = imgs[0] ? imgs[0].getBoundingClientRect() : null
-          const b = imgs[1] ? imgs[1].getBoundingClientRect() : null
+          const halves = spread
+            ? [...spread.querySelectorAll('[data-lp-spread-half]')]
+            : []
+          const a = halves[0] ? halves[0].getBoundingClientRect() : null
+          const b = halves[1] ? halves[1].getBoundingClientRect() : null
           return JSON.stringify({
             gap: root ? root.getAttribute('data-gap') : null,
             computed: spread ? getComputedStyle(spread.firstElementChild).gap : null,
-            marginLeft: imgs[1] ? getComputedStyle(imgs[1]).marginLeft : null,
+            marginLeft: halves[1] ? getComputedStyle(halves[1]).marginLeft : null,
             overlap: a && b ? Math.round(a.right - b.left) : null
           })
         `
@@ -4250,7 +4511,7 @@ app.whenReady().then(async () => {
       check(
         'REQ-06.14b 双页中缝可调到 12px（最小值 -40，正值为间隙）',
         gapApplied === '-40' && gapState?.gap === '12' &&
-          gapState.marginLeft === '12px' && gapState.overlap === -12,
+          gapState.computed === '12px' && gapState.overlap === -12,
         `${String(gapApplied)} / ${JSON.stringify(gapState)}`
       )
       const negativeGapSet = await nativeEval(
@@ -4271,13 +4532,15 @@ app.whenReady().then(async () => {
           `
           const spreads = [...document.querySelectorAll('[data-lp-comic-pager] [data-spread="true"]')]
           const spread = spreads.find((slot) => slot.querySelectorAll('img').length === 2)
-          const imgs = spread ? [...spread.querySelectorAll('img')] : []
-          const a = imgs[0] ? imgs[0].getBoundingClientRect() : null
-          const b = imgs[1] ? imgs[1].getBoundingClientRect() : null
+          const halves = spread
+            ? [...spread.querySelectorAll('[data-lp-spread-half]')]
+            : []
+          const a = halves[0] ? halves[0].getBoundingClientRect() : null
+          const b = halves[1] ? halves[1].getBoundingClientRect() : null
           const root = document.querySelector('[data-testid="comic-spread-gap"]')
           return JSON.stringify({
             gap: root ? root.getAttribute('data-gap') : null,
-            marginLeft: imgs[1] ? getComputedStyle(imgs[1]).marginLeft : null,
+            marginLeft: halves[1] ? getComputedStyle(halves[1]).marginLeft : null,
             overlap: a && b ? Math.round(a.right - b.left) : null
           })
         `
@@ -4304,6 +4567,48 @@ app.whenReady().then(async () => {
       `
       )
       await sleep(250)
+      /*
+       * REQ-06.14d：中缝 0 时两页必须真的贴在中线，且各自只占半屏。
+       * 不能只看「两张图都渲染了」——`object-contain` 在半屏槽里居中时，
+       * 图比槽窄就会在中间留下黑边，这正是用户报的问题。
+       */
+      const zeroGap = parseJson(
+        await nativeEval(
+          wc,
+          `
+          const spreads = [...document.querySelectorAll('[data-lp-comic-pager] [data-spread="true"]')]
+          const spread = spreads.find((slot) => slot.querySelectorAll('img').length === 2)
+          if (!spread) return JSON.stringify({ found: false })
+          const slot = spread.getBoundingClientRect()
+          const halves = [...spread.querySelectorAll('[data-lp-spread-half]')]
+          const imgs = [...spread.querySelectorAll('img')]
+          const a = halves[0] ? halves[0].getBoundingClientRect() : null
+          const b = halves[1] ? halves[1].getBoundingClientRect() : null
+          const imgA = imgs[0] ? imgs[0].getBoundingClientRect() : null
+          const imgB = imgs[1] ? imgs[1].getBoundingClientRect() : null
+          return JSON.stringify({
+            found: true,
+            gap: Math.round((b.left - a.right) * 10) / 10,
+            halfWidths: [Math.round(a.width * 10) / 10, Math.round(b.width * 10) / 10],
+            slotWidth: Math.round(slot.width * 10) / 10,
+            leftEdgeOffset: Math.round((imgA.right - a.right) * 10) / 10,
+            rightEdgeOffset: Math.round((imgB.left - b.left) * 10) / 10
+          })
+        `
+        )
+      )
+      const zeroHalfOk =
+        zeroGap?.found === true &&
+        Math.abs(zeroGap.slotWidth - zeroGap.halfWidths[0] - zeroGap.halfWidths[1]) <= 1
+      check(
+        'REQ-06.14d ★ 双页中缝 0：两页贴合中线、各占半屏',
+        zeroHalfOk &&
+          Math.abs(zeroGap.gap) <= 1 &&
+          zeroGap.halfWidths.every((width) => Math.abs(width - zeroGap.slotWidth / 2) <= 1) &&
+          Math.abs(zeroGap.leftEdgeOffset) <= 1 &&
+          Math.abs(zeroGap.rightEdgeOffset) <= 1,
+        JSON.stringify(zeroGap)
+      )
       const backSingle = await nativeEval(
         wc,
         `
@@ -5661,6 +5966,7 @@ app.whenReady().then(async () => {
         `
         const comic = document.querySelector('[data-testid="settings-comic-spread"]')
         const gap = document.querySelector('[data-testid="settings-comic-spread-gap"]')
+        const pageGap = document.querySelector('[data-testid="settings-comic-page-gap"]')
         const novel = document.querySelector('[data-testid="settings-novel-flow"]')
         const novelTurn = document.querySelector('[data-testid="novel-page-turn-animation"]')
         const comicAuto = document.querySelector('[data-testid="settings-comic-auto-interval"]')
@@ -5668,6 +5974,9 @@ app.whenReady().then(async () => {
         return JSON.stringify({
           comic: comic !== null,
           gapMin: gap ? gap.getAttribute('min') : null,
+          pageGap: pageGap !== null,
+          pageGapMin: pageGap ? pageGap.getAttribute('min') : null,
+          pageGapMax: pageGap ? pageGap.getAttribute('max') : null,
           novel: novel !== null,
           novelTurn: novelTurn !== null,
           comicAuto: comicAuto !== null,
@@ -5690,11 +5999,19 @@ app.whenReady().then(async () => {
         readingGroups.animations === 4,
       JSON.stringify(readingGroups)
     )
+    check(
+      'REQ-06.15b 设置页有上下页间距控件，档位与中缝一致（-40–40）',
+      readingGroups?.pageGap === true &&
+        readingGroups.pageGapMin === '-40' &&
+        readingGroups.pageGapMax === '40',
+      JSON.stringify(readingGroups)
+    )
 
     const writeReadingPrefs = await nativeEval(
       wc,
       `
       const click = (id) => document.querySelector('[data-testid="' + id + '"]')?.click()
+      click('comic-direction-ttb')
       click('settings-comic-spread-double')
       click('settings-novel-flow-paged')
       click('novel-page-turn-animation-simulate')
@@ -5706,10 +6023,13 @@ app.whenReady().then(async () => {
       wc,
       `
       const gap = document.querySelector('[data-testid="settings-comic-spread-gap"]')
-      if (!gap) return 'not-found'
+      const pageGap = document.querySelector('[data-testid="settings-comic-page-gap"]')
+      if (!gap || !pageGap) return 'not-found'
       const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set
       setter.call(gap, '-12')
       gap.dispatchEvent(new Event('input', { bubbles: true }))
+      setter.call(pageGap, '24')
+      pageGap.dispatchEvent(new Event('input', { bubbles: true }))
       return 'written'
     `
     )
@@ -5721,6 +6041,7 @@ app.whenReady().then(async () => {
         return JSON.stringify({
           spread: localStorage.getItem('lumenprism.comic.spread'),
           gap: localStorage.getItem('lumenprism.comic.spreadGap'),
+          pageGap: localStorage.getItem('lumenprism.comic.pageGap'),
           flow: localStorage.getItem('lumenprism.novel.flow'),
           pageTurn: localStorage.getItem('lumenprism.novel.pageTurn')
         })
@@ -5728,11 +6049,12 @@ app.whenReady().then(async () => {
       )
     )
     check(
-      'REQ-25 设置页改双页 / 中缝-12 / 小说左右 / 仿真，落到的就是阅读器读的四个键',
+      'REQ-25 设置页改双页 / 中缝-12 / 页间距24 / 小说左右 / 仿真，落到的就是阅读器读的五个键',
       writeReadingPrefs === 'written' &&
         writeGap === 'written' &&
         readingPrefs?.spread === 'double' &&
         readingPrefs.gap === '-12' &&
+        readingPrefs.pageGap === '24' &&
         readingPrefs.flow === 'paged' &&
         readingPrefs.pageTurn === 'simulate',
       `${String(writeReadingPrefs)} / ${String(writeGap)} / ${JSON.stringify(readingPrefs)}`

@@ -2,8 +2,8 @@
  * 数据目录迁移：复制 + 校验。
  *
  * 铁律：**绝不删除用户数据**。这里只做三件事：
- *  1. 把当前 library.json 留档到旧目录的 backups/；
- *  2. 把 library.json 与 covers/ 复制到新目录；
+ *  1. 把当前 SQLite 库留档到旧目录的 backups/（旧 JSON 库仍按 JSON 备份）；
+ *  2. 用 SQLite backup API 把 lumenprism.db 与 covers/ 复制到新目录；
  *  3. 逐项校验复制结果。
  *
  * 切换指针由 IPC 层负责 —— 迁移函数不知道 userData 在哪，
@@ -14,8 +14,10 @@
 
 import { promises as fsp } from 'node:fs'
 import * as path from 'node:path'
+import { openSqliteDatabase } from './sqliteStore'
 import type { MigrationProgress, MigrationResult } from '../../shared/ipc'
 
+const DATABASE_FILE = 'lumenprism.db'
 const LIBRARY_FILE = 'library.json'
 const PROGRESS_FILE = 'progress.json'
 const COVERS_DIR = 'covers'
@@ -35,6 +37,8 @@ interface CopyItem {
   target: string
   relPath: string
   size: number
+  /** SQLite 不能按普通文件复制：要用 backup API 把 WAL 一起定格 */
+  sqlite?: boolean
 }
 
 function messageOf(error: unknown): string {
@@ -92,6 +96,32 @@ async function countJsonBooks(filePath: string): Promise<number | null> {
   }
 }
 
+/** 用 SQLite 自己的备份接口复制，保证 WAL 里的最新进度也一起过去。 */
+async function backupDatabase(source: string, target: string): Promise<void> {
+  const db = openSqliteDatabase(source, { readonly: true })
+  try {
+    await db.backup(target)
+  } finally {
+    db.close()
+  }
+}
+
+function countDatabaseBooks(file: string): number | null {
+  try {
+    const db = openSqliteDatabase(file, { readonly: true })
+    try {
+      const row = db.prepare('SELECT COUNT(*) AS count FROM books').get() as
+        | { count: number }
+        | undefined
+      return row?.count ?? null
+    } finally {
+      db.close()
+    }
+  } catch {
+    return null
+  }
+}
+
 async function assertTargetUsable(fromDir: string, toDir: string): Promise<void> {
   if (fromDir.toLowerCase() === toDir.toLowerCase()) {
     throw new Error('目标目录与当前数据目录相同，无需迁移')
@@ -103,7 +133,10 @@ async function assertTargetUsable(fromDir: string, toDir: string): Promise<void>
   await fsp.mkdir(toDir, { recursive: true })
 
   const existingLibrary = path.join(toDir, LIBRARY_FILE)
-  if (await fileSize(existingLibrary) !== null) {
+  if (
+    (await fileSize(existingLibrary)) !== null ||
+    (await fileSize(path.join(toDir, DATABASE_FILE))) !== null
+  ) {
     throw new Error('目标目录已存在书库数据，请先清空或换一个空目录')
   }
 
@@ -125,11 +158,18 @@ async function assertTargetUsable(fromDir: string, toDir: string): Promise<void>
   }
 }
 
-/** 迁移前把旧快照留档，返回备份文件路径（旧目录没有 library.json 时为 null）。 */
+/** 迁移前把旧库留档到旧目录 backups/，返回备份路径（没有数据库/JSON 时为 null）。 */
 async function backupLibrary(fromDir: string): Promise<string | null> {
-  const source = path.join(fromDir, LIBRARY_FILE)
-  if (await fileSize(source) === null) return null
+  const database = path.join(fromDir, DATABASE_FILE)
   const backupsDir = path.join(fromDir, BACKUPS_DIR)
+  if ((await fileSize(database)) !== null) {
+    await fsp.mkdir(backupsDir, { recursive: true })
+    const target = path.join(backupsDir, `lumenprism-${timestamp()}.db`)
+    await backupDatabase(database, target)
+    return target
+  }
+  const source = path.join(fromDir, LIBRARY_FILE)
+  if ((await fileSize(source)) === null) return null
   await fsp.mkdir(backupsDir, { recursive: true })
   const target = path.join(backupsDir, `library-${timestamp()}.json`)
   await fsp.copyFile(source, target)
@@ -162,34 +202,45 @@ export async function migrateDataRoot(options: MigrateOptions): Promise<Migratio
 
   await assertTargetUsable(fromDir, toDir)
 
+  const sourceDb = path.join(fromDir, DATABASE_FILE)
+  const databaseSize = await fileSize(sourceDb)
   const sourceLibrary = path.join(fromDir, LIBRARY_FILE)
   const librarySize = await fileSize(sourceLibrary)
-  if (librarySize === null) {
-    throw new Error('当前数据目录里没有书库文件，无需迁移')
+  const useDatabase = databaseSize !== null
+  if (!useDatabase && librarySize === null) {
+    throw new Error('当前数据目录里没有书库数据库或旧 JSON，无需迁移')
   }
 
   const backupFile = await backupLibrary(fromDir)
 
   // ── 待复制清单 ───────────────────────────────────────────────────────
-  const items: CopyItem[] = [
-    {
+  const items: CopyItem[] = []
+  if (useDatabase) {
+    items.push({
+      source: sourceDb,
+      target: path.join(toDir, DATABASE_FILE),
+      relPath: DATABASE_FILE,
+      size: databaseSize,
+      sqlite: true,
+    })
+  } else {
+    items.push({
       source: sourceLibrary,
       target: path.join(toDir, LIBRARY_FILE),
       relPath: LIBRARY_FILE,
-      size: librarySize,
-    },
-  ]
-
-  // 进度是独立文件（schema v3）：有就一起搬，没有（老库）跳过
-  const sourceProgress = path.join(fromDir, PROGRESS_FILE)
-  const progressSize = await fileSize(sourceProgress)
-  if (progressSize !== null) {
-    items.push({
-      source: sourceProgress,
-      target: path.join(toDir, PROGRESS_FILE),
-      relPath: PROGRESS_FILE,
-      size: progressSize,
+      size: librarySize ?? 0,
     })
+    // 旧库才有的独立进度文件
+    const sourceProgress = path.join(fromDir, PROGRESS_FILE)
+    const progressSize = await fileSize(sourceProgress)
+    if (progressSize !== null) {
+      items.push({
+        source: sourceProgress,
+        target: path.join(toDir, PROGRESS_FILE),
+        relPath: PROGRESS_FILE,
+        size: progressSize,
+      })
+    }
   }
 
   const sourceCovers = path.join(fromDir, COVERS_DIR)
@@ -205,7 +256,7 @@ export async function migrateDataRoot(options: MigrateOptions): Promise<Migratio
 
   const totalFiles = items.length
   const totalBytes = items.reduce((sum, item) => sum + item.size, 0)
-  if (coverFiles.length === 0) warnings.push('当前数据目录没有封面缓存，本次只迁移书库快照')
+  if (coverFiles.length === 0) warnings.push('当前数据目录没有封面缓存，本次只迁移书库数据库')
 
   let copiedFiles = 0
   let copiedBytes = 0
@@ -233,7 +284,11 @@ export async function migrateDataRoot(options: MigrateOptions): Promise<Migratio
     for (const item of items) {
       const parent = path.dirname(item.target)
       await fsp.mkdir(parent, { recursive: true })
-      await fsp.copyFile(item.source, item.target)
+      if (item.sqlite === true) {
+        await backupDatabase(item.source, item.target)
+      } else {
+        await fsp.copyFile(item.source, item.target)
+      }
       written.push(item.target)
       copiedFiles += 1
       copiedBytes += item.size
@@ -254,8 +309,12 @@ export async function migrateDataRoot(options: MigrateOptions): Promise<Migratio
       message: '正在校验复制结果',
     })
 
-    const sourceBookCount = await countJsonBooks(sourceLibrary)
-    const targetBookCount = await countJsonBooks(path.join(toDir, LIBRARY_FILE))
+    const sourceBookCount = useDatabase
+      ? countDatabaseBooks(sourceDb)
+      : await countJsonBooks(sourceLibrary)
+    const targetBookCount = useDatabase
+      ? countDatabaseBooks(path.join(toDir, DATABASE_FILE))
+      : await countJsonBooks(path.join(toDir, LIBRARY_FILE))
     if (targetBookCount === null) {
       throw new Error('复制校验失败，原数据未被修改')
     }

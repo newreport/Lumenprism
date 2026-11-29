@@ -1,6 +1,6 @@
 /**
  * 冒烟准备：把真实 library.json 复制成 .tmp/qa-data（副本数据根），
- * 并在副本库里挂载 G:\sync\benzi + 扫描（zip 封面懒抽，coverService 用 stub 不落盘）。
+ * 并在副本库里挂载本机配置的测试漫画目录 + 扫描（zip 封面懒抽，coverService 用 stub 不落盘）。
  * 绝不碰 H:\AICache\Lumenprism\data —— 用户实例正在运行。
  *
  * 运行：esbuild bundle 后 node（从仓库根目录执行）。

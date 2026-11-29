@@ -10,7 +10,14 @@ import * as fs from 'node:fs'
 import { promises as fsp } from 'node:fs'
 import * as path from 'node:path'
 import { pathToFileURL } from 'node:url'
-import type { FileSystemProvider, RemoteMountConfig, ScanProgress, SourceRecord } from '@reader/core'
+import type {
+  FileSystemProvider,
+  RemoteMountConfig,
+  RemoteProbeResult,
+  ScanProgress,
+  SourceRecord
+} from '@reader/core'
+import { parseRemoteAddress, remoteDisplayName } from '@reader/core'
 import { IPC } from '../shared/ipc'
 import { detectLocaleFrom } from '../shared/i18n'
 import { createLocalProvider } from './providers/localProvider'
@@ -570,27 +577,111 @@ function loadCredential(sourceId: string): RemoteCredential {
 }
 
 /**
- * 挂载远程源。
+ * 列一次根目录，作为「地址 + 凭据 + 权限」的自检。
  *
- * 连接在挂载时就要验证：用户填完地址立刻知道「密码错了」，
- * 而不是等到扫描几万本书之后才发现连不上。
+ * 只列一层：扫描整棵目录可能几十秒，测试连接不该让用户等那么久。
+ * sample 让用户确认「连到的确实是我的那个目录」，而不是同名空目录。
  */
-async function mountRemote(config: RemoteMountConfig): Promise<SourceRecord> {
+async function probeProvider(provider: FileSystemProvider): Promise<RemoteProbeResult> {
+  const startedAt = Date.now()
+  const entries = await provider.list(provider.rootUri)
+  return {
+    ok: true,
+    entries: entries.length,
+    sample: entries.slice(0, 5).map((entry) => entry.name),
+    elapsedMs: Date.now() - startedAt
+  }
+}
+
+/** 挂载前自检：配置里的凭据只用于这一次连接，不落盘。 */
+async function probeRemote(config: RemoteMountConfig): Promise<RemoteProbeResult> {
+  if (config.kind === 'local') throw new Error('本地目录不需要测试远程连接')
   const provider = createRemoteProvider(config.kind, config.uri, {
     username: config.username,
     password: config.password,
     domain: config.domain,
     secure: config.secure,
+    port: config.port
+  })
+  return probeProvider(provider)
+}
+
+/**
+ * 挂载远程源。
+ *
+ * 连接在挂载时就要验证：用户填完地址立刻知道「密码错了」，
+ * 而不是等到扫描几万本书之后才发现连不上。
+ */
+/**
+ * 修改已挂载的远程源（换目录 / 换端口 / 换主机）。
+ *
+ * 源 id 保持不变：侧栏、进度表、凭据都按 id 对应，换 id 等于凭空多出一个源。
+ * 协议（SMB / FTP / WebDAV）不允许原地改：URI 的 scheme 变了，
+ * 走的是完全不同的客户端栈，只有「重新挂载」才是诚实的做法。
+ */
+async function editRemoteMount(
+  existing: SourceRecord,
+  config: RemoteMountConfig
+): Promise<SourceRecord> {
+  if (existing.kind === 'local') throw new Error('本地目录不能当远程源修改')
+  if (config.kind !== existing.kind) throw new Error('协议不能原地修改，请移除后重新挂载')
+  const kind = existing.kind
+  const stored = loadCredential(existing.id)
+  const credential: RemoteCredential = {
+    username: config.username ?? stored.username,
+    password: config.password ?? stored.password,
+    domain: config.domain ?? stored.domain,
+    secure: config.secure,
     port: config.port,
+  }
+  const provider = createRemoteProvider(kind, config.uri, credential)
+  // 先列根目录：地址错了立刻报，不把坏源写进库、也不让扫描白跑
+  await provider.list(provider.rootUri)
+
+  let label = config.label
+  if (label === undefined) {
+    try {
+      label = remoteDisplayName(kind, parseRemoteAddress(kind, config.uri))
+    } catch {
+      label = config.uri
+    }
+  }
+  credentialStoreRef?.set(existing.id, credential)
+  return {
+    id: existing.id,
+    kind: existing.kind,
+    label,
+    uri: config.uri,
+    createdAt: existing.createdAt,
+  }
+}
+
+async function mountRemote(config: RemoteMountConfig): Promise<SourceRecord> {
+  if (config.kind === 'local') throw new Error('本地目录请走「添加文件夹」，不是远程挂载')
+  const provider = createRemoteProvider(config.kind, config.uri, {
+    username: config.username,
+    password: config.password,
+    domain: config.domain,
+    secure: config.secure,
+    port: config.port
   })
   // 列根目录 = 连通性 + 凭据验证
   await provider.list(provider.rootUri)
 
   const id = sourceIdFor(config.kind, config.uri)
+  let label = config.label
+  if (label === undefined) {
+    try {
+      const address = parseRemoteAddress(config.kind, config.uri)
+      label = remoteDisplayName(config.kind, address)
+    } catch {
+      label = config.uri
+    }
+  }
   const source: SourceRecord = {
     id,
     kind: config.kind,
-    label: config.label ?? defaultLabelOf(config.uri),
+    label,
     uri: config.uri,
     createdAt: Date.now(),
   }
@@ -603,17 +694,6 @@ async function mountRemote(config: RemoteMountConfig): Promise<SourceRecord> {
     port: config.port,
   })
   return source
-}
-
-/** 从 URI 里取个像样的显示名：取 host 或路径最后一段。 */
-function defaultLabelOf(uri: string): string {
-  try {
-    const parsed = new URL(uri)
-    const last = parsed.pathname.split('/').filter((part) => part.length > 0).pop()
-    return last ?? parsed.hostname
-  } catch {
-    return uri
-  }
 }
 
 async function bootstrap(): Promise<void> {
@@ -680,9 +760,36 @@ async function bootstrap(): Promise<void> {
     providers.set(source.id, created)
     return created
   }
+  /**
+   * 丢掉某个源的 Provider 缓存。
+   *
+   * 两个时必须调：① 换地址 / 换凭据重挂同一个源 —— 否则扫描还在用旧连接，
+   * 表现成「新密码不生效」；② 移除源 —— 否则长连接一直挂着，且源被重挂时
+   * 复用的是一个属于上一份配置的 Provider。
+   */
+  const forgetProvider = (sourceId: string): void => {
+    providers.delete(sourceId)
+  }
+  /** 清掉某个源落盘的凭据（移除源时调用，避免 credentials.json 留孤儿） */
+  const dropCredential = (sourceId: string): void => {
+    credentialStore.remove(sourceId)
+  }
   const emitProgress = (progress: ScanProgress): void => {
     if (mainWindow === null || mainWindow.isDestroyed()) return
     mainWindow.webContents.send(IPC.scanProgressEvent, progress)
+  }
+
+  /**
+   * 挂载后自检：每次新建 Provider，不复用长连接。
+   *
+   * 复用缓存连接测出来的是「上次还活着」，不能证明「现在能连」；
+   * 而用户点测试连接要回答的恰恰是后者。
+   */
+  const probeSource = async (sourceId: string): Promise<RemoteProbeResult> => {
+    const source = store.getSource(sourceId)
+    if (source === null) throw new Error('这个挂载源已经不存在了')
+    if (source.kind === 'local') throw new Error('本地目录不需要测试远程连接')
+    return probeProvider(createProviderFor(source))
   }
 
   const transcoder = createImageTranscoder()
@@ -694,7 +801,13 @@ async function bootstrap(): Promise<void> {
     // 远程源的第一页已经在本地了，就不必再走网络抽封面
     remoteLookup: (sourceId, bookId) => remotePages.pathOf(sourceId, bookId),
   })
-  const scanner = new Scanner({ store, getProvider, coverService: covers, emit: emitProgress })
+  const scanner = new Scanner({
+    store,
+    getProvider,
+    coverService: covers,
+    emit: emitProgress,
+    getFolderNamePattern: () => settings.get().folderNamePattern,
+  })
   const reader = new ReaderService(store, getProvider)
   const novel = new NovelService(store, getProvider)
   const fileOps = new FileOpsService({
@@ -717,7 +830,12 @@ async function bootstrap(): Promise<void> {
     fileOps,
     userDataDir,
     getProvider,
+    forgetProvider,
+    dropCredential,
     mountRemote,
+    editRemoteMount,
+    probeRemote,
+    probeSource,
     emitProgress,
   })
 
@@ -780,7 +898,8 @@ async function bootstrap(): Promise<void> {
 
   app.on('before-quit', () => {
     // 同步落盘，避免退出瞬间丢最后几次翻页进度
-    store.flush()
+    store.close()
+    settings.close()
     transcoder.dispose()
     // 插件实例先释放：插件的 deactivate 可能还想写配置，必须早于进程退出
     pluginManager.disposeAll()

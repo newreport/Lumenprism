@@ -99,7 +99,7 @@ export function pickRandomCovers<T>(
  *
  * @param folderPath      目录路径（稳定标识）
  * @param progressVersion 进度版本号（单调递增）
- * @param candidates      该目录内「可出图的漫画」候选（需已按稳定顺序排序）
+ * @param candidates      该目录内「可出图的漫画或小说」候选（需已按稳定顺序排序）
  * @returns 最多 `FOLDER_COVER_COUNT` 个 bookId；无候选返回空数组
  */
 export function pickFolderCovers(

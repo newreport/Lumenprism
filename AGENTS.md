@@ -2,7 +2,7 @@
 
 > 本文件是本项目对所有 AI / Agent / 自动化脚本的硬约束，优先级高于临时任务描述。
 > 与用户当轮指令冲突时，先守住这里的边界，再说明原因。
-> 最后更新：2026-11-22
+> 最后更新：2026-11-23
 
 ## 1. 操作边界（硬约束）
 
@@ -27,28 +27,23 @@
 - 新增依赖前先评估体积、许可证、是否需要 ABI 重编译；能用 core 纯函数实现的不要引库。
 - 不留死代码、不保留注释掉的旧实现；**不伪造验收结果**，测试红就是红。
 
-## 3. 验收门槛（改完必跑）
+## 3. 测试与交付流程（2026-11-23 起）
 
-```powershell
-npm run typecheck
-npm run verify:core
-npm run verify:store
-npm run verify:scan
-npm run verify:v5
-npm run verify:i18n
-npm run verify:plugins
-npm run verify:v6
-npm run verify:natural
-npm run verify:reading
-npm run verify:direction
-npm run verify:shelf-scale
-npm run verify:folder-covers
-npm run verify:autoread
-npm run build
-```
-
-- `npm run verify` 这条复合命令会被安全策略拦截，必须逐条单独跑（各自带 exit code）。
-- 涉及 UI 布局改动：`npm run qa6:prepare` → `npm run qa6`（只在沙箱内），再 `npm run dist:dir`。
+- **默认增量测试，不跑全量**：只跑 `typecheck` + 改动模块对应的 `verify:*` / QA 断言。
+  - 远程挂载：`verify:core`（地址/路径纯函数）、`verify:v5`（Provider/UNC）、`qa6:small` 的 `REQ-26.*`。
+  - 阅读器/页间距：`verify:reading` / `verify:autoread` / `qa6:small` 对应断言。
+  - 扫描/存储/插件改动：对应 `verify:scan` / `verify:store` / `verify:plugins`。
+- **全量 13 项只在**：改 core 数据模型、扫描器、存储迁移、跨模块重构，或发布版本前。
+  - 复合 `npm run verify` 仍会被安全策略拦截，必须逐条跑。
+  - 回复必须列出「本次已跑 / 本次跳过」，不能把没跑的测试说成通过。
+- **UI 自动化必须隔离**：使用 `.tmp/qa6-src`、`.tmp/qa6-data`、`.tmp/qa6-userdata` 沙箱；
+  不得读写正式 `data/`。测试窗口优先在后台/独立桌面运行，**不要在用户主桌面反复弹窗闪屏**；
+  当前工具做不到虚拟桌面时，先说明限制，由用户决定何时跑，不能静默骚扰。
+- **每轮改动都要打包**：`npm run dist:dir`（内部会 build），产物在
+  `H:\AICache\Lumenprism\dist\win-unpacked\Lumenprism.exe`；回复里给出该路径和 exe 文件卡片。
+  不打包就交付视为未完成；但未获要求不 commit、不 push、不发 Release。
+- **隐私脱敏**：源码/注释/README/测试/UI 样例禁止真实内网 IP、真实共享名、用户磁盘路径、真实书名；
+  统一用 `192.168.1.x` / `share` / `books`。提交前全仓搜索 `10.`、真实用户名、真实目录。
 
 ## 4. 不可改坏的契约（速查）
 
@@ -62,6 +57,9 @@ npm run build
   **非当前栏不挂载**（不能改成「全渲染 + `display:none`」，否则 QA 会假绿）。
 - **插件**：目录名 === `plugin.json` 的 `id`；源码包装必须是 IIFE；权限九项；
   路径穿越判定要「先解码再判」；waifu2x 当前只有算法后端，AI 未启用时**不得拿算法结果冒充 AI**。
+- **远程挂载**：SMB 共享名可选，路径第一段可作为共享名；共享名不进入共享内路径，重复写要去重。
+  实际访问路径固定为 `\\host\share\path`；FTP/WebDAV 的 URL 必须规范化后再交给客户端。
+  挂载弹窗用 portal 全屏浮层，不嵌在侧栏里；样例地址统一 `192.168.1.x`。
 - **数据**：`data/` 下为 JSON 快照（`library.json` / `progress.json` / `settings.json`），指针在 `bootstrap.json`；
   改数据根只改指针，不删旧目录。
 

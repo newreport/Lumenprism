@@ -28,6 +28,10 @@ interface BookCardProps {
    * 不传 = 不知道宽度，按可读处理（列表模式、老调用点）。
    */
   cardWidthPx?: number
+  /** 批量选择模式：单击只切换选中，不打开书 */
+  selectMode?: boolean
+  /** 当前是否被选中 */
+  selected?: boolean
   onOpen(book: BookItem): void
   onMenu(book: BookItem, x: number, y: number): void
 }
@@ -44,6 +48,8 @@ export function BookCard({
   tagNames = [],
   coverSizeMode = 'uniform',
   cardWidthPx,
+  selectMode = false,
+  selected = false,
   onOpen,
   onMenu
 }: BookCardProps): JSX.Element {
@@ -251,15 +257,23 @@ export function BookCard({
       data-lp-bookcard-width={cardWidthPx === undefined ? undefined : String(Math.round(cardWidthPx))}
       data-lp-bookcard-aspect={aspectAttr}
       data-lp-bookcard-degraded={degraded ? 'true' : 'false'}
+      data-lp-bookcard-selected={selected ? 'true' : 'false'}
       role="button"
       tabIndex={0}
-      aria-label={unsupported ? `无法识别 ${book.title}` : `打开 ${book.title}`}
+      aria-label={
+        selectMode
+          ? `${selected ? '取消选择' : '选择'} ${book.title}`
+          : unsupported
+            ? `无法识别 ${book.title}`
+            : `打开 ${book.title}`
+      }
       className={cn(
         // iOS 风格卡片：白底、圆角 18px、极轻阴影，hover 时只做 2px 上浮 + 阴影加深
         'lp-pressable lp-cv-auto group cursor-pointer rounded-xl2 border border-black/[0.04] bg-white p-2 shadow-card',
         'transition-[transform,box-shadow] duration-300 [transition-timing-function:cubic-bezier(0.32,0.72,0,1)]',
         'hover:-translate-y-0.5 hover:shadow-lift focus-visible:-translate-y-0.5',
-        unsupported && 'bg-paper-200/60'
+        unsupported && 'bg-paper-200/60',
+        selected && 'border-accent/60 bg-accent-soft/40 ring-1 ring-accent/40'
       )}
       onPointerDown={handlePointerDown}
       onPointerUp={clearTimer}
@@ -293,6 +307,28 @@ export function BookCard({
               : undefined
           }
         >
+          {selectMode ? (
+            <span
+              data-testid="book-select-mark"
+              className={cn(
+                'absolute left-1.5 top-1.5 z-20 flex h-5 w-5 items-center justify-center rounded-full border text-white shadow-sm',
+                selected ? 'border-accent bg-accent' : 'border-white/80 bg-black/25'
+              )}
+            >
+              {selected ? (
+                <svg width="11" height="11" viewBox="0 0 12 12" aria-hidden="true">
+                  <path
+                    d="m2 6.2 2.5 2.6L10 3.4"
+                    stroke="currentColor"
+                    strokeWidth="1.5"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    fill="none"
+                  />
+                </svg>
+              ) : null}
+            </span>
+          ) : null}
           {unsupported ? (
             <div className="flex h-full w-full flex-col items-center justify-center gap-2 bg-paper-200/70 px-3 text-center">
               <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/70 text-ink-400">
@@ -381,6 +417,12 @@ export function BookCard({
               </p>
               <p className="mt-1 flex items-center gap-1 text-[11px] leading-none text-ink-400">
                 <span className="shrink-0">{unsupported ? '无法识别' : formatKindLabel(book.kind)}</span>
+                {!unsupported && book.status !== null && book.status !== undefined ? (
+                  <>
+                    <span className="text-ink-200">·</span>
+                    <span className="shrink-0 font-medium text-ink-500">{book.status}</span>
+                  </>
+                ) : null}
                 {unsupported ? (
                   <>
                     <span className="text-ink-200">·</span>

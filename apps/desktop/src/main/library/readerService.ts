@@ -17,6 +17,18 @@ import type { OpenBookResult, PagePayload } from '../../shared/ipc'
 import type { LibraryStore } from '../store/libraryStore'
 
 const MAX_OPEN_SOURCES = 2
+/**
+ * 远程容器「整包进内存」的体积上限。
+ *
+ * 2.6GB 的合集 ZIP 在 Node 里连 Buffer 都分配不出来（单 Buffer 上限约 2GB），
+ * 硬读会直接 OOM。超过这个阈值就退回按范围读 —— 范围读本身已经修好
+ * （null 回调 + 短读续读），大文件慢一点但能打开；中小文件仍然是一次读入内存。
+ */
+export const MAX_MEMORY_OPEN_BYTES = 512 * 1024 * 1024
+/** 远程容器是否适合整包读进内存（供测试钉住阈值，避免超大合集 OOM）。 */
+export function shouldLoadRemoteIntoMemory(size: number): boolean {
+  return Number.isFinite(size) && size >= 0 && size <= MAX_MEMORY_OPEN_BYTES
+}
 
 interface CacheEntry {
   book: BookItem
@@ -113,6 +125,49 @@ export class ReaderService {
     return this.getProvider(source)
   }
 
+  /**
+   * 远程容器的读取策略：中小文件打开时整包读入内存；超大文件退回范围读。
+   *
+   * 为什么不在远程文件上逐页做范围读：SMB 的每次 `open/read/close`
+   * 都要全新往返，一本 500MB 的 ZIP 翻几十页就是几百次网络请求；任何一次抖动
+   * 都会让解压器拿到截断数据，最终表现成「文件损坏 / 并非漫画格式」。
+   * 打开时一次性读进内存后，页源就只切内存，后续翻页、跳页、缩放与本地文件完全一致。
+   *
+   * 代价是打开瞬间要下载整个文件 —— 34MB 量级不到一秒；只有点开的那一本会占用内存，
+   * ReaderService 本身只保留最近 2 本（MAX_OPEN_SOURCES），换书即释放。
+   * 超过 MAX_MEMORY_OPEN_BYTES 的文件不强行进内存，避免 2GB+ 合集把进程打爆。
+   */
+  private async remoteRange(
+    provider: FileSystemProvider,
+    uri: string
+  ): Promise<{ size: number; range: (offset: number, length: number) => Promise<Uint8Array> }> {
+    const stats = await provider.stat(uri)
+    if (stats !== null && stats.size === 0) {
+      throw new Error(
+        '远程文件是 0 字节（可能尚未同步完成或只是占位），当前没有内容可读；请在共享端重新上传/同步后再打开'
+      )
+    }
+    if (stats !== null && !shouldLoadRemoteIntoMemory(stats.size)) {
+      return {
+        size: stats.size,
+        range: (offset: number, length: number): Promise<Uint8Array> =>
+          provider.readRange(uri, offset, length)
+      }
+    }
+    const bytes = await provider.readAll(uri)
+    return {
+      size: bytes.length,
+      range: async (offset: number, length: number): Promise<Uint8Array> => {
+        if (!Number.isFinite(offset) || offset < 0 || !Number.isFinite(length) || length < 0) {
+          throw new Error('读取范围非法')
+        }
+        const from = Math.max(0, Math.trunc(offset))
+        const to = Math.min(bytes.length, from + Math.trunc(length))
+        return bytes.subarray(from, to)
+      }
+    }
+  }
+
   /** 命中缓存则刷新 LRU 位置；书籍文件变化（mtime/格式）则重建。 */
   private async openEntry(bookId: string): Promise<CacheEntry> {
     const book = this.requireBook(bookId)
@@ -143,6 +198,11 @@ export class ReaderService {
     // 明确不支持的内容（rar / 7z / 未知二进制）仍要给出可读错误，
     // 否则用户点开只会看到空白阅读器，不知道发生了什么。
     if (book.kind === 'unsupported') {
+      if (book.sizeBytes === 0) {
+        throw new Error(
+          `「${book.title}」在共享里是 0 字节（可能尚未同步完成或只是占位），当前没有内容可读；请在共享端重新上传/同步后再扫描`
+        )
+      }
       throw new Error(`「${book.title}」被识别为不支持的文件，无法打开`)
     }
 
@@ -154,6 +214,15 @@ export class ReaderService {
     }
 
     if (book.format === 'zip' || book.format === 'cbz') {
+      // 远程源：打开即整包读进内存，之后只切内存（见 memoryRange 的注释）
+      const range =
+        provider.kind === 'local'
+          ? null
+          : await this.remoteRange(provider, book.uri)
+      if (range !== null) {
+        const source = await createZipPageSource({ size: range.size, range: range.range })
+        return { book, source, needsWholeFile: false }
+      }
       const stats = await provider.stat(book.uri)
       if (stats === null) throw new Error(`文件已不存在：${book.relPath}`)
       const source = await createZipPageSource({
@@ -187,6 +256,11 @@ export class ReaderService {
     if (book.format === 'epub') {
       // 图片型 EPUB：spine 就是一页一图，走页源逐页翻。
       // （文字型 EPUB 在上面的 kind === 'novel' 分支已经提前返回了）
+      if (provider.kind !== 'local') {
+        const whole = await this.remoteRange(provider, book.uri)
+        const source = await createEpubPageSource({ size: whole.size, range: whole.range })
+        return { book, source, needsWholeFile: false }
+      }
       const stats = await provider.stat(book.uri)
       if (stats === null) throw new Error(`文件已不存在：${book.relPath}`)
       const source = await createEpubPageSource({
@@ -199,6 +273,11 @@ export class ReaderService {
     if (book.format === 'mobi' || book.format === 'azw3') {
       // 漫画型 MOBI / KF8(AZW3)：正文里的图片引用即页序。
       // 小说型同样在前面 kind === 'novel' 的分支返回了，不会走到这里。
+      if (provider.kind !== 'local') {
+        const whole = await this.remoteRange(provider, book.uri)
+        const source = await createMobiPageSource({ size: whole.size, range: whole.range })
+        return { book, source, needsWholeFile: false }
+      }
       const stats = await provider.stat(book.uri)
       if (stats === null) throw new Error(`文件已不存在：${book.relPath}`)
       const source = await createMobiPageSource({
@@ -233,3 +312,4 @@ export class ReaderService {
     }
   }
 }
+

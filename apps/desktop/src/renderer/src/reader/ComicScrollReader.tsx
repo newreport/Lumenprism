@@ -21,8 +21,8 @@ import { FALLBACK_ASPECT, type ReaderCommonProps, type ReaderHandle } from './ty
 
 const PREFETCH_RADIUS = 3
 const MAX_COLUMN = 900
-/** 页与页之间的视觉间隔：算进虚拟项高度，避免额外的 padding 让位置对不上 */
-const PAGE_GAP_PX = 8
+/** 上下页间距默认值；设置页 / 顶栏的滑杆会把它变成 -40–40 的任意整数。 */
+const DEFAULT_PAGE_GAP_PX = 8
 
 /**
  * 哨兵带高度（px）。
@@ -181,6 +181,11 @@ function Sentinel({
  * 只跟 ttb 滚动有关的参数不该塞进去。所以就地扩展，别改 `types.ts`。
  */
 export interface ComicScrollReaderProps extends ReaderCommonProps {
+  /**
+   * 上下页间距（px），与双页中缝同一套 -40–40 档位。
+   * 算进虚拟项高度：正值留白，负值让相邻页轻微重叠。
+   */
+  pageGap?: number
   /** 自动阅读当前间隔（毫秒）；连续滚动速度按「一页 ≈ 一个间隔」换算 */
   autoReadIntervalMs?: number
   /**
@@ -219,6 +224,7 @@ export const ComicScrollReader = forwardRef<ReaderHandle, ComicScrollReaderProps
     pageCount,
     initialPage,
     zoom,
+    pageGap = DEFAULT_PAGE_GAP_PX,
     onPageChange,
     onReachEnd,
     onReachStart,
@@ -296,7 +302,10 @@ export const ComicScrollReader = forwardRef<ReaderHandle, ComicScrollReaderProps
       // 读一次 tick，让 estimateSize 的闭包随比例更新而换新
       void aspectTick
       const aspect = aspectsRef.current.get(index - 1) ?? FALLBACK_ASPECT
-      return Math.round(baseWidth / (aspect > 0 ? aspect : FALLBACK_ASPECT) * zoom) + PAGE_GAP_PX
+      return Math.max(
+        1,
+        Math.round((baseWidth / (aspect > 0 ? aspect : FALLBACK_ASPECT)) * zoom) + pageGap
+      )
     },
     /*
      * 自动阅读越快，需要的上下缓冲越多：0.1s/页时只留 2 页会在页交界前才开始取图。
@@ -311,7 +320,7 @@ export const ComicScrollReader = forwardRef<ReaderHandle, ComicScrollReaderProps
   // 比例补齐后重算总高；item 高度是估算值，不再依赖 DOM 测量，重算不会改滚动位置
   useEffect(() => {
     virtualizer.measure()
-  }, [aspectTick, zoom, baseWidth, virtualizer])
+  }, [aspectTick, zoom, baseWidth, pageGap, virtualizer])
 
   // 图片高度由内联样式显式给出，缩放后 ResizeObserver 会自己重新测量，
   // 这里不需要重置虚拟列表的缓存，否则会短暂用过时的估算高度还原滚动位置。
@@ -1025,9 +1034,9 @@ export const ComicScrollReader = forwardRef<ReaderHandle, ComicScrollReaderProps
       stopContinuousAutoScroll()
       return
     }
-    const pageHeight = Math.max(320, baseWidth * 1.4) * zoom
+    const pageHeight = Math.max(320, baseWidth * 1.4) * zoom + pageGap
     const interval = Math.max(AUTO_READ_MIN_INTERVAL_MS, autoReadIntervalMs ?? 3000)
-    const speed = Math.max(1, (pageHeight / interval) * 1000)
+    const speed = Math.max(1, (Math.max(1, pageHeight) / interval) * 1000)
     startContinuousAutoScroll(speed)
     return () => stopContinuousAutoScroll()
   }, [
@@ -1036,6 +1045,7 @@ export const ComicScrollReader = forwardRef<ReaderHandle, ComicScrollReaderProps
     pageCount,
     baseWidth,
     zoom,
+    pageGap,
     autoReadIntervalMs,
     startContinuousAutoScroll,
     stopContinuousAutoScroll
@@ -1047,6 +1057,7 @@ export const ComicScrollReader = forwardRef<ReaderHandle, ComicScrollReaderProps
       onScroll={handleScroll}
       data-lp-comic-scroll
       data-page-count={pageCount}
+      data-lp-page-gap={pageGap}
       data-lp-comic-ready={ready ? 'true' : 'false'}
       data-lp-auto-scroll-animating={animatingUi ? 'true' : 'false'}
       data-lp-auto-scrolling={continuousUi ? 'true' : 'false'}
@@ -1085,6 +1096,7 @@ export const ComicScrollReader = forwardRef<ReaderHandle, ComicScrollReaderProps
               key={item.key}
               data-index={item.index}
               data-page-height={item.size}
+              data-lp-comic-page-index={item.index - 1}
               className="absolute left-0 top-0 w-full"
               style={{ height: item.size, transform: `translateY(${item.start}px)` }}
             >

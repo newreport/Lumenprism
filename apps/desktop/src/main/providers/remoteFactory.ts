@@ -10,11 +10,17 @@
  * 也不写进任何持久化文件（持久化由 credentialStore 用 safeStorage 负责）。
  */
 
-import type { FileSystemProvider, MountKind } from '@reader/core'
+import type { FileSystemProvider, MountKind, RemoteAddress, RemoteProtocol } from '@reader/core'
+import {
+  buildRemoteUri,
+  parseRemoteAddress,
+  remoteDefaultPort
+} from '@reader/core'
 import type { RemoteCredential } from '../store/credentialStore'
 import { createFtpProvider } from './remote/ftpProvider'
 import { createSmbProvider } from './remote/smbProvider'
 import { createWebdavProvider } from './remote/webdavProvider'
+import { createWindowsSmbProvider } from './windowsSmbProvider'
 
 export interface RemoteConnection {
   host: string
@@ -26,53 +32,33 @@ export interface RemoteConnection {
   secure: boolean
 }
 
-const DEFAULT_PORTS: Record<string, number> = {
-  smb: 445,
-  ftp: 21,
-  webdav: 80,
-  webdavSecure: 443
+/** 把协议收窄成地址解析器认识的三种（local 没有远程地址语义）。 */
+function remoteProtocolOf(kind: MountKind): RemoteProtocol {
+  if (kind === 'smb' || kind === 'ftp' || kind === 'webdav') return kind
+  throw new Error('本地目录不是远程挂载类型')
 }
 
 /**
- * 拆解远程 uri。
+ * 拆解远程 uri（兼容旧配置里的 `smb://...` / `ftp://...` / `webdav://...`）。
  *
- * 例：
- *  - smb://nas/media/漫画  → host=nas, share=media, path=/漫画
- *  - ftp://files/books/    → host=files, path=/books
- *  - webdav://dav.local/x  → host=dav.local, path=/x
+ * 这里不再自己 `new URL`：core 的 `parseRemoteAddress` 统一处理
+ * 中文/空格路径的百分号解码、UNC、以及 SMB 第一段共享名。
  */
 export function parseRemoteUri(uri: string, kind: MountKind): RemoteConnection {
-  let parsed: URL
-  try {
-    parsed = new URL(uri)
-  } catch {
-    throw new Error(`地址格式不正确：${uri}`)
-  }
-  const host = parsed.hostname
-  if (host.length === 0) throw new Error('地址里缺少主机名')
-
-  const segments = parsed.pathname.split('/').filter((part) => part.length > 0)
-  let share: string | null = null
-  let pathSegments = segments
-  if (kind === 'smb') {
-    // SMB 的第一段是共享名，不是目录
-    share = segments[0] ?? null
-    if (share === null) throw new Error('SMB 地址里缺少共享名，例如 smb://nas/media')
-    pathSegments = segments.slice(1)
-  }
-
-  const secure = parsed.protocol === 'https:' || parsed.protocol === 'ftps:'
-  const fallbackPort =
-    kind === 'webdav' ? (secure ? DEFAULT_PORTS['webdavSecure'] : DEFAULT_PORTS['webdav']) : DEFAULT_PORTS[kind]
-  const port = parsed.port.length > 0 ? Number(parsed.port) : fallbackPort
-
+  const address = parseRemoteAddress(remoteProtocolOf(kind), uri)
+  const secure = address.inferredSecure ?? false
   return {
-    host,
-    port,
-    share,
-    path: pathSegments.length === 0 ? '' : `/${pathSegments.join('/')}`,
-    secure,
+    host: address.host,
+    port: address.port ?? remoteDefaultPort(remoteProtocolOf(kind), secure),
+    share: address.share,
+    path: address.path.length > 0 ? `/${address.path}` : '',
+    secure
   }
+}
+
+/** 旧路径：从完整 uri 拆出地址字段，便于迁移/测试。 */
+export function addressOfUri(uri: string, kind: MountKind): RemoteAddress {
+  return parseRemoteAddress(remoteProtocolOf(kind), uri)
 }
 
 /** 按协议创建 Provider。凭据为空时也能建（公开共享目录不需要账号）。 */
@@ -82,38 +68,53 @@ export function createRemoteProvider(
   credential: RemoteCredential,
 ): FileSystemProvider {
   if (kind === 'smb') {
-    const connection = parseRemoteUri(uri, 'smb')
+    const address = parseRemoteAddress('smb', uri)
+    const share = address.share
+    if (share === null || share.length === 0) throw new Error('SMB 地址里缺少共享名')
+    // Windows 且用户没填显式账号：交给系统 SMB 客户端（当前登录身份）。
+    // 内置 smb2 的 NTLM 在部分 NAS 的访客共享上会直接失败，原生 UNC 更可靠。
+    // 但 Windows 的 UNC 只认 445：自定义端口（如 4445）必须走内置 smb2。
+    const hasExplicitCredential =
+      (credential.username ?? '').length > 0 || (credential.password ?? '').length > 0
+    const nativePort = (address.port ?? 445) === 445
+    if (process.platform === 'win32' && nativePort && !hasExplicitCredential) {
+      return createWindowsSmbProvider({
+        host: address.host,
+        share,
+        path: address.path
+      })
+    }
     return createSmbProvider({
-      host: connection.host,
-      port: connection.port ?? 445,
-      share: connection.share ?? '',
-      path: connection.path,
+      host: address.host,
+      port: address.port ?? 445,
+      share,
+      path: address.path,
       username: credential.username ?? '',
       password: credential.password ?? '',
-      domain: credential.domain ?? '',
+      domain: credential.domain ?? ''
     })
   }
   if (kind === 'ftp') {
-    const connection = parseRemoteUri(uri, 'ftp')
+    const address = parseRemoteAddress('ftp', uri)
     return createFtpProvider({
-      host: connection.host,
-      port: connection.port ?? 21,
-      path: connection.path,
+      host: address.host,
+      port: address.port ?? 21,
+      path: address.path,
       username: credential.username ?? '',
       password: credential.password ?? '',
-      secure: credential.secure ?? connection.secure,
+      secure: credential.secure ?? address.inferredSecure ?? false
     })
   }
   if (kind === 'webdav') {
-    const connection = parseRemoteUri(uri, 'webdav')
-    // WebDAV 的地址本身就是 baseURL（含 /remote.php/dav/files 这类前缀），
-    // 所以这里不能再把路径拆出来重复拼一遍 —— 只保留 host/port/secure。
+    const address = parseRemoteAddress('webdav', uri)
     return createWebdavProvider({
-      url: uri,
+      // 规范成真正的 http(s)://：webdav 库用的是 fetch/HTTP，
+      // 旧代码若把 `webdav://` 直接传进去，请求会直接失败。
+      url: buildRemoteUri('webdav', address, credential.secure ?? address.inferredSecure ?? false),
       path: '',
       username: credential.username ?? '',
       password: credential.password ?? '',
-      secure: credential.secure ?? connection.secure,
+      secure: credential.secure ?? address.inferredSecure ?? false
     })
   }
   throw new Error(`不支持的挂载类型：${kind}`)

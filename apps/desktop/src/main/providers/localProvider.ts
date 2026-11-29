@@ -61,21 +61,24 @@ function normalizeRelPath(input: string): string {
   return segments.join('/')
 }
 
-export function createLocalProvider(rootInput: string): LocalProvider {
+export function createLocalProvider(rootInput: string, uriPrefix = LOCAL_URI_PREFIX): LocalProvider {
   const root = path.resolve(rootInput)
-  const rootUri = LOCAL_URI_PREFIX
+  if (typeof uriPrefix !== 'string' || !uriPrefix.endsWith('/')) {
+    throw new Error('Provider 的 uri 前缀必须以 / 结尾')
+  }
+  const rootUri = uriPrefix
 
   function uriFor(relPathInput: string): string {
     const relPath = normalizeRelPath(relPathInput)
     if (relPath === '') return rootUri
-    return LOCAL_URI_PREFIX + encodeURI(relPath)
+    return uriPrefix + encodeURI(relPath)
   }
 
   function relPathOf(uri: string): string {
-    if (typeof uri !== 'string' || !uri.startsWith(LOCAL_URI_PREFIX)) {
+    if (typeof uri !== 'string' || !uri.startsWith(uriPrefix)) {
       throw new Error(`资源地址非法：${String(uri)}`)
     }
-    const raw = uri.slice(LOCAL_URI_PREFIX.length)
+    const raw = uri.slice(uriPrefix.length)
     let decoded: string
     try {
       decoded = decodeURI(raw)

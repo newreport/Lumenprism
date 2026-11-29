@@ -23,6 +23,11 @@ import {
   providerIdFor,
   relPathOfUri,
   sanitizeError,
+  smbPathFor,
+  smbDisplayUnc,
+  smbShareUnc,
+  smbStatusHint,
+  smbTransientHint,
   uriForRelPath
 } from '../apps/desktop/src/main/providers/remote'
 import { RemotePageCache } from '../apps/desktop/src/main/covers/remotePageCache'
@@ -406,6 +411,41 @@ check('provider id differs by path', providerIdFor('smb', 'nas/a') !== providerI
 
 check('password never leaks into error', !sanitizeError(new Error('connect ftp://user:secret123@host failed'), 'secret123').includes('secret123'), sanitizeError(new Error('connect ftp://user:secret123@host failed'), 'secret123'))
 check('credentials scrubbed from uri', !sanitizeError(new Error('ftp://u:p@host/x')).includes(':p@'), sanitizeError(new Error('ftp://u:p@host/x')))
+
+// smb2 的 share 参数必须是 UNC，不能只传共享名（否则构造即抛“share is not valid”）
+check('smb share is UNC', smbShareUnc('192.168.1.10', 'share') === String.raw`\\192.168.1.10\share`, smbShareUnc('192.168.1.10', 'share'))
+check(
+  'smb 错误里的 UNC 带出自定义端口（4455 不会被吞）',
+  smbDisplayUnc('192.168.1.10', 'share', 4455) === String.raw`\\192.168.1.10:4455\share`,
+  smbDisplayUnc('192.168.1.10', 'share', 4455)
+)
+check(
+  'smb 默认 445 不画蛇添足写端口',
+  smbDisplayUnc('192.168.1.10', 'share', 445) === String.raw`\\192.168.1.10\share`,
+  smbDisplayUnc('192.168.1.10', 'share', 445)
+)
+check('smb path root is a single backslash', smbPathFor('', '') === '\\', smbPathFor('', ''))
+check('smb path includes mount base exactly once', smbPathFor('books', '') === '\\books', smbPathFor('books', ''))
+check('smb path child does not duplicate base', smbPathFor('books', '60') === '\\books\\60', smbPathFor('books', '60'))
+check('smb path deep keeps segments', smbPathFor('books', '60/第01卷.zip') === '\\books\\60\\第01卷.zip', smbPathFor('books', '60/第01卷.zip'))
+check(
+  'smb UNC + path has no duplicate share/base',
+  smbShareUnc('192.168.1.10', 'share') + smbPathFor('books', '60') === String.raw`\\192.168.1.10\share\books\60`,
+  smbShareUnc('192.168.1.10', 'share') + smbPathFor('books', '60')
+)
+check('smb STATUS_INVALID_PARAMETER has actionable hint', smbStatusHint('STATUS_INVALID_PARAMETER (0xC000000D)').includes('当前 Windows 身份'), smbStatusHint('STATUS_INVALID_PARAMETER (0xC000000D)'))
+check('smb unknown error has no misleading hint', smbStatusHint('ECONNREFUSED') === '', smbStatusHint('ECONNREFUSED'))
+check(
+  'smb negotiation reset explains the encryption/protocol mismatch',
+  smbTransientHint('read ECONNRESET').includes('WebDAV') &&
+    smbTransientHint('read ECONNRESET').includes('协商'),
+  smbTransientHint('read ECONNRESET')
+)
+check(
+  'smb transient hint stays quiet for ordinary errors',
+  smbTransientHint('STATUS_OBJECT_NAME_NOT_FOUND') === '',
+  smbTransientHint('STATUS_OBJECT_NAME_NOT_FOUND')
+)
 
 // 三个工厂都能建出符合契约的 Provider（不建立真实连接）
 const smb = createSmbProvider({ host: 'nas', port: 445, share: 'media', path: '/漫画', username: 'u', password: 'p', domain: 'd' })

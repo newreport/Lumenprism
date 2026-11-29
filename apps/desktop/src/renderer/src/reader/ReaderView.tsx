@@ -22,8 +22,10 @@ import { NovelReader } from './NovelReader'
 import { AutoReadControl, useAutoRead } from './autoRead'
 import { EdgeHintBar, useContinuousReading } from './useContinuousReading'
 import {
+  loadComicPageGap,
   loadComicSpread,
   loadComicSpreadGap,
+  saveComicPageGap,
   saveComicSpread,
   saveComicSpreadGap,
   type ComicSpread
@@ -194,6 +196,16 @@ function ReaderShell({
     const clamped = Math.min(40, Math.max(-40, Math.round(next)))
     setComicSpreadGap(clamped)
     saveComicSpreadGap(clamped)
+  }, [])
+  /**
+   * 上下滚动模式的页间距：与双页中缝同一套 -40–40 档位。
+   * 只在 ttb 生效，横向翻页器不读这个值。
+   */
+  const [comicPageGap, setComicPageGap] = useState(loadComicPageGap)
+  const applyComicPageGap = useCallback((next: number) => {
+    const clamped = Math.min(40, Math.max(-40, Math.round(next)))
+    setComicPageGap(clamped)
+    saveComicPageGap(clamped)
   }, [])
   /**
    * 缩放状态：**整数百分比**，60–200。
@@ -861,6 +873,7 @@ function ReaderShell({
           pageCount={pageCount}
           initialPage={pageIndex}
           zoom={zoomScale}
+          pageGap={comicPageGap}
           onPageChange={handlePageChange}
           onReachEnd={autoReadBlocksBoundary ? undefined : continuous.handleReachEnd}
           onReachStart={autoReadBlocksBoundary ? undefined : continuous.handleReachStart}
@@ -1019,6 +1032,31 @@ function ReaderShell({
             />
             <span className="w-9 text-right text-[10.5px] tabular-nums text-white/75">
               {comicSpreadGap}px
+            </span>
+          </div>
+        ) : null}
+        {open.kind === 'comic' && !semantics.horizontal && open.format !== 'pdf' ? (
+          <div
+            data-testid="comic-page-gap"
+            data-gap={comicPageGap}
+            className="flex h-9 shrink-0 items-center gap-2 rounded-full border border-white/10 bg-white/10 px-3 backdrop-blur-xl"
+          >
+            <span className="whitespace-nowrap text-[10.5px] text-white/55">页间距</span>
+            <input
+              type="range"
+              aria-label="上下滚动页间距"
+              min={-40}
+              max={40}
+              step={1}
+              value={comicPageGap}
+              onChange={(event) => {
+                applyComicPageGap(Number(event.target.value))
+                bumpChrome()
+              }}
+              className="h-1 w-16 cursor-pointer accent-white/80"
+            />
+            <span className="w-9 text-right text-[10.5px] tabular-nums text-white/75">
+              {comicPageGap}px
             </span>
           </div>
         ) : null}

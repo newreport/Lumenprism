@@ -678,6 +678,11 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
   const autoNextAttemptRef = useRef(0)
   /** 到底后开始等待接章的时间；超过 3s 还没长出新章节就熔断 */
   const autoStallSinceRef = useRef<number | null>(null)
+  /** rAF 循环里用的最新回调 / 数据；放在 ref 里，避免依赖变化重建循环丢帧 */
+  const autoEnsureNextRef = useRef(ensureNext)
+  const autoFinishRef = useRef<(reason?: 'end' | 'stall') => void>(() => undefined)
+  const autoIntervalRef = useRef(6000)
+  const autoTotalRef = useRef(0)
 
   /**
    * 自动阅读：滚一屏。
@@ -767,6 +772,12 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
     advance: autoAdvance
   })
 
+  // rAF 循环只建一次（见下面的 effect）：这些值每帧都该读最新的，但不该触发重建。
+  autoEnsureNextRef.current = ensureNext
+  autoFinishRef.current = autoRead.finish
+  autoIntervalRef.current = autoRead.intervalMs
+  autoTotalRef.current = meta?.chapters.length ?? 0
+
   /**
    * 自动阅读是否处于「开启」状态（用 ref 读，避免重建边缘判定回调）。
    *
@@ -801,10 +812,7 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
       autoNextAttemptRef.current = 0
       return
     }
-    const scroller = scrollRef.current
-    if (scroller === null) return
-    const interval = Math.max(AUTO_READ_MIN_INTERVAL_MS, autoRead.intervalMs)
-    const speed = Math.max(1, ((scroller.clientHeight * 0.9) / interval) * 1000)
+    if (scrollRef.current === null) return
     let lastTs: number | null = null
 
     const frame = (timestamp: number): void => {
@@ -812,28 +820,42 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
       const element = scrollRef.current
       if (element === null) return
       const max = Math.max(0, element.scrollHeight - element.clientHeight)
+      const interval = Math.max(AUTO_READ_MIN_INTERVAL_MS, autoIntervalRef.current)
+      const speed = Math.max(1, ((element.clientHeight * 0.9) / interval) * 1000)
+      const dt = lastTs === null ? 0 : Math.min(50, Math.max(0, timestamp - lastTs))
+      lastTs = timestamp
+
       if (element.scrollTop < max - 0.5) {
-        const dt = lastTs === null ? 0 : Math.min(50, Math.max(0, timestamp - lastTs))
-        lastTs = timestamp
         if (dt > 0) element.scrollTop = Math.min(max, element.scrollTop + (speed * dt) / 1000)
         autoStallSinceRef.current = null
-        autoNextAttemptRef.current = 0
+        // 提前两屏接章：不要等真的贴到底才发 IPC，否则接章那一下必然停顿。
+        const distanceBottom = max - element.scrollTop
+        if (distanceBottom < Math.max(480, element.clientHeight * 2)) {
+          const now = performance.now()
+          if (!appendingRef.current && now - autoNextAttemptRef.current > 120) {
+            autoNextAttemptRef.current = now
+            void autoEnsureNextRef.current()
+          }
+        } else {
+          autoNextAttemptRef.current = 0
+        }
       } else {
         const loaded = chaptersRef.current
         const tail = loaded[loaded.length - 1]
-        const total = meta?.chapters.length ?? 0
+        const total = autoTotalRef.current
         if (tail === undefined || tail.result.index >= total - 1) {
-          autoRead.finish('end')
+          autoFinishRef.current('end')
           return
         }
         const now = performance.now()
         if (autoStallSinceRef.current === null) autoStallSinceRef.current = now
-        if (!appendingRef.current && now - autoNextAttemptRef.current > 500) {
+        // 接章在飞：这是**正常等待**，不计入停滞，也不停 rAF。
+        if (!appendingRef.current && now - autoNextAttemptRef.current > 250) {
           autoNextAttemptRef.current = now
-          void ensureNext()
+          void autoEnsureNextRef.current()
         }
         if (!appendingRef.current && now - autoStallSinceRef.current > 3000) {
-          autoRead.finish('stall')
+          autoFinishRef.current('stall')
           return
         }
       }
@@ -847,7 +869,9 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
         autoRafRef.current = null
       }
     }
-  }, [autoContinuousActive, autoRead.intervalMs, autoRead.finish, ensureNext, meta])
+    // 只依赖「是否应当滚动」：间隔 / 章节数 / 接章回调都从 ref 读，
+    // 依赖它们会让每一拍都重建 rAF，重建的第一帧 dt=0 —— 看起来就是定时器顿一下。
+  }, [autoContinuousActive])
 
   /**
    * 「用户手动操作 ⇒ 立即暂停且不自动恢复」。
@@ -1091,6 +1115,19 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
           currentIndexRef.current = located.index
           setCurrentIndex(located.index)
         }
+      }
+
+      /**
+       * 自动连续滚动期间：只更新章号与进度，不做前插 / 裁窗 / 边缘判定。
+       *
+       * 这三件事每帧都在 scroll 回调里做，会和 rAF 的 scrollTop 推进抢主线程；
+       * 更糟的是 `trimWindow()` 会改 `chapters` 并扣 `scrollTop`，在连续滚动中
+       * 会形成一次可见的「顿一下」。边缘判定本来就被自动阅读屏蔽（不切书），
+       * 前插只在用户手动向上滚时才有意义。
+       */
+      if (autoContinuousRef.current) {
+        scheduleSave()
+        return
       }
 
       // 2) 无极滚动：底部接下一章、顶部前插上一章
@@ -1996,7 +2033,7 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
             : 'overflow-y-auto',
           theme === 'dark' && 'lp-dark-scroll'
         )}
-        style={{ scrollbarColor: tokens.line }}
+        style={{ scrollbarColor: tokens.line, scrollBehavior: 'auto' }}
       >
         {flow === 'paged' ? (
           <div

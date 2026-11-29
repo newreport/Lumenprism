@@ -25,7 +25,7 @@ import {
   shelfGridStyle
 } from '@reader/core'
 import type { DirectoryEntry } from '@/lib/directoryStats'
-import { formatBytes } from '@/lib/format'
+import { formatBytes, coverGradient, coverInitial } from '@/lib/format'
 import { coverSrcWithDisplay } from '@/lib/coverDisplay'
 import { cn } from '@/lib/cn'
 import { useNarrowViewport } from '@/lib/useViewport'
@@ -102,18 +102,19 @@ const COVERABLE_FORMATS = new Set<BookItem['format']>([
 ])
 
 /**
- * 一本书是否可能抽得出封面，**且是漫画**。
+ * 一本书是否进入目录卡的封面候选池。
  *
- * 为什么要额外卡 `kind === 'comic'`（REQ-20.1）：目录卡的封面回答的是
- * 「这个目录里是什么**漫画**」。一本 epub 小说也有封面（OPF 里那张），
- * 但把它叠在目录卡上会让人以为这个目录是小说目录 —— 而且和书卡的观感串味。
- * 组内只有小说 ⇒ 卡上一个 `<img>` 都不该有（退回文件夹图标）。
+ * 漫画与小说都要能出封面：`xs` 这类小说目录原来被 `kind !== 'comic'` 整条挡掉，
+ * 目录卡永远只剩文件夹图标；而单本书卡上小说的封面（EPUB / MOBI / AZW3）
+ * 明明已经能抽。这里把两类都放开，后面再按「有没有图」决定画真图还是占位封面。
+ *
+ * 不支持的内容永远不进候选池 —— 它们没有封面，也不该在目录卡上占位。
  *
  * @param book 待判断的书
  */
-function canExtractCover(book: BookItem): boolean {
-  // 先卡 kind：unsupported / novel 一并排除，不必再看格式
-  if (book.kind !== 'comic') return false
+function isCoverCandidate(book: BookItem): boolean {
+  if (book.kind === 'unsupported') return false
+  if (book.kind === 'novel') return true
   return COVERABLE_FORMATS.has(book.format)
 }
 
@@ -194,12 +195,19 @@ interface FolderCoverStackProps {
   candidates: BookItem[]
   /** 重掷序号 */
   seed: number
+  /** 书架卡片大小（百分比）；目录卡与封面堆一起缩放 */
+  scale: number
 }
 
-function FolderCoverStack({ groupKey, candidates, seed }: FolderCoverStackProps): JSX.Element | null {
-  /** 组内能出封面的书 —— 「可出图书」（已按漫画过滤） */
+function FolderCoverStack({
+  groupKey,
+  candidates,
+  seed,
+  scale
+}: FolderCoverStackProps): JSX.Element | null {
+  /** 组内能出封面的书 —— 「可出图书」（漫画 + 小说） */
   const coverable = useMemo(
-    () => candidates.filter((book) => canExtractCover(book)),
+    () => candidates.filter((book) => isCoverCandidate(book)),
     [candidates]
   )
 
@@ -217,6 +225,8 @@ function FolderCoverStack({ groupKey, candidates, seed }: FolderCoverStackProps)
 
   /** 已经拿到 URL 的封面（bookId → src） */
   const [resolved, setResolved] = useState<Record<string, string>>({})
+  /** 抽取失败的小说：退回「文字占位封面」，而不是留空 */
+  const [missing, setMissing] = useState<Record<string, true>>({})
   const hostRef = useRef<HTMLDivElement | null>(null)
 
   // 已经有封面缓存的书直接给 URL；没有的等进视口再抽
@@ -241,13 +251,18 @@ function FolderCoverStack({ groupKey, candidates, seed }: FolderCoverStackProps)
           void window.reader.covers
             .ensure(book.id)
             .then((ok) => {
-              if (!ok) return
+              if (!ok) {
+                setMissing((prev) => ({ ...prev, [book.id]: true }))
+                return
+              }
               setResolved((prev) => ({
                 ...prev,
                 [book.id]: coverSrcWithDisplay(window.reader.coverUrl(book.id), Date.now())
               }))
             })
-            .catch(() => undefined)
+            .catch(() => {
+              setMissing((prev) => ({ ...prev, [book.id]: true }))
+            })
         }
       },
       { rootMargin: '200px' }
@@ -259,33 +274,81 @@ function FolderCoverStack({ groupKey, candidates, seed }: FolderCoverStackProps)
   // 组内没有可出图书 → 什么都不渲染（连容器都没有）
   if (picked.length === 0) return null
 
+  /**
+   * 封面堆随书架卡片大小线性缩放。
+   *
+   * 原来这里写死 58×48 / 34×46 / 每张错 9px：卡片缩到 50% 时这堆图比卡还宽，
+   * 拉到 200% 又显得像几片邮票。基准值保持不变，只按 `shelfCardScale` 乘一次。
+   */
+  const factor = Math.max(0.5, Math.min(2, scale / 100))
+  const hostWidth = 58 * factor
+  const hostHeight = 48 * factor
+  const coverWidth = 34 * factor
+  const coverHeight = 46 * factor
+  const coverStep = 9 * factor
+
   return (
     <div
       ref={hostRef}
       data-testid="folder-covers"
       data-count={picked.length}
+      data-scale={Math.round(factor * 100)}
       aria-hidden="true"
-      className="pointer-events-none absolute right-2.5 top-2.5 h-[48px] w-[58px]"
+      className="pointer-events-none absolute right-2.5 top-2.5"
+      style={{ height: hostHeight, width: hostWidth }}
     >
       {picked.map((book, index) => {
         const src = resolved[book.id]
-        // 还没抽出来 → 先不画（不画破图，也不留灰框）
-        if (src === undefined) return null
-        return (
-          <img
-            key={book.id}
-            src={src}
-            alt=""
-            draggable={false}
-            decoding="async"
-            /* 验收钩子（qa-harness6 REQ-20.1）：每张小封面自带 bookId 与来源类型。
-               `kind` 只可能是 comic —— 候选池已按 kind 过滤过，这里如实标注。 */
-            data-lp-folder-cover={book.id}
-            data-lp-folder-cover-kind={book.kind}
-            className="absolute bottom-0 rounded-[4px] border border-white/90 object-cover shadow-sm"
-            style={{ left: index * 9, width: 34, height: 46, zIndex: index }}
-          />
-        )
+        const shellStyle = {
+          left: index * coverStep,
+          width: coverWidth,
+          height: coverHeight,
+          zIndex: index
+        }
+        if (src !== undefined) {
+          return (
+            <img
+              key={book.id}
+              src={src}
+              alt=""
+              draggable={false}
+              decoding="async"
+              /* 验收钩子（qa-harness6 REQ-20.1）：每张小封面自带 bookId 与来源类型。
+                 漫画与小说都会进来，`kind` 如实标注。 */
+              data-lp-folder-cover={book.id}
+              data-lp-folder-cover-kind={book.kind}
+              className="absolute bottom-0 rounded-[4px] border border-white/90 object-cover shadow-sm"
+              style={shellStyle}
+            />
+          )
+        }
+        // 小说没有可提取的封面资源（典型的是一整个目录的 TXT）：
+        // 画一张与书卡同款的渐变首字封面，而不是让目录卡退回文件夹图标。
+        if (book.kind === 'novel' && (missing[book.id] === true || !COVERABLE_FORMATS.has(book.format))) {
+          const gradient = coverGradient(book.title)
+          return (
+            <div
+              key={book.id}
+              data-lp-folder-cover={book.id}
+              data-lp-folder-cover-kind={book.kind}
+              data-lp-folder-cover-fallback="true"
+              className="absolute bottom-0 flex items-center justify-center overflow-hidden rounded-[4px] border border-white/90 shadow-sm"
+              style={{
+                ...shellStyle,
+                backgroundImage: `linear-gradient(150deg, ${gradient.from}, ${gradient.to})`
+              }}
+            >
+              <span
+                className="font-semibold leading-none text-white/85"
+                style={{ fontSize: Math.max(8, 16 * factor) }}
+              >
+                {coverInitial(book.title)}
+              </span>
+            </div>
+          )
+        }
+        // 漫画还没抽出来 / 抽失败 → 先不画（不画破图，也不留灰框）
+        return null
       })}
     </div>
   )
@@ -372,6 +435,7 @@ export function ShelfFolderCards({
               groupKey={folder.path === '' ? '__root__' : folder.path}
               candidates={coverCandidatesOf?.(folder.path) ?? []}
               seed={coverRerollSeed}
+              scale={shelfCardScale}
             />
           ) : null}
           <span

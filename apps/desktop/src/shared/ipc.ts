@@ -19,6 +19,7 @@ import type {
   PageTurnAnimation,
   ReaderDirection,
   RemoteMountConfig,
+  RemoteProbeResult,
   ScanProgress,
   ScanResult,
   ShelfSortKey,
@@ -36,23 +37,53 @@ import type {
   PluginPermission
 } from './pluginApi'
 
+/** 批量文件操作里单本失败的原因；title 是给用户看的书名，不是 id。 */
+export interface BatchFileOpFailure {
+  bookId: string
+  title: string
+  message: string
+}
+
+/** 批量删除结果：磁盘删成功的 id 才进 deletedIds，失败逐本报，不假装全成功。 */
+export interface BatchDeleteResult {
+  deletedIds: string[]
+  failed: BatchFileOpFailure[]
+}
+
+/** 批量移动结果：id 会随路径变化，moved 里是重建后的新条目。 */
+export interface BatchMoveResult {
+  moved: BookItem[]
+  /** 本来就已在目标目录、没有产生磁盘操作的书数 */
+  skipped: number
+  failed: BatchFileOpFailure[]
+  destination: string
+}
+
 export const IPC = {
   sourcesList: 'sources:list',
   sourcesMountLocal: 'sources:mount-local',
   sourcesMountRemote: 'sources:mount-remote',
+  sourcesTestRemote: 'sources:test-remote',
+  sourcesTestSource: 'sources:test-source',
+  sourcesUpdateRemote: 'sources:update-remote',
   sourcesRemove: 'sources:remove',
 
   libraryList: 'library:list',
   libraryScan: 'library:scan',
+  libraryPauseScan: 'library:pause-scan',
+  libraryResumeScan: 'library:resume-scan',
   librarySetKind: 'library:set-kind',
+  librarySetKinds: 'library:set-kinds',
   libraryClearKind: 'library:clear-kind',
   librarySetMeta: 'library:set-meta',
   librarySaveProgress: 'library:save-progress',
   libraryGet: 'library:get',
   libraryRescanAll: 'library:rescan-all',
   libraryDeleteBook: 'library:delete-book',
+  libraryDeleteBooks: 'library:delete-books',
   libraryRenameBook: 'library:rename-book',
   libraryMoveBook: 'library:move-book',
+  libraryMoveBooks: 'library:move-books',
 
   tagsList: 'tags:list',
   tagsCreate: 'tags:create',
@@ -188,6 +219,8 @@ export interface DataLocationInfo {
   totalBytes: number
   /** 上次迁移的来源目录，可提示用户手动清理 */
   migratedFrom: string | null
+  /** 旧目录是否真的还存在（已手动清掉就不要再提示） */
+  migratedFromExists: boolean
   /** 解析数据根时的异常提示（指针目标不可用、程序目录不可写…）；正常为 null */
   warning: string | null
 }
@@ -268,15 +301,29 @@ export interface ReaderApi {
     mountLocal(): Promise<SourceRecord | null>
     /** 挂载 SMB / FTP / WebDAV；连接失败时抛可读的中文错误 */
     mountRemote(config: RemoteMountConfig): Promise<SourceRecord>
+    /** 挂载前自检：列一次根目录，验证地址、凭据与权限 */
+    testRemote(config: RemoteMountConfig): Promise<RemoteProbeResult>
+    /** 挂载后自检：用已保存的凭据重连并列出根目录 */
+    testSource(sourceId: string): Promise<RemoteProbeResult>
+    /**
+     * 修改已挂载的远程源（地址 / 主机 / 端口 / 路径 / 显示名）。
+     * 协议不可改；成功后该源旧索引会被清空并自动重扫。留空用户名/密码 = 沿用已存凭据。
+     */
+    updateRemote(sourceId: string, config: RemoteMountConfig): Promise<SourceRecord>
     remove(sourceId: string): Promise<void>
   }
   library: {
     list(): Promise<BookItem[]>
     scan(sourceId: string): Promise<ScanResult>
+    /** 暂停扫描：已识别书目已落库，可立即阅读；不重新遍历目录树即可恢复 */
+    pauseScan(sourceId: string): Promise<boolean>
+    resumeScan(sourceId: string): Promise<boolean>
     rescanAll(): Promise<ScanResult[]>
     get(bookId: string): Promise<BookItem | null>
     /** 人工改判，写入覆盖表，此后自动判定不再覆盖 */
     setKind(bookId: string, kind: BookKind): Promise<BookItem | null>
+    /** 批量改判：书架多选后一次写成，避免 N 本发 N 次 IPC */
+    setKinds(bookIds: string[], kind: BookKind): Promise<BookItem[]>
     /** 撤销人工改判，回到自动判定结果 */
     clearKind(bookId: string): Promise<BookItem | null>
     /** 编辑标签 / 作者 / 系列 / 卷号；写进 meta 覆盖表，扫描不冲掉 */
@@ -284,10 +331,14 @@ export interface ReaderApi {
     saveProgress(bookId: string, progress: Omit<BookProgress, 'updatedAt'>): Promise<void>
     /** 删除磁盘文件并从书库移除 */
     deleteBook(bookId: string): Promise<BookItem | null>
+    /** 批量删除：逐本删磁盘文件，部分失败如实返回 */
+    deleteBooks(bookIds: string[]): Promise<BatchDeleteResult>
     /** 同一层内改名，保留进度与元信息 */
     renameBook(bookId: string, newName: string): Promise<BookItem | null>
     /** 移到同一挂载点的另一个目录（空串 = 挂载根） */
     moveBook(bookId: string, destRelPath: string): Promise<BookItem | null>
+    /** 批量移动：只允许同一挂载源，跨源在动手前就拒绝 */
+    moveBooks(bookIds: string[], destRelPath: string): Promise<BatchMoveResult>
     onScanProgress(listener: (progress: ScanProgress) => void): () => void
   }
   tags: {
@@ -432,6 +483,14 @@ export interface AppSettingsPayload {
   autoReadComicIntervalMs: number
   /** 小说自动滚动间隔（整数毫秒，1000–60000） */
   autoReadNovelIntervalMs: number
+  /**
+   * 目录名正则（用户自定义）。空串 = 关闭识别。
+   *
+   * 命名捕获组见 core 的 `parseFolderName`：status / author1…author9 /
+   * title / series / seriesIndex。扫描时从「书的原始目录名」解析，
+   * 结果落到 BookItem 的 status / author / series / title。
+   */
+  folderNamePattern: string
 }
 
 /** 缓存目录的占用情况 */

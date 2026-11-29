@@ -32,6 +32,7 @@ import { EmptyState } from '@/components/EmptyState'
 import { BookMenu } from '@/components/BookMenu'
 import { BookInfoDialog } from '@/components/BookInfoDialog'
 import { FileOpsDialog, type FileOpsMode } from '@/components/FileOpsDialog'
+import { BatchFileOpsDialog, type BatchFileOpsMode } from '@/components/BatchFileOpsDialog'
 import { ScanToast } from '@/components/ScanToast'
 import { ToastHost } from '@/components/ToastHost'
 import { TagPanel } from '@/components/TagPanel'
@@ -112,6 +113,7 @@ function ShelfScreen(): JSX.Element {
   const scanSource = useAppStore((state) => state.scanSource)
   const openBook = useAppStore((state) => state.openBook)
   const markKind = useAppStore((state) => state.setKind)
+  const markKinds = useAppStore((state) => state.setKinds)
   const pushToast = useAppStore((state) => state.pushToast)
   const tags = useAppStore((state) => state.tags)
   const collections = useAppStore((state) => state.collections)
@@ -177,6 +179,21 @@ function ShelfScreen(): JSX.Element {
   const [browsingDir, setBrowsingDir] = useState<string | null>(null)
 
   /**
+   * 批量改判（多选）。
+   *
+   * 只存渲染层：选中是一时意图，不该跨重启/跨源保留。
+   * 进入选择模式后，点卡片不再打开书，只切换选中。
+   */
+  const [selectMode, setSelectMode] = useState(false)
+  const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(() => new Set<string>())
+  /** 批量文件操作弹窗：删除 / 移动。null = 关闭。 */
+  const [batchOps, setBatchOps] = useState<BatchFileOpsMode | null>(null)
+  const selectedBooks = useMemo(
+    () => books.filter((book) => selectedIds.has(book.id)),
+    [books, selectedIds]
+  )
+
+  /**
    * ⊞「强制全开」集合（**只存内存，不落盘**）。
    *
    * PRD §5.2 B4 只列了持久化键 `groupCollapse`，
@@ -190,6 +207,13 @@ function ShelfScreen(): JSX.Element {
 
   const deferredQuery = useDeferredValue(query)
   const sourceLabel = sources.find((source) => source.id === currentSourceId)?.label ?? null
+
+  // 换源 / 换目录 / 换视图就退出选择模式：跨上下文保留选中会误改到别的书
+  useEffect(() => {
+    setSelectMode(false)
+    setSelectedIds(new Set<string>())
+    setBatchOps(null)
+  }, [currentSourceId, browsingDir, shelfView])
 
   const sourceBooks = useMemo(
     () => books.filter((book) => (currentSourceId ? book.sourceId === currentSourceId : true)),
@@ -515,29 +539,6 @@ function ShelfScreen(): JSX.Element {
     [collections, shelfView, tagPaths, tagRoots, browsingDir]
   )
 
-  /** 分组键 → 展示标题 */
-  const labelOf = useCallback(
-    (key: string): string => {
-      switch (shelfView) {
-        case 'directory':
-          // 第二层的键是完整路径（`漫画/单行本`），标题只取最后一段 ——
-          // 否则组标题会变成一条又长又重复的路径。
-          if (key === '') return browsingDir === '' ? '根目录' : '未分组'
-          return lastSegmentOf(key)
-        case 'tags':
-          return key === '' ? '未分类' : (tagPaths.get(key) ?? key)
-        case 'collections': {
-          if (key === '') return '未归入合集'
-          return collections.find((collection) => collection.id === key)?.name ?? '合集'
-        }
-        case 'flat':
-        default:
-          return '全部'
-      }
-    },
-    [browsingDir, collections, shelfView, tagPaths]
-  )
-
   /** 卡片上的标签角标 */
   const tagNamesOf = useCallback(
     (book: BookItem): string[] => {
@@ -578,6 +579,52 @@ function ShelfScreen(): JSX.Element {
     sortDir,
     sortKey
   ])
+
+  /**
+   * 目录视图的分组标题：优先用书里的 `series`（可由「目录名正则识别」解析成
+   * 干净的合集名），没有才退回原始路径的最后一段。
+   *
+   * 这一步只影响**显示**，分组键仍是 groupPath —— 改名不会把书拆到别的组，
+   * 也不会让折叠记忆失效。
+   */
+  const directorySeriesLabels = useMemo(() => {
+    const map = new Map<string, string>()
+    if (shelfView !== 'directory') return map
+    for (const book of visibleBooks) {
+      const key = groupKeyOf(book)
+      // 只有「目录名正则真的解析过」的 series 才能当分组标题。
+      // 普通书 series 的默认值就是父目录名，拿它覆盖会盖掉下一级目录名。
+      if (book.folderNameParsed !== true) continue
+      const label = book.series
+      if (label !== null && label !== undefined && label !== '' && !map.has(key)) {
+        map.set(key, label)
+      }
+    }
+    return map
+  }, [shelfView, visibleBooks, groupKeyOf])
+
+  /** 分组键 → 展示标题 */
+  const labelOf = useCallback(
+    (key: string): string => {
+      switch (shelfView) {
+        case 'directory':
+          // 第二层的键是完整路径（`漫画/单行本`），标题只取最后一段 ——
+          // 否则组标题会变成一条又长又重复的路径。
+          if (key === '') return browsingDir === '' ? '根目录' : '未分组'
+          return directorySeriesLabels.get(key) ?? lastSegmentOf(key)
+        case 'tags':
+          return key === '' ? '未分类' : (tagPaths.get(key) ?? key)
+        case 'collections': {
+          if (key === '') return '未归入合集'
+          return collections.find((collection) => collection.id === key)?.name ?? '合集'
+        }
+        case 'flat':
+        default:
+          return '全部'
+      }
+    },
+    [browsingDir, collections, directorySeriesLabels, shelfView, tagPaths]
+  )
 
   /**
    * 跨书连续阅读的上下文（REQ-05.1 / 05.11）。
@@ -634,6 +681,59 @@ function ShelfScreen(): JSX.Element {
     if (currentSourceId) void scanSource(currentSourceId)
   }, [currentSourceId, scanSource])
 
+  /** 选择模式下点卡片只切换选中，不打开阅读器 */
+  const handleShelfOpen = useCallback(
+    (book: BookItem) => {
+      if (!selectMode) {
+        handleOpen(book)
+        return
+      }
+      setSelectedIds((previous) => {
+        const next = new Set(previous)
+        if (next.has(book.id)) next.delete(book.id)
+        else next.add(book.id)
+        return next
+      })
+    },
+    [handleOpen, selectMode]
+  )
+
+  const toggleSelectMode = useCallback(() => {
+    setSelectMode((previous) => {
+      if (previous) {
+        setSelectedIds(new Set<string>())
+        setBatchOps(null)
+      }
+      return !previous
+    })
+  }, [])
+
+  /** 批量改判：一次 IPC 写全部选中书，成功后退出选择模式 */
+  const applyKindToSelection = useCallback(
+    async (kind: 'comic' | 'novel') => {
+      if (selectedIds.size === 0) {
+        pushToast('先勾选要改判的书', 'info')
+        return
+      }
+      await markKinds([...selectedIds], kind)
+      setSelectMode(false)
+      setSelectedIds(new Set<string>())
+    },
+    [markKinds, pushToast, selectedIds]
+  )
+
+  /** 打开批量删除 / 移动弹窗；没选中书时不让进空操作。 */
+  const openBatchOps = useCallback(
+    (mode: BatchFileOpsMode) => {
+      if (selectedBooks.length === 0) {
+        pushToast('先勾选要操作的书', 'info')
+        return
+      }
+      setBatchOps(mode)
+    },
+    [pushToast, selectedBooks.length]
+  )
+
   /** 当前层统计（面包屑右侧的「N 本 · X GB」）。根目录桶只算直接放着的书。 */
   const browsingStat =
     browsingDir === null
@@ -685,7 +785,83 @@ function ShelfScreen(): JSX.Element {
                     ) : null}
                   </p>
                 </div>
+                <div className="flex shrink-0 items-center gap-2 pb-0.5">
+                  <button
+                    type="button"
+                    data-testid="bulk-toggle"
+                    onClick={toggleSelectMode}
+                    className={cn(
+                      'flex h-8 items-center rounded-full px-3 text-[12px] transition-colors',
+                      selectMode
+                        ? 'bg-accent text-white hover:opacity-90'
+                        : 'border border-black/[0.06] bg-white text-ink-500 hover:bg-paper-100 hover:text-ink-900'
+                    )}
+                  >
+                    {selectMode ? '退出批量' : '批量操作'}
+                  </button>
+                </div>
               </div>
+
+              {selectMode ? (
+                <div
+                  data-testid="bulk-bar"
+                  className="mt-3 flex flex-wrap items-center gap-2 rounded-xl border border-accent/25 bg-accent-soft/40 px-3 py-2"
+                >
+                  <span className="text-[12px] font-medium tabular-nums text-ink-700">
+                    已选 {selectedIds.size} 本
+                  </span>
+                  <button
+                    type="button"
+                    data-testid="bulk-select-all"
+                    onClick={() =>
+                      setSelectedIds(new Set(visibleBooks.map((book) => book.id)))
+                    }
+                    className="rounded-full bg-white px-2.5 py-1 text-[11.5px] text-ink-500 transition-colors hover:text-ink-900"
+                  >
+                    全选当前 {visibleBooks.length} 本
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="bulk-kind-comic"
+                    onClick={() => void applyKindToSelection('comic')}
+                    className="rounded-full bg-white px-2.5 py-1 text-[11.5px] font-medium text-accent transition-colors hover:bg-paper-100"
+                  >
+                    设为漫画
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="bulk-kind-novel"
+                    onClick={() => void applyKindToSelection('novel')}
+                    className="rounded-full bg-white px-2.5 py-1 text-[11.5px] font-medium text-accent transition-colors hover:bg-paper-100"
+                  >
+                    设为小说
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="bulk-move"
+                    onClick={() => openBatchOps('move')}
+                    className="rounded-full bg-white px-2.5 py-1 text-[11.5px] font-medium text-ink-700 transition-colors hover:bg-paper-100"
+                  >
+                    移动…
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="bulk-delete"
+                    onClick={() => openBatchOps('delete')}
+                    className="rounded-full bg-white px-2.5 py-1 text-[11.5px] font-medium text-[#c0303a] transition-colors hover:bg-[#fff1f1]"
+                  >
+                    删除…
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedIds(new Set<string>())}
+                    className="ml-auto rounded-full px-2.5 py-1 text-[11.5px] text-ink-400 transition-colors hover:text-ink-700"
+                  >
+                    清空选择
+                  </button>
+                  <span className="text-[10.5px] text-ink-300">选择模式下单击卡片只勾选，不会打开</span>
+                </div>
+              ) : null}
 
               <div className="mt-3.5">
                 <Toolbar
@@ -770,9 +946,11 @@ function ShelfScreen(): JSX.Element {
                         ? '还没有书打上这个标签'
                         : undefined
                   }
-                  onOpen={handleOpen}
+                  onOpen={handleShelfOpen}
                   onMenu={handleMenu}
                   onClearQuery={() => setQuery('')}
+                  selectMode={selectMode}
+                  selectedIds={selectedIds}
                 />
               )}
             </div>
@@ -805,6 +983,20 @@ function ShelfScreen(): JSX.Element {
           book={fileOps.book}
           mode={fileOps.mode}
           onClose={() => setFileOps(null)}
+        />
+      ) : null}
+      {batchOps !== null ? (
+        <BatchFileOpsDialog
+          mode={batchOps}
+          books={selectedBooks}
+          onClose={() => setBatchOps(null)}
+          onSettled={(failedIds) => {
+            setSelectedIds(new Set(failedIds))
+            if (failedIds.length === 0) {
+              setSelectMode(false)
+              setBatchOps(null)
+            }
+          }}
         />
       ) : null}
     </div>

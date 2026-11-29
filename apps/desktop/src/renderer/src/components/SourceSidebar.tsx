@@ -201,6 +201,7 @@ export function SourceSidebar(): JSX.Element {
             type="button"
             onClick={() => setRemoteOpen(true)}
             title="挂载 SMB / FTP / WebDAV"
+            aria-label="挂载 SMB / FTP / WebDAV"
             className="lp-pressable flex items-center justify-center rounded-lg border border-dashed border-ink-200 bg-white/50 px-2.5 py-1.5 text-[12px] font-medium text-ink-500 transition-colors hover:border-accent/50 hover:text-accent"
           >
             <NetworkIcon size={12} />

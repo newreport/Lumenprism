@@ -143,10 +143,31 @@ function PagerPage({
     )
   }
 
+  /**
+   * 双页时每一页的「半屏槽」。
+   *
+   * 为什么不直接把两张 `<img>` 塞进同一个 flex 行：
+   *  `object-contain` 在**自己的盒子**里居中。图比半屏窄时，图片内容离中线
+   *  还差一截 —— 中缝设成 0 也能看见黑边。而且 `scale(zoom)` 是围绕图片中心
+   *  放大的，放大后图片会越过中线压到另一页上。
+   * 所以这里给每页一个 **overflow-hidden 的半屏 wrapper**，图片贴着中线一侧
+   * 对齐、超出部分由 wrapper 自己裁掉；正/负 `spreadGap` 仍按原来的语义
+   * 只作用在两个 wrapper 的间距上。
+   */
+  const double = pages.length > 1
+  const positiveGap = Math.max(0, spreadGap)
+  const overlap = Math.max(0, -spreadGap)
+  const halfWidth = double
+    ? spreadGap < 0
+      ? `calc((100% + ${overlap}px) / 2)`
+      : `calc((100% - ${positiveGap}px) / 2)`
+    : '100%'
+
   return (
     <div
-      className="flex h-full w-full items-center justify-center"
-      style={{ gap: 0 }}
+      className="flex h-full w-full items-stretch justify-center"
+      style={{ gap: positiveGap }}
+      data-lp-spread={double ? 'true' : 'false'}
     >
       {pages.map((page, slot) => {
         const entry = entries[slot]
@@ -154,30 +175,44 @@ function PagerPage({
           return (
             <div
               key={`skeleton-${page}`}
-              className="h-full min-w-0 flex-1 animate-pulse bg-white/[0.04]"
-              style={{ marginLeft: slot === 0 ? 0 : spreadGap }}
+              data-lp-spread-half={slot === 0 ? 'left' : 'right'}
+              className="h-full animate-pulse overflow-hidden bg-white/[0.04]"
+              style={{
+                width: halfWidth,
+                marginLeft: slot === 1 && spreadGap < 0 ? spreadGap : 0,
+                flex: '0 0 auto'
+              }}
             />
           )
         }
-        const overlap = Math.max(0, -spreadGap)
         return (
-          <img
+          <div
             key={page}
-            src={entry.url}
-            alt={`第 ${page + 1} 页`}
-            draggable={false}
-            decoding="async"
-            className="max-h-full min-w-0 select-none object-contain"
+            data-lp-spread-half={slot === 0 ? 'left' : 'right'}
+            className="flex h-full items-center overflow-hidden"
             style={{
-              transform: `scale(${zoom})`,
-              marginLeft: slot === 0 ? 0 : spreadGap,
-              maxWidth:
-                pages.length > 1
-                  ? `calc((100% + ${overlap}px - ${Math.max(0, spreadGap)}px) / 2)`
-                  : '100%',
-              flex: '1 1 0'
+              width: halfWidth,
+              // 负值重叠：右槽整体左移，两页在中线附近叠起来；
+              // 正值间隙：交给外层 flex 的 gap，槽本身不加 margin。
+              marginLeft: slot === 1 && spreadGap < 0 ? spreadGap : 0,
+              justifyContent: double ? (slot === 0 ? 'flex-end' : 'flex-start') : 'center',
+              flex: '0 0 auto'
             }}
-          />
+          >
+            <img
+              src={entry.url}
+              alt={`第 ${page + 1} 页`}
+              draggable={false}
+              decoding="async"
+              className="max-h-full max-w-full select-none object-contain"
+              style={{
+                // 贴中线一侧：左页贴右、右页贴左。这样即使图比半屏窄，
+                // 图像边缘也落在中线上，0 中缝不会留出黑边。
+                transform: `scale(${zoom})`,
+                transformOrigin: double ? (slot === 0 ? 'right center' : 'left center') : 'center'
+              }}
+            />
+          </div>
         )
       })}
     </div>

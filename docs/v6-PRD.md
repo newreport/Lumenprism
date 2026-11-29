@@ -87,7 +87,7 @@
    | FTP | ✅ `remove()` | ❌ **完全不支持** | `remote/ftpProvider.ts:223` |
    | WebDAV | ✅ `deleteFile()` | ❌ **完全不支持** | `remote/webdavProvider.ts:181-186` |
    契约层 `FileSystemProvider.delete` 存在，但**实现只覆盖文件** —— 契约与实现之间有洞。
-   真实书库画像（抽样 `G:\sync` 4338 条目）：80 个目录条目，含图片型漫画目录。
+   真实书库画像（抽样本机书库数千条目）：80 个目录条目，含图片型漫画目录。
    → **在远程源上删除目录型漫画必然失败。**
 2. **确认门槛过重**：`confirmText === book.title` 才放行（`FileOpsDialog.tsx:84`）。长书名 / 含 `《》·` 等字符时极易输错。
 3. **`progress.json` 残留**：`LibraryStore.removeBooks` 只清 `books / overrides / meta` 和合集引用，**不清 `progress.json`**（`libraryStore.ts:811-828`，进度是独立文件 `PROGRESS_VERSION`）。删书后进度条目成为孤儿。
@@ -1758,7 +1758,7 @@ packages/i18n/                      ← 纯 TS，可被 renderer / main 共用
 
 ## 13. 验收落点（现有脚本可扩展）
 
-> 本节与主理人《v6 前置调研结论》第四节对齐。**沙箱纪律**：所有破坏性操作只在 `.tmp/qa6-src` 副本上跑，**绝不能碰 `G:\sync` 真实书库**。新增沙箱参照 `tools/qa5-prepare.ts` 建 `.tmp/qa6-src` / `.tmp/qa6-data`。
+> 本节与主理人《v6 前置调研结论》第四节对齐。**沙箱纪律**：所有破坏性操作只在 `.tmp/qa6-src` 副本上跑，**绝不能碰本机真实书库**。新增沙箱参照 `tools/qa5-prepare.ts` 建 `.tmp/qa6-src` / `.tmp/qa6-data`。
 
 | 需求 | 落在哪个脚本 | 关键断言 |
 |---|---|---|

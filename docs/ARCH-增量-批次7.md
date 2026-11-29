@@ -539,7 +539,7 @@ export function createMobiPageSource(
 
 `.tmp/MOBI-FULL-FINDINGS.md` §2.1 与 §2.2 指出：
 
-- 「昨日之歌」这批 `.mobi`（`G:\sync\mh\[完结][冬目景]昨日之歌`）**实际是日文小说的 Kindle 转换版**，不是漫画：
+- 「昨日之歌」这批 `.mobi`（`D:\library\mh\[完结][冬目景]昨日之歌`）**实际是日文小说的 Kindle 转换版**，不是漫画：
   - rec10 = KF8 骨架，含 **228 个目录项**（`第 001 頁` … `第 228 頁`）
   - HTML 里只引用了 **5 张图**，但文件里有 **230 张 JPEG**
   - 正文主体在 KF8 的 section 流里
@@ -1662,7 +1662,7 @@ package.json
 
 | # | 判据 |
 |---|---|
-| M-1 | `tools/verify-mobi.ts` 用 `nodeRange`（照 `tools/verify-core.ts` 头部的 `fs.promises.open` + `fh.read` 实现 `RangeReader`）读**两个真实样本**：`G:\sync\xs\[完结][西尾维新]世界系列1-4\*.mobi` 与 `G:\sync\mh\[完结][冬目景]昨日之歌\*.mobi`。样本不存在时 **SKIP 而非 FAIL**（保证 CI 可跑） |
+| M-1 | `tools/verify-mobi.ts` 用 `nodeRange`（照 `tools/verify-core.ts` 头部的 `fs.promises.open` + `fh.read` 实现 `RangeReader`）读**两个真实样本**：`D:\library\xs\[完结][西尾维新]世界系列1-4\*.mobi` 与 `D:\library\mh\[完结][冬目景]昨日之歌\*.mobi`。样本不存在时 **SKIP 而非 FAIL**（保证 CI 可跑） |
 | M-2 | `isMobiContainer` 对两个样本都返回 `true`；对一个 EPUB 返回 `false` |
 | M-3 | `readMobiHeader` 对 S1 返回 `compression=2, textLength=521097, textRecordCount=128, recordSize=4096, encryptionType=0, textEncoding=65001`；对 M1 返回 `compression=2, textLength=24396, textRecordCount=6` |
 | M-4 | 解压后：S1 的 HTML **以** `<html><head><guide>` 开头，且**包含** `你我的崩坏世界` 与 `西尾维新`；M1 的 HTML **包含** `<img recindex="00002"` 与 `<mbp:pagebreak/>` |
@@ -1709,8 +1709,8 @@ package.json
 
 | # | 判据 |
 |---|---|
-| C-1 | 扫描 `G:\sync\mh\[完结][冬目景]昨日之歌` 后，条目**不再**显示「Kindle 私有格式，请用 Calibre 转为 EPUB」，而是正常入书库 |
-| C-2 | 扫描 `G:\sync\xs\[完结][西尾维新]世界系列1-4` 后，同上 |
+| C-1 | 扫描 `D:\library\mh\[完结][冬目景]昨日之歌` 后，条目**不再**显示「Kindle 私有格式，请用 Calibre 转为 EPUB」，而是正常入书库 |
+| C-2 | 扫描 `D:\library\xs\[完结][西尾维新]世界系列1-4` 后，同上 |
 | C-3 | `CLASSIFIER_VERSION === 5`（`grep -n "CLASSIFIER_VERSION" scanner.ts`） |
 | C-4 | 打开 M1 → 进入**漫画阅读器**（`data-lp-reader-kind="comic"`），能翻页，第 1 页是 JPEG（`FF D8` 魔数） |
 | C-5 | 打开 S1 → 进入**小说阅读器**（`data-lp-reader-kind="novel"`），能读到中文正文「你我的崩坏世界」「西尾维新」，目录可跳转 |
@@ -2011,8 +2011,8 @@ graph TD
 
 > **样本路径**（写进脚本常量，样本缺失时输出 `SKIP` 而非 FAIL）：
 > ```
-> G:\sync\xs\[完结][西尾维新]世界系列1-4\Ni Wo De Beng Huai Shi Jie  - Xi Wei Wei Xin.mobi
-> G:\sync\mh\[完结][冬目景]昨日之歌\[Vol.moe][昨日之歌]第01卷.mobi
+> D:\library\xs\[完结][西尾维新]世界系列1-4\Ni Wo De Beng Huai Shi Jie  - Xi Wei Wei Xin.mobi
+> D:\library\mh\[完结][冬目景]昨日之歌\[Vol.moe][昨日之歌]第01卷.mobi
 > ```
 
 #### `tools/verify-v7.ts`（新增，T04/T05/T06/T07 汇总）

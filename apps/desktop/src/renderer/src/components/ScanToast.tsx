@@ -16,8 +16,13 @@ const EASE = [0.22, 1, 0.36, 1] as const
 
 export function ScanToast(): JSX.Element {
   const progress = useAppStore((state) => state.scanProgress)
+  const pausedSources = useAppStore((state) => state.pausedSources)
+  const pauseScan = useAppStore((state) => state.pauseScan)
+  const resumeScan = useAppStore((state) => state.resumeScan)
   const visible = progress !== null
   const phase = progress?.phase ?? 'listing'
+  const paused = progress !== null && pausedSources.includes(progress.sourceId)
+  const running = phase !== 'done' && phase !== 'failed'
   const total = progress?.total ?? 0
   const scanned = progress?.scanned ?? 0
   const ratio = total > 0 ? Math.min(1, scanned / total) : phase === 'done' ? 1 : 0
@@ -65,7 +70,7 @@ export function ScanToast(): JSX.Element {
             </span>
             <div className="min-w-0 flex-1">
               <p className="text-[13px] font-medium leading-tight text-ink-900">
-                {PHASE_LABEL[phase]}
+                {paused && running ? '扫描已暂停' : PHASE_LABEL[phase]}
               </p>
               <p className="mt-0.5 text-[11px] tabular-nums leading-tight text-ink-300">
                 {total > 0 ? `已扫描 ${scanned} / ${total}` : `已扫描 ${scanned}`}
@@ -88,6 +93,25 @@ export function ScanToast(): JSX.Element {
             <p className="mt-2 truncate text-[10px] leading-none text-ink-300" title={progress.currentPath}>
               {truncateMiddle(progress.currentPath, 44)}
             </p>
+          ) : null}
+
+          {/* 大目录扫描可能跑很久：给一个就地暂停，暂停后已落库的书就能直接读 */}
+          {progress && running ? (
+            <button
+              type="button"
+              data-testid="scan-toast-pause"
+              onClick={() =>
+                void (paused ? resumeScan(progress.sourceId) : pauseScan(progress.sourceId))
+              }
+              className={cn(
+                'mt-2.5 w-full rounded-lg py-1.5 text-[11.5px] transition-colors',
+                paused
+                  ? 'bg-amber-50 text-amber-700 hover:bg-amber-100'
+                  : 'bg-paper-100 text-ink-500 hover:bg-paper-200 hover:text-ink-900'
+              )}
+            >
+              {paused ? '继续扫描' : '暂停扫描（可先读已识别的书）'}
+            </button>
           ) : null}
         </motion.div>
       ) : null}

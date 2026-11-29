@@ -24,6 +24,9 @@ interface ShelfListRowProps {
   book: BookItem
   /** 窄屏（< 560px）：隐藏页数/大小/作者三列，但信息仍挂在 title 上 */
   compact: boolean
+  /** 批量选择模式：单击只切换选中 */
+  selectMode?: boolean
+  selected?: boolean
   onOpen(book: BookItem): void
   onMenu(book: BookItem, x: number, y: number): void
 }
@@ -52,6 +55,8 @@ function metaLineOf(book: BookItem): string {
 export function ShelfListRow({
   book,
   compact,
+  selectMode = false,
+  selected = false,
   onOpen,
   onMenu
 }: ShelfListRowProps): JSX.Element {
@@ -71,11 +76,18 @@ export function ShelfListRow({
       data-meta-bytes={book.sizeBytes}
       data-meta-author={book.author ?? ''}
       data-meta-author-empty={book.author === null || book.author === undefined ? 'true' : 'false'}
+      data-selected={selected ? 'true' : 'false'}
       role="button"
       tabIndex={0}
       // 窄屏隐藏三列后，整行 hover 仍能看到原值（PRD：隐藏 ≠ 丢信息）
       title={compact ? `${book.title} · ${metaLineOf(book)}` : undefined}
-      aria-label={book.kind === 'unsupported' ? `无法识别 ${book.title}` : `打开 ${book.title}`}
+      aria-label={
+        selectMode
+          ? `${selected ? '取消选择' : '选择'} ${book.title}`
+          : book.kind === 'unsupported'
+            ? `无法识别 ${book.title}`
+            : `打开 ${book.title}`
+      }
       onClick={() => onOpen(book)}
       onKeyDown={(event) => {
         if (event.key === 'Enter' || event.key === ' ') {
@@ -90,9 +102,32 @@ export function ShelfListRow({
       className={cn(
         'lp-pressable flex w-full cursor-pointer items-center gap-3 rounded-lg border border-black/[0.04] bg-white',
         'px-2.5 py-1.5 text-left transition-colors duration-200 hover:border-accent/30 hover:bg-white',
-        book.kind === 'unsupported' && 'bg-paper-200/50'
+        book.kind === 'unsupported' && 'bg-paper-200/50',
+        selected && 'border-accent/60 bg-accent-soft/30'
       )}
     >
+      {selectMode ? (
+        <span
+          data-testid="book-select-mark"
+          className={cn(
+            'flex h-4 w-4 shrink-0 items-center justify-center rounded-full border text-white',
+            selected ? 'border-accent bg-accent' : 'border-black/15 bg-white'
+          )}
+        >
+          {selected ? (
+            <svg width="10" height="10" viewBox="0 0 12 12" aria-hidden="true">
+              <path
+                d="m2 6.2 2.5 2.6L10 3.4"
+                stroke="currentColor"
+                strokeWidth="1.6"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                fill="none"
+              />
+            </svg>
+          ) : null}
+        </span>
+      ) : null}
       {/* 缩略图：固定 28×38，永不参与 flex 收缩（否则长标题会把它压成一条线） */}
       <span
         data-testid="list-cell-thumb"

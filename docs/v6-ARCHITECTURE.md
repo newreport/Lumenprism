@@ -2331,7 +2331,7 @@ graph LR
 | 11 插件系统 | `tools/verify-plugins.ts`（manifest/沙箱/权限/契约 11 条，含入口扩展名解析） |
 | 12 示例插件 | `tools/verify-plugins.ts`（查重算法断言）+ `qa-harness6.cjs`（UI） |
 
-**沙箱纪律**（沿用）：破坏性操作只在 `.tmp/qa6-src` / `.tmp/qa6-data` 副本上跑，**绝不能碰 `G:\sync` 真实书库**。
+**沙箱纪律**（沿用）：破坏性操作只在 `.tmp/qa6-src` / `.tmp/qa6-data` 副本上跑，**绝不能碰 `D:\library` 真实书库**。
 
 ---
 

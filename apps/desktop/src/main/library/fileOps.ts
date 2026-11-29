@@ -16,6 +16,11 @@
 
 import type { BookItem, FileSystemProvider, SourceRecord } from '@reader/core'
 import { natCompare } from '@reader/core'
+import type {
+  BatchDeleteResult,
+  BatchFileOpFailure,
+  BatchMoveResult
+} from '../../shared/ipc'
 import type { LibraryStore } from '../store/libraryStore'
 import { bookIdFor } from '../store/libraryStore'
 
@@ -80,6 +85,40 @@ export class FileOpsService {
   }
 
   /**
+   * 批量删除：逐本走和单本同样的顺序（先磁盘、再书库），
+   * 但**不能把部分成功说成全部成功**。
+   *
+   * 失败项留在书库和磁盘上，用户还能继续看到并重试；
+   * 成功项最后一次性 removeBooks，避免 5000 本时每本都把合集成员重扫一遍。
+   */
+  async deleteBooks(bookIds: string[]): Promise<BatchDeleteResult> {
+    const ids = [...new Set(bookIds)]
+    const deletedIds: string[] = []
+    const failed: BatchFileOpFailure[] = []
+
+    for (const id of ids) {
+      const book = this.store.getBook(id)
+      if (book === null) {
+        failed.push({ bookId: id, title: id, message: '书库中找不到这本书，请重新扫描' })
+        continue
+      }
+      try {
+        const { provider } = this.requireWritable(book)
+        if (provider.delete === undefined) throw new Error('这个挂载源不支持删除操作')
+        await provider.delete(book.uri)
+        // 磁盘已经删掉，封面清理失败不能把书重新留在书库里变成幽灵条目
+        await this.removeCover(book.id).catch(() => undefined)
+        deletedIds.push(book.id)
+      } catch (error) {
+        failed.push({ bookId: book.id, title: book.title, message: errorText(error) })
+      }
+    }
+
+    if (deletedIds.length > 0) this.store.removeBooks(deletedIds)
+    return { deletedIds, failed }
+  }
+
+  /**
    * 重命名（同级）。改完路径后重建条目，保留进度与全部元数据。
    *
    * 扩展名会被保留：用户看到并编辑的是**书名**（不带扩展名），
@@ -120,6 +159,59 @@ export class FileOpsService {
     const newUri = await provider.move(book.uri, destUri)
     const destLabel = destRelPath === '' ? '挂载根目录' : destRelPath
     return this.rebuildAfterPathChange(book, newUri, `已移动到「${destLabel}」`)
+  }
+
+  /**
+   * 批量移动：只允许同一挂载源。
+   *
+   * 跨源在**动手前**拒绝，而不是逐本移动后发现一半在另一个协议空间里。
+   * 已在目标目录的书直接计为 skipped，不产生一次空的磁盘 rename。
+   */
+  async moveBooks(bookIds: string[], destRelPath: string): Promise<BatchMoveResult> {
+    const ids = [...new Set(bookIds)]
+    const books: BookItem[] = []
+    const failed: BatchFileOpFailure[] = []
+    for (const id of ids) {
+      const book = this.store.getBook(id)
+      if (book === null) {
+        failed.push({ bookId: id, title: id, message: '书库中找不到这本书，请重新扫描' })
+      } else {
+        books.push(book)
+      }
+    }
+
+    const sourceIds = new Set(books.map((book) => book.sourceId))
+    if (sourceIds.size > 1) {
+      throw new Error(`批量移动只能选择同一挂载源的书（当前跨 ${sourceIds.size} 个源）`)
+    }
+
+    const moved: BookItem[] = []
+    let skipped = 0
+    for (const book of books) {
+      // 每次从 store 重新取：上一本移动会改 id，不能拿预检时的快照写库
+      const current = this.store.getBook(book.id)
+      if (current === null) {
+        failed.push({ bookId: book.id, title: book.title, message: '书库中找不到这本书，请重新扫描' })
+        continue
+      }
+      if (groupPathOf(current.relPath) === destRelPath) {
+        skipped += 1
+        continue
+      }
+      try {
+        const result = await this.moveBook(current.id, destRelPath)
+        if (result.book !== null) moved.push(result.book)
+      } catch (error) {
+        failed.push({ bookId: current.id, title: current.title, message: errorText(error) })
+      }
+    }
+
+    return {
+      moved,
+      skipped,
+      failed,
+      destination: destRelPath === '' ? '挂载根目录' : destRelPath
+    }
   }
 
   /**
@@ -231,4 +323,10 @@ export function listDirectories(sourceId: string, books: BookItem[]): string[] {
     }
   }
   return [...dirs].sort((a, b) => natCompare(a, b))
+}
+
+/** 批量结果里给用户看的失败原因：只取消息，不带堆栈。 */
+function errorText(error: unknown): string {
+  if (error instanceof Error && error.message.length > 0) return error.message
+  return String(error)
 }

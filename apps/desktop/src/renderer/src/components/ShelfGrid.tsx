@@ -16,6 +16,7 @@ import {
   type SectionPlan
 } from '@/lib/groupCollapse'
 import { useMediaQuery, useNarrowViewport } from '@/lib/useViewport'
+import { useAppStore } from '@/store/appStore'
 
 /**
  * 列表行的收起断点（REQ-02.5）。
@@ -100,6 +101,9 @@ interface ShelfGridProps {
   onOpen(book: BookItem): void
   onMenu(book: BookItem, x: number, y: number): void
   onClearQuery(): void
+  /** 批量选择模式：卡片 / 列表行单击只切换选中 */
+  selectMode?: boolean
+  selectedIds?: ReadonlySet<string>
 }
 
 /**
@@ -359,7 +363,9 @@ export function ShelfGrid({
   onDrill,
   onOpen,
   onMenu,
-  onClearQuery
+  onClearQuery,
+  selectMode = false,
+  selectedIds
 }: ShelfGridProps): JSX.Element {
   const [limit, setLimit] = useState(PAGE_SIZE)
   const gridRef = useRef<HTMLDivElement | null>(null)
@@ -385,6 +391,66 @@ export function ShelfGrid({
     () => shelfCardWidthPx(shelfCardScale, narrow, 'book'),
     [shelfCardScale, narrow]
   )
+
+  /**
+   * 当前挂载源的扫描进度（第二轮需求）。
+   *
+   * 扫描跑在主进程后台：书房这边只读 store 的 `scanBySource`，
+   * 用来在「目录还看不到书」的空态里写清楚「正在扫描 · 第 N 本」，
+   * 并提供暂停 —— 暂停后已落库的书可以直接看，不必等 100GB 扫完。
+   */
+  const currentSourceId = useAppStore((state) => state.currentSourceId)
+  const scanBySource = useAppStore((state) => state.scanBySource)
+  const pausedSources = useAppStore((state) => state.pausedSources)
+  const pauseScan = useAppStore((state) => state.pauseScan)
+  const resumeScan = useAppStore((state) => state.resumeScan)
+  const hereScan = currentSourceId ? scanBySource[currentSourceId] : undefined
+  const scanningHere =
+    hereScan !== undefined && hereScan.phase !== 'done' && hereScan.phase !== 'failed'
+  const pausedHere = currentSourceId ? pausedSources.includes(currentSourceId) : false
+  const scanScanned = hereScan?.scanned ?? 0
+  const scanTotal = hereScan?.total ?? 0
+  const scanStrip = scanningHere ? (
+    <div
+      data-testid="shelf-scan-strip"
+      data-paused={pausedHere ? 'true' : 'false'}
+      className="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-xl border border-ink-100 bg-paper-50/80 px-3 py-2"
+      style={layout === 'list' ? { width: '100%' } : { gridColumn: '1 / -1' }}
+    >
+      <span
+        className={cn(
+          'text-[12px] font-medium tabular-nums',
+          pausedHere ? 'text-amber-600' : 'text-accent'
+        )}
+      >
+        {pausedHere
+          ? '扫描已暂停 · 已识别的书可以直接看'
+          : scanTotal > 0
+            ? `正在扫描这个挂载源 · 已识别 ${scanScanned} / ${scanTotal} 本 · 当前第 ${scanScanned} 本`
+            : '正在扫描这个挂载源 · 读取目录中'}
+      </span>
+      {hereScan?.currentPath ? (
+        <span
+          className="min-w-0 flex-1 truncate text-[11px] text-ink-300"
+          title={hereScan.currentPath}
+        >
+          {hereScan.currentPath}
+        </span>
+      ) : null}
+      <button
+        type="button"
+        onClick={() => void (pausedHere ? resumeScan(currentSourceId!) : pauseScan(currentSourceId!))}
+        className={cn(
+          'ml-auto shrink-0 rounded-full px-2.5 py-1 text-[11.5px] transition-colors',
+          pausedHere
+            ? 'bg-amber-50 text-amber-700 hover:bg-amber-100'
+            : 'text-ink-500 hover:bg-paper-100 hover:text-ink-900'
+        )}
+      >
+        {pausedHere ? '继续扫描' : '暂停扫描'}
+      </button>
+    </div>
+  ) : null
 
   // 筛选 / 搜索 / 排序 / 切换源：回到第一屏。
   // 折叠状态（groupCollapse / groupFull）**刻意不在 resetKey 里**
@@ -551,13 +617,25 @@ export function ShelfGrid({
     }
     return (
       <div className="flex flex-col items-center justify-center py-20 text-center">
+        {scanStrip ? <div className="mb-4 w-full max-w-xl text-left">{scanStrip}</div> : null}
         <p className="text-[14px] font-semibold text-ink-700">
-          {emptyTitle ?? (totalCount > 0 ? '这个源里还没有已识别的书' : '这个源还没有内容')}
+          {emptyTitle ??
+            (scanningHere
+              ? pausedHere
+                ? '扫描已暂停'
+                : '正在扫描这个挂载源'
+              : totalCount > 0
+                ? '这个源里还没有已识别的书'
+                : '这个源还没有内容')}
         </p>
         <p className="mt-1 text-[12px] text-ink-400">
-          {emptyTitle
-            ? '换个分类，或点右上角「重新扫描」再试一次'
-            : '点右上角「重新扫描」再试一次'}
+          {scanningHere
+            ? scanTotal > 0
+              ? `已识别 ${scanScanned} / ${scanTotal} 本 · 当前第 ${scanScanned} 本，书本会边扫边出现在这里`
+              : '目录很大时需要一点时间；可随时暂停，先读已识别的书'
+            : emptyTitle
+              ? '换个分类，或点右上角「重新扫描」再试一次'
+              : '点右上角「重新扫描」再试一次'}
         </p>
       </div>
     )
@@ -565,6 +643,7 @@ export function ShelfGrid({
 
   return (
     <div ref={gridRef} style={containerStyle}>
+      {scanStrip}
       {allSections.map((section, index) => {
         // 目录视图：用「来源口径」的统计（含未识别、含子树，不受筛选影响）。
         // 其它视图没有这个 map，退回 groupTotals（= 当前筛选后的本组书数）。
@@ -589,6 +668,8 @@ export function ShelfGrid({
             tagNamesOf={tagNamesOf}
             onOpen={onOpen}
             onMenu={onMenu}
+            selectMode={selectMode}
+            selectedIds={selectedIds}
           />
         )
       })}
@@ -618,7 +699,9 @@ function SectionBlock({
   onToggleFull,
   tagNamesOf,
   onOpen,
-  onMenu
+  onMenu,
+  selectMode,
+  selectedIds
 }: {
   section: ShelfSection
   plan: SectionPlan
@@ -641,6 +724,8 @@ function SectionBlock({
   tagNamesOf(book: BookItem): string[]
   onOpen(book: BookItem): void
   onMenu(book: BookItem, x: number, y: number): void
+  selectMode: boolean
+  selectedIds?: ReadonlySet<string>
 }): JSX.Element | null {
   /**
    * 折叠是**卸载**（REQ-04.1）：这里返回 null 而不是 `display:none`。
@@ -706,13 +791,22 @@ function SectionBlock({
         {shown.map((book) => (
           <BlurFade key={book.id} delay={0} y={10}>
             {layout === 'list' ? (
-              <ShelfListRow book={book} compact={compactList} onOpen={onOpen} onMenu={onMenu} />
+              <ShelfListRow
+                book={book}
+                compact={compactList}
+                selectMode={selectMode}
+                selected={selectedIds?.has(book.id) === true}
+                onOpen={onOpen}
+                onMenu={onMenu}
+              />
             ) : (
               <BookCard
                 book={book}
                 tagNames={tagNamesOf(book)}
                 coverSizeMode={coverSizeMode}
                 cardWidthPx={cardWidthPx}
+                selectMode={selectMode}
+                selected={selectedIds?.has(book.id) === true}
                 onOpen={onOpen}
                 onMenu={onMenu}
               />

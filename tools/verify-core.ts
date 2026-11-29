@@ -6,7 +6,17 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { zipSync } from 'fflate'
-import { classifyBook, createZipPageSource, imageEntries, parseMobiImageRefs, readZipDirectory } from '@reader/core'
+import {
+  buildRemoteUri,
+  classifyBook,
+  createZipPageSource,
+  imageEntries,
+  normalizeRemoteAddress,
+  parseFolderName,
+  parseMobiImageRefs,
+  parseRemoteAddress,
+  readZipDirectory
+} from '@reader/core'
 import type { RangeReader } from '@reader/core'
 
 const ROOT = path.resolve('fixtures')
@@ -102,6 +112,110 @@ async function main(): Promise<void> {
     throw new Error(`MOBI 图片引用解析不符：期望 ${expectedRefs.join(',')}，实际 ${kf8Refs.join(',')}`)
   }
   console.log(`[mobi] KF8 kindle:embed 与 recindex 均按出现顺序解析：${kf8Refs.join(',')}`)
+
+  // 目录名解析：状态 / 多作者 / 书名，书名默认兼作合集名
+  const sampleName = '[完结][十本スイ][すまき俊悟]金色文字使 被四名勇者波及的独特外挂'
+  const samplePattern =
+    '^\\[(?<status>[^\\]]+)\\](?:\\[(?<author1>[^\\]]+)\\])?(?:\\[(?<author2>[^\\]]+)\\])?\\s*(?<title>.+)$'
+  const parsedName = parseFolderName(sampleName, samplePattern)
+  if (
+    parsedName === null ||
+    parsedName.status !== '完结' ||
+    parsedName.authors.join('/') !== '十本スイ/すまき俊悟' ||
+    parsedName.title !== '金色文字使 被四名勇者波及的独特外挂' ||
+    parsedName.series !== parsedName.title
+  ) {
+    throw new Error(`目录名解析不符：${JSON.stringify(parsedName)}`)
+  }
+  if (parseFolderName(sampleName, '[') !== null) {
+    throw new Error('非法正则必须返回 null，不能抛异常')
+  }
+  console.log(`[name] ${parsedName.status} / ${parsedName.authors.join(' / ')} / ${parsedName.title}`)
+
+  // 远程地址：SMB 只填主机 + 共享名 + 目录，URI 由格式化函数生成
+  const smb = normalizeRemoteAddress('smb', {
+    host: '192.168.1.10',
+    share: 'share',
+    path: '/books/漫画 第1卷/'
+  })
+  if (
+    smb.host !== '192.168.1.10' ||
+    smb.share !== 'share' ||
+    smb.path !== 'books/漫画 第1卷' ||
+    buildRemoteUri('smb', smb, false) !==
+      'smb://192.168.1.10/share/books/%E6%BC%AB%E7%94%BB%20%E7%AC%AC1%E5%8D%B7'
+  ) {
+    throw new Error(`SMB 地址格式化不符：${JSON.stringify(smb)}`)
+  }
+  const smbPasted = parseRemoteAddress('smb', 'smb://192.168.1.10/share/books/%E6%BC%AB%E7%94%BB')
+  if (smbPasted.share !== 'share' || smbPasted.path !== 'books/漫画') {
+    throw new Error(`SMB 完整地址拆分不符：${JSON.stringify(smbPasted)}`)
+  }
+  const smbUnc = normalizeRemoteAddress('smb', {
+    host: String.raw`\\192.168.1.10\share\books`,
+    path: ''
+  })
+  if (smbUnc.share !== 'share' || smbUnc.path !== 'books') {
+    throw new Error(`SMB UNC 粘贴拆分不符：${JSON.stringify(smbUnc)}`)
+  }
+  let smbMissingShare = false
+  try {
+    normalizeRemoteAddress('smb', { host: '192.168.1.10', share: '', path: '' })
+  } catch {
+    smbMissingShare = true
+  }
+  if (!smbMissingShare) throw new Error('SMB 缺共享名必须报错，不能把主机当共享')
+
+  // 共享名选填：路径第一段作共享名，URI 只出现一次共享名
+  const smbPathOnly = normalizeRemoteAddress('smb', {
+    host: '192.168.1.10',
+    share: '',
+    path: 'sync/benzi'
+  })
+  if (
+    smbPathOnly.share !== 'sync' ||
+    smbPathOnly.path !== 'benzi' ||
+    buildRemoteUri('smb', smbPathOnly, false) !== 'smb://192.168.1.10/sync/benzi'
+  ) {
+    throw new Error(`SMB 路径推断共享名不符：${JSON.stringify(smbPathOnly)}`)
+  }
+  // 共享名又写进路径时要去重，不能拼成 sync/sync/benzi
+  const smbNoDuplicate = normalizeRemoteAddress('smb', {
+    host: '192.168.1.10',
+    share: 'sync',
+    path: 'sync/benzi'
+  })
+  if (
+    smbNoDuplicate.path !== 'benzi' ||
+    buildRemoteUri('smb', smbNoDuplicate, false) !== 'smb://192.168.1.10/sync/benzi'
+  ) {
+    throw new Error(`SMB 共享名去重不符：${JSON.stringify(smbNoDuplicate)}`)
+  }
+
+  // FTP / WebDAV：同一套字段，不同 scheme 与默认端口
+  const ftp = normalizeRemoteAddress('ftp', { host: 'files.local', port: 2121, path: 'books/漫画' })
+  if (buildRemoteUri('ftp', ftp, false) !== 'ftp://files.local:2121/books/%E6%BC%AB%E7%94%BB') {
+    throw new Error(`FTP 地址格式化不符：${JSON.stringify(ftp)}`)
+  }
+  const dav = normalizeRemoteAddress('webdav', {
+    host: 'dav.local',
+    path: 'remote.php/dav/files/用户/漫画'
+  })
+  const davUri = buildRemoteUri('webdav', dav, true)
+  if (davUri !== 'https://dav.local/remote.php/dav/files/%E7%94%A8%E6%88%B7/%E6%BC%AB%E7%94%BB') {
+    throw new Error(`WebDAV 地址格式化不符：${davUri}`)
+  }
+  if (parseRemoteAddress('webdav', davUri).path !== 'remote.php/dav/files/用户/漫画') {
+    throw new Error('WebDAV 中文路径必须能解码回原文')
+  }
+  let rejectedTraversal = false
+  try {
+    normalizeRemoteAddress('ftp', { host: 'files.local', path: '../etc' })
+  } catch {
+    rejectedTraversal = true
+  }
+  if (!rejectedTraversal) throw new Error('远程目录必须拒绝 .. 穿越')
+  console.log(`[remote] ${buildRemoteUri('smb', smb, false)} / ${davUri}`)
 }
 
 main().catch((err) => {

@@ -37,6 +37,9 @@ export function createWebdavProvider(options: WebdavProviderOptions): FileSystem
   const timeoutMs = options.timeoutMs ?? DEFAULT_REMOTE_TIMEOUT_MS
 
   const basePath = options.path.replace(/^\/+/, '').replace(/\/+$/, '')
+  // baseURL 带尾斜杠：部分 mod_dav / NAS 会对不带斜杠的集合路径做 301，
+  // 而 webdav 库的 PROPFIND 未必跟随重定向，表现为「能连但列不出目录」。
+  const baseUrl = options.url.endsWith('/') ? options.url : `${options.url}/`
 
   let client: WebDAVClient | null = null
   let loading: Promise<WebDAVClient> | null = null
@@ -68,7 +71,7 @@ export function createWebdavProvider(options: WebdavProviderOptions): FileSystem
     loading = (async () => {
       try {
         const mod = await import('webdav')
-        const created = mod.createClient(options.url, {
+        const created = mod.createClient(baseUrl, {
           username: options.username,
           password: options.password,
           // 显式 Basic 在多数 WebDAV 服务上可用，但 Auto 能兼容 Digest 站点。
@@ -95,6 +98,29 @@ export function createWebdavProvider(options: WebdavProviderOptions): FileSystem
       .join('/')
   }
 
+  /**
+   * 路径 404 时给一条能自救的提示：把服务端根目录里真实存在的文件夹列出来。
+   *
+   * 很多「网盘/手机共享」类服务（例如 Everdisk）会在 8080 暴露整棵共享树，
+   * 但**不认 SMB 的共享名**：SMB 是 `\\host\share\books`，WebDAV 却是 `/books`。
+   * 用户照着 SMB 地址填 `/share/` 就会得到一句干巴巴的 404，
+   * 看起来像「WebDAV 坏了」，其实只是路径多了一层。
+   */
+  async function rootFolderHint(): Promise<string> {
+    try {
+      const root = await (await ensureClient()).getDirectoryContents('')
+      const dirs = root
+        .filter((item) => item.type === 'directory')
+        .map((item) => item.basename)
+        .filter((name) => name.length > 0 && name !== '.' && name !== '..')
+        .slice(0, 8)
+      if (dirs.length === 0) return ''
+      return `；这个路径在 WebDAV 根下不存在，根目录可用文件夹：${dirs.join(' / ')}。注意 WebDAV 不要填 SMB 的共享名（例如 /share），直接填实际文件夹名`
+    } catch {
+      return ''
+    }
+  }
+
   async function list(dirUri: string): Promise<ProviderEntry[]> {
     const relPath = relPathOfUri(kind, dirUri)
     const target = remotePathOf(relPath)
@@ -102,9 +128,10 @@ export function createWebdavProvider(options: WebdavProviderOptions): FileSystem
     try {
       stats = await (await ensureClient()).getDirectoryContents(target)
     } catch (error) {
-      throw new Error(
-        `无法读取 WebDAV 目录 ${options.url}/${target}：${sanitizeError(error, options.password)}`
-      )
+      const detail = sanitizeError(error, options.password)
+      const hint = /404|not found/i.test(detail) ? await rootFolderHint() : ''
+      const shown = `${options.url.replace(/\/+$/, '')}/${target.replace(/^\/+/, '')}`
+      throw new Error(`无法读取 WebDAV 目录 ${shown}：${detail}${hint}`)
     }
 
     const entries: ProviderEntry[] = []
@@ -275,9 +302,9 @@ export function createWebdavProvider(options: WebdavProviderOptions): FileSystem
   return provider
 }
 
-/** WebDAV 的 lastmod 是 HTTP 日期串；解析失败按 0 处理。 */
-function parseWebdavTime(value: string | undefined): number {
-  if (value === undefined || value.length === 0) return 0
+/** WebDAV 的 lastmod 是 HTTP 日期串；部分服务端（如 Spry-Palette）返回 null。 */
+function parseWebdavTime(value: string | null | undefined): number {
+  if (value === null || value === undefined || value.length === 0) return 0
   const parsed = Date.parse(value)
   return Number.isNaN(parsed) ? 0 : parsed
 }
@@ -300,3 +327,4 @@ function toBytes(value: unknown): Uint8Array {
   if (Buffer.isBuffer(value)) return new Uint8Array(value)
   throw new Error('WebDAV 返回了无法识别的数据格式')
 }
+

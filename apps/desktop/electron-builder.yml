@@ -20,6 +20,9 @@ directories:
 files:
   - out/**/*
   - package.json
+# 原生 .node 不能留在 asar 里：Electron 只能从磁盘 dlopen，asar 内路径会失败
+asarUnpack:
+  - node_modules/better-sqlite3/build/Release/*.node
 # 内置插件：装到 <安装目录>/resources/plugins，主进程首次启动时会播种到数据目录的 plugins/ 下
 extraResources:
   - from: resources/plugins

@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { BookItem, BookKind } from '@reader/core'
 import { useAppStore } from '@/store/appStore'
 import { cn } from '@/lib/cn'
-import { BookIcon, CheckIcon, EditIcon, InfoIcon, MoveIcon, PencilIcon, RefreshIcon, SparkIcon, TrashIcon } from './icons'
+import { BookIcon, CheckIcon, CopyIcon, EditIcon, InfoIcon, MoveIcon, PencilIcon, RefreshIcon, SparkIcon, TrashIcon } from './icons'
 import type { FileOpsMode } from './FileOpsDialog'
 
 interface BookMenuProps {
@@ -27,8 +27,25 @@ const MENU_WIDTH = 208
 export function BookMenu({ book, x, y, onClose, onEditInfo, onFileOps }: BookMenuProps): JSX.Element {
   const setKind = useAppStore((state) => state.setKind)
   const clearKind = useAppStore((state) => state.clearKind)
+  const pushToast = useAppStore((state) => state.pushToast)
   const ref = useRef<HTMLDivElement | null>(null)
   const [pos, setPos] = useState({ left: x, top: y })
+
+  /**
+   * 复制书名。
+   *
+   * 漫画与小说走同一个菜单，所以这里不按 `kind` 分支 —— 用户要的是
+   * 「把这本叫什么复制走」，与它是图片流还是文字流无关。
+   * 剪贴板失败（权限被系统策略挡掉）只提示失败，不弹更长的报错。
+   */
+  async function copyTitle(): Promise<void> {
+    try {
+      await navigator.clipboard.writeText(book.title)
+      pushToast('已复制书名', 'success')
+    } catch {
+      pushToast('复制书名失败', 'error')
+    }
+  }
 
   useLayoutEffect(() => {
     const height = ref.current?.offsetHeight ?? 320
@@ -68,6 +85,25 @@ export function BookMenu({ book, x, y, onClose, onEditInfo, onFileOps }: BookMen
           </p>
         </div>
         <div className="h-px bg-ink-100/80" />
+        <button
+          type="button"
+          data-menu-action="copy-title"
+          onClick={() => {
+            onClose()
+            void copyTitle()
+          }}
+          className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-ink-700 transition-colors duration-150 hover:bg-paper-100"
+        >
+          <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-white/70 text-ink-500">
+            <CopyIcon size={14} />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-[13px] font-medium leading-tight">复制书名</span>
+            <span className="block truncate text-[11px] leading-tight text-ink-300">
+              把这本的名字放进剪贴板
+            </span>
+          </span>
+        </button>
         <div className="pt-1">
           {OPTIONS.map((option) => {
             const active = book.kind === option.kind

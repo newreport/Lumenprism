@@ -14,6 +14,7 @@ import type {
   Collection,
   CollectionRule,
   RemoteMountConfig,
+  RemoteProbeResult,
   ScanProgress,
   SourceRecord,
   TagNode
@@ -81,6 +82,15 @@ const api: ReaderApi = {
     mountRemote(config: RemoteMountConfig): Promise<SourceRecord> {
       return ipcRenderer.invoke(IPC.sourcesMountRemote, config) as Promise<SourceRecord>
     },
+    testRemote(config: RemoteMountConfig): Promise<RemoteProbeResult> {
+      return ipcRenderer.invoke(IPC.sourcesTestRemote, config) as Promise<RemoteProbeResult>
+    },
+    testSource(sourceId: string): Promise<RemoteProbeResult> {
+      return ipcRenderer.invoke(IPC.sourcesTestSource, sourceId) as Promise<RemoteProbeResult>
+    },
+    updateRemote(sourceId: string, config: RemoteMountConfig): Promise<SourceRecord> {
+      return ipcRenderer.invoke(IPC.sourcesUpdateRemote, sourceId, config) as Promise<SourceRecord>
+    },
     remove(sourceId: string): Promise<void> {
       return ipcRenderer.invoke(IPC.sourcesRemove, sourceId) as Promise<void>
     },
@@ -93,6 +103,12 @@ const api: ReaderApi = {
     scan(sourceId: string) {
       return ipcRenderer.invoke(IPC.libraryScan, sourceId)
     },
+    pauseScan(sourceId: string) {
+      return ipcRenderer.invoke(IPC.libraryPauseScan, sourceId) as Promise<boolean>
+    },
+    resumeScan(sourceId: string) {
+      return ipcRenderer.invoke(IPC.libraryResumeScan, sourceId) as Promise<boolean>
+    },
     rescanAll() {
       return ipcRenderer.invoke(IPC.libraryRescanAll)
     },
@@ -101,6 +117,9 @@ const api: ReaderApi = {
     },
     setKind(bookId: string, kind: BookKind) {
       return ipcRenderer.invoke(IPC.librarySetKind, bookId, kind)
+    },
+    setKinds(bookIds: string[], kind: BookKind) {
+      return ipcRenderer.invoke(IPC.librarySetKinds, bookIds, kind)
     },
     clearKind(bookId: string) {
       return ipcRenderer.invoke(IPC.libraryClearKind, bookId)
@@ -114,11 +133,17 @@ const api: ReaderApi = {
     deleteBook(bookId: string) {
       return ipcRenderer.invoke(IPC.libraryDeleteBook, bookId)
     },
+    deleteBooks(bookIds: string[]) {
+      return ipcRenderer.invoke(IPC.libraryDeleteBooks, bookIds)
+    },
     renameBook(bookId: string, newName: string) {
       return ipcRenderer.invoke(IPC.libraryRenameBook, bookId, newName)
     },
     moveBook(bookId: string, destRelPath: string) {
       return ipcRenderer.invoke(IPC.libraryMoveBook, bookId, destRelPath)
+    },
+    moveBooks(bookIds: string[], destRelPath: string) {
+      return ipcRenderer.invoke(IPC.libraryMoveBooks, bookIds, destRelPath)
     },
     onScanProgress(listener: (progress: ScanProgress) => void): () => void {
       const handler = (_event: IpcRendererEvent, progress: ScanProgress): void => {

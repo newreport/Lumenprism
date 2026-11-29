@@ -1,6 +1,7 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import type { SourceRecord } from '@reader/core'
+import { parseFolderName } from '@reader/core'
 import { useAppStore } from '@/store/appStore'
 import { cn } from '@/lib/cn'
 import { formatDate, formatRelative, truncateMiddle } from '@/lib/format'
@@ -18,15 +19,18 @@ import { ShimmerButton } from '@/components/magic/ShimmerButton'
 import { DataSection } from '@/components/DataSection'
 import { CacheSection } from '@/components/CacheSection'
 import { PluginSettingsSection } from '@/components/PluginSettingsSection'
+import { RemoteMountDialog } from '@/components/RemoteMountDialog'
 import { PageTurnAnimationControl } from '@/components/PageTurnAnimationControl'
 import { SettingsDock, type SettingsDockKey } from '@/components/SettingsDock'
 import {
   loadComicSpread,
   loadComicSpreadGap,
+  loadComicPageGap,
   loadNovelFlow,
   loadNovelPageTurn,
   saveComicSpread,
   saveComicSpreadGap,
+  saveComicPageGap,
   saveNovelFlow,
   saveNovelPageTurn,
   type ComicSpread,
@@ -37,6 +41,7 @@ import {
   CloudIcon,
   FolderIcon,
   NetworkIcon,
+  PencilIcon,
   RefreshIcon,
   ServerIcon,
   TrashIcon
@@ -44,6 +49,12 @@ import {
 
 const EASE = [0.22, 1, 0.36, 1] as const
 const APP_VERSION = '0.1.0'
+
+/** 目录名识别的演示样本：与用户给的例子一致，用来实时预览规则效果。 */
+const FOLDER_NAME_SAMPLE = '[完结][十本スイ][すまき俊悟]金色文字使 被四名勇者波及的独特外挂'
+/** 点「填入示例」写入的规则：状态 + 最多三个作者 + 书名。 */
+const FOLDER_NAME_SAMPLE_PATTERN =
+  '^\\[(?<status>[^\\]]+)\\](?:\\[(?<author1>[^\\]]+)\\])?(?:\\[(?<author2>[^\\]]+)\\])?(?:\\[(?<author3>[^\\]]+)\\])?\\s*(?<title>.+)$'
 
 /** 分组小标题：全站统一的 11px 大写字距标签。 */
 function GroupHeading({ children }: { children: string }): JSX.Element {
@@ -81,10 +92,16 @@ export function SettingsView(): JSX.Element {
   const sources = useAppStore((state) => state.sources)
   const books = useAppStore((state) => state.books)
   const scanning = useAppStore((state) => state.scanning)
+  const scanBySource = useAppStore((state) => state.scanBySource)
+  const pausedSources = useAppStore((state) => state.pausedSources)
+  const pauseScan = useAppStore((state) => state.pauseScan)
+  const resumeScan = useAppStore((state) => state.resumeScan)
   const setView = useAppStore((state) => state.setView)
   const scanSource = useAppStore((state) => state.scanSource)
   const rescanAll = useAppStore((state) => state.rescanAll)
   const removeSource = useAppStore((state) => state.removeSource)
+  const testSource = useAppStore((state) => state.testSource)
+  const pushToast = useAppStore((state) => state.pushToast)
   /** 跨本连续阅读范围（REQ-05.8） */
   const continuousScope = useAppStore((state) => state.continuousScope)
   /** 漫画翻页方向（REQ-06） */
@@ -101,12 +118,23 @@ export function SettingsView(): JSX.Element {
   const coverSizeMode = useAppStore((state) => state.coverSizeMode)
   const setCoverSizeMode = useAppStore((state) => state.setCoverSizeMode)
   const updateSettings = useAppStore((state) => state.updateSettings)
+  /** 目录名正则（settings.json）；编辑中的草稿与落盘值分开，避免每敲一个字就写盘 */
+  const folderNamePattern = useAppStore((state) => state.folderNamePattern)
+  const [folderPatternDraft, setFolderPatternDraft] = useState(folderNamePattern)
+  const [folderPatternSaved, setFolderPatternSaved] = useState(false)
+  const folderPreview = parseFolderName(FOLDER_NAME_SAMPLE, folderPatternDraft)
+
+  // 设置是异步读回来的：草稿要跟上落盘值，否则首次进设置页看到的是一条空规则。
+  useEffect(() => {
+    setFolderPatternDraft(folderNamePattern)
+  }, [folderNamePattern])
   /**
    * 阅读器顶栏用 localStorage 的两组纯视图偏好。
    * 设置页读写**同一个键**，所以「阅读器里改了，设置页显示新值」是自然成立的。
    */
   const [comicSpread, setComicSpread] = useState<ComicSpread>(loadComicSpread)
   const [comicSpreadGap, setComicSpreadGap] = useState(loadComicSpreadGap)
+  const [comicPageGap, setComicPageGap] = useState(loadComicPageGap)
   const [novelFlow, setNovelFlow] = useState<NovelFlow>(loadNovelFlow)
   const [novelPageTurn, setNovelPageTurn] = useState(loadNovelPageTurn)
   /**
@@ -124,7 +152,9 @@ export function SettingsView(): JSX.Element {
   const [active, setActive] = useState<SettingsDockKey>('reading')
 
   const [pending, setPending] = useState<SourceRecord | null>(null)
+  const [editing, setEditing] = useState<SourceRecord | null>(null)
   const [removing, setRemoving] = useState(false)
+  const [testingSourceId, setTestingSourceId] = useState<string | null>(null)
 
   async function confirmRemove(): Promise<void> {
     if (!pending) return
@@ -132,6 +162,23 @@ export function SettingsView(): JSX.Element {
     await removeSource(pending.id)
     setRemoving(false)
     setPending(null)
+  }
+
+  /** 挂载后的连接自检：新建连接、列一次根目录，结果直接告诉用户目录是否可见。 */
+  async function handleTestSource(source: SourceRecord): Promise<void> {
+    if (source.kind === 'local') return
+    setTestingSourceId(source.id)
+    try {
+      const result = await testSource(source.id)
+      pushToast(
+        `「${source.label}」连接正常 · 根目录 ${result.entries} 项 · ${result.elapsedMs}ms`,
+        'success'
+      )
+    } catch (error) {
+      pushToast(error instanceof Error ? error.message : String(error), 'error')
+    } finally {
+      setTestingSourceId(null)
+    }
   }
 
   /** 外观：封面尺寸 + 书架卡片大小说明（滑杆在书架工具栏上）。 */
@@ -364,6 +411,28 @@ export function SettingsView(): JSX.Element {
                 <span className="w-10 tabular-nums text-ink-700">{comicSpreadGap}px</span>
               </label>
             </div>
+
+            <div className="mt-3 flex items-center gap-2 text-[11.5px] text-ink-500">
+              <span>上下页间距</span>
+              <input
+                type="range"
+                data-testid="settings-comic-page-gap"
+                aria-label="上下滚动页间距"
+                min={-40}
+                max={40}
+                step={1}
+                value={comicPageGap}
+                disabled={comicDirection !== 'ttb'}
+                onChange={(event) => {
+                  const next = Number(event.target.value)
+                  setComicPageGap(next)
+                  saveComicPageGap(next)
+                }}
+                className="h-1 w-24 accent-ink-900 disabled:opacity-40"
+              />
+              <span className="w-10 tabular-nums text-ink-700">{comicPageGap}px</span>
+              <span className="text-[10.5px] text-ink-300">仅上下滚动模式生效</span>
+            </div>
           </SettingCard>
 
           <SettingCard>
@@ -570,6 +639,94 @@ export function SettingsView(): JSX.Element {
         </section>
 
         <section className="space-y-2">
+          <GroupHeading>目录名识别</GroupHeading>
+          <SettingCard>
+            <p className="text-[13.5px] font-semibold tracking-tight text-ink-900">
+              从原始目录名解析状态 / 作者 / 书名
+            </p>
+            <p className="mt-1 text-[11.5px] leading-relaxed text-ink-500">
+              用一条正则解析书的目录名（TXT 也会看文件名）。命名捕获组：
+              status（状态）、author1…author3 或 authors（作者）、title（书名）、
+              series（合集名，不填则用书名）、seriesIndex（卷号）。
+              保存后重新扫描才会应用到已有书库。
+            </p>
+            <textarea
+              value={folderPatternDraft}
+              onChange={(event) => {
+                setFolderPatternDraft(event.target.value)
+                setFolderPatternSaved(false)
+              }}
+              rows={3}
+              spellCheck={false}
+              data-testid="folder-name-pattern"
+              placeholder="留空 = 不识别。点下方「填入示例规则」可直接套用。"
+              className="mt-3 w-full resize-y rounded-xl border border-ink-100 bg-white/80 px-3 py-2 font-mono text-[11.5px] leading-relaxed text-ink-700 outline-none transition-colors focus:border-accent/50"
+            />
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                data-testid="folder-name-pattern-sample"
+                onClick={() => {
+                  setFolderPatternDraft(FOLDER_NAME_SAMPLE_PATTERN)
+                  setFolderPatternSaved(false)
+                }}
+                className="rounded-full border border-ink-100 bg-white/70 px-3 py-1 text-[11.5px] text-ink-500 transition-colors hover:border-ink-300 hover:text-ink-700"
+              >
+                填入示例规则
+              </button>
+              <button
+                type="button"
+                data-testid="folder-name-pattern-save"
+                onClick={() => {
+                  setFolderPatternSaved(true)
+                  // 先等设置真的落盘再重扫：扫描器读的是主进程 settings，
+                  // 两个 IPC 并发发出去时扫描可能先到，规则对这次扫描就不生效。
+                  void updateSettings({ folderNamePattern: folderPatternDraft.trim() }).then(() =>
+                    rescanAll()
+                  )
+                }}
+                className="rounded-full bg-ink-900 px-3.5 py-1 text-[11.5px] font-medium text-white transition-opacity hover:opacity-90"
+              >
+                保存并重新扫描
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setFolderPatternDraft('')
+                  updateSettings({ folderNamePattern: '' })
+                  setFolderPatternSaved(true)
+                }}
+                className="rounded-full px-2.5 py-1 text-[11.5px] text-ink-400 transition-colors hover:bg-paper-100 hover:text-ink-700"
+              >
+                关闭识别
+              </button>
+              {folderPatternSaved ? (
+                <span className="text-[11px] text-emerald-600">已保存</span>
+              ) : null}
+            </div>
+            <div className="mt-3 rounded-xl bg-paper-100/70 px-3 py-2.5">
+              <p className="truncate text-[11px] text-ink-400" title={FOLDER_NAME_SAMPLE}>
+                示例：{FOLDER_NAME_SAMPLE}
+              </p>
+              {folderPreview === null ? (
+                <p className="mt-1 text-[11px] text-ink-400">
+                  {folderPatternDraft.trim() === ''
+                    ? '未填写规则：目录名会原样作为书名 / 合集名。'
+                    : '这条规则没有识别出示例，检查命名捕获组是否写对。'}
+                </p>
+              ) : (
+                <p className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-ink-600">
+                  <span>状态：{folderPreview.status ?? '—'}</span>
+                  <span>作者：{folderPreview.authors.length > 0 ? folderPreview.authors.join(' / ') : '—'}</span>
+                  <span>书名：{folderPreview.title ?? '—'}</span>
+                  <span>合集名：{folderPreview.series ?? '—'}</span>
+                </p>
+              )}
+            </div>
+          </SettingCard>
+        </section>
+
+        <section className="space-y-2">
           <GroupHeading>连续阅读</GroupHeading>
           <SettingCard>
             <p className="text-[13.5px] font-semibold tracking-tight text-ink-900">
@@ -645,6 +802,15 @@ export function SettingsView(): JSX.Element {
             ) : (
               sources.map((source, index) => {
                 const count = books.filter((book) => book.sourceId === source.id).length
+                const progress = scanBySource[source.id]
+                const active =
+                  progress !== undefined &&
+                  progress.phase !== 'done' &&
+                  progress.phase !== 'failed'
+                const paused = pausedSources.includes(source.id)
+                const total = progress?.total ?? 0
+                const scanned = progress?.scanned ?? 0
+                const percent = total > 0 ? Math.min(100, Math.round((scanned / total) * 100)) : 0
                 return (
                   <BlurFade key={source.id} delay={index * 0.04} y={6}>
                     <div
@@ -669,21 +835,103 @@ export function SettingsView(): JSX.Element {
                         >
                           {truncateMiddle(source.uri, 58)}
                         </p>
-                        <p className="mt-0.5 text-[10.5px] text-ink-300">
-                          {count} 本 · 上次扫描 {formatRelative(source.lastScanAt)}
-                          {source.createdAt ? ` · 挂载于 ${formatDate(source.createdAt)}` : ''}
-                        </p>
+                        {active ? (
+                          <div
+                            data-testid={`source-progress-${source.id}`}
+                            data-paused={paused}
+                            className="mt-1.5 space-y-1"
+                          >
+                            <div className="flex items-center justify-between gap-2 text-[10.5px] tabular-nums">
+                              <span className={paused ? 'font-medium text-amber-600' : 'text-accent'}>
+                                {paused
+                                  ? '已暂停，已识别的书可以直接看'
+                                  : total > 0
+                                    ? `正在扫描 · 第 ${scanned} 本`
+                                    : '正在读取目录'}
+                              </span>
+                              <span className="shrink-0 text-ink-300">
+                                {total > 0 ? `${scanned} / ${total}` : `已识别 ${count}`}
+                              </span>
+                            </div>
+                            <div className="h-1 overflow-hidden rounded-full bg-ink-100">
+                              <div
+                                className={cn(
+                                  'h-full rounded-full transition-[width] duration-300',
+                                  paused ? 'bg-amber-400' : 'bg-accent'
+                                )}
+                                style={{ width: `${Math.max(percent, paused ? 0 : 3)}%` }}
+                              />
+                            </div>
+                            {progress?.currentPath ? (
+                              <p
+                                className="truncate text-[10px] text-ink-300"
+                                title={progress.currentPath}
+                              >
+                                {truncateMiddle(progress.currentPath, 52)}
+                              </p>
+                            ) : null}
+                          </div>
+                        ) : (
+                          <p className="mt-0.5 text-[10.5px] text-ink-300">
+                            {count} 本 · 上次扫描 {formatRelative(source.lastScanAt)}
+                            {source.createdAt ? ` · 挂载于 ${formatDate(source.createdAt)}` : ''}
+                          </p>
+                        )}
                       </div>
                       <div className="flex shrink-0 items-center gap-1">
+                        {active ? (
+                          <button
+                            type="button"
+                            data-testid={`source-pause-${source.id}`}
+                            onClick={() =>
+                              void (paused ? resumeScan(source.id) : pauseScan(source.id))
+                            }
+                            className={cn(
+                              'flex h-7 items-center gap-1 rounded-full px-2.5 text-[11.5px] transition-colors',
+                              paused
+                                ? 'bg-amber-50 text-amber-700 hover:bg-amber-100'
+                                : 'text-ink-500 hover:bg-paper-100 hover:text-ink-900'
+                            )}
+                          >
+                            {paused ? '继续' : '暂停'}
+                          </button>
+                        ) : null}
+                        {source.kind !== 'local' ? (
+                          <button
+                            type="button"
+                            data-testid={`source-test-${source.id}`}
+                            onClick={() => void handleTestSource(source)}
+                            disabled={testingSourceId !== null}
+                            className="flex h-7 items-center gap-1 rounded-full px-2.5 text-[11.5px] text-ink-500 transition-colors hover:bg-paper-100 hover:text-ink-900 disabled:cursor-wait disabled:opacity-50"
+                          >
+                            <NetworkIcon
+                              size={12}
+                              className={cn(testingSourceId === source.id && 'animate-pulse')}
+                            />
+                            {testingSourceId === source.id ? '测试中' : '测试连接'}
+                          </button>
+                        ) : null}
                         <button
                           type="button"
                           onClick={() => void scanSource(source.id)}
-                          disabled={scanning}
+                          disabled={active}
                           className="flex h-7 items-center gap-1 rounded-full px-2.5 text-[11.5px] text-ink-500 transition-colors hover:bg-paper-100 hover:text-ink-900 disabled:opacity-40"
                         >
-                          <RefreshIcon size={12} className={cn(scanning && 'animate-spin')} />
-                          扫描
+                          <RefreshIcon size={12} className={cn(active && 'animate-spin')} />
+                          {active ? '扫描中' : '扫描'}
                         </button>
+                        {source.kind !== 'local' ? (
+                          <button
+                            type="button"
+                            data-testid={`source-edit-${source.id}`}
+                            onClick={() => setEditing(source)}
+                            title="修改地址 / 路径"
+                            className="flex h-7 items-center gap-1 rounded-full px-2.5 text-[11.5px] text-ink-500 transition-colors hover:bg-paper-100 hover:text-ink-900"
+                          >
+                            <PencilIcon size={12} />
+                            编辑
+                          </button>
+                        ) : null}
                         <button
                           type="button"
                           onClick={() => setPending(source)}
@@ -700,7 +948,8 @@ export function SettingsView(): JSX.Element {
             )}
           </div>
           <p className="px-1 text-[11px] leading-relaxed text-ink-300">
-            移除源只会断开挂载与索引，不会删除磁盘上的任何文件。
+            移除源只会断开挂载与索引，不会删除磁盘上的任何文件。扫描在后台进行，可随时暂停；
+            暂停后已识别的书能直接阅读，远程封面会边扫边缓存到本地。
           </p>
         </section>
       </div>
@@ -861,6 +1110,10 @@ export function SettingsView(): JSX.Element {
           </motion.div>
         ) : null}
       </AnimatePresence>
+
+      {editing !== null ? (
+        <RemoteMountDialog source={editing} onClose={() => setEditing(null)} />
+      ) : null}
     </div>
   )
 }

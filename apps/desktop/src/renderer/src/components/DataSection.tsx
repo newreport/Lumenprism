@@ -245,7 +245,7 @@ export function DataSection(): JSX.Element {
         : 0
     : 0
 
-  const legacyDir = info?.migratedFrom ?? null
+  const legacyDir = info?.migratedFromExists ? info.migratedFrom : null
   // 环境变量优先级最高，迁移写了指针也压不过它 —— 按钮直接不给，避免用户白点一次
   const envLocked = info?.source === 'env'
   const canMoveToPortable =
@@ -372,16 +372,25 @@ export function DataSection(): JSX.Element {
             {legacyDir ? (
               <div className="mt-3 rounded-xl bg-paper-100/60 px-3 py-2">
                 <p className="text-[11px] leading-relaxed text-ink-500">
-                  旧数据仍保留在 <span className="text-ink-700">{truncateMiddle(legacyDir, 60)}</span>
+                  迁移前的旧数据仍保留在 <span className="text-ink-700">{truncateMiddle(legacyDir, 60)}</span>
                   ，确认新位置可用后可手动清理。
                 </p>
-                <button
-                  type="button"
-                  onClick={() => void copyPath(legacyDir)}
-                  className="mt-1 text-[11px] text-accent transition-opacity hover:opacity-70"
-                >
-                  复制路径
-                </button>
+                <div className="mt-1 flex items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => void window.reader.system.openFolder(legacyDir).catch(() => undefined)}
+                    className="text-[11px] text-accent transition-opacity hover:opacity-70"
+                  >
+                    打开目录
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void copyPath(legacyDir)}
+                    className="text-[11px] text-accent transition-opacity hover:opacity-70"
+                  >
+                    复制路径
+                  </button>
+                </div>
               </div>
             ) : null}
 

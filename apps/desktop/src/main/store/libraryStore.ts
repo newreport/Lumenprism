@@ -1,24 +1,15 @@
 /**
- * 书库持久化 —— JSON 快照（schema v3）。
+ * 书库持久化 —— SQLite（schema v6）。
  *
- * 为什么还不换 SQLite：
- *  - 4214 本书的 library.json 约 4 MiB，读盘 + 解析 ~30 ms，远没到需要索引引擎的量级；
- *  - JSON 单文件是「迁移」最省心的形态：复制两个文件就是完整备份，换盘/换机零工具；
- *  - SQLite 在 Electron 里要么依赖 Node 22 的 node:sqlite，要么给 better-sqlite3
- *    按 ABI 重编译 —— 这是「只在用户机器上炸」的那类风险，收益却只是查询快一点。
- *  换库触发条件写在 docs/STORAGE.md（>2 万本 / 需要多进程写 / 单次筛选可感知卡顿）。
+ * 生产数据只写 `lumenprism.db`，不再写 `library.json` / `progress.json`。
+ * 内存里仍保留一份规范化快照：书架排序、自动合集、扫描增量都直接读它，
+ * SQLite 只负责事务落盘。旧 JSON 只在启动时作为一次性的迁移来源，
+ * 迁移成功后立即删除（临时 QA 沙箱除外，见 shouldMirrorDebugJson）。
  *
- * v3 的关键拆分：**阅读进度单独存 progress.json**。
- * 翻页进度是高频写（滚动时每 800 ms 一次），如果和书目混在一个文件里，
- * 就会每秒重写整个 4 MiB 快照。拆开后：
- *  - library.json 只在「扫描 / 改判 / 改标签作者系列」时写；
- *  - progress.json 只有几百 KB，随便写。
- *
- * 可靠性要点（沿用 v2）：
- *  - 写入先落 `.tmp` 再 rename，进程被杀不会留下半个 JSON。
- *  - 150 ms 防抖合并高频写。
- *  - 启动读到坏档不静默丢弃：备份成 library.corrupt-<ts>.json 后空库启动。
- *  - 封面路径落盘时写成「相对数据根」的形式，数据目录一挪不会集体失效。
+ * 可靠性要点：
+ *  - 书目与进度同一事务写入，掉电不会出现「书在、进度没了」的半套状态；
+ *  - 150 ms / 400 ms 防抖合并高频写；
+ *  - 封面路径落盘时写成「相对缓存根」的形式，数据目录一挪不会集体失效。
  */
 
 import { createHash } from 'node:crypto'
@@ -35,6 +26,7 @@ import type {
   TagNode,
 } from '@reader/core'
 import { natCompare } from '@reader/core'
+import { AppSqlite, shouldMirrorDebugJson } from './sqliteStore'
 
 const SNAPSHOT_VERSION = 6
 const PROGRESS_VERSION = 1
@@ -253,6 +245,8 @@ function normalizeBook(raw: BookItem): BookItem {
       typeof raw.series === 'string'
         ? normalizeOptionalText(raw.series, MAX_SERIES_LENGTH)
         : lastSegment,
+    status: normalizeOptionalText(raw.status, MAX_SERIES_LENGTH),
+    folderNameParsed: raw.folderNameParsed === true,
     seriesIndex: normalizeSeriesIndex(raw.seriesIndex),
     coverAspect:
       typeof rawAspect === 'number' && Number.isFinite(rawAspect) && rawAspect > 0 ? rawAspect : null,
@@ -351,6 +345,10 @@ export class LibraryStore {
    * （`covers/xxx.jpg`），只是解析基准从数据根换成了缓存根。
    */
   private readonly coverBaseDir: string
+  /** 生产唯一数据源 */
+  private readonly db: AppSqlite
+  /** 仅测试沙箱回写 JSON 兼容快照；生产目录恒为 false */
+  private readonly mirrorDebugJson: boolean
   private state: LibrarySnapshot = emptySnapshot()
   private saveTimer: NodeJS.Timeout | null = null
   private progressTimer: NodeJS.Timeout | null = null
@@ -377,6 +375,8 @@ export class LibraryStore {
     this.tempPath = `${this.filePath}.tmp`
     this.progressPath = path.join(this.dataDirPath, PROGRESS_FILE)
     this.progressTempPath = `${this.progressPath}.tmp`
+    this.db = new AppSqlite(this.dataDirPath, this.coverBaseDir)
+    this.mirrorDebugJson = shouldMirrorDebugJson(this.dataDirPath)
     this.recoveredFromCorrupt = this.load()
   }
 
@@ -455,6 +455,48 @@ export class LibraryStore {
   }
 
   private load(): boolean {
+    /*
+     * 1) SQLite 已经是唯一生产数据源。
+     * 2) 只有 DB 里还没有 library_initialized 标记时，才把旧 JSON 当迁移来源；
+     *    导入成功后立刻删掉 JSON，避免用户以为还在写两份数据。
+     */
+    try {
+      const database = this.db.readLibrary()
+      const databaseUsable =
+        database !== null &&
+        // 防御：曾经出现过「迁移事务报错但初始化标记留下」导致空库覆盖旧 JSON。
+        // 只要 DB 里一本书都没有、而旧快照还在，就宁可把 JSON 再导一次。
+        (database.books.length > 0 || !fs.existsSync(this.filePath))
+      if (databaseUsable) {
+        const snapshot = sanitizeSnapshot({
+          version: database.version,
+          sources: database.sources,
+          books: database.books,
+          overrides: database.overrides,
+          meta: database.meta,
+          tags: database.tags,
+          collections: database.collections,
+        })
+        if (snapshot === null) throw new Error('SQLite 书库结构不合法')
+        const fromVersion = snapshot.version
+        this.state = { ...snapshot, version: SNAPSHOT_VERSION }
+        if (fromVersion < SNAPSHOT_VERSION) {
+          console.info(`[library] schema ${fromVersion} → ${SNAPSHOT_VERSION}（SQLite）`)
+          this.saveNow()
+          this.saveProgressNow()
+        }
+        if (this.state.collections.some((collection) => collection.rule !== null)) {
+          this.markAutoCollectionsDirty()
+        }
+        if (!this.mirrorDebugJson) this.deleteLegacyJson()
+        return false
+      }
+    } catch (error) {
+      console.error('[library] 读取 SQLite 书库失败：', error)
+      this.state = emptySnapshot()
+      return true
+    }
+
     if (!fs.existsSync(this.filePath)) return false
     try {
       const text = fs.readFileSync(this.filePath, 'utf8')
@@ -472,7 +514,6 @@ export class LibraryStore {
         book.coverPath = fromVersion < 2 ? this.remapMigratedCover(runtime) : runtime
       }
 
-      // v3 起进度存在 progress.json；v2 及以前进度还嵌在每本书里
       const progress = this.readProgressFile()
       for (const book of snapshot.books) {
         const sidecar = progress.get(book.id)
@@ -480,15 +521,21 @@ export class LibraryStore {
       }
 
       this.state = { ...snapshot, version: SNAPSHOT_VERSION }
-      if (fromVersion < SNAPSHOT_VERSION || !fs.existsSync(this.progressPath)) {
-        console.info(`[library] schema ${fromVersion} → ${SNAPSHOT_VERSION}`)
-        // 立刻按新 schema 落盘：封面转相对路径，进度搬进独立文件
-        this.saveNow()
-        this.saveProgressNow()
+      // 一次性搬迁：写 DB 并读回校验，确认没有丢书才删除旧 JSON
+      this.saveNow()
+      this.saveProgressNow()
+      const persisted = this.db.readLibrary()
+      if (
+        persisted === null ||
+        persisted.sources.length !== this.state.sources.length ||
+        persisted.books.length !== this.state.books.length
+      ) {
+        throw new Error('JSON → SQLite 迁移校验失败，旧 JSON 已保留')
       }
-      // 盘上的自动合集成员可能已经过期（规则改过 / 书被外部改动过）。
-      // 标脏而不是当场重算：启动路径上不做业务计算，交给第一次读边界。
-      // 注意必须放在上面的 saveNow 之后 —— 否则启动时会多写一次文件。
+      console.info(
+        `[library] 已迁移到 SQLite：${persisted.books.length} 本 / ${persisted.sources.length} 个源（schema ${fromVersion} → ${SNAPSHOT_VERSION}）`
+      )
+      if (!this.mirrorDebugJson) this.deleteLegacyJson()
       if (this.state.collections.some((collection) => collection.rule !== null)) {
         this.markAutoCollectionsDirty()
       }
@@ -503,8 +550,19 @@ export class LibraryStore {
         // 备份失败也要继续启动，但绝不覆盖原文件之外的任何数据
       }
       this.state = emptySnapshot()
-      console.error('[library] 书库快照损坏，已备份并空库启动：', error)
+      console.error('[library] 书库快照损坏/迁移失败，已备份并空库启动：', error)
       return true
+    }
+  }
+
+  /** 生产环境迁移完成后清掉旧 JSON；测试沙箱保留兼容快照。 */
+  private deleteLegacyJson(): void {
+    for (const file of [this.filePath, this.progressPath, this.tempPath, this.progressTempPath]) {
+      try {
+        fs.rmSync(file, { force: true })
+      } catch {
+        // 被别的进程占用不算致命；下次启动再清
+      }
     }
   }
 
@@ -526,8 +584,40 @@ export class LibraryStore {
     // 落盘前先保证自动合集是新鲜的：写进文件的快照不能带过期成员，
     // 否则下一次启动读到的就是「上次算过、之后又改过书库」的陈旧结果。
     this.ensureAutoCollectionsFresh()
-    // 落盘时才做绝对 → 相对的转换，内存里始终是绝对路径。
-    // 进度不在主库里：它有自己的文件，否则每翻一页就要重写整个书库。
+    this.state.version = SNAPSHOT_VERSION
+    try {
+      // 书目、标签、合集、进度同一事务落盘
+      this.db.writeLibrary(
+        {
+          sources: this.state.sources,
+          books: this.state.books,
+          overrides: this.state.overrides,
+          meta: this.state.meta,
+          tags: this.state.tags,
+          collections: this.state.collections,
+        },
+        SNAPSHOT_VERSION
+      )
+    } catch (error) {
+      console.error('[library] 写入 SQLite 书库失败：', error)
+      return
+    }
+    if (this.mirrorDebugJson) this.writeDebugJson()
+  }
+
+  /** 只写进度（临时 QA 沙箱还要同步一份 progress.json）。 */
+  private saveProgressNow(): void {
+    try {
+      this.db.writeProgress(this.state.books)
+    } catch (error) {
+      console.error('[library] 写入 SQLite 进度失败：', error)
+      return
+    }
+    if (this.mirrorDebugJson) this.writeDebugProgressJson()
+  }
+
+  /** 仅测试沙箱：保留旧 JSON 形态，供老 QA 断言读取。生产永不调用。 */
+  private writeDebugJson(): void {
     const booksOut = this.state.books.map((book) => {
       const record = { ...book } as Record<string, unknown>
       delete record['progress']
@@ -543,19 +633,17 @@ export class LibraryStore {
       tags: this.state.tags,
       collections: this.state.collections,
     }
-    this.state.version = SNAPSHOT_VERSION
     const payload = JSON.stringify(snapshot)
     try {
       fs.mkdirSync(path.dirname(this.filePath), { recursive: true })
       fs.writeFileSync(this.tempPath, payload, 'utf8')
       fs.renameSync(this.tempPath, this.filePath)
     } catch (error) {
-      console.error('[library] 写入书库失败：', error)
+      console.error('[library] 写入调试 JSON 失败：', error)
     }
   }
 
-  /** 只写进度文件（几百 KB），与主库解耦。 */
-  private saveProgressNow(): void {
+  private writeDebugProgressJson(): void {
     const entries: Record<string, BookProgress> = {}
     for (const book of this.state.books) {
       if (book.progress === null) continue
@@ -567,7 +655,7 @@ export class LibraryStore {
       fs.writeFileSync(this.progressTempPath, payload, 'utf8')
       fs.renameSync(this.progressTempPath, this.progressPath)
     } catch (error) {
-      console.error('[library] 写入进度失败：', error)
+      console.error('[library] 写入调试进度失败：', error)
     }
   }
 
@@ -592,6 +680,12 @@ export class LibraryStore {
     }
     this.saveNow()
     this.saveProgressNow()
+  }
+
+  /** 关闭 SQLite 连接（退出或测试清理临时目录前调用） */
+  close(): void {
+    this.flush()
+    this.db.close()
   }
 
   // ── sources ───────────────────────────────────────────────────────────
@@ -649,6 +743,38 @@ export class LibraryStore {
       ...(classifierVersion === undefined ? {} : { classifierVersion }),
     }
     this.scheduleSave()
+  }
+
+  /**
+   * 修改挂载源地址（例如 /benzi → /benzi/60）。
+   *
+   * 源 id 保持不变，便于侧栏与凭据继续对上；但挂载根变了之后旧 relPath 全部失效，
+   * 必须清掉这个源下的书目并重新扫描，否则书架上会留下「路径已经不存在」的幽灵。
+   * 磁盘文件不受影响。
+   */
+  updateSource(sourceId: string, patch: { uri: string; label?: string }): BookItem[] {
+    const index = this.state.sources.findIndex((source) => source.id === sourceId)
+    const existing = this.state.sources[index]
+    if (existing === undefined) return []
+    const removed = this.state.books.filter((book) => book.sourceId === sourceId)
+    const removedIds = new Set(removed.map((book) => book.id))
+    this.state.sources[index] = {
+      ...existing,
+      uri: patch.uri,
+      label: patch.label ?? existing.label,
+      lastScanAt: undefined,
+      classifierVersion: undefined,
+    }
+    this.state.books = this.state.books.filter((book) => book.sourceId !== sourceId)
+    for (const id of removedIds) {
+      delete this.state.overrides[id]
+      delete this.state.meta[id]
+    }
+    this.pruneCollectionMembers(removedIds)
+    this.markAutoCollectionsDirty()
+    this.scheduleSave()
+    this.scheduleProgressSave()
+    return removed.map(cloneBook)
   }
 
   // ── books ─────────────────────────────────────────────────────────────

@@ -20,12 +20,13 @@ import type {
   BookKind,
   Classification,
   FileSystemProvider,
+  FolderNameInfo,
   ProviderEntry,
   ScanProgress,
   ScanResult,
   SourceRecord,
 } from '@reader/core'
-import { classifyBook, isImageName, sortNatural } from '@reader/core'
+import { classifyBook, isImageName, parseFolderName, sortNatural } from '@reader/core'
 import { bookIdFor, LibraryStore } from '../store/libraryStore'
 import type { CoverService } from '../covers/coverService'
 
@@ -34,6 +35,16 @@ const MAX_FILES = 20000
 const CONCURRENCY = 4
 const PROGRESS_INTERVAL_MS = 120
 const CONFIRM_THRESHOLD = 0.7
+/**
+ * 扫描过程中**分批落库**的节奏。
+ *
+ * 为什么必须分批：100GB 级的远程共享扫完要几十分钟，如果只在最后 upsert 一次，
+ * 这期间用户书架一直是空的、暂停下来也无书可看 —— 而产品要求正是
+ * 「暂停后直接用当前扫描到的状态看书」。分批落库让已识别书目立刻可见。
+ * 批大了界面更新慢，批小了写盘次数多；20 本 / 1.5 秒是折中。
+ */
+const COMMIT_EVERY = 20
+const COMMIT_INTERVAL_MS = 1500
 /**
  * 分类器版本。改动识别规则 / 修了解包 bug 时 +1：
  * 旧缓存里 mtime 与 size 都没变，但判定结论已经过期，
@@ -46,8 +57,13 @@ const CONFIRM_THRESHOLD = 0.7
  *     旧库里这些书是 unsupported，不升版本号就不会重判，用户升级后仍然打不开。
  * v6：AZW3（KF8）纳入可读范围，且 KF8 的 `kindle:embed:` 图片引用参与页序换算。
  *     旧库里 97 本 AZW3 都是 unsupported，必须升版本触发重扫。
+ * v7：修复 SMB `readRange` 把成功回调的 `null` 当失败 —— 旧库里远程源的书
+ *     全被记成 format=unknown / confidence 0.1。不升版本会按「mtime + size 未变」
+ *     复用旧判定，用户即便更新了程序，书架上的远程书仍然是「无法解析」。
+ * v8：远程 0 字节占位文件直接标「尚未同步」；目录一次都没列出来时不再推进版本，
+ *     让失败的重扫下次启动还能自动重试。
  */
-const CLASSIFIER_VERSION = 6
+const CLASSIFIER_VERSION = 8
 
 /**
  * 需要重扫的挂载源：分类器版本落后的那些。
@@ -83,6 +99,14 @@ export interface ScannerOptions {
   coverService: CoverService
   /** 进度出口：由 IPC 层注入，扫描器不直接碰 BrowserWindow */
   emit: (progress: ScanProgress) => void
+  /**
+   * 取当前的「目录名正则」（settings 的 `folderNamePattern`）。
+   *
+   * 注入而不是直接读 SettingsStore：
+   *  - 扫描器在 `tools/verify-*.ts` 里能纯 node 跑（不需要构造设置文件）；
+   *  - 用户改了规则后下一次扫描立即生效，不用重启应用。
+   */
+  getFolderNamePattern?: () => string
 }
 
 interface Candidate {
@@ -162,6 +186,33 @@ function seriesOf(groupPath: string): string | null {
   return last !== undefined && last.length > 0 ? last : null
 }
 
+/**
+ * 合并「书名 regex」与「父目录 regex」的结果。
+ *
+ * 两处都可能命中：文件自己叫 `[完结][作者]书名.txt`，它所在的目录也可能叫
+ * `[完结][作者]合集名`。规则是**主结果优先，空字段回退**：
+ *  - 主结果（`primary`）通常是文件名解析，保留它给出的书名 / 卷号；
+ *  - 父目录解析补上它没有的作者 / 状态；
+ *  - 合集名优先用父目录的（`preferSeriesFromFallback`），因为「合集」描述的是目录。
+ */
+function mergeFolderInfo(
+  primary: FolderNameInfo | null,
+  fallback: FolderNameInfo | null,
+  preferSeriesFromFallback: boolean,
+): FolderNameInfo | null {
+  if (primary === null) return fallback
+  if (fallback === null) return primary
+  return {
+    status: primary.status ?? fallback.status,
+    authors: primary.authors.length > 0 ? primary.authors : fallback.authors,
+    title: primary.title ?? fallback.title,
+    series: preferSeriesFromFallback
+      ? (fallback.series ?? primary.series)
+      : (primary.series ?? fallback.series),
+    seriesIndex: primary.seriesIndex ?? fallback.seriesIndex,
+  }
+}
+
 /** 隐藏项与系统垃圾：不参与「目录里是否只有图片」的判定，也不进书架。 */
 function isJunkName(name: string): boolean {
   const lower = name.toLowerCase()
@@ -172,26 +223,54 @@ function emptyCounts(): ScanProgress['counts'] {
   return { comic: 0, novel: 0, unsupported: 0, pending: 0 }
 }
 
+/**
+ * 一轮扫描的可控状态。
+ *
+ * 暂停不是「中断」：扫描协程在 `gate()` 处等一个 promise，位置、已识别的书目
+ * 全部保留；恢复时原地继续，不用重新遍历目录树（远程源重新 walk 一次很贵）。
+ */
+interface ScanControl {
+  paused: boolean
+  cancelled: boolean
+  waiters: Array<() => void>
+  /** 把「已识别但还没落库」的书目立刻写进去（暂停 / 取消时用） */
+  flush: () => void
+}
+
 export class Scanner {
   private readonly store: LibraryStore
   private readonly getProvider: (source: SourceRecord) => FileSystemProvider
   private readonly coverService: CoverService
   private readonly emit: (progress: ScanProgress) => void
+  /** 目录名正则的取值入口（见 ScannerOptions 的注释） */
+  private readonly getFolderNamePattern: () => string
   /** 单飞：同一挂载源同时只允许一轮扫描 */
   private readonly active = new Map<string, Promise<ScanResult>>()
+  /** 每轮扫描的暂停 / 取消控制（暂停后仍留在表里，恢复后才释放） */
+  private readonly controls = new Map<string, ScanControl>()
 
   constructor(options: ScannerOptions) {
     this.store = options.store
     this.getProvider = options.getProvider
     this.coverService = options.coverService
     this.emit = options.emit
+    this.getFolderNamePattern = options.getFolderNamePattern ?? ((): string => '')
   }
 
   scan(sourceId: string): Promise<ScanResult> {
     const running = this.active.get(sourceId)
     if (running !== undefined) return running
-    const task = this.run(sourceId).finally(() => {
-      this.active.delete(sourceId)
+    const control: ScanControl = {
+      paused: false,
+      cancelled: false,
+      waiters: [],
+      flush: () => undefined
+    }
+    this.controls.set(sourceId, control)
+    const task = this.run(sourceId, control).finally(() => {
+      // 只清理自己这一轮：暂停→恢复期间可能已经有新一轮注册进来
+      if (this.active.get(sourceId) === task) this.active.delete(sourceId)
+      if (this.controls.get(sourceId) === control) this.controls.delete(sourceId)
     })
     this.active.set(sourceId, task)
     return task
@@ -201,7 +280,47 @@ export class Scanner {
     return this.active.has(sourceId)
   }
 
-  private async run(sourceId: string): Promise<ScanResult> {
+  /** 暂停：已识别的书目立刻落库，之后 worker 停在 gate 上，不再发网络请求。 */
+  pause(sourceId: string): boolean {
+    const control = this.controls.get(sourceId)
+    if (control === undefined) return false
+    if (control.paused) return true
+    control.paused = true
+    control.flush()
+    return true
+  }
+
+  /** 恢复：放开 gate，扫描从暂停处继续（不重新遍历目录树）。 */
+  resume(sourceId: string): boolean {
+    const control = this.controls.get(sourceId)
+    if (control === undefined) return false
+    if (!control.paused) return true
+    control.paused = false
+    const waiters = control.waiters.splice(0)
+    for (const wake of waiters) wake()
+    return true
+  }
+
+  isPaused(sourceId: string): boolean {
+    return this.controls.get(sourceId)?.paused === true
+  }
+
+  /**
+   * 放弃一轮扫描（移除源时调用）。
+   *
+   * 必须同时置 cancelled 并唤醒 gate —— 否则暂停中的扫描会永远卡在 gate 上，
+   * promise 不结束、`active` 不清空，之后重新挂载同一个地址会直接复用这轮死任务。
+   */
+  abandon(sourceId: string): void {
+    const control = this.controls.get(sourceId)
+    if (control === undefined) return
+    control.cancelled = true
+    control.paused = false
+    const waiters = control.waiters.splice(0)
+    for (const wake of waiters) wake()
+  }
+
+  private async run(sourceId: string, control: ScanControl): Promise<ScanResult> {
     const startedAt = Date.now()
     const source = this.store.getSource(sourceId)
     if (source === null) throw new Error(`找不到挂载源（${sourceId}），请重新挂载`)
@@ -211,6 +330,14 @@ export class Scanner {
     const candidates: Candidate[] = []
     let ignored = 0
     let truncated = false
+    /**
+     * 是否至少成功列过一个目录。
+     *
+     * 不能因为「扫描函数跑完了」就推进 classifierVersion：连接被 NAS 掐断时
+     * 根目录一次都没列出来，函数照样返回 warnings。旧实现这时会把版本写到最新，
+     * 下次启动 `staleSources` 认为已经重扫过，永远不再尝试 —— 书架就卡在坏判定上。
+     */
+    let listedAny = false
 
     let lastEmitAt = 0
     const emitNow = (progress: ScanProgress, force = false): void => {
@@ -232,6 +359,23 @@ export class Scanner {
       currentPath: source.uri,
       counts: emptyCounts(),
     }
+    // 立刻发一条 listing：挂载后对话框已经关了，界面要马上看到「正在读取目录」，
+    // 否则大共享的头几秒是一片空白，用户会以为挂载没动静。
+    emitNow(current, true)
+
+    /**
+     * 暂停闸门。
+     *
+     * 返回 false = 这轮扫描已被放弃（源被移除），调用方必须立刻收工。
+     * 每次进出一层目录、每个候选书之前都要过这道闸：否则「暂停」之后
+     * 还在飞的一批请求会继续压 NAS，用户以为停了其实没停。
+     */
+    const gate = async (): Promise<boolean> => {
+      while (control.paused && !control.cancelled) {
+        await new Promise<void>((resolve) => control.waiters.push(resolve))
+      }
+      return !control.cancelled
+    }
 
     // ── 阶段 1：遍历目录树 ─────────────────────────────────────────────
     let filesSeen = 0
@@ -246,9 +390,13 @@ export class Scanner {
 
     const walk = async (dir: ProviderEntry, depth: number): Promise<void> => {
       if (truncated) return
+      if (!(await gate())) return
+      // 读目录也可能很慢（远程源一次 readdir 要往返）：把「正在读哪一层」推出去
+      emitNow({ ...current, phase: 'listing', currentPath: dir.relPath === '' ? '/' : dir.relPath })
       let children: ProviderEntry[]
       try {
         children = await provider.list(dir.uri)
+        listedAny = true
       } catch (error) {
         warnings.push(`无法读取目录「${dir.relPath === '' ? '/' : dir.relPath}」：${messageOf(error)}`)
         return
@@ -270,6 +418,7 @@ export class Scanner {
 
       for (const child of children) {
         if (truncated) return
+        if (!(await gate())) return
         if (child.isDir) {
           // .verysync / .git / Archive 之类的隐藏目录一律不扫
           if (isJunkName(child.name)) {
@@ -317,12 +466,43 @@ export class Scanner {
 
     // ── 阶段 2：并发判定 + 封面 ───────────────────────────────────────
     const total = candidates.length
+    /**
+     * 每个目录下有多少个候选书。
+     *
+     * 目录名解析出的书名要落到 `title` 上，但**只在该目录只有一本书**时才敢替换：
+     * 一个目录里十本小说，把十本都改成同一个合集名，书架会变成十张同名卡。
+     */
+    const candidatesPerGroup = new Map<string, number>()
+    for (const candidate of candidates) {
+      const key = groupPathOf(candidate.entry.relPath)
+      candidatesPerGroup.set(key, (candidatesPerGroup.get(key) ?? 0) + 1)
+    }
+    const folderNamePattern = this.getFolderNamePattern()
     const existingByUri = new Map<string, BookItem>()
     for (const book of this.store.listBooksOfSource(sourceId)) existingByUri.set(book.uri, book)
 
     // 按候选索引落位：并发完成顺序不影响书架顺序
     const builtBooks: (BookItem | null)[] = new Array(total).fill(null)
     const counts = emptyCounts()
+    /** 已落库的候选下标：分批落库不能把同一本反复写 */
+    const committed = new Set<number>()
+    let lastCommitAt = Date.now()
+    const commit = (): void => {
+      // 源在扫描途中被移除：绝不把结果写回去（见阶段 3 的同一道判断）
+      if (this.store.getSource(sourceId) === null) return
+      const batch: BookItem[] = []
+      for (let index = 0; index < builtBooks.length; index += 1) {
+        const book = builtBooks[index]
+        if (book === null || book === undefined || committed.has(index)) continue
+        committed.add(index)
+        batch.push(book)
+      }
+      if (batch.length === 0) return
+      this.store.upsertBooks(batch)
+      lastCommitAt = Date.now()
+    }
+    // 暂停 / 取消时要能立刻把「已识别未落库」的书目交出去
+    control.flush = commit
 
     current = { ...current, phase: 'probing', scanned: 0, total, counts: { ...counts }, currentPath: '' }
     emitNow(current, true)
@@ -339,6 +519,40 @@ export class Scanner {
       const metaOverride = this.store.getMetaOverride(bookId)
       const images = candidate.images
 
+      /*
+       * 目录名解析（settings.folderNamePattern）。
+       *
+       * 两处都试：
+       *  - 书自己的名字（目录型漫画就是目录名；TXT 则是去掉扩展名的文件名）；
+       *  - 父目录名（「xs/[完结][作者]书名/001.txt」这种合集式布局）。
+       * 文件名结果作为主结果，父目录补作者 / 状态；合集名优先取父目录的。
+       */
+      const ownName = titleOf(entry.name, entry.isDir)
+      const parentName = entry.isDir ? null : seriesOf(groupPath)
+      const parsedOwn =
+        folderNamePattern === '' ? null : parseFolderName(ownName, folderNamePattern)
+      const parsedParent =
+        folderNamePattern === '' || parentName === null
+          ? null
+          : parseFolderName(parentName, folderNamePattern)
+      const parsed = mergeFolderInfo(parsedOwn, parsedParent, parsedOwn !== null && parsedParent !== null)
+      const siblings = Math.max(1, candidatesPerGroup.get(groupPath) ?? 1)
+      /*
+       * 什么时候用解析出的书名覆盖 title：
+       *  1. 书自己那个名字就能解析出书名（文件名 / 目录名本身就是元数据）；
+       *  2. 目录型漫画（目录名就是它的书名）；
+       *  3. 这个目录里只有这一本书（父目录名可以安全地代表它）。
+       * 多条目录共用一个父目录时，各自保留文件名，只共享合集名。
+       */
+      const ownParsedTitle = parsedOwn?.title ?? null
+      const titleFromFolder =
+        (ownParsedTitle ?? parsed?.title ?? null) !== null &&
+        (ownParsedTitle !== null || entry.isDir || siblings === 1)
+      const parsedAuthor = parsed?.authors.length ? parsed.authors.join(' / ') : null
+      const parsedSeries = parsed?.series ?? null
+      const parsedSeriesIndex = parsed?.seriesIndex ?? null
+      const parsedStatus = parsed?.status ?? null
+
       // 未知扩展名：不读文件头、不解包、不生成封面，直接落成「不支持」待确认条目
       if (candidate.unknown === true) {
         return {
@@ -346,7 +560,9 @@ export class Scanner {
           sourceId,
           uri: entry.uri,
           relPath: entry.relPath,
-          title: titleOf(entry.name, entry.isDir),
+          title: titleFromFolder && parsed?.title !== null && parsed?.title !== undefined
+            ? parsed.title
+            : titleOf(entry.name, entry.isDir),
           format: 'unknown',
           kind: override ?? 'unsupported',
           confidence: UNSUPPORTED_CONFIDENCE,
@@ -358,13 +574,16 @@ export class Scanner {
           mtime: entry.mtime,
           groupPath,
           tags: metaOverride?.tags ?? existing?.tags ?? [],
-        tagIds: metaOverride?.tagIds ?? existing?.tagIds ?? [],
-          author: metaOverride?.author ?? existing?.author ?? null,
+          tagIds: metaOverride?.tagIds ?? existing?.tagIds ?? [],
+          author: metaOverride?.author ?? parsedAuthor ?? existing?.author ?? null,
           series:
             metaOverride !== null && 'series' in metaOverride
               ? (metaOverride.series ?? null)
-              : (existing?.series ?? seriesOf(groupPath)),
-          seriesIndex: metaOverride?.seriesIndex ?? existing?.seriesIndex ?? null,
+              : (parsedSeries ?? existing?.series ?? seriesOf(groupPath)),
+          status: parsedStatus ?? existing?.status ?? null,
+          folderNameParsed: parsed !== null,
+          seriesIndex:
+            metaOverride?.seriesIndex ?? parsedSeriesIndex ?? existing?.seriesIndex ?? null,
           pageCount: null,
           coverPath: null,
           addedAt: existing?.addedAt ?? Date.now(),
@@ -390,14 +609,29 @@ export class Scanner {
           author: existing.author,
         }
       } else {
-        classification = await classifyBook({
-          name: entry.name,
-          size: entry.size,
-          range: (offset, length) => provider.readRange(entry.uri, offset, length),
-          isDirectory: images !== undefined,
-          folderImageCount: images?.length,
-          folderOtherCount: 0,
-        })
+        /*
+         * 远程共享（尤其手机/网盘类）常把未同步的文件暴露成 0 字节占位。
+         * 这种条目去读中央目录只会得到「文件损坏」，既不准确也白耗一次网络往返；
+         * 直接标成未同步，让用户在书架上看到真实原因。
+         */
+        classification =
+          !entry.isDir && entry.size === 0
+            ? {
+                kind: 'unsupported',
+                format: 'unknown',
+                confidence: 0.1,
+                evidence: ['文件大小为 0 字节：可能尚未同步完成或只是占位，当前没有任何内容可读'],
+                pageCount: null,
+                author: null
+              }
+            : await classifyBook({
+                name: entry.name,
+                size: entry.size,
+                range: (offset, length) => provider.readRange(entry.uri, offset, length),
+                isDirectory: images !== undefined,
+                folderImageCount: images?.length,
+                folderOtherCount: 0
+              })
       }
 
       const kind: BookKind = override ?? classification.kind
@@ -417,7 +651,9 @@ export class Scanner {
         sourceId,
         uri: entry.uri,
         relPath: entry.relPath,
-        title: titleOf(entry.name, entry.isDir),
+        title: titleFromFolder && parsed?.title !== null && parsed?.title !== undefined
+          ? parsed.title
+          : titleOf(entry.name, entry.isDir),
         format: classification.format,
         kind,
         confidence: classification.confidence,
@@ -430,12 +666,16 @@ export class Scanner {
         groupPath,
         tags: metaOverride?.tags ?? existing?.tags ?? [],
         tagIds: metaOverride?.tagIds ?? existing?.tagIds ?? [],
-        author: metaOverride?.author ?? classification.author ?? existing?.author ?? null,
+        author:
+          metaOverride?.author ?? parsedAuthor ?? classification.author ?? existing?.author ?? null,
         series:
           metaOverride !== null && 'series' in metaOverride
             ? (metaOverride.series ?? null)
-            : (existing?.series ?? seriesFromFolder),
-        seriesIndex: metaOverride?.seriesIndex ?? existing?.seriesIndex ?? null,
+            : (parsedSeries ?? existing?.series ?? seriesFromFolder),
+        status: parsedStatus ?? existing?.status ?? null,
+        folderNameParsed: parsed !== null,
+        seriesIndex:
+          metaOverride?.seriesIndex ?? parsedSeriesIndex ?? existing?.seriesIndex ?? null,
         pageCount,
         coverPath: reusedCover,
         addedAt: existing?.addedAt ?? Date.now(),
@@ -459,6 +699,8 @@ export class Scanner {
 
     const worker = async (): Promise<void> => {
       for (;;) {
+        // 暂停 / 取消：停在闸门前，不再发任何网络请求
+        if (!(await gate())) return
         const index = cursor
         cursor += 1
         if (index >= total) return
@@ -490,6 +732,10 @@ export class Scanner {
           counts: { ...counts },
         }
         emitNow(current)
+        // 分批落库：暂停 / 断网 / 关窗口之前识别出的书也要能用
+        if (processed % COMMIT_EVERY === 0 || Date.now() - lastCommitAt >= COMMIT_INTERVAL_MS) {
+          commit()
+        }
         // 让出事件循环：避免 2 万次 stat/解析把窗口拖到无响应
         await new Promise<void>((resolve) => setImmediate(resolve))
       }
@@ -499,14 +745,42 @@ export class Scanner {
     await Promise.all(Array.from({ length: workerCount }, () => worker()))
 
     // ── 阶段 3：落库 ──────────────────────────────────────────────────
+    // 被放弃（移除源）或源已不在：不写库，也不发 done 让界面误以为扫完了
+    if (control.cancelled || this.store.getSource(sourceId) === null) {
+      const finishedAt = Date.now()
+      const result: ScanResult = {
+        sourceId,
+        scanned: 0,
+        comic: 0,
+        novel: 0,
+        unsupported: 0,
+        pending: 0,
+        elapsedMs: finishedAt - startedAt,
+        warnings: [
+          ...warnings,
+          this.store.getSource(sourceId) === null
+            ? '挂载源已不在书库，本次结果未写入'
+            : '扫描已取消'
+        ],
+      }
+      return result
+    }
+
     current = { ...current, phase: 'indexing', scanned: total, total, counts: { ...counts } }
     emitNow(current)
 
     const books = builtBooks.filter((book): book is BookItem => book !== null)
 
+    // 全量补一次：分批落库按「已识别」写，这里保证最终集合一致（upsert 幂等）
     this.store.upsertBooks(books)
+    control.flush = () => undefined
     const finishedAt = Date.now()
-    this.store.touchSource(sourceId, finishedAt, CLASSIFIER_VERSION)
+    if (listedAny) {
+      this.store.touchSource(sourceId, finishedAt, CLASSIFIER_VERSION)
+    } else {
+      // 一次目录都没列出来：别把 classifierVersion 推到最新，否则自动补扫再也不会触发。
+      warnings.push('没有成功读取任何目录，本次不更新分类器版本（下次启动会重试）')
+    }
 
     if (ignored > 0) {
       console.info(`[scan] ${source.id} 忽略 ${ignored} 个非书籍文件`)

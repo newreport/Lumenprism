@@ -12,8 +12,8 @@
 
 | 样本 | 形态 | 判定依据 |
 |---|---|---|
-| `G:\sync\xs\[完结][西尾维新]世界系列1-4\Ni Wo De Beng Huai Shi Jie  - Xi Wei Wei Xin.mobi` | **小说型** | EXTH 无 `book-type=comic`；正文有 `<guide>` 7 章；5 张插图 |
-| `G:\sync\mh\[完结][冬目景]昨日之歌\[Vol.moe][昨日之歌]第01卷.mobi` | **漫画型** | EXTH `book-type=comic` + `fixed-layout=true` + `1072x1448`；正文 229 个 `<img recindex>`，无章节 |
+| `D:\library\xs\[完结][西尾维新]世界系列1-4\Ni Wo De Beng Huai Shi Jie  - Xi Wei Wei Xin.mobi` | **小说型** | EXTH 无 `book-type=comic`；正文有 `<guide>` 7 章；5 张插图 |
+| `D:\library\mh\[完结][冬目景]昨日之歌\[Vol.moe][昨日之歌]第01卷.mobi` | **漫画型** | EXTH `book-type=comic` + `fixed-layout=true` + `1072x1448`；正文 229 个 `<img recindex>`，无章节 |
 
 **用户说「昨日之歌是漫画」是对的。** 早期"它是日文小说夹插图"的推测已被 EXTH 实证推翻。
 
@@ -325,7 +325,7 @@ pip install mobi
 python -c "
 import mobi, os, tempfile
 tmpd = tempfile.mkdtemp(); os.chdir(tmpd)
-mobi.extract(r'G:\sync\xs\[完结][西尾维新]世界系列1-4\Ni Wo De Beng Huai Shi Jie  - Xi Wei Wei Xin.mobi')
+mobi.extract(r'D:\library\xs\[完结][西尾维新]世界系列1-4\Ni Wo De Beng Huai Shi Jie  - Xi Wei Wei Xin.mobi')
 "
 ```
 产出 EPUB，可直接 diff 本项目的解压结果。

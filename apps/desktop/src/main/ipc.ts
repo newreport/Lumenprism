@@ -20,10 +20,16 @@ import type {
   FileSystemProvider,
   MountKind,
   RemoteMountConfig,
+  RemoteProbeResult,
   ScanProgress,
   ScanResult,
   SourceRecord,
   TagNode
+} from '@reader/core'
+import {
+  buildRemoteUri,
+  normalizeRemoteAddress,
+  parseRemoteAddress
 } from '@reader/core'
 import { IPC } from '../shared/ipc'
 import type {
@@ -40,6 +46,7 @@ import type { SettingsStore } from './store/settingsStore'
 import type { CacheRootInfo } from './store/cacheRoot'
 import { cacheSize } from './store/cacheRoot'
 import type { Scanner } from './library/scanner'
+import { detachMount, registerMount } from './library/sourceRegistry'
 import type { ReaderService } from './library/readerService'
 import type { NovelService } from './library/novelService'
 import type { CoverService } from './covers/coverService'
@@ -70,14 +77,29 @@ export interface IpcContext {
   /** userData 根（窗口状态等宿主文件用它；指针位置由 dataRoot 决定） */
   userDataDir: string
   getProvider: (source: SourceRecord) => FileSystemProvider
+  /** 丢掉某个源的 Provider 缓存（换凭据重挂 / 移除源时必须调） */
+  forgetProvider: (sourceId: string) => void
+  /** 清掉某个源落盘的凭据（移除源时必须调，否则 credentials.json 留孤儿） */
+  dropCredential: (sourceId: string) => void
   /** 挂载远程源：返回建好的 source 记录 */
   mountRemote: (config: RemoteMountConfig) => Promise<SourceRecord>
+  /** 修改已挂载的远程源：先探测成功再返回新记录（同一 source id） */
+  editRemoteMount: (existing: SourceRecord, config: RemoteMountConfig) => Promise<SourceRecord>
+  /** 挂载前自检（列根目录） */
+  probeRemote: (config: RemoteMountConfig) => Promise<RemoteProbeResult>
+  /** 挂载后自检（用已存凭据重连） */
+  probeSource: (sourceId: string) => Promise<RemoteProbeResult>
   emitProgress: (progress: ScanProgress) => void
 }
 
 function messageOf(error: unknown): string {
   if (error instanceof Error && error.message.length > 0) return error.message
   return String(error)
+}
+
+/** 后台队列的节流等待（封面缓存 / 暂停轮询） */
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms))
 }
 
 function requireString(value: unknown, field: string): string {
@@ -140,17 +162,62 @@ function requireMetaPatch(value: unknown): BookMetaPatch {
   return patch
 }
 
-/** 远程挂载配置校验：scheme 必须是三种受支持的协议。 */
+/**
+ * 远程挂载配置校验。
+ *
+ * 新版表单传 host / share / path；旧版只传 uri。两种都要接受，
+ * 并统一用 core 的 `normalizeRemoteAddress` / `buildRemoteUri` 格式化，
+ * 不能相信渲染层手拼的斜杠、协议名与端口。
+ */
 function requireRemoteConfig(value: unknown): RemoteMountConfig {
   if (typeof value !== 'object' || value === null) throw new Error('参数 config 无效')
   const raw = value as Record<string, unknown>
-  const uri = raw['uri']
-  if (typeof uri !== 'string' || uri.trim().length === 0) throw new Error('请填写挂载地址')
-  const scheme = /^([a-z0-9+.-]+):\/\//i.exec(uri.trim())?.[1]?.toLowerCase() ?? ''
-  if (scheme !== 'smb' && scheme !== 'ftp' && scheme !== 'webdav') {
-    throw new Error('暂只支持 smb://、ftp://、webdav:// 三种地址')
+
+  const kindRaw = typeof raw['kind'] === 'string' ? raw['kind'] : ''
+  const uriRaw = typeof raw['uri'] === 'string' ? raw['uri'].trim() : ''
+  const scheme = /^([a-z0-9+.-]+):\/\//i.exec(uriRaw)?.[1]?.toLowerCase() ?? ''
+  const kindCandidate =
+    kindRaw.length > 0
+      ? kindRaw
+      : scheme === 'http' || scheme === 'https'
+        ? 'webdav'
+        : scheme === 'ftps'
+          ? 'ftp'
+          : scheme
+  if (kindCandidate !== 'smb' && kindCandidate !== 'ftp' && kindCandidate !== 'webdav') {
+    throw new Error('暂只支持 SMB、FTP、WebDAV 三种远程协议')
   }
-  const config: RemoteMountConfig = { kind: scheme, uri: uri.trim() }
+  const kind = kindCandidate
+
+  const hostField = typeof raw['host'] === 'string' ? raw['host'].trim() : ''
+  if (hostField.length === 0 && uriRaw.length === 0) throw new Error('请填写服务器地址')
+
+  const portRaw = raw['port']
+  const port =
+    typeof portRaw === 'number' && Number.isFinite(portRaw)
+      ? Math.trunc(portRaw)
+      : typeof portRaw === 'string' && /^\d+$/.test(portRaw.trim())
+        ? Number(portRaw.trim())
+        : null
+  const share = typeof raw['share'] === 'string' ? raw['share'] : null
+  const pathField = typeof raw['path'] === 'string' ? raw['path'] : null
+  const secureFlag = raw['secure'] === true
+
+  const address =
+    hostField.length > 0
+      ? normalizeRemoteAddress(kind, { host: hostField, port, share, path: pathField })
+      : parseRemoteAddress(kind, uriRaw)
+  const secure = secureFlag || address.inferredSecure === true
+
+  const config: RemoteMountConfig = {
+    kind,
+    uri: buildRemoteUri(kind, address, secure),
+    host: address.host,
+    share: address.share ?? undefined,
+    path: address.path,
+    port: address.port ?? undefined,
+    secure
+  }
   if (typeof raw['username'] === 'string' && raw['username'].length > 0) {
     config.username = raw['username']
   }
@@ -159,10 +226,6 @@ function requireRemoteConfig(value: unknown): RemoteMountConfig {
   }
   if (typeof raw['domain'] === 'string' && raw['domain'].length > 0) {
     config.domain = raw['domain']
-  }
-  if (raw['secure'] === true) config.secure = true
-  if (typeof raw['port'] === 'number' && Number.isFinite(raw['port'])) {
-    config.port = Math.trunc(raw['port'])
   }
   if (typeof raw['label'] === 'string' && raw['label'].trim().length > 0) {
     config.label = raw['label'].trim().slice(0, 60)
@@ -193,6 +256,17 @@ function requireRule(value: unknown): CollectionRule | null {
 function requireStringArray(value: unknown, field: string): string[] {
   if (!Array.isArray(value)) throw new Error(`参数 ${field} 必须是字符串数组`)
   return (value as unknown[]).filter((item): item is string => typeof item === 'string')
+}
+
+/** 批量文件操作的 id 列表：去重、拒绝空列表、设上限，避免一次误删整库。 */
+function requireBookIds(value: unknown, action: string): string[] {
+  if (!Array.isArray(value)) throw new Error(`${action}需要书目 id 数组`)
+  const ids = value
+    .map((item) => requireString(item, 'bookId'))
+    .filter((item, index, list) => list.indexOf(item) === index)
+  if (ids.length === 0) throw new Error('没有选中任何书')
+  if (ids.length > 5000) throw new Error(`一次最多${action} 5000 本`)
+  return ids
 }
 
 function windowOf(event: IpcMainEvent): BrowserWindow | null {
@@ -261,7 +335,12 @@ export function registerIpcHandlers(context: IpcContext): void {
     cacheRoot,
     fileOps,
     getProvider,
+    forgetProvider,
+    dropCredential,
     mountRemote,
+    editRemoteMount,
+    probeRemote,
+    probeSource,
     emitProgress,
   } = context
 
@@ -347,26 +426,66 @@ export function registerIpcHandlers(context: IpcContext): void {
     return source
   })
 
-  handle(IPC.sourcesRemove, async (sourceIdArg) => {
+  handle(IPC.sourcesTestRemote, async (configArg) => {
+    const config = requireRemoteConfig(configArg)
+    return probeRemote(config)
+  })
+
+  handle(IPC.sourcesTestSource, async (sourceIdArg) => {
     const sourceId = requireString(sourceIdArg, 'sourceId')
     if (store.getSource(sourceId) === null) throw new Error('这个挂载源已经不存在了')
+    return probeSource(sourceId)
+  })
+
+  handle(IPC.sourcesRemove, async (sourceIdArg) => {
+    const sourceId = requireString(sourceIdArg, 'sourceId')
+
+    // ★ 正在扫的源被移除：先放弃这一轮，别让暂停中的扫描永远卡在闸门上
+    scanner.abandon(sourceId)
 
     await reader.closeSource(sourceId)
     await novel.closeSource(sourceId)
-    const removed = store.removeSource(sourceId)
+
+    // ★ 移除必须幂等：旧版本挂载远程源时没落库，留下过「渲染层有、主进程没有」
+    //   的幻影源 —— 那种源永远删不掉（每次都报「这个挂载源已经不存在了」）。
+    //   现在即使 store 里没有，也照样把 Provider 缓存与凭据清干净，不抛错。
+    const detached = detachMount({ store, forgetProvider, dropCredential }, sourceId)
+    if (!detached.existed) {
+      console.info(`[sources] 移除不存在的源 ${sourceId}（幻影源），已清理 Provider 与凭据`)
+      return
+    }
 
     // 顺手清掉这批书的封面缓存，避免 covers 目录无限增长
-    await Promise.all(removed.map((book) => covers.remove(book.id)))
+    await Promise.all(detached.removed.map((book) => covers.remove(book.id)))
   })
 
-  handle(IPC.sourcesMountRemote, async (configArg) => {
+  handle(IPC.sourcesUpdateRemote, async (sourceIdArg, configArg) => {
+    const sourceId = requireString(sourceIdArg, 'sourceId')
+    const existing = store.getSource(sourceId)
+    if (existing === null) throw new Error('这个挂载源已经不存在了')
+    if (existing.kind === 'local') throw new Error('本地目录不能当远程源修改')
+
     const config = requireRemoteConfig(configArg)
-    const source = await mountRemote(config)
-    // 扫描通过进度事件推进：远程源可能很慢，不能让 IPC 调用一直挂着
-    void scanner.scan(source.id).catch((error: unknown) => {
-      console.error('[scan] 远程源首次扫描失败：', error)
+    if (config.kind !== existing.kind) throw new Error('协议不能原地修改，请移除后重新挂载')
+
+    // ★ 先放弃正在跑的扫描并断开旧连接：改地址的同时还在用旧路径读数据，
+    //   会把「新源不存在」和「旧文件读到一半」两种状态混在一起。
+    scanner.abandon(sourceId)
+    await reader.closeSource(sourceId)
+    await novel.closeSource(sourceId)
+
+    // 探测成功才落库：地址错 / 密码错 / 目录不存在时，旧源保持原样，不让用户丢掉已有索引。
+    const updated = await editRemoteMount(existing, config)
+    const removed = store.updateSource(sourceId, { uri: updated.uri, label: updated.label })
+    forgetProvider(sourceId)
+    await Promise.all(removed.map((book) => covers.remove(book.id)))
+
+    // 旧索引已清空，接着自动重扫；远程目录可能很大，不能阻塞 IPC 返回
+    startRemoteCoverWarmup(updated.id)
+    void scanner.scan(updated.id).catch((error: unknown) => {
+      console.error('[scan] 修改挂载源后重扫失败：', error)
       emitProgress({
-        sourceId: source.id,
+        sourceId: updated.id,
         phase: 'failed',
         scanned: 0,
         total: 0,
@@ -374,7 +493,31 @@ export function registerIpcHandlers(context: IpcContext): void {
         counts: { comic: 0, novel: 0, unsupported: 0, pending: 0 },
       })
     })
-    return source
+    return updated
+  })
+
+  handle(IPC.sourcesMountRemote, async (configArg) => {
+    const config = requireRemoteConfig(configArg)
+    const source = await mountRemote(config)
+    // ★ 挂载成功的判据是「store 里有这条记录」，不是「能 list 根目录」。
+    //   漏了这一步：侧栏有源、主进程没有 → 扫描 / 重扫 / 移除全部报
+    //   「这个挂载源已经不存在了」，而且重启后源凭空消失。
+    const registered = registerMount({ store, forgetProvider, dropCredential }, source)
+    // 封面缓存跟着扫描一起跑（扫描器内部是单飞的，重复调用不会开第二轮）
+    startRemoteCoverWarmup(registered.id)
+    // 扫描通过进度事件推进：远程源可能很慢，不能让 IPC 调用一直挂着
+    void scanner.scan(registered.id).catch((error: unknown) => {
+      console.error('[scan] 远程源首次扫描失败：', error)
+      emitProgress({
+        sourceId: registered.id,
+        phase: 'failed',
+        scanned: 0,
+        total: 0,
+        currentPath: '',
+        counts: { comic: 0, novel: 0, unsupported: 0, pending: 0 },
+      })
+    })
+    return registered
   })
 
   // ── library ───────────────────────────────────────────────────────────
@@ -386,44 +529,106 @@ export function registerIpcHandlers(context: IpcContext): void {
     return store.getBook(bookId)
   })
 
+  /**
+   * 远程源封面（第一页）后台缓存队列。
+   *
+   * 要求：封面在**扫描期间**就陆续落到本地缓存（`<缓存根>/remote/<bookId>.<ext>`），
+   * 而不是等扫描完再一起补 —— 100GB 的共享扫完可能要几十分钟，书架不能一直灰着。
+   * 所以这里是「跟着扫描进度走」的消费者：每 1 秒看一眼书库里新出现的书，
+   * 小批量（6 本）抽第一页；扫描暂停时它也暂停，源被移除 / 扫完且没新书时自己退出。
+   *
+   * 为什么串行小批量：SMB 的读带宽要留给扫描本身，抽封面只抢很小一份。
+   */
+  const coverWarmups = new Map<string, Promise<void>>()
+  const REMOTE_COVER_LIMIT = 2000
+
+  function startRemoteCoverWarmup(sourceId: string): void {
+    if (coverWarmups.has(sourceId)) return
+    const source = store.getSource(sourceId)
+    if (source === null || source.kind === 'local') return
+
+    const task = (async (): Promise<void> => {
+      const seen = new Set<string>()
+      let added = 0
+      for (;;) {
+        const current = store.getSource(sourceId)
+        if (current === null || current.kind === 'local') return
+        // 扫描暂停 → 封面也别去读 NAS，否则「暂停」名不副实
+        if (scanner.isPaused(sourceId)) {
+          await sleep(1200)
+          continue
+        }
+        const pending = store
+          .listBooksOfSource(sourceId)
+          .filter(
+            (book) =>
+              book.coverPath === null &&
+              !seen.has(book.id) &&
+              (book.kind === 'comic' || book.format === 'epub' || book.format === 'image')
+          )
+        if (pending.length === 0) {
+          // 扫描还在跑：等下一批书目出现；扫描结束且没有待补的书 → 收工
+          if (!scanner.isScanning(sourceId)) break
+          await sleep(1000)
+          continue
+        }
+        if (seen.size >= REMOTE_COVER_LIMIT) break
+        const batch = pending.slice(0, 6)
+        for (const book of batch) seen.add(book.id)
+        try {
+          const stats = await remotePages.warm(sourceId, batch, getProvider(current))
+          added += stats.added
+        } catch (error) {
+          console.warn('[remote-cache] 补第一页缓存失败：', error)
+        }
+        // 给扫描让路：抽封面是后台活，不能把 SMB 连接占满
+        await sleep(120)
+      }
+      if (added > 0) {
+        console.info(`[remote-cache] 「${source.label}」缓存了 ${added} 本第一页`)
+      }
+    })()
+
+    coverWarmups.set(sourceId, task)
+    void task
+      .catch((error: unknown) => {
+        console.warn('[remote-cache] 封面缓存任务异常：', error)
+      })
+      .finally(() => {
+        if (coverWarmups.get(sourceId) === task) coverWarmups.delete(sourceId)
+      })
+  }
+
   handle(IPC.libraryScan, async (sourceIdArg) => {
     const sourceId = requireString(sourceIdArg, 'sourceId')
     if (store.getSource(sourceId) === null) throw new Error('这个挂载源已经不存在了，请重新挂载')
-    const result = await scanner.scan(sourceId)
-    // 远程源：扫描完成后在后台补第一页缓存。
-    // 不 await —— 远程抽图要过网络，等它会让「扫描完成」这条提示迟迟不来。
-    void warmRemotePages(sourceId)
-    return result
+    // 封面缓存跟着扫描一起跑（扫描器内部是单飞的，重复调用不会开第二轮）
+    startRemoteCoverWarmup(sourceId)
+    return scanner.scan(sourceId)
   })
 
-  /**
-   * 补远程源的第一页缓存（后台）。
-   *
-   * 只有远程源才做：本地源抽封面是读本地文件，扫描时顺手就抽完了。
-   */
-  async function warmRemotePages(sourceId: string): Promise<void> {
-    const source = store.getSource(sourceId)
-    if (source === null || source.kind === 'local') return
-    try {
-      const books = store.listBooksOfSource(sourceId)
-      if (books.length === 0) return
-      const stats = await remotePages.warm(sourceId, books, getProvider(source))
-      if (stats.added > 0) {
-        console.info(`[remote-cache] 「${source.label}」缓存了 ${stats.added} 本第一页`)
-      }
-    } catch (error) {
-      console.warn('[remote-cache] 补第一页缓存失败：', error)
-    }
-  }
+  handle(IPC.libraryPauseScan, (sourceIdArg) => {
+    const sourceId = requireString(sourceIdArg, 'sourceId')
+    if (!scanner.pause(sourceId)) throw new Error('这个源当前没有在扫描')
+    return true
+  })
+
+  handle(IPC.libraryResumeScan, (sourceIdArg) => {
+    const sourceId = requireString(sourceIdArg, 'sourceId')
+    if (!scanner.resume(sourceId)) throw new Error('这个源当前没有暂停中的扫描')
+    return true
+  })
 
   handle(IPC.libraryRescanAll, async (): Promise<ScanResult[]> => {
     const results: ScanResult[] = []
     for (const source of store.listSources()) {
+      // 暂停中的源：`scanner.scan()` 会返回那一轮挂起的 promise，await 会把
+      // 「重新扫描全部」永远卡住。跳过它，用户点「继续」时自然会接着扫。
+      if (scanner.isPaused(source.id)) continue
       const startedAt = Date.now()
       try {
+        startRemoteCoverWarmup(source.id)
         results.push(await scanner.scan(source.id))
-        // 远程源同样在扫描后后台补第一页
-        void warmRemotePages(source.id)
       } catch (error) {
         results.push({
           sourceId: source.id,
@@ -446,6 +651,19 @@ export function registerIpcHandlers(context: IpcContext): void {
     const updated = store.setKind(bookId, kind)
     if (updated === null) throw new Error('书库中找不到这本书，请重新扫描')
     return updated
+  })
+
+  handle(IPC.librarySetKinds, (bookIdsArg, kindArg) => {
+    if (!Array.isArray(bookIdsArg)) throw new Error('批量改判需要书目 id 数组')
+    const ids = bookIdsArg
+      .map((item) => requireString(item, 'bookId'))
+      .filter((item, index, list) => list.indexOf(item) === index)
+    if (ids.length === 0) throw new Error('没有选中任何书')
+    if (ids.length > 5000) throw new Error('一次最多批量改判 5000 本')
+    const kind = requireBookKind(kindArg)
+    const updated: ReturnType<LibraryStore['setKind']>[] = []
+    for (const id of ids) updated.push(store.setKind(id, kind))
+    return updated.filter((book): book is NonNullable<typeof book> => book !== null)
   })
 
   handle(IPC.libraryClearKind, (bookIdArg) => {
@@ -476,6 +694,11 @@ export function registerIpcHandlers(context: IpcContext): void {
     return result.book
   })
 
+  handle(IPC.libraryDeleteBooks, async (bookIdsArg) => {
+    const ids = requireBookIds(bookIdsArg, '批量删除')
+    return fileOps.deleteBooks(ids)
+  })
+
   handle(IPC.libraryRenameBook, async (bookIdArg, nameArg) => {
     const bookId = requireString(bookIdArg, 'bookId')
     const newName = requireString(nameArg, 'newName')
@@ -488,6 +711,12 @@ export function registerIpcHandlers(context: IpcContext): void {
     const dest = typeof destArg === 'string' ? destArg : ''
     const result = await fileOps.moveBook(bookId, dest)
     return result.book
+  })
+
+  handle(IPC.libraryMoveBooks, async (bookIdsArg, destArg) => {
+    const ids = requireBookIds(bookIdsArg, '批量移动')
+    const dest = typeof destArg === 'string' ? destArg : ''
+    return fileOps.moveBooks(ids, dest)
   })
 
   // ── tags（多级标签树）──────────────────────────────────────────────────
@@ -618,6 +847,9 @@ export function registerIpcHandlers(context: IpcContext): void {
     if ('autoReadNovelIntervalMs' in raw) {
       patch.autoReadNovelIntervalMs =
         raw['autoReadNovelIntervalMs'] as AppSettingsPayload['autoReadNovelIntervalMs']
+    }
+    if ('folderNamePattern' in raw) {
+      patch.folderNamePattern = raw['folderNamePattern'] as AppSettingsPayload['folderNamePattern']
     }
     return settings.patch(patch)
   })
@@ -824,6 +1056,12 @@ export function registerIpcHandlers(context: IpcContext): void {
       .catch(() => 0)
     const backupBytes = await directorySize(path.join(dataRoot.dataDir, 'backups'), 0).catch(() => 0)
     const totalBytes = snapshotBytes + backupBytes + coverStats.bytes
+    const migratedFromExists =
+      dataRoot.migratedFrom !== null &&
+      (await fsp
+        .stat(dataRoot.migratedFrom)
+        .then((stats) => stats.isDirectory())
+        .catch(() => false))
     return {
       dataDir: dataRoot.dataDir,
       configPath: dataRoot.configPath,
@@ -839,6 +1077,7 @@ export function registerIpcHandlers(context: IpcContext): void {
       coverBytes: coverStats.bytes,
       totalBytes,
       migratedFrom: dataRoot.migratedFrom,
+      migratedFromExists,
       warning: dataRoot.warning,
     }
   })

@@ -46,8 +46,17 @@ export interface SourceRecord {
 export interface RemoteMountConfig {
   /** 协议：smb / ftp / webdav */
   kind: MountKind
-  /** smb://host/share/path | ftp://host/path | webdav://host/path */
+  /**
+   * 规范化后的完整地址。新版表单由 host/share/path 生成；
+   * 旧配置可能只带 uri，主进程会兼容解析。
+   */
   uri: string
+  /** 主机名或 IP（新版表单字段；与 uri 二选一） */
+  host?: string
+  /** SMB 共享名；不是完整路径 */
+  share?: string
+  /** 挂载根目录（不带首尾斜杠） */
+  path?: string
   username?: string
   password?: string
   /** 域 / 工作组，仅 SMB 用 */
@@ -58,6 +67,16 @@ export interface RemoteMountConfig {
   port?: number
   /** 侧栏显示名；缺省从 uri 推断 */
   label?: string
+}
+
+/** 远程连接自检结果。只返回可展示的元信息，不返回任何凭据。 */
+export interface RemoteProbeResult {
+  ok: true
+  /** 根目录条目数（只看一层，足以验证连通 + 权限） */
+  entries: number
+  /** 前几个条目名，用于让用户确认「连到的是不是那个目录」 */
+  sample: string[]
+  elapsedMs: number
 }
 
 /**
@@ -215,6 +234,20 @@ export interface BookItem {
   author: string | null
   /** 系列 / 合集名：默认取直接父目录名，可手改 */
   series: string | null
+  /**
+   * 连载状态（如「完结」「连载中」）。
+   *
+   * 由「目录名正则识别」从原始目录名里解析出来（`parseFolderName`）；
+   * 没有规则 / 规则没捕获 / 旧快照缺字段时为 null。
+   */
+  status?: string | null
+  /**
+   * 这本书的目录名是否被用户正则成功解析（`folderNamePattern`）。
+   *
+   * 只用于显示层判断「series 是解析出来的合集名，还是普通的父目录名」：
+   * 目录分组标题不能拿普通父目录名去覆盖真实的下一级目录名。
+   */
+  folderNameParsed?: boolean
   /** 系列内序号（卷号），用于系列视图排序；未知为 null */
   seriesIndex: number | null
   /** 已知页数；未知为 null（扫描阶段不强行解包全部页面） */

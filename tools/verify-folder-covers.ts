@@ -173,7 +173,7 @@ section('C · 重掷有效（「每次进度时随机」不能是假实现）')
 section('D · 退化输入')
 
 check(
-  'D-1 组内没有可出图的漫画 ⇒ 空数组（PRD「没有漫画就无图」）',
+  'D-1 组内没有可出图的漫画或小说 ⇒ 空数组（PRD「没有可出图的内容就无图」）',
   pickFolderCovers('长篇', 99, []).length === 0 && pickRandomCovers('长篇', [], 3, 99).length === 0
 )
 

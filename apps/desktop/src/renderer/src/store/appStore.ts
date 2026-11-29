@@ -20,6 +20,7 @@ import type {
   PageTurnAnimation,
   ReaderDirection,
   RemoteMountConfig,
+  RemoteProbeResult,
   ScanProgress,
   ShelfSortKey,
   ShelfViewMode,
@@ -27,7 +28,7 @@ import type {
   SourceRecord,
   TagNode
 } from '@reader/core'
-import type { AppSettingsPayload, OpenBookResult } from '../../../shared/ipc'
+import type { AppSettingsPayload, BatchDeleteResult, BatchMoveResult, OpenBookResult } from '../../../shared/ipc'
 import type {
   PluginConfigValue,
   PluginDetail,
@@ -173,6 +174,15 @@ interface AppState {
   books: BookItem[]
   currentSourceId: string | null
   scanProgress: ScanProgress | null
+  /**
+   * 每个挂载源的最新扫描进度。
+   *
+   * 为什么不是单个 scanProgress：挂载多个远程源时可能同时（或先后）在扫，
+   * 设置页要按源显示「第 N / M 本」，单个全局进度会把另一个源的数字盖掉。
+   */
+  scanBySource: Record<string, ScanProgress>
+  /** 被用户暂停的源（暂停后仍可阅读已识别书目） */
+  pausedSources: string[]
   session: ReadingSession | null
   view: ViewMode
   toasts: ToastMessage[]
@@ -240,6 +250,8 @@ interface AppState {
   autoReadComicIntervalMs: number
   /** 小说自动滚动间隔（整数毫秒，1000–60000） */
   autoReadNovelIntervalMs: number
+  /** 目录名正则（空串 = 关闭）；扫描时解析状态 / 作者 / 书名 / 合集名 */
+  folderNamePattern: string
   /**
    * 文件夹卡随机封面的**重掷序号**（REQ-20）。
    *
@@ -298,7 +310,13 @@ interface AppState {
   selectSource(sourceId: string | null): void
   mountLocal(): Promise<void>
   mountRemote(config: RemoteMountConfig): Promise<void>
+  testRemote(config: RemoteMountConfig): Promise<RemoteProbeResult>
+  testSource(sourceId: string): Promise<RemoteProbeResult>
+  /** 修改远程源的地址/路径；成功后主进程会清空旧索引并自动重扫 */
+  updateRemote(sourceId: string, config: RemoteMountConfig): Promise<SourceRecord>
   scanSource(sourceId: string): Promise<void>
+  pauseScan(sourceId: string): Promise<void>
+  resumeScan(sourceId: string): Promise<void>
   rescanAll(): Promise<void>
   removeSource(sourceId: string): Promise<void>
   refreshBooks(): Promise<void>
@@ -327,16 +345,22 @@ interface AppState {
   orderedQueue(): BookItem[]
   closeBook(): void
   setKind(bookId: string, kind: BookKind): Promise<void>
+  /** 批量改判：书架上多选后一次性写入 */
+  setKinds(bookIds: readonly string[], kind: BookKind): Promise<void>
   /** 撤销改判，回到自动判定 */
   clearKind(bookId: string): Promise<void>
   /** 编辑标签 / 作者 / 系列 / 卷号（写进覆盖表，扫描不冲掉） */
   setMeta(bookId: string, patch: BookMetaPatch): Promise<BookItem | null>
   /** 删除磁盘文件并从书库移除 */
   deleteBook(bookId: string): Promise<void>
+  /** 批量删除磁盘文件；部分失败要原样返回给弹窗显示 */
+  deleteBooks(bookIds: readonly string[]): Promise<BatchDeleteResult>
   /** 同一层内改名 */
   renameBook(bookId: string, newName: string): Promise<void>
   /** 移到同一挂载点的另一个目录 */
   moveBook(bookId: string, destRelPath: string): Promise<void>
+  /** 批量移动（只允许同源），成功后重拉书库因为 id 会变 */
+  moveBooks(bookIds: readonly string[], destRelPath: string): Promise<BatchMoveResult>
   /** 切视图模式（持久化到 settings.json） */
   setShelfView(mode: ShelfViewMode): void
   /** 切排序口径 */
@@ -354,7 +378,7 @@ interface AppState {
    * （旧的 setShelfView / setSortKey / setSortDir / setSidebarCollapsed 保持原样，
    * 它们已在用且各自带了额外语义 —— 比如 setShelfView 还要顺手清标签筛选。）
    */
-  updateSettings(patch: Partial<AppSettingsPayload>): void
+  updateSettings(patch: Partial<AppSettingsPayload>): Promise<void>
   /**
    * 书架卡片大小（REQ-17）：拖动滑杆时调用。
    *
@@ -415,6 +439,28 @@ let toastSeed = 0
 let scanUnsub: (() => void) | null = null
 let scanToken = 0
 const SCAN_DONE_LINGER_MS = 1200
+/** 扫描期间书架「活更新」的节奏：太频繁会把整库列表反复传过 IPC */
+const SCAN_LIVE_REFRESH_MS = 2500
+let lastLiveRefreshAt = 0
+
+/**
+ * 还有源在「真的往 NAS 发请求」→ 工具栏转圈 / 「重新扫描」禁用。
+ *
+ * 暂停中的源要排除：它的扫描协程虽然还挂着（promise 未结束），
+ * 但已经不读网络了。把暂停也算成「正在扫描」会让顶部刷新按钮永远转圈、
+ * 而且别的源想重扫也点不动 —— 与「暂停后照常看书/干别的」相违背。
+ */
+function hasActiveScan(
+  scanBySource: Record<string, ScanProgress>,
+  pausedSources: readonly string[] = []
+): boolean {
+  return Object.values(scanBySource).some(
+    (progress) =>
+      progress.phase !== 'done' &&
+      progress.phase !== 'failed' &&
+      !pausedSources.includes(progress.sourceId)
+  )
+}
 
 /**
  * 书籍大小的写盘防抖（REQ-17）。
@@ -541,20 +587,45 @@ export const useAppStore = create<AppState>()((set, get) => {
     const token = ++scanToken
     window.setTimeout(() => {
       if (token !== scanToken) return
-      set({ scanProgress: null, scanning: false })
+      // 只收掉悬浮提示，不动 scanning：可能还有另一个源在扫
+      set({ scanProgress: null })
     }, SCAN_DONE_LINGER_MS)
   }
 
   function ensureScanSubscription(): void {
     if (scanUnsub) return
     scanUnsub = window.reader.library.onScanProgress((progress) => {
-      set({ scanProgress: progress, scanning: progress.phase !== 'done' && progress.phase !== 'failed' })
+      const now = Date.now()
+      set((state) => {
+        const scanBySource = { ...state.scanBySource, [progress.sourceId]: progress }
+        // 扫完 / 中断的源自动取消「已暂停」标记
+        const pausedSources =
+          progress.phase === 'done' || progress.phase === 'failed'
+            ? state.pausedSources.filter((id) => id !== progress.sourceId)
+            : state.pausedSources
+        return {
+          scanProgress: progress,
+          scanBySource,
+          pausedSources,
+          scanning: hasActiveScan(scanBySource, pausedSources)
+        }
+      })
+
       if (progress.phase === 'done') {
         void get().refreshBooks()
         scheduleScanClear()
       } else if (progress.phase === 'failed') {
         get().pushToast('扫描中断，请检查源目录是否可读', 'error')
         scheduleScanClear()
+      } else if (now - lastLiveRefreshAt >= SCAN_LIVE_REFRESH_MS && progress.scanned > 0) {
+        /*
+         * 扫描期间也刷新书架。
+         *
+         * 100GB 的共享要扫很久，如果只在 done 时刷新，用户扫到一半打开目录
+         * 只会看到「空的」—— 而扫描器已经分批落库了，书架却不知道。
+         */
+        lastLiveRefreshAt = now
+        void get().refreshBooks()
       }
     })
   }
@@ -567,6 +638,8 @@ export const useAppStore = create<AppState>()((set, get) => {
     books: [],
     currentSourceId: null,
     scanProgress: null,
+    scanBySource: {},
+    pausedSources: [],
     session: null,
     view: 'shelf',
     toasts: [],
@@ -596,6 +669,7 @@ export const useAppStore = create<AppState>()((set, get) => {
     autoReadEnabled: false,
     autoReadComicIntervalMs: AUTO_READ_DEFAULT_COMIC_MS,
     autoReadNovelIntervalMs: AUTO_READ_DEFAULT_NOVEL_MS,
+    folderNamePattern: '',
     coverRerollEpoch: 0,
     readingSequence: [],
     readingGroupKeyOf: null,
@@ -646,6 +720,7 @@ export const useAppStore = create<AppState>()((set, get) => {
           autoReadEnabled: settings.autoReadEnabled,
           autoReadComicIntervalMs: settings.autoReadComicIntervalMs,
           autoReadNovelIntervalMs: settings.autoReadNovelIntervalMs,
+          folderNamePattern: settings.folderNamePattern,
           currentSourceId: stillExists ? current : (sources[0]?.id ?? null)
         })
       } catch (error) {
@@ -673,7 +748,8 @@ export const useAppStore = create<AppState>()((set, get) => {
           : [...get().sources, source]
         set({ sources, currentSourceId: source.id, view: 'shelf' })
         get().pushToast(`已挂载「${source.label}」，开始扫描`, 'success')
-        await get().scanSource(source.id)
+        // 扫描在后台跑：挂载对话框/书架的响应不能被整库扫描拖住
+        void get().scanSource(source.id)
       } catch (error) {
         get().pushToast(errorText(error, '挂载目录失败'), 'error')
       }
@@ -687,11 +763,35 @@ export const useAppStore = create<AppState>()((set, get) => {
           ? get().sources.map((item) => (item.id === source.id ? source : item))
           : [...get().sources, source]
         set({ sources, currentSourceId: source.id, view: 'shelf' })
-        get().pushToast(`已连接「${source.label}」，开始扫描`, 'success')
-        await get().scanSource(source.id)
+        get().pushToast(`已连接「${source.label}」，后台开始扫描`, 'success')
+        // ★ 这里绝不能 await 扫描：100GB 的共享要扫几十分钟，
+        //   await 会把对话框一直卡在「连接中」，用户以为挂载失败。
+        //   进度走 scanProgress 事件，在挂载源列表里看，可暂停。
+        void get().scanSource(source.id)
       } catch (error) {
         get().pushToast(errorText(error, '连接远程目录失败'), 'error')
+        // 对话框要靠这个 error 留在原地显示原因；不能吞掉。
+        throw error
       }
+    },
+
+    async testRemote(config) {
+      return window.reader.sources.testRemote(config)
+    },
+
+    async testSource(sourceId) {
+      return window.reader.sources.testSource(sourceId)
+    },
+
+    async updateRemote(sourceId, config) {
+      // 不包 try/catch：编辑对话框要拿到原始错误留在原地显示（密码错、路径不存在）
+      const source = await window.reader.sources.updateRemote(sourceId, config)
+      set({
+        sources: get().sources.map((item) => (item.id === source.id ? source : item)),
+      })
+      get().pushToast(`已更新「${source.label}」，正在重新扫描`, 'success')
+      // 主进程已自动开始重扫，这里不再触发第二轮；进度靠 onScanProgress
+      return source
     },
 
     async scanSource(sourceId) {
@@ -718,7 +818,42 @@ export const useAppStore = create<AppState>()((set, get) => {
       } catch (error) {
         get().pushToast(errorText(error, '扫描失败'), 'error')
       } finally {
-        set({ scanning: false })
+        set((state) => ({ scanning: hasActiveScan(state.scanBySource, state.pausedSources) }))
+      }
+    },
+
+    async pauseScan(sourceId) {
+      try {
+        await window.reader.library.pauseScan(sourceId)
+        set((state) => {
+          const pausedSources = [...new Set([...state.pausedSources, sourceId])]
+          return {
+            pausedSources,
+            // 暂停 = 不再读网络：顶部「重新扫描」要恢复可点
+            scanning: hasActiveScan(state.scanBySource, pausedSources)
+          }
+        })
+        // 暂停前最后一批可能刚落库：刷新一次，让用户马上能挑书看
+        await get().refreshBooks()
+        get().pushToast('已暂停扫描，已识别书目可以直接阅读', 'info')
+      } catch (error) {
+        get().pushToast(errorText(error, '暂停扫描失败'), 'error')
+      }
+    },
+
+    async resumeScan(sourceId) {
+      try {
+        await window.reader.library.resumeScan(sourceId)
+        set((state) => {
+          const pausedSources = state.pausedSources.filter((id) => id !== sourceId)
+          return {
+            pausedSources,
+            scanning: hasActiveScan(state.scanBySource, pausedSources)
+          }
+        })
+        get().pushToast('已继续扫描', 'success')
+      } catch (error) {
+        get().pushToast(errorText(error, '继续扫描失败'), 'error')
       }
     },
 
@@ -732,7 +867,7 @@ export const useAppStore = create<AppState>()((set, get) => {
       } catch (error) {
         get().pushToast(errorText(error, '重新扫描失败'), 'error')
       } finally {
-        set({ scanning: false })
+        set((state) => ({ scanning: hasActiveScan(state.scanBySource, state.pausedSources) }))
       }
     },
 
@@ -742,9 +877,15 @@ export const useAppStore = create<AppState>()((set, get) => {
         const sources = get().sources.filter((item) => item.id !== sourceId)
         const books = get().books.filter((item) => item.sourceId !== sourceId)
         const current = get().currentSourceId
+        const scanBySource = { ...get().scanBySource }
+        delete scanBySource[sourceId]
+        const pausedSources = get().pausedSources.filter((id) => id !== sourceId)
         set({
           sources,
           books,
+          scanBySource,
+          pausedSources,
+          scanning: hasActiveScan(scanBySource, pausedSources),
           currentSourceId:
             current === sourceId || current === null ? (sources[0]?.id ?? null) : current
         })
@@ -984,6 +1125,25 @@ export const useAppStore = create<AppState>()((set, get) => {
       }
     },
 
+    async setKinds(bookIds, kind) {
+      const ids = [...new Set(bookIds)]
+      if (ids.length === 0) return
+      try {
+        const updated = await window.reader.library.setKinds(ids, kind)
+        const byId = new Map(updated.map((item) => [item.id, item]))
+        set({ books: get().books.map((item) => byId.get(item.id) ?? item) })
+        const session = get().session
+        if (session) {
+          const next = byId.get(session.book.id)
+          if (next !== undefined) set({ session: { ...session, book: next } })
+        }
+        const label = kind === 'comic' ? '漫画' : kind === 'novel' ? '小说' : '不支持'
+        get().pushToast(`已把 ${updated.length} 本标记为${label}`, 'success')
+      } catch (error) {
+        get().pushToast(errorText(error, '批量改判失败'), 'error')
+      }
+    },
+
     async clearKind(bookId) {
       try {
         const updated = await window.reader.library.clearKind(bookId)
@@ -1035,6 +1195,34 @@ export const useAppStore = create<AppState>()((set, get) => {
       }
     },
 
+    async deleteBooks(bookIds) {
+      const ids = [...new Set(bookIds)]
+      if (ids.length === 0) return { deletedIds: [], failed: [] }
+      try {
+        const result = await window.reader.library.deleteBooks(ids)
+        if (result.deletedIds.length > 0) {
+          const removed = new Set(result.deletedIds)
+          set({ books: get().books.filter((item) => !removed.has(item.id)) })
+          const session = get().session
+          if (session && removed.has(session.book.id)) {
+            set({ session: null, view: 'shelf' })
+          }
+          const collections = await window.reader.collections.list()
+          set({ collections })
+        }
+        return result
+      } catch (error) {
+        return {
+          deletedIds: [],
+          failed: ids.map((bookId) => ({
+            bookId,
+            title: get().books.find((item) => item.id === bookId)?.title ?? bookId,
+            message: errorText(error, '批量删除失败')
+          }))
+        }
+      }
+    },
+
     async renameBook(bookId, newName) {
       try {
         const updated = await window.reader.library.renameBook(bookId, newName)
@@ -1059,6 +1247,35 @@ export const useAppStore = create<AppState>()((set, get) => {
         get().pushToast(`已移动到「${label}」`, 'success')
       } catch (error) {
         get().pushToast(errorText(error, '移动失败'), 'error')
+      }
+    },
+
+    async moveBooks(bookIds, destRelPath) {
+      const ids = [...new Set(bookIds)]
+      if (ids.length === 0) {
+        return { moved: [], skipped: 0, failed: [], destination: destRelPath }
+      }
+      try {
+        const result = await window.reader.library.moveBooks(ids, destRelPath)
+        if (result.moved.length > 0) {
+          // 路径变了 id 也变，局部替换对不上，直接重拉书库
+          await get().refreshBooks()
+          const collections = await window.reader.collections.list()
+          set({ collections })
+        }
+        return result
+      } catch (error) {
+        const message = errorText(error, '批量移动失败')
+        return {
+          moved: [],
+          skipped: 0,
+          destination: destRelPath,
+          failed: ids.map((bookId) => ({
+            bookId,
+            title: get().books.find((item) => item.id === bookId)?.title ?? bookId,
+            message
+          }))
+        }
       }
     },
 
@@ -1092,9 +1309,10 @@ export const useAppStore = create<AppState>()((set, get) => {
 
     updateSettings(patch) {
       // 先改内存再落盘：拖缩放滑杆这类高频操作，等 IPC 往返再渲染会明显掉帧。
-      // 落盘失败不弹错 —— 偏好不是数据，丢了不该打断阅读。
+      // 返回 Promise 只给「改完必须立刻重扫」这类顺序敏感操作（目录名正则）；
+      // 其它调用方照旧不 await，落盘失败也不弹错 —— 偏好不是数据。
       set((state) => ({ ...state, ...patch }))
-      void window.reader.settings.set(patch)
+      return window.reader.settings.set(patch).then(() => undefined).catch(() => undefined)
     },
 
     setBookCardScale(scale) {

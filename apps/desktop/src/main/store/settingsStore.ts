@@ -44,6 +44,7 @@ import type {
 } from '@reader/core'
 import { LOCALES } from '../../shared/i18n/types'
 import type { Locale } from '../../shared/i18n/types'
+import { AppSqlite, shouldMirrorDebugJson } from './sqliteStore'
 
 const SETTINGS_FILE = 'settings.json'
 const SETTINGS_VERSION = 2
@@ -90,6 +91,9 @@ const LOCALE_FALLBACK: Locale = 'zh-Hans'
  * 500 条足够覆盖任何人的真实使用（一屏能看到的组不超过 20 个）。
  */
 export const GROUP_COLLAPSE_MAX_KEYS = 500
+
+/** 目录名正则的最大长度：正常规则几十个字符，512 足够挡住把整个文件粘进来。 */
+const FOLDER_NAME_PATTERN_MAX_LENGTH = 512
 
 export interface AppSettings {
   /** 缓存目录绝对路径；null 表示「用默认位置」（<数据目录>/cache） */
@@ -174,6 +178,13 @@ export interface AppSettings {
   autoReadComicIntervalMs: number
   /** 小说自动滚动间隔（整数毫秒，1000–60000） */
   autoReadNovelIntervalMs: number
+  /**
+   * 目录名正则（用户自定义，空串 = 关闭）。
+   *
+   * 只影响扫描时从目录名解析出的 status / 作者 / 书名 / 合集名，
+   * 不参与阅读器行为；非法正则由 core 的 `parseFolderName` 吞掉，不落盘错误。
+   */
+  folderNamePattern: string
 }
 
 export function defaultSettings(): AppSettings {
@@ -211,6 +222,8 @@ export function defaultSettings(): AppSettings {
     autoReadEnabled: false,
     autoReadComicIntervalMs: AUTO_READ_DEFAULT_COMIC_MS,
     autoReadNovelIntervalMs: AUTO_READ_DEFAULT_NOVEL_MS,
+    // 目录名正则：默认关闭。用户库里目录命名千差万别，硬编码一条只会误伤。
+    folderNamePattern: '',
   }
 }
 
@@ -367,6 +380,10 @@ export function sanitizeSettings(raw: unknown): AppSettings {
       ),
       base.autoReadNovelIntervalMs,
     ),
+    folderNamePattern:
+      typeof raw['folderNamePattern'] === 'string'
+        ? raw['folderNamePattern'].trim().slice(0, FOLDER_NAME_PATTERN_MAX_LENGTH)
+        : '',
   }
 }
 
@@ -385,6 +402,9 @@ export class SettingsStore {
   private readonly tempPath: string
   /** 系统语言检测器；未注入时退回 LOCALE_FALLBACK（纯 node 环境的正常情况） */
   private readonly detectLocale: (() => Locale) | null
+  /** 生产唯一数据源（与书库共用 lumenprism.db） */
+  private readonly db: AppSqlite
+  private readonly mirrorDebugJson: boolean
   private state: AppSettings = defaultSettings()
   private saveTimer: NodeJS.Timeout | null = null
 
@@ -392,30 +412,60 @@ export class SettingsStore {
     this.filePath = path.join(path.resolve(dataDir), SETTINGS_FILE)
     this.tempPath = `${this.filePath}.tmp`
     this.detectLocale = options?.detectLocale ?? null
+    this.db = new AppSqlite(dataDir)
+    this.mirrorDebugJson = shouldMirrorDebugJson(dataDir)
     this.load()
   }
 
   private load(): void {
     let rawHasLocale = false
-    try {
-      const text = fs.readFileSync(this.filePath, 'utf8')
-      const parsed: unknown = JSON.parse(text)
-      rawHasLocale = readRawLocale(parsed) !== null
-      this.state = sanitizeSettings(parsed)
-    } catch {
-      // 文件不存在是正常情况（首次启动）；坏档也退回默认值，不打扰用户
-      this.state = defaultSettings()
+    const database = this.db.readSettings()
+    if (database !== null) {
+      // SQLite 已经是唯一生产数据源
+      rawHasLocale = readRawLocale(database) !== null
+      this.state = sanitizeSettings(database)
+      if (rawHasLocale) {
+        if (!this.mirrorDebugJson) this.deleteLegacyJson()
+        return
+      }
+    } else {
+      let migrated = false
+      try {
+        const text = fs.readFileSync(this.filePath, 'utf8')
+        const parsed: unknown = JSON.parse(text)
+        rawHasLocale = readRawLocale(parsed) !== null
+        this.state = sanitizeSettings(parsed)
+        migrated = true
+      } catch {
+        // 文件不存在是正常情况（首次启动）；坏档也退回默认值，不打扰用户
+        this.state = defaultSettings()
+      }
+      if (rawHasLocale) {
+        if (migrated) {
+          this.saveNow()
+          if (!this.mirrorDebugJson) this.deleteLegacyJson()
+        }
+        return
+      }
     }
-
-    if (rawHasLocale) return
 
     // 走到这里只有两种情况，对用户都是「首次」：
     //  1. 文件不存在 / 坏档（v5 之前没这个字段）；
     //  2. 字段存在但不是合法语言标签。
-    // REQ-08.6：按系统语言检测并**立即落盘** —— 落盘之后 rawHasLocale 就为真，
-    // 用户手动改过的语言再也不会被系统检测覆盖。
+    // REQ-08.6：按系统语言检测并**立即落盘**。
     this.state = { ...this.state, locale: this.detectLocaleOrDefault() }
     this.saveNow()
+    if (!this.mirrorDebugJson) this.deleteLegacyJson()
+  }
+
+  /** 生产迁移后不再保留 settings.json；测试沙箱仍由 saveNow 回写。 */
+  private deleteLegacyJson(): void {
+    try {
+      fs.rmSync(this.filePath, { force: true })
+      fs.rmSync(this.tempPath, { force: true })
+    } catch {
+      // 被占用就下次启动再清
+    }
   }
 
   /** 检测系统语言；检测器缺失、抛错、返回非法值时一律退回 zh-Hans。 */
@@ -447,6 +497,17 @@ export class SettingsStore {
 
   private saveNow(): void {
     try {
+      this.db.writeSettings({ version: SETTINGS_VERSION, ...this.state })
+    } catch (error) {
+      console.error('[settings] 写入 SQLite 设置失败：', error)
+      return
+    }
+    if (this.mirrorDebugJson) this.writeDebugJson()
+  }
+
+  /** 仅测试沙箱：保留 settings.json 供老 QA 断言读取。 */
+  private writeDebugJson(): void {
+    try {
       fs.mkdirSync(path.dirname(this.filePath), { recursive: true })
       const payload = JSON.stringify(
         { version: SETTINGS_VERSION, ...this.state },
@@ -456,7 +517,7 @@ export class SettingsStore {
       fs.writeFileSync(this.tempPath, payload, 'utf8')
       fs.renameSync(this.tempPath, this.filePath)
     } catch (error) {
-      console.error('[settings] 写入设置失败：', error)
+      console.error('[settings] 写入调试 JSON 失败：', error)
     }
   }
 
@@ -466,5 +527,11 @@ export class SettingsStore {
       this.saveTimer = null
     }
     this.saveNow()
+  }
+
+  /** 关闭 SQLite 连接（退出或测试清理临时目录前调用） */
+  close(): void {
+    this.flush()
+    this.db.close()
   }
 }

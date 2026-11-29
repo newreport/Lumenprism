@@ -91,13 +91,18 @@ export function createFtpProvider(options: FtpProviderOptions): FileSystemProvid
     const next = new Client(timeoutMs)
     next.ftp.verbose = false
     try {
-      await next.access({
-        host: options.host,
-        port: options.port,
-        user: options.username,
-        password: options.password,
-        secure: options.secure
-      })
+      await within(
+        `连接 FTP 服务器 ${options.host}:${options.port}`,
+        () =>
+          next.access({
+            host: options.host,
+            port: options.port,
+            user: options.username,
+            password: options.password,
+            secure: options.secure
+          }),
+        15000
+      )
     } catch (error) {
       try {
         next.close()
@@ -121,18 +126,60 @@ export function createFtpProvider(options: FtpProviderOptions): FileSystemProvid
     return joined.length === 0 ? '/' : `/${joined}`
   }
 
+  /**
+   * basic-ftp 的控制套接字超时并不覆盖「列目录」阶段：
+   * 服务端对不存在的路径先回 550、随后 EPSV 连接悬着，库会一直等到自身 30s 超时，
+   * 用户看到的就是「Timeout (control socket)」且不知道错在哪。
+   * 这里给每次操作再套一层明确的截止时间，超时就主动断开，下一次操作重新建连。
+   */
+  function within<T>(label: string, action: () => Promise<T>, limitMs = timeoutMs + 5000): Promise<T> {
+    const ms = Math.max(5000, limitMs)
+    return new Promise<T>((resolve, reject) => {
+      let timer: NodeJS.Timeout | null = null
+      const finish = (): void => {
+        if (timer !== null) clearTimeout(timer)
+      }
+      timer = setTimeout(() => {
+        finish()
+        try {
+          client?.close()
+        } catch {
+          // ignore
+        }
+        client = null
+        connected = false
+        reject(new Error(`${label} 超过 ${ms}ms 未响应`))
+      }, ms)
+      action().then(
+        (value) => {
+          finish()
+          resolve(value)
+        },
+        (error) => {
+          finish()
+          reject(error)
+        }
+      )
+    })
+  }
+
+  /** 路径写错时给一条能直接照抄的提示（手机共享/FTP 根目录不认 SMB 共享名）。 */
+  function ftpPathHint(): string {
+    return '；请检查挂载路径：FTP 根目录通常直接就是共享内容，不要照抄 SMB 的共享名（例如 /share），按实际文件夹填（例如 /books）'
+  }
+
   async function list(dirUri: string): Promise<ProviderEntry[]> {
     const relPath = relPathOfUri(kind, dirUri)
     const target = ftpPathOf(relPath)
     let infos: FileInfo[]
     try {
       const connection = await ensureClient()
-      infos = await connection.list(target)
+      infos = await within(`读取 FTP 目录 ${target}`, () => connection.list(target), 15000)
     } catch (error) {
       connected = false
-      throw new Error(
-        `无法读取 FTP 目录 ${options.host}${target}：${sanitizeError(error, options.password)}`
-      )
+      const detail = sanitizeError(error, options.password)
+      const hint = /timeout|no such|550|not found|未响应/i.test(detail) ? ftpPathHint() : ''
+      throw new Error(`无法读取 FTP 目录 ${options.host}${target}：${detail}${hint}`)
     }
 
     const entries: ProviderEntry[] = []
@@ -324,3 +371,4 @@ export function createFtpProvider(options: FtpProviderOptions): FileSystemProvid
   providerRef = provider
   return provider
 }
+

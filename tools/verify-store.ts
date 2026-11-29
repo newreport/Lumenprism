@@ -144,6 +144,37 @@ check('collection renamed', renamed !== null && renamed.name === '混合合集2'
 const autoCollection = store.createCollection('自动合集', [], { kind: 'kind', value: 'comic' })
 check('auto collection rule', autoCollection !== null && autoCollection.rule?.kind === 'kind', JSON.stringify(autoCollection?.rule))
 
+// 3d) 修改挂载源：source id 不变，旧地址下的书目必须清掉（否则书架留下打不开的幽灵）
+const editSourceId = 'src-edit-test'
+store.addSource({
+  id: editSourceId,
+  kind: 'smb',
+  label: '旧目录',
+  uri: 'smb://192.168.1.10/share/benzi',
+  createdAt: 1700000000000,
+})
+const movedBook = {
+  ...firstBook,
+  id: 'book-edit-test',
+  sourceId: editSourceId,
+  relPath: '60/旧书.zip',
+  uri: 'lp://smb/60/旧书.zip',
+  title: '旧书'
+}
+store.upsertBooks([movedBook])
+const removedByEdit = store.updateSource(editSourceId, {
+  uri: 'smb://192.168.1.10/share/benzi/60',
+  label: '新目录',
+})
+const edited = store.getSource(editSourceId)
+check('编辑挂载源：source id 不变', edited !== null && edited.id === editSourceId, edited?.id ?? 'null')
+check('编辑挂载源：uri 已替换', edited?.uri === 'smb://192.168.1.10/share/benzi/60', edited?.uri ?? 'null')
+check('编辑挂载源：显示名已替换', edited?.label === '新目录', edited?.label ?? 'null')
+check('编辑挂载源：createdAt 保留', edited?.createdAt === 1700000000000, String(edited?.createdAt))
+check('编辑挂载源：旧索引被清空', removedByEdit.length === 1 && store.listBooksOfSource(editSourceId).length === 0, `removed=${removedByEdit.length}`)
+check('编辑挂载源：旧书从书库消失', store.getBook('book-edit-test') === null)
+check('编辑挂载源：lastScanAt 归零（等待重扫）', edited?.lastScanAt === undefined, String(edited?.lastScanAt))
+
 // 4) 迁移 A -> B
 let lastPhase = ''
 const result = await migrateDataRoot({
@@ -152,7 +183,7 @@ const result = await migrateDataRoot({
   onProgress: (p) => { lastPhase = p.phase }
 })
 check('migrate ok', result.ok, JSON.stringify({ files: result.copiedFiles, bytes: result.copiedBytes, phase: lastPhase }))
-check('B library exists', fs.existsSync(path.join(B, 'library.json')))
+check('B library exists', fs.existsSync(path.join(B, 'lumenprism.db')))
 check('B covers copied', fs.readdirSync(path.join(B, 'covers')).length === 5, String(fs.readdirSync(path.join(B, 'covers')).length))
 check('A backup created', result.backupFile !== null && fs.existsSync(result.backupFile), result.backupFile ?? 'null')
 check('A untouched', fs.existsSync(path.join(A, 'library.json')) && fs.readdirSync(path.join(A, 'covers')).length === 5)
@@ -173,7 +204,7 @@ try {
   await migrateDataRoot({ fromDir: B, toDir: A, onProgress: () => undefined })
 } catch (e) { rejected2 = (e as Error).message }
 check('reject existing library', rejected2.includes('已存在书库数据'), rejected2)
-check('B stays intact', fs.existsSync(path.join(B, 'library.json')))
+check('B stays intact', fs.existsSync(path.join(B, 'lumenprism.db')))
 
 // 7) 指针目标不可用 -> 回退默认且不覆写指针
 const cfgPath = path.join(U, 'bootstrap.json')
@@ -186,4 +217,6 @@ check('fallback on missing dir', fallback.dataDir === U && fallback.warning !== 
 check('pointer not overwritten', fs.readFileSync(cfgPath, 'utf8') === before)
 
 console.log('TEMP', ROOT)
+store.close()
 fs.rmSync(ROOT, { recursive: true, force: true })
+

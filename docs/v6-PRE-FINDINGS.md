@@ -19,11 +19,11 @@
 ### 证据链
 1. 三个远程 provider 的 `remove` 实现**只覆盖文件**（WebDAV 的 `deleteFile` / FTP 的 `remove` 都不接受目录）。
 2. SMB 有 `unlink` → `rmdir` 回退，但 `rmdir` 非递归。
-3. **真实书库画像**（我抽样 `G:\sync` 4338 个条目）：
+3. **真实书库画像**（我抽样 `D:\library` 4338 个条目）：
    - 最长路径 **203 字符**（未超 260）
    - **633 个只读文件**
    - **80 个目录条目**，含**图片型漫画目录**，例：
-     `G:\sync\xs\[完结][岩井恭平][LLO]虫之歌\`（25 个子项，1 张图片 + 多个 `.epub`）
+     `D:\library\xs\[完结][岩井恭平][LLO]虫之歌\`（25 个子项，1 张图片 + 多个 `.epub`）
    - 另有 `.verysync\Archive` 这类同步软件占位目录（子项 0）
 4. → **在远程源上删除目录型漫画必然失败。**
 
@@ -188,7 +188,7 @@
 | i18n | `tools/verify-v6.ts`（key 完整性：四语文案文件 key 集合必须一致） |
 | 插件系统 | 新增 `tools/verify-plugins.ts`（manifest 校验 + API 契约） |
 
-**沙箱纪律**：所有破坏性操作只在 `.tmp/qa5-src` 副本上跑，**绝不能碰 `G:\sync` 真实书库**。
+**沙箱纪律**：所有破坏性操作只在 `.tmp/qa5-src` 副本上跑，**绝不能碰 `D:\library` 真实书库**。
 新增沙箱请参照 `tools/qa5-prepare.ts` 建独立的 `.tmp/qa6-src` / `.tmp/qa6-data`。
 
 ---
