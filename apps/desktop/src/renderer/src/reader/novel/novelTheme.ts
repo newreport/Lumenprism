@@ -123,7 +123,7 @@ export const NOVEL_FONT_SIZES: readonly number[] = NOVEL_FONT_PRESETS
 export const DEFAULT_FONT_SIZE = NOVEL_FONT_DEFAULT
 export const DEFAULT_THEME: NovelTheme = 'light'
 
-/** 排版方向的三档（PRD 定稿语义，顺序即面板顺序）。 */
+/** 排版方向的四档（顺序即面板顺序）。 */
 export const NOVEL_DIRECTION_OPTIONS: ReadonlyArray<{
   key: NovelDirection
   label: string
@@ -131,11 +131,23 @@ export const NOVEL_DIRECTION_OPTIONS: ReadonlyArray<{
 }> = [
   { key: 'ltr', label: '从左向右读', hint: '默认，段落从左往右排' },
   { key: 'vertical', label: '从上向下读', hint: '章节标题吸顶，正文自上而下' },
-  { key: 'rtl', label: '从右向左读', hint: '段落右对齐，从右往左读' }
+  { key: 'rtl', label: '从右向左读', hint: '段落右对齐，从右往左读' },
+  { key: 'vrtl', label: '竖排', hint: '真·竖排：字从上到下、列从右到左，按列翻页（仿古籍 / 繁体竖排书）' }
 ]
 
 /**
- * 排版方向 → 容器额外样式。
+ * 是否真·竖排（`writing-mode: vertical-rl`）。
+ *
+ * 与「从上向下读」(`vertical`) 是两回事：那个只是横排正文 + 标题吸顶；
+ * 这个是把行内轴整个立起来 —— 字沿竖轴排、列沿横轴向左推进，
+ * 页面的「下一页」在左边，所有横移符号都要反过来。
+ */
+export function isVerticalWriting(direction: NovelDirection): boolean {
+  return direction === 'vrtl'
+}
+
+/**
+ * 排版方向 → 正文容器额外样式。
  *
  * **纯函数，无副作用，可被校验脚本直接单测。**
  *
@@ -146,10 +158,68 @@ export const NOVEL_DIRECTION_OPTIONS: ReadonlyArray<{
  * 计算样式相同但 DOM 结构不等价，后面没人能证明「没动过」。
  *
  * @param direction 当前排版方向
- * @returns `rtl` 时返回方向样式，其余为 `undefined`
+ * @returns `rtl` 时返回方向样式，`vrtl` 返回竖排样式，其余为 `undefined`
  */
 export function novelDirectionStyle(direction: NovelDirection): CSSProperties | undefined {
-  return direction === 'rtl' ? { direction: 'rtl' } : undefined
+  if (direction === 'rtl') return { direction: 'rtl' }
+  if (direction === 'vrtl') return { writingMode: 'vertical-rl' }
+  return undefined
+}
+
+/** 竖排分页的输入：一个块级元素（标题 / 段落 / 引用 / 代码块 / 插图）在行流里的位置。 */
+export interface VerticalFlowItem {
+  /** 块的起始边（右侧）到容器右缘的距离，px */
+  start: number
+  /** 块沿行流方向的厚度（= 行数 × 行高），px */
+  width: number
+}
+
+/**
+ * 竖排「按段落对齐」的分页：返回每一页的起点（到容器右缘的距离，px）。
+ *
+ * 为什么竖排不能像横排那样「步长 = 视口宽」切页：Chromium 的 vertical-rl 不做横向
+ * 分栏 —— 块级元素沿块轴（水平）一个接一个向左排，每个段落自带若干整列，
+ * 列宽随行数变化（1 行 ≈ 32px，3 行 ≈ 97px），根本不存在等宽的「列」可供按步长对齐。
+ * 按固定步长切会把段落从中间劈开，翻一页就少半句话。
+ *
+ * 所以竖排以**段落**为页界：一页装得下多少整段就装多少，装不下的那一段从新页开始，
+ * 上一页左侧留白（像古籍的版心不齐）。超出一页宽的块（很长的段落 / 大图）才被硬切，
+ * 硬切按连续窗口推进，保证每个像素都恰好落在某一页里，不丢也不重复。
+ *
+ * `items` 必须按 `start` 升序（DOM 顺序即如此）。
+ *
+ * @param items        行流里的块级元素
+ * @param contentWidth 一页可用的行流宽度（视口宽 − 2 × 页边），px
+ */
+export function verticalPageOffsets(items: ReadonlyArray<VerticalFlowItem>, contentWidth: number): number[] {
+  const span = Math.max(1, contentWidth)
+  const offsets = [0]
+  let pageStart = 0
+  for (const item of items) {
+    const start = item.start
+    const end = start + Math.max(0, item.width)
+    if (end > pageStart + span + 0.5 && start > pageStart + 1) {
+      // 整段放不下且不是本页的第一段：另起一页，页界落在段落起始边
+      pageStart = start
+      offsets.push(pageStart)
+    }
+    // 超出一页宽的块：按整窗连续推进，直到它的尾巴落进某一页
+    while (end > pageStart + span + 0.5) {
+      pageStart += span
+      offsets.push(pageStart)
+    }
+  }
+  return offsets
+}
+
+/**
+ * 翻页的「点击分区 / 方向键」左右语义是否镜像。
+ *
+ * rtl 与竖排的下一页都在左边：点左 = 下一页、→ = 上一页。
+ * **拖拽不受它影响**：手指向左拖永远是在露出下一页，两种方向都一样。
+ */
+export function pagedMirrorX(direction: NovelDirection): boolean {
+  return direction === 'rtl' || isVerticalWriting(direction)
 }
 
 /**

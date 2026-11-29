@@ -61,6 +61,8 @@ export interface NovelTopBarProps {
   currentIndex: number
   percent: number
   flow: NovelFlow
+  /** 竖排只有翻页一种内核：锁定阅读方式切换（按钮禁用并说明原因） */
+  flowLocked?: boolean
   pagedPage: number
   pagedPages: number
   opening: boolean
@@ -75,6 +77,7 @@ export interface NovelTopBarProps {
 /** 顶栏：返回、书名（点开目录）、自动阅读、阅读方式、Aa。 */
 export function NovelTopBar(props: NovelTopBarProps): JSX.Element {
   const { tokens, theme, bookId, bookTitle, totalChapters, currentIndex, percent, flow, pagedPage, pagedPages, opening, autoRead, settingsOpen, onExit, onOpenToc, onApplyFlow, onToggleSettings } = props
+  const flowLocked = props.flowLocked === true
 
   return (
     <header
@@ -154,11 +157,15 @@ export function NovelTopBar(props: NovelTopBarProps): JSX.Element {
             type="button"
             data-testid={`novel-flow-${item.key}`}
             aria-pressed={flow === item.key}
+            disabled={flowLocked}
+            title={flowLocked ? '竖排只有按列翻页一种阅读方式，切回横排后可再选' : undefined}
             onClick={() => onApplyFlow(item.key)}
-            className="h-7 rounded-full px-2.5 text-[11px] font-medium transition-colors"
+            className="h-7 rounded-full px-2.5 text-[11px] font-medium transition-colors disabled:cursor-not-allowed"
+            data-locked={flowLocked ? 'true' : undefined}
             style={{
               background: flow === item.key ? tokens.bg : 'transparent',
-              color: flow === item.key ? tokens.text : tokens.sub
+              color: flow === item.key ? tokens.text : tokens.sub,
+              opacity: flowLocked && flow !== item.key ? 0.45 : 1
             }}
           >
             {item.label}
@@ -574,7 +581,7 @@ export function NovelSettingsPanel(props: NovelSettingsPanelProps): JSX.Element 
                 分页
               </p>
               <span className="text-[10px]" style={{ color: tokens.sub }}>
-                {doubleActive ? '双页已生效' : layout.spread === 'double' ? '窗口过窄，暂按单页' : '按窗口宽度'}
+                {direction === 'vrtl' ? '竖排按列翻页，不分单双页' : doubleActive ? '双页已生效' : layout.spread === 'double' ? '窗口过窄，暂按单页' : '按窗口宽度'}
               </span>
             </div>
             <div
@@ -597,8 +604,9 @@ export function NovelSettingsPanel(props: NovelSettingsPanelProps): JSX.Element 
                     role="radio"
                     aria-checked={active}
                     data-testid={`novel-spread-${option.key}`}
+                    disabled={direction === 'vrtl'}
                     onClick={() => onApplySpread(option.key)}
-                    className="flex h-8 flex-1 items-center justify-center rounded-lg text-[11px] transition-colors"
+                    className="flex h-8 flex-1 items-center justify-center rounded-lg text-[11px] transition-colors disabled:cursor-not-allowed disabled:opacity-45"
                     style={{
                       background: active ? 'rgba(91,108,249,0.14)' : tokens.control,
                       color: active ? '#5b6cf9' : tokens.text,

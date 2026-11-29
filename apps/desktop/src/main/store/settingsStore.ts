@@ -74,7 +74,7 @@ const SORT_KEYS: ShelfSortKey[] = [
 const SORT_DIRECTIONS: SortDirection[] = ['asc', 'desc']
 const DIRECTORY_LAYOUTS: DirectoryLayout[] = ['grid', 'list']
 const READER_DIRECTIONS: ReaderDirection[] = ['ltr', 'rtl', 'ttb']
-const NOVEL_DIRECTIONS: NovelDirection[] = ['ltr', 'vertical', 'rtl']
+const NOVEL_DIRECTIONS: NovelDirection[] = ['ltr', 'vertical', 'rtl', 'vrtl']
 const CONTINUOUS_SCOPES: ContinuousScope[] = ['group', 'queue']
 const NOVEL_THEMES: Array<'light' | 'sepia' | 'dark'> = ['light', 'sepia', 'dark']
 /** 封面尺寸模式白名单（REQ-18）：统一大小 / 按第一页大小 */

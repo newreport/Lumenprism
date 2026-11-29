@@ -139,8 +139,11 @@ export type ReaderDirection = 'ltr' | 'rtl' | 'ttb'
  * 与漫画的 `'ttb'` **刻意不共用字面量** —— 两者同名不同义（漫画 ttb 是滚动方向，
  * 小说 vertical 是排版方向），字面量一重叠，界面上「方向」这个名字最容易被误传，
  * 传错了还看不出来（两个视图各自解释，都不报错）。
+ * - `vrtl`：真·竖排（`writing-mode: vertical-rl`），字沿竖轴、列从右向左。
+ *   与 `vertical`（横排 + 标题吸顶）不是一回事，所以另起一个值，
+ *   不去改 `vertical` 已落盘的含义。
  */
-export type NovelDirection = 'ltr' | 'vertical' | 'rtl'
+export type NovelDirection = 'ltr' | 'vertical' | 'rtl' | 'vrtl'
 
 /**
  * 目录视图内的呈现方式。

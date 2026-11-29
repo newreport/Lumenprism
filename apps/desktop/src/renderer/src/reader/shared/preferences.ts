@@ -210,7 +210,8 @@ export function loadNovelLayout(bookId: string): NovelLayoutPrefs {
       direction:
         parsed.direction === 'ltr' ||
         parsed.direction === 'rtl' ||
-        parsed.direction === 'vertical'
+        parsed.direction === 'vertical' ||
+        parsed.direction === 'vrtl'
           ? parsed.direction
           : null
     }

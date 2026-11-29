@@ -48,8 +48,12 @@ import {
 import { EdgeHintBar, useContinuousReading } from '../shared/useContinuousReading'
 import {
   NOVEL_TOKENS,
+  isVerticalWriting,
   novelChapterTitleStyle,
   novelDirectionStyle,
+  pagedMirrorX,
+  verticalPageOffsets,
+  type VerticalFlowItem,
   type NovelTextAlign,
   type NovelTheme,
   type NovelTokens,
@@ -220,6 +224,33 @@ function clamp01(value: number): number {
   return Math.min(1, Math.max(0, value))
 }
 
+/**
+ * 竖排分页的实测输入：行流里每个块级元素的位置。
+ *
+ * 只取「正文根节点的一级子元素」+ 章节标题：它们就是 vertical-rl 行流里的块，
+ * 每个块自带若干整列、向左依次排开。`start` = 块的起始边（右侧）到容器右缘的距离。
+ * 宽度为 0 的（渲染为 null / display:none）直接跳过。
+ */
+function measureVerticalFlowItems(container: HTMLElement): VerticalFlowItem[] {
+  const box = container.getBoundingClientRect()
+  const items: VerticalFlowItem[] = []
+  const push = (el: Element): void => {
+    const rect = el.getBoundingClientRect()
+    if (rect.width <= 0.5) return
+    items.push({ start: box.right - rect.right, width: rect.width })
+  }
+  for (const chapter of Array.from(container.children)) {
+    for (const child of Array.from(chapter.children)) {
+      if (child.getAttribute('data-novel-direction') !== null) {
+        for (const block of Array.from(child.children)) push(block)
+      } else {
+        push(child)
+      }
+    }
+  }
+  return items
+}
+
 export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX.Element {
   /*
    * 字号 / 主题 / 排版方向都来自 settings.json（经 appStore 单向流下来），
@@ -268,7 +299,7 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
    * 放在本地存储而不是 settings 里：settings 的字段与 core 契约绑定，
    * 新增一个纯视图偏好没必要让主进程参与校验与迁移。
    */
-  const [flow, setFlow] = useState<NovelFlow>(loadNovelFlow)
+  const [flowSetting, setFlow] = useState<NovelFlow>(loadNovelFlow)
   /**
    * 小说翻页动画**独立**于漫画：用户要求两套阅读设置隔离。
    * 漫画那份在 settings.json 的 `pageTurnAnimation`，这里只写 localStorage。
@@ -307,6 +338,14 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
   const fontSize = layout.fontSize ?? storeFontSize
   /** 每本书的阅读方向覆盖；未设置时沿用全局默认。 */
   const novelDirection = layout.direction ?? storeDirection
+  /**
+   * 真·竖排只有翻页一种阅读方式：竖排的行流是横向的（列从右向左推进），
+   * 上下滚动内核的 scrollTop / 接章 / 前插全都建立在纵向滚动量上，套不进去。
+   * 所以竖排时无视「上下滚动」偏好，强制走翻页内核；偏好本身原样保留，
+   * 切回横排后自动恢复。
+   */
+  const verticalWriting = isVerticalWriting(novelDirection)
+  const flow: NovelFlow = verticalWriting ? 'paged' : flowSetting
   const applyLayout = useCallback(
     (patch: Partial<NovelLayoutPrefs>) => {
       setLayout((prev) => {
@@ -359,8 +398,9 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
   const bodyLineHeight = novelLineHeight(layout.lineSpacing)
   const columnGap = margin.pad * 2
   const doubleWidth = pagedWidth > 0 ? (pagedWidth - margin.pad * 2 - columnGap) / 2 : 0
+  // 竖排没有等宽列，双页无从谈起
   const doubleActive =
-    layout.spread === 'double' && pagedWidth >= 768 && doubleWidth >= 300 && novelDirection !== 'rtl'
+    layout.spread === 'double' && !verticalWriting && pagedWidth >= 768 && doubleWidth >= 300 && novelDirection !== 'rtl'
   const columnWidth = doubleActive
     ? doubleWidth
     : pagedWidth > 0
@@ -410,6 +450,14 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
   const pagedPagesRef = useRef(1)
   const pagedRtlRef = useRef(false)
   pagedRtlRef.current = novelDirection === 'rtl'
+  /** 当前排版方向：舞台横移的符号与页界算法都按它分支（见 pagedXOf） */
+  const pagedDirRef = useRef<NovelDirection>(novelDirection)
+  pagedDirRef.current = novelDirection
+  /**
+   * 竖排每一页的实测起点（translate3d 的 x，px，恒为正 = 舞台右移）。
+   * `null` = 横排：页界等距，用「页号 × 步长」即可。
+   */
+  const pagedOffsetsRef = useRef<number[] | null>(null)
   /**
    * 切换「从左向右读 / 从右向左读」时，物理列序会整体镜像。
    * 用这个 ref 把「切换前的逻辑页」护住，等布局测量完再落位。
@@ -439,6 +487,18 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
   /** 上一次测量结果：用来判断「换字号 / 改窗口宽」后是否需要按比例保位 */
   const pagedMetricsRef = useRef({ step: 0, pages: 1 })
 
+  /**
+   * 第 `physical` 页的舞台横移像素（唯一真值来源）。
+   *
+   * 横排：左移 页号 × 步长；竖排：右移到实测的页起点（页界按段落对齐、不等距）。
+   * 所有写 / 补间 `translate3d` 的地方都必须经过这里，散落的字面量迟早漏改一处。
+   */
+  const pagedXOf = useCallback((physical: number): number => {
+    const offsets = pagedOffsetsRef.current
+    if (offsets !== null) return offsets[physical] ?? 0
+    return -Math.max(0, physical) * Math.max(1, pagedStepRef.current)
+  }, [])
+
   const stopPagedAnimation = useCallback((): void => {
     if (pagedAnimRafRef.current !== null) {
       window.cancelAnimationFrame(pagedAnimRafRef.current)
@@ -451,11 +511,10 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
     pagedAnimatingRef.current = false
     // 动画被打断时把舞台拉回「已落地的那一页」，否则下一次翻页会从中间位置起跳
     const stage = pagedStageRef.current
-    const step = pagedStepRef.current
-    if (stage !== null && step > 0) {
-      stage.style.transform = `translate3d(${-pagedPhysicalRef.current * step}px, 0, 0)`
+    if (stage !== null && (pagedStepRef.current > 0 || pagedOffsetsRef.current !== null)) {
+      stage.style.transform = `translate3d(${pagedXOf(pagedPhysicalRef.current)}px, 0, 0)`
     }
-  }, [])
+  }, [pagedXOf])
 
   useEffect(() => stopPagedAnimation, [stopPagedAnimation])
   const chapterElsRef = useRef(new Map<number, HTMLDivElement | null>())
@@ -1375,7 +1434,7 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
       const physicalOf = (value: number): number => (rtl ? pages - 1 - value : value)
 
       const commitPhysical = (physical: number): void => {
-        stage.style.transform = `translate3d(${-physical * step}px, 0, 0)`
+        stage.style.transform = `translate3d(${pagedXOf(physical)}px, 0, 0)`
         pagedPhysicalRef.current = physical
       }
 
@@ -1402,15 +1461,17 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
           if (novelPageTurn === 'simulate') {
             // 与漫画同口径：旧页克隆层卷走，舞台瞬时落到目标页
             pagedAnimatingRef.current = true
+            // 物理位移：横排下一页内容向左走（>0）；竖排行流向左延伸，翻到下一页是内容向右走（<0）
+            const travel = pagedXOf(targetPage) - pagedXOf(from)
             playSimulatedTurn(
               scroller,
-              delta * step,
+              -travel,
               duration,
               () => {
                 commitPhysical(targetPage)
                 pagedAnimatingRef.current = false
               },
-              { x: from * step }
+              { x: -pagedXOf(from) }
             )
             return
           }
@@ -1428,8 +1489,8 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
           commitPhysical(targetPage)
           const anim = stage.animate(
             [
-              { transform: `translate3d(${-from * step}px, 0, 0)` },
-              { transform: `translate3d(${-targetPage * step}px, 0, 0)` }
+              { transform: `translate3d(${pagedXOf(from)}px, 0, 0)` },
+              { transform: `translate3d(${pagedXOf(targetPage)}px, 0, 0)` }
             ],
             { duration, easing: 'cubic-bezier(0.32, 0.72, 0, 1)' }
           )
@@ -1473,17 +1534,20 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
       }
       return { ok: false, reason: 'end' }
     },
-    [jumpToChapter, novelPageTurn, stopPagedAnimation, totalChapters]
+    [jumpToChapter, novelPageTurn, pagedXOf, stopPagedAnimation, totalChapters]
   )
 
   /** 自动阅读的 advance 在 `flipPage` 之前定义，用 ref 桥接最新实现 */
   pagedFlipRef.current = flipPage
 
-  /** 视觉方向（-1 屏幕左 / +1 屏幕右）→ 逻辑翻页；rtl 书左右互换。 */
+  /**
+   * 视觉方向（-1 屏幕左 / +1 屏幕右）→ 逻辑翻页。
+   * rtl 与竖排的下一页在左边，左右互换；拖拽不经过这里（手指向左永远是露出下一页）。
+   */
   const flipVisual = useCallback(
     (visual: -1 | 1): AutoReadAdvanceResult => {
-      const rtl = novelDirection === 'rtl'
-      return flipPage((rtl ? -visual : visual) as 1 | -1)
+      const mirrored = pagedMirrorX(novelDirection)
+      return flipPage((mirrored ? -visual : visual) as 1 | -1)
     },
     [flipPage, novelDirection]
   )
@@ -1553,9 +1617,9 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
       }
       if (!drag.dragging) return
       event.preventDefault()
-      stage.style.transform = `translate3d(${-drag.basePhysical * pagedStepPx() + dx}px, 0, 0)`
+      stage.style.transform = `translate3d(${pagedXOf(drag.basePhysical) + dx}px, 0, 0)`
     },
-    [pagedStepPx, stopPagedAnimation]
+    [pagedXOf, stopPagedAnimation]
   )
 
   /** 把舞台从拖拽偏移弹回已落地页（取消翻页时用） */
@@ -1564,7 +1628,7 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
       const stage = pagedStageRef.current
       if (stage === null) return
       const step = pagedStepPx()
-      const target = `translate3d(${-basePhysical * step}px, 0, 0)`
+      const target = `translate3d(${pagedXOf(basePhysical)}px, 0, 0)`
       if (typeof stage.animate !== 'function') {
         stage.style.transform = target
         return
@@ -1577,7 +1641,7 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
         stage.style.transform = target
       }
     },
-    [pagedStepPx]
+    [pagedXOf]
   )
 
   const handlePagedPointerUp = useCallback(
@@ -1600,12 +1664,12 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
         }, 0)
         if (stage !== null) stage.style.willChange = ''
         if (dx <= -threshold) {
-          if (stage !== null) stage.style.transform = `translate3d(${-drag.basePhysical * step}px, 0, 0)`
+          if (stage !== null) stage.style.transform = `translate3d(${pagedXOf(drag.basePhysical)}px, 0, 0)`
           autoRead.notifyUserAction()
-          // 手指向左拖 = 露出右侧 / 左侧的下一页，与 rtl 无关，逻辑页一律 +1
+          // 手指向左拖 = 露出左边的下一页，横排 / rtl / 竖排一致，逻辑页一律 +1
           flipPage(1)
         } else if (dx >= threshold) {
-          if (stage !== null) stage.style.transform = `translate3d(${-drag.basePhysical * step}px, 0, 0)`
+          if (stage !== null) stage.style.transform = `translate3d(${pagedXOf(drag.basePhysical)}px, 0, 0)`
           autoRead.notifyUserAction()
           flipPage(-1)
         } else {
@@ -1646,7 +1710,7 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
         return true
       })
     },
-    [autoRead, bumpChrome, flipVisual, pagedStepPx, springPagedStageBack]
+    [autoRead, bumpChrome, flipVisual, springPagedStageBack]
   )
 
   const handlePagedPointerCancel = useCallback(() => {
@@ -1655,10 +1719,10 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
     if (drag?.dragging === true) springPagedStageBack(drag.basePhysical)
   }, [springPagedStageBack])
 
-
-
   const applyFlow = useCallback(
     (next: NovelFlow) => {
+      // 竖排只有翻页一种内核：偏好原样保留，切回横排后自动恢复
+      if (isVerticalWriting(pagedDirRef.current)) return
       setFlow(next)
       saveNovelFlow(next)
       // 切换渲染内核后从当前章重新落位：滚动的像素坐标系和翻页的列坐标系不通用
@@ -1678,10 +1742,13 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
   /**
    * 量一次分栏几何，并决定落到哪一页。
    *
-   * 页数 = ceil(列内容宽 / 视口宽)。多列容器的 `scrollWidth` 只覆盖到
+   * 横排：页数 = ceil(列内容宽 / 视口宽)。多列容器的 `scrollWidth` 只覆盖到
    * 最后一列文字的右缘，不含右侧页边 —— 所以用 `ceil` 而不是四舍五入，
    * 保证最后一列（哪怕只写了两行）也算一页；同时不做 `scrollWidth - step`
    * 的减法，避免把正常页数减掉一页。
+   *
+   * 竖排：页界按段落对齐（`verticalPageOffsets`），页数 = 实测页界数，
+   * 每页的舞台横移单独记在 `pagedOffsetsRef` 里（不等距）。
    */
   const measurePagedLayout = useCallback((): void => {
     const scroller = scrollRef.current
@@ -1693,9 +1760,22 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
     setPagedWidth((prev) => (Math.abs(prev - width) < 1 ? prev : width))
     const step = Math.max(1, width)
     pagedStepRef.current = step
-    const extent = Math.max(step, content.scrollWidth)
-    const pages = Math.max(1, Math.ceil(extent / step))
     const rtl = pagedRtlRef.current
+    let pages: number
+    if (isVerticalWriting(pagedDirRef.current)) {
+      // 页界直接用「块右缘 → 行流容器右缘」的距离：舞台右移同样的像素，块右缘正好落到
+      // 行流容器右缘（= 页面右边距内沿）。这里**不再加页边**——块位置本来就是在扣掉
+      // 页边之后的行流容器里量的，再加一次会让整页右移、末列挤进右边距。
+      pagedOffsetsRef.current = verticalPageOffsets(
+        measureVerticalFlowItems(content),
+        content.getBoundingClientRect().width
+      )
+      pages = Math.max(1, pagedOffsetsRef.current.length)
+    } else {
+      pagedOffsetsRef.current = null
+      const extent = Math.max(step, content.scrollWidth)
+      pages = Math.max(1, Math.ceil(extent / step))
+    }
     const physicalOf = (value: number): number => (rtl ? pages - 1 - value : value)
     const prev = pagedMetricsRef.current
     pagedPagesRef.current = pages
@@ -1727,13 +1807,13 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
 
     const physical = physicalOf(target)
     if (prev.step !== step || physical !== pagedPhysicalRef.current) {
-      stage.style.transform = `translate3d(${-physical * step}px, 0, 0)`
+      stage.style.transform = `translate3d(${pagedXOf(physical)}px, 0, 0)`
     }
     pagedPhysicalRef.current = physical
     pagedPageRef.current = target
     setPagedPage(target)
     pagedMetricsRef.current = { step, pages }
-  }, [])
+  }, [pagedXOf])
 
   useLayoutEffect(() => {
     if (flow !== 'paged') return
@@ -1985,12 +2065,35 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
 
   const applyDirection = useCallback(
     (next: NovelDirection) => {
-      if (flowRef.current === 'paged' && next !== novelDirection) {
-        pagedPreserveRef.current = pagedPageRef.current
+      if (next === novelDirection) return
+      const wasVertical = isVerticalWriting(novelDirection)
+      const nextVertical = isVerticalWriting(next)
+      if (flowRef.current === 'paged') {
+        if (wasVertical === nextVertical) {
+          // 同一族几何（横排 ↔ 横排）：沿用逻辑页，只换物理列
+          pagedPreserveRef.current = pagedPageRef.current
+        } else {
+          // 横排 ↔ 竖排的页界口径不同（等距 vs 按段落对齐）：页数不是线性关系，按「当前页中心比例」重落位
+          const ratio =
+            pagedPagesRef.current > 1 ? (pagedPageRef.current + 0.5) / pagedPagesRef.current : 0
+          const nextFlow: NovelFlow = nextVertical ? 'paged' : flowSetting
+          if (nextFlow === 'paged') {
+            pagedRestoreRatioRef.current = ratio
+          } else {
+            // 竖排翻页 → 横排上下滚动：换回纵向坐标系，按比例落到当前章的对应位置
+            pendingTargetRef.current = { index: currentIndexRef.current, ratio }
+            jumpingRef.current = true
+            setChapters((prev) => [...prev])
+          }
+        }
+      } else {
+        // 上下滚动 → 竖排（强制翻页）：按章内滚动比例换算成页号
+        pagedRestoreRatioRef.current = locate()?.ratio ?? 0
+        pagedLandLastRef.current = false
       }
       applyLayout({ direction: next })
     },
-    [applyLayout, novelDirection, updateSettings]
+    [applyLayout, flowSetting, locate, novelDirection]
   )
 
   const applyTextAlign = useCallback((next: NovelTextAlign) => {
@@ -2153,7 +2256,9 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
             fontSize: `${fontSize + 4}px`,
             fontWeight: 600,
             lineHeight: 1.45,
-            margin: '0 0 1.2em',
+            margin: 0,
+            // 逻辑属性：竖排下标题的段后距落在左侧而不是下方
+            marginBlockEnd: '1.2em',
             textIndent: 0,
             ...novelDirectionStyle(novelDirection),
             ...novelChapterTitleStyle(novelDirection, tokens.bg)
@@ -2291,6 +2396,7 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
       data-lp-reader-book={book.id}
       data-lp-reader-kind="novel"
       data-lp-novel-flow={flow}
+      data-lp-novel-writing={verticalWriting ? 'vertical' : 'horizontal'}
       data-lp-novel-page={pagedPage}
       data-lp-novel-pages={pagedPages}
       data-lp-novel-spread={layout.spread}
@@ -2318,6 +2424,7 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
           currentIndex={currentIndex}
           percent={percent}
           flow={flow}
+          flowLocked={verticalWriting}
           pagedPage={pagedPage}
           pagedPages={pagedPages}
           opening={opening}
@@ -2373,6 +2480,11 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
            *   2. 页边层：左右各 24 / 上下 32 的 padding；
            *   3. 列容器：**宽度必须等于列宽**（视口宽 − 48），
            *      否则多列布局会把列拉伸到容器内容宽，步长就不再是视口宽。
+           *
+           * 竖排（vrtl）走的是另一套几何：页边层设 `writing-mode: vertical-rl`，
+           * 行流容器不设任何 column-*（Chromium 的 vertical-rl 不做横向分栏，
+           * 设了 column-width 反而会把内容排成「向下换行」的横条），
+           * 段落自带整列、向左依次排开，页界按段落对齐（见 verticalPageOffsets）。
            */
           <div
             ref={pagedStageRef}
@@ -2380,29 +2492,51 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
             data-lp-paged-stage="true"
             style={{ height: '100%', width: '100%', willChange: 'transform' }}
           >
-            <div style={{ height: '100%', boxSizing: 'border-box', padding: `32px ${margin.pad}px` }}>
+            {verticalWriting ? (
               <div
-                ref={pagedContentRef}
-                /*
-                 * Chromium 在容器宽度不变、只改 column-width（单页 1272 → 双页 612）时，
-                 * 可能沿用旧的列数，把内容仍按一列排。换 key 让列容器重挂载，
-                 * 首帧就以新列宽参与布局，切单/双页立刻生效。
-                 */
-                key={doubleActive ? 'spread-double' : 'spread-single'}
+                data-testid="novel-vertical-flow"
+                data-writing-mode="vertical-rl"
                 style={{
                   height: '100%',
-                  width: pagedWidth > 0 ? `${pagedWidth - margin.pad * 2}px` : '100%',
-                  columnWidth: columnWidth > 0 ? `${columnWidth}px` : undefined,
-                  columnGap: `${columnGap}px`,
-                  columnFill: 'auto',
-                  overflowWrap: 'break-word',
-                  // 阅读菜单里的「版式」：左右翻页也按用户的对齐偏好排
-                  textAlign
+                  width: '100%',
+                  boxSizing: 'border-box',
+                  padding: `${margin.pad}px`,
+                  writingMode: 'vertical-rl'
                 }}
               >
-                {body}
+                <div
+                  ref={pagedContentRef}
+                  key="vertical-flow"
+                  style={{ height: '100%', width: '100%', textAlign, overflowWrap: 'break-word' }}
+                >
+                  {body}
+                </div>
               </div>
-            </div>
+            ) : (
+              <div style={{ height: '100%', boxSizing: 'border-box', padding: `32px ${margin.pad}px` }}>
+                <div
+                  ref={pagedContentRef}
+                  /*
+                   * Chromium 在容器宽度不变、只改 column-width（单页 1272 → 双页 612）时，
+                   * 可能沿用旧的列数，把内容仍按一列排。换 key 让列容器重挂载，
+                   * 首帧就以新列宽参与布局，切单/双页立刻生效。
+                   */
+                  key={doubleActive ? 'spread-double' : 'spread-single'}
+                  style={{
+                    height: '100%',
+                    width: pagedWidth > 0 ? `${pagedWidth - margin.pad * 2}px` : '100%',
+                    columnWidth: columnWidth > 0 ? `${columnWidth}px` : undefined,
+                    columnGap: `${columnGap}px`,
+                    columnFill: 'auto',
+                    overflowWrap: 'break-word',
+                    // 阅读菜单里的「版式」：左右翻页也按用户的对齐偏好排
+                    textAlign
+                  }}
+                >
+                  {body}
+                </div>
+              </div>
+            )}
           </div>
         ) : (
           <div
