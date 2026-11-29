@@ -22,6 +22,16 @@ import {
   type NovelVerticalAlign
 } from './novelTheme'
 import type { NovelFlow } from '../shared/preferences'
+import {
+  NOVEL_FONT_FAMILY_OPTIONS,
+  NOVEL_LINE_SPACING_OPTIONS,
+  NOVEL_PAGE_MARGIN_OPTIONS,
+  type NovelFontFamily,
+  type NovelLayoutPrefs,
+  type NovelLineSpacing,
+  type NovelPageMargin,
+  type NovelSpread
+} from '../shared/preferences'
 
 /**
  * 小说阅读器的「外壳」三件套：顶栏、翻页浮条、设置面板。
@@ -168,20 +178,30 @@ export interface NovelPagedBarProps {
   page: number
   pages: number
   chapterIndex: number
+  /** 工具栏自动隐藏时同步淡出；不改变布局，只改透明度与命中 */
+  visible?: boolean
   onPrev(): void
   onNext(): void
 }
 
 /** 左右翻页模式底部的悬浮翻页条。 */
 export function NovelPagedBar(props: NovelPagedBarProps): JSX.Element {
-  const { tokens, page, pages, chapterIndex, onPrev, onNext } = props
+  const { tokens, page, pages, chapterIndex, visible = true, onPrev, onNext } = props
 
   return (
-    <div className="pointer-events-none absolute inset-x-0 bottom-4 z-20 flex justify-center">
+    <div
+      className="pointer-events-none absolute inset-x-0 bottom-4 z-20 flex justify-center transition-opacity duration-300"
+      style={{ opacity: visible ? 1 : 0, pointerEvents: 'none' }}
+      aria-hidden={visible ? undefined : true}
+    >
       <div
         data-testid="novel-paged-bar"
         className="pointer-events-auto flex h-11 items-center gap-1 rounded-2xl border px-1 shadow-lift backdrop-blur-2xl"
-        style={{ background: tokens.panel, borderColor: tokens.line }}
+        style={{
+          background: tokens.panel,
+          borderColor: tokens.line,
+          pointerEvents: visible ? 'auto' : 'none'
+        }}
       >
         <button
           type="button"
@@ -276,6 +296,9 @@ export interface NovelSettingsPanelProps {
   verticalAlign: NovelVerticalAlign
   theme: NovelTheme
   pageTurn: PageTurnAnimation
+  layout: NovelLayoutPrefs
+  /** 当前窗口是否真的排成了双页（窄窗会退回单页） */
+  doubleActive: boolean
   ttsPluginActive: boolean
   tts: NovelTtsController
   onClose(): void
@@ -286,6 +309,10 @@ export interface NovelSettingsPanelProps {
   onApplyDirection(next: NovelDirection): void
   onApplyTextAlign(next: NovelTextAlign): void
   onApplyVerticalAlign(next: NovelVerticalAlign): void
+  onApplyFontFamily(next: NovelFontFamily): void
+  onApplyLineSpacing(next: NovelLineSpacing): void
+  onApplyPageMargin(next: NovelPageMargin): void
+  onApplySpread(next: NovelSpread): void
   onApplyTheme(next: NovelTheme): void
   onApplyPageTurn(next: PageTurnAnimation): void
 }
@@ -307,6 +334,8 @@ export function NovelSettingsPanel(props: NovelSettingsPanelProps): JSX.Element 
     verticalAlign,
     theme,
     pageTurn,
+    layout,
+    doubleActive,
     ttsPluginActive,
     tts,
     onClose,
@@ -317,6 +346,10 @@ export function NovelSettingsPanel(props: NovelSettingsPanelProps): JSX.Element 
     onApplyDirection,
     onApplyTextAlign,
     onApplyVerticalAlign,
+    onApplyFontFamily,
+    onApplyLineSpacing,
+    onApplyPageMargin,
+    onApplySpread,
     onApplyTheme,
     onApplyPageTurn
   } = props
@@ -333,7 +366,7 @@ export function NovelSettingsPanel(props: NovelSettingsPanelProps): JSX.Element 
             exit={{ opacity: 0, y: -6 }}
             transition={{ duration: 0.22, ease: EASE }}
             data-testid="novel-settings-panel"
-            className="absolute right-3 top-[60px] z-40 w-[248px] rounded-xl2 border p-4 shadow-lift backdrop-blur-xl"
+            className="lp-hide-scrollbar absolute right-3 top-[60px] z-40 max-h-[calc(100vh-76px)] w-[272px] overflow-y-auto rounded-xl2 border p-4 shadow-lift backdrop-blur-xl"
             style={{ background: tokens.panel, borderColor: tokens.line, color: tokens.text }}
           >
             <div className="flex items-baseline justify-between">
@@ -418,6 +451,153 @@ export function NovelSettingsPanel(props: NovelSettingsPanelProps): JSX.Element 
               <span className="shrink-0 text-[10.5px] tabular-nums" style={{ color: tokens.sub }}>
                 {NOVEL_FONT_MIN}–{NOVEL_FONT_MAX}
               </span>
+            </div>
+
+            <p className="mt-4 text-[10.5px] font-semibold uppercase tracking-[0.12em]" style={{ color: tokens.sub }}>
+              字体
+            </p>
+            <div
+              className="mt-2 grid grid-cols-5 gap-1"
+              role="radiogroup"
+              aria-label="正文字体"
+              data-testid="novel-font-family"
+              data-font-family={layout.fontFamily}
+            >
+              {NOVEL_FONT_FAMILY_OPTIONS.map((option) => {
+                const active = layout.fontFamily === option.key
+                return (
+                  <button
+                    key={option.key}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    data-testid={`novel-font-family-${option.key}`}
+                    title={option.label}
+                    onClick={() => onApplyFontFamily(option.key)}
+                    className="flex h-8 items-center justify-center rounded-lg text-[10.5px] transition-colors"
+                    style={{
+                      background: active ? 'rgba(91,108,249,0.14)' : tokens.control,
+                      color: active ? '#5b6cf9' : tokens.text,
+                      fontFamily: option.stack,
+                      fontWeight: active ? 600 : 500
+                    }}
+                  >
+                    {option.label}
+                  </button>
+                )
+              })}
+            </div>
+
+            <div className="mt-3 flex items-center justify-between">
+              <p className="text-[10.5px] font-semibold uppercase tracking-[0.12em]" style={{ color: tokens.sub }}>
+                行距
+              </p>
+              <p className="text-[10.5px] font-semibold uppercase tracking-[0.12em]" style={{ color: tokens.sub }}>
+                页边距
+              </p>
+            </div>
+            <div className="mt-2 flex items-center gap-1.5">
+              <div
+                className="flex flex-1 items-center gap-1"
+                role="radiogroup"
+                aria-label="行距"
+                data-testid="novel-line-spacing"
+                data-line-spacing={layout.lineSpacing}
+              >
+                {NOVEL_LINE_SPACING_OPTIONS.map((option) => {
+                  const active = layout.lineSpacing === option.key
+                  return (
+                    <button
+                      key={option.key}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      data-testid={`novel-line-spacing-${option.key}`}
+                      title={`${option.label} · ${option.ratio}`}
+                      onClick={() => onApplyLineSpacing(option.key)}
+                      className="flex h-8 flex-1 items-center justify-center rounded-lg text-[10.5px] transition-colors"
+                      style={{
+                        background: active ? 'rgba(91,108,249,0.14)' : tokens.control,
+                        color: active ? '#5b6cf9' : tokens.text,
+                        fontWeight: active ? 600 : 500
+                      }}
+                    >
+                      {option.label}
+                    </button>
+                  )
+                })}
+              </div>
+              <div
+                className="flex flex-1 items-center gap-1"
+                role="radiogroup"
+                aria-label="页边距"
+                data-testid="novel-page-margin"
+                data-page-margin={layout.pageMargin}
+              >
+                {NOVEL_PAGE_MARGIN_OPTIONS.map((option) => {
+                  const active = layout.pageMargin === option.key
+                  return (
+                    <button
+                      key={option.key}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      data-testid={`novel-page-margin-${option.key}`}
+                      onClick={() => onApplyPageMargin(option.key)}
+                      className="flex h-8 flex-1 items-center justify-center rounded-lg text-[10.5px] transition-colors"
+                      style={{
+                        background: active ? 'rgba(91,108,249,0.14)' : tokens.control,
+                        color: active ? '#5b6cf9' : tokens.text,
+                        fontWeight: active ? 600 : 500
+                      }}
+                    >
+                      {option.label}
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+
+            <div className="mt-3 flex items-center justify-between">
+              <p className="text-[10.5px] font-semibold uppercase tracking-[0.12em]" style={{ color: tokens.sub }}>
+                分页
+              </p>
+              <span className="text-[10px]" style={{ color: tokens.sub }}>
+                {doubleActive ? '双页已生效' : layout.spread === 'double' ? '窗口过窄，暂按单页' : '按窗口宽度'}
+              </span>
+            </div>
+            <div
+              className="mt-2 flex items-center gap-1.5"
+              role="radiogroup"
+              aria-label="单页或双页"
+              data-testid="novel-spread"
+              data-spread={layout.spread}
+              data-double-active={doubleActive ? 'true' : 'false'}
+            >
+              {([
+                { key: 'single', label: '单页' },
+                { key: 'double', label: '双页' }
+              ] as const).map((option) => {
+                const active = layout.spread === option.key
+                return (
+                  <button
+                    key={option.key}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    data-testid={`novel-spread-${option.key}`}
+                    onClick={() => onApplySpread(option.key)}
+                    className="flex h-8 flex-1 items-center justify-center rounded-lg text-[11px] transition-colors"
+                    style={{
+                      background: active ? 'rgba(91,108,249,0.14)' : tokens.control,
+                      color: active ? '#5b6cf9' : tokens.text,
+                      fontWeight: active ? 600 : 500
+                    }}
+                  >
+                    {option.label}
+                  </button>
+                )
+              })}
             </div>
 
             {/*

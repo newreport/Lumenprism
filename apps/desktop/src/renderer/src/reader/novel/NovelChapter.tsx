@@ -253,12 +253,18 @@ export const NovelChapterBody = memo(function NovelChapterBody({
   blocks,
   tokens,
   fontSize,
+  fontFamily,
+  lineHeight,
   direction
 }: {
   bookId: string
   blocks: NovelBlock[]
   tokens: NovelTokens
   fontSize: number
+  /** 正文字体栈（来自阅读设置，按书保存） */
+  fontFamily?: string
+  /** 行距倍数（来自阅读设置，按书保存） */
+  lineHeight?: number
   /** 排版方向：只有 rtl 会改变正文的行内轴；ltr / vertical 不加任何样式 */
   direction: NovelDirection
 }): JSX.Element {
@@ -268,7 +274,8 @@ export const NovelChapterBody = memo(function NovelChapterBody({
       data-novel-direction={direction}
       style={{
         fontSize: `${fontSize}px`,
-        lineHeight: 1.85,
+        lineHeight: lineHeight ?? 1.9,
+        fontFamily,
         color: tokens.text,
         // direction 只加在**正文容器**上，绝不加在滚动容器上：
         // `overflow-y-auto` 的元素一旦拿到 `direction: rtl`，横向原点会翻到右边，

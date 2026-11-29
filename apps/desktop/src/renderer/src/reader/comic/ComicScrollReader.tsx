@@ -18,9 +18,9 @@ import { cn } from '@/lib/cn'
 import { useElementWidth, useZoomAnchor, readableError } from '../shared/hooks'
 import { useComicPageSource, type PageEntry } from './comicPageSource'
 import { FALLBACK_ASPECT, type ReaderCommonProps, type ReaderHandle } from '../shared/types'
+import { COMIC_WIDTH_MODE_OPTIONS, type ComicWidthMode } from '../shared/preferences'
 
 const PREFETCH_RADIUS = 3
-const MAX_COLUMN = 900
 /** 上下页间距默认值；设置页 / 顶栏的滑杆会把它变成 -40–40 的任意整数。 */
 const DEFAULT_PAGE_GAP_PX = 8
 
@@ -89,7 +89,7 @@ function ComicPage({
     if (entry !== null) onAspect?.(index, entry.aspect)
   }, [entry, index, onAspect])
 
-  const width = Math.max(1, Math.min(baseWidth || 720, MAX_COLUMN))
+  const width = Math.max(1, baseWidth || 720)
   const aspect = entry?.aspect ?? FALLBACK_ASPECT
   const baseHeight = width / aspect
 
@@ -186,6 +186,8 @@ export interface ComicScrollReaderProps extends ReaderCommonProps {
    * 算进虚拟项高度：正值留白，负值让相邻页轻微重叠。
    */
   pageGap?: number
+  /** 单页宽度档位：完整 / 适中 / 满屏（只影响 ttb 滚动） */
+  widthMode?: ComicWidthMode
   /** 自动阅读当前间隔（毫秒）；连续滚动速度按「一页 ≈ 一个间隔」换算 */
   autoReadIntervalMs?: number
   /**
@@ -225,6 +227,7 @@ export const ComicScrollReader = forwardRef<ReaderHandle, ComicScrollReaderProps
     initialPage,
     zoom,
     pageGap = DEFAULT_PAGE_GAP_PX,
+    widthMode = 'wide',
     onPageChange,
     onReachEnd,
     onReachStart,
@@ -239,7 +242,12 @@ export const ComicScrollReader = forwardRef<ReaderHandle, ComicScrollReaderProps
   const width = useElementWidth(scrollRef)
   // 容器左右各 12px 内边距，扣除后才能保证 100% 时不出现横向滚动
   const usableWidth = width > 0 ? width - 24 : 720
-  const baseWidth = Math.max(1, Math.min(usableWidth, MAX_COLUMN))
+  const widthLimit =
+    COMIC_WIDTH_MODE_OPTIONS.find((option) => option.key === widthMode)?.max ?? null
+  const baseWidth = Math.max(
+    1,
+    Math.min(usableWidth, widthLimit ?? Number.POSITIVE_INFINITY)
+  )
 
   /*
    * 取图与缓存走**共用**的 `useComicPageSource`（与横向翻页器同一份实现）。
@@ -1058,6 +1066,7 @@ export const ComicScrollReader = forwardRef<ReaderHandle, ComicScrollReaderProps
       data-lp-comic-scroll
       data-page-count={pageCount}
       data-lp-page-gap={pageGap}
+      data-lp-comic-width-mode={widthMode}
       data-lp-comic-ready={ready ? 'true' : 'false'}
       data-lp-auto-scroll-animating={animatingUi ? 'true' : 'false'}
       data-lp-auto-scrolling={continuousUi ? 'true' : 'false'}

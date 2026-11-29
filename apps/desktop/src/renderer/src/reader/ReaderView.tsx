@@ -25,9 +25,13 @@ import {
   loadComicPageGap,
   loadComicSpread,
   loadComicSpreadGap,
+  loadComicWidthMode,
   saveComicPageGap,
   saveComicSpread,
   saveComicSpreadGap,
+  saveComicWidthMode,
+  COMIC_WIDTH_MODE_OPTIONS,
+  type ComicWidthMode,
   type ComicSpread
 } from './shared/preferences'
 import type { ReaderHandle } from './shared/types'
@@ -206,6 +210,12 @@ function ReaderShell({
     const clamped = Math.min(40, Math.max(-40, Math.round(next)))
     setComicPageGap(clamped)
     saveComicPageGap(clamped)
+  }, [])
+  /** 纵向漫画单页宽度：完整 / 适中 / 满屏（只影响 ttb） */
+  const [comicWidthMode, setComicWidthMode] = useState<ComicWidthMode>(loadComicWidthMode)
+  const applyComicWidthMode = useCallback((next: ComicWidthMode) => {
+    setComicWidthMode(next)
+    saveComicWidthMode(next)
   }, [])
   /**
    * 缩放状态：**整数百分比**，60–200。
@@ -874,6 +884,7 @@ function ReaderShell({
           initialPage={pageIndex}
           zoom={zoomScale}
           pageGap={comicPageGap}
+          widthMode={comicWidthMode}
           onPageChange={handlePageChange}
           onReachEnd={autoReadBlocksBoundary ? undefined : continuous.handleReachEnd}
           onReachStart={autoReadBlocksBoundary ? undefined : continuous.handleReachStart}
@@ -1058,6 +1069,42 @@ function ReaderShell({
             <span className="w-9 text-right text-[10.5px] tabular-nums text-white/75">
               {comicPageGap}px
             </span>
+          </div>
+        ) : null}
+        {/*
+          纵向阅读宽度三档（对标 HomuraReader）：
+          「完整」保证整页宽度一屏看全，「适中」是旧的 900px 上限，
+          「满屏」铺满可用宽度，适合大屏跨页图。
+        */}
+        {open.kind === 'comic' && !semantics.horizontal && open.format !== 'pdf' ? (
+          <div
+            role="radiogroup"
+            aria-label="纵向阅读宽度"
+            data-testid="comic-width-mode"
+            data-width-mode={comicWidthMode}
+            className="flex h-9 shrink-0 items-center gap-0.5 rounded-full border border-white/10 bg-white/10 p-1 backdrop-blur-xl"
+          >
+            {COMIC_WIDTH_MODE_OPTIONS.map((option) => (
+              <button
+                key={option.key}
+                type="button"
+                role="radio"
+                aria-checked={comicWidthMode === option.key}
+                data-testid={`comic-width-mode-${option.key}`}
+                onClick={() => {
+                  applyComicWidthMode(option.key)
+                  bumpChrome()
+                }}
+                className={cn(
+                  'flex h-7 items-center whitespace-nowrap rounded-full px-2.5 text-[11px] font-medium transition-colors',
+                  comicWidthMode === option.key
+                    ? 'bg-white/85 text-ink-900'
+                    : 'text-white/60 hover:text-white'
+                )}
+              >
+                {option.label}
+              </button>
+            ))}
           </div>
         ) : null}
         {/*

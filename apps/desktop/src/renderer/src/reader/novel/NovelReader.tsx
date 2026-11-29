@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import {
   AUTO_READ_MIN_INTERVAL_MS,
   clampNovelFontSize,
@@ -24,14 +24,25 @@ import { useNovelTts } from './useNovelTts'
 import { playSimulatedTurn } from '../shared/pageTurnFx'
 import {
   loadNovelFlow,
+  loadNovelLayout,
   loadNovelPageTurn,
   loadNovelTextAlign,
   loadNovelVerticalAlign,
+  novelFontStack,
+  novelLineHeight,
+  novelPageMargin,
   saveNovelFlow,
+  saveNovelLayout,
   saveNovelPageTurn,
   saveNovelTextAlign,
   saveNovelVerticalAlign,
-  type NovelFlow
+  DEFAULT_NOVEL_LAYOUT,
+  type NovelFlow,
+  type NovelFontFamily,
+  type NovelLayoutPrefs,
+  type NovelLineSpacing,
+  type NovelPageMargin,
+  type NovelSpread
 } from '../shared/preferences'
 import { EdgeHintBar, useContinuousReading } from '../shared/useContinuousReading'
 import {
@@ -283,6 +294,29 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
    */
   const [pagedWidth, setPagedWidth] = useState(0)
 
+  /**
+   * 按书保存的排版偏好：字体族 / 行距 / 页边距 / 单双页。
+   *
+   * 为什么不是全局 settings：同一台机器上，一本宋体宽边的散文集和一本
+   * 楷体紧凑的网络小说不该互相覆盖。HomuraReader 的「按书保留排版」
+   * 就是这个粒度；换书时组件会按 book.id 重新读一次。
+   */
+  const [layout, setLayout] = useState<NovelLayoutPrefs>(() => loadNovelLayout(book.id))
+  const applyLayout = useCallback(
+    (patch: Partial<NovelLayoutPrefs>) => {
+      setLayout((prev) => {
+        const next = { ...prev, ...patch }
+        saveNovelLayout(book.id, next)
+        return next
+      })
+    },
+    [book.id]
+  )
+
+  /** 顶栏 / 底部翻页条的自动隐藏（2.2s 无操作，设置或目录打开时不隐藏） */
+  const [chromeVisible, setChromeVisible] = useState(true)
+  const chromeTimerRef = useRef<number | null>(null)
+
   const [tocOpen, setTocOpen] = useState(false)
   const [ttsMenu, setTtsMenu] = useState<TtsMenuState | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
@@ -295,13 +329,63 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
    * 用户还得看完跳变才能继续打第二个字符。
    */
   const [fontDraft, setFontDraft] = useState<string | null>(null)
+  /** 设置 / 目录 / 右键朗读菜单任一打开时不自动隐藏工具栏 */
+  const overlayOpenRef = useRef(false)
+  overlayOpenRef.current = tocOpen || settingsOpen || ttsMenu !== null
 
   const tokens = NOVEL_TOKENS[theme]
+
+  /* ── 排版几何 ────────────────────────────────────────────────────────────
+   * 契约仍然是「列宽 + 列间距 = 视口宽」：
+   *   单页：内容宽 = 视口 − 2×页边，间距 = 2×页边；
+   *   双页：内容宽 = 视口 − 2×页边，列间距 = 2×页边，
+   *         单列宽 = (内容宽 − 间距) / 2。
+   * 二者展开后步长都正好是一屏，翻页不会随页边加宽而漂移。
+   */
+  const margin = novelPageMargin(layout.pageMargin)
+  const bodyFontStack = novelFontStack(layout.fontFamily)
+  const bodyLineHeight = novelLineHeight(layout.lineSpacing)
+  const columnGap = margin.pad * 2
+  const doubleWidth = pagedWidth > 0 ? (pagedWidth - margin.pad * 2 - columnGap) / 2 : 0
+  const doubleActive =
+    layout.spread === 'double' && pagedWidth >= 768 && doubleWidth >= 300 && novelDirection !== 'rtl'
+  const columnWidth = doubleActive
+    ? doubleWidth
+    : pagedWidth > 0
+      ? pagedWidth - margin.pad * 2
+      : 0
 
   const scrollRef = useRef<HTMLDivElement | null>(null)
   /** 阅读方式的最新值：滚动事件 / 定时推进都在渲染闭包之外读取 */
   const flowRef = useRef<'scroll' | 'paged'>(flow)
   flowRef.current = flow
+
+  /**
+   * 工具栏自动隐藏：2.2s 无操作后顶栏与底部翻页条淡出，点中间 40% 或任何
+   * 键盘操作会重新唤出。设置 / 目录 / TTS 菜单打开期间不隐藏 —— 用户正在
+   * 操作面板，把背后的顶栏藏起来只会让「返回书架」突然点不到。
+   */
+  const bumpChrome = useCallback((): void => {
+    setChromeVisible(true)
+    if (chromeTimerRef.current !== null) window.clearTimeout(chromeTimerRef.current)
+    chromeTimerRef.current = null
+    if (flowRef.current !== 'paged') return
+    chromeTimerRef.current = window.setTimeout(() => {
+      chromeTimerRef.current = null
+      if (overlayOpenRef.current) return
+      setChromeVisible(false)
+    }, 2200)
+  }, [])
+
+  useEffect(() => {
+    bumpChrome()
+    return () => {
+      if (chromeTimerRef.current !== null) {
+        window.clearTimeout(chromeTimerRef.current)
+        chromeTimerRef.current = null
+      }
+    }
+  }, [bumpChrome, flow, settingsOpen, tocOpen, ttsMenu])
   /**
    * 翻页模式的「翻一页」实现。定义在 jumpToChapter 之后（它要跳章），
    * 而自动阅读的 advance 在更前面；用 ref 打破声明顺序，避免把两段逻辑绞在一起。
@@ -1383,6 +1467,184 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
   /** 自动阅读的 advance 在 `flipPage` 之前定义，用 ref 桥接最新实现 */
   pagedFlipRef.current = flipPage
 
+  /** 视觉方向（-1 屏幕左 / +1 屏幕右）→ 逻辑翻页；rtl 书左右互换。 */
+  const flipVisual = useCallback(
+    (visual: -1 | 1): AutoReadAdvanceResult => {
+      const rtl = novelDirection === 'rtl'
+      return flipPage((rtl ? -visual : visual) as 1 | -1)
+    },
+    [flipPage, novelDirection]
+  )
+
+  /* ---------------------------- 点击区域 / 横向拖拽 ---------------------------- */
+  /**
+   * 鼠标与触屏共用一套手势（对标 HomuraReader）：
+   *  - 左侧 30% = 上一页（rtl 反转），右侧 30% = 下一页，中间 40% = 唤出 / 收起工具栏；
+   *  - 横向拖拽跟手：舞台实时跟随手指，松手超过 18% 视口宽才翻页，否则回弹；
+   *  - 拖动超过 8px 或按住超过 300ms 不再算点击，避免「想滑动却误触翻页」。
+   */
+  const pagedDragRef = useRef<{
+    pointerId: number
+    startX: number
+    startY: number
+    startedAt: number
+    basePhysical: number
+    dragging: boolean
+  } | null>(null)
+  const suppressTapRef = useRef(false)
+
+  const pagedStepPx = useCallback((): number => {
+    const scroller = scrollRef.current
+    if (scroller !== null) {
+      const width = Math.round(scroller.getBoundingClientRect().width)
+      if (width > 1) return width
+    }
+    return Math.max(1, pagedStepRef.current)
+  }, [])
+
+  const handlePagedPointerDown = useCallback(
+    (event: ReactPointerEvent<HTMLDivElement>) => {
+      if (flowRef.current !== 'paged' || event.button !== 0) return
+      const target = event.target
+      if (
+        target instanceof Element &&
+        target.closest('button, a, input, textarea, select, [data-no-page-swipe]') !== null
+      ) {
+        return
+      }
+      const stage = pagedStageRef.current
+      if (stage === null) return
+      pagedDragRef.current = {
+        pointerId: event.pointerId,
+        startX: event.clientX,
+        startY: event.clientY,
+        startedAt: performance.now(),
+        basePhysical: pagedPhysicalRef.current,
+        dragging: false
+      }
+    },
+    []
+  )
+
+  const handlePagedPointerMove = useCallback(
+    (event: ReactPointerEvent<HTMLDivElement>) => {
+      const drag = pagedDragRef.current
+      const stage = pagedStageRef.current
+      if (drag === null || stage === null || drag.pointerId !== event.pointerId) return
+      const dx = event.clientX - drag.startX
+      const dy = event.clientY - drag.startY
+      if (!drag.dragging) {
+        if (Math.abs(dx) < 8 || Math.abs(dx) <= Math.abs(dy)) return
+        drag.dragging = true
+        stopPagedAnimation()
+        stage.style.willChange = 'transform'
+      }
+      if (!drag.dragging) return
+      event.preventDefault()
+      stage.style.transform = `translate3d(${-drag.basePhysical * pagedStepPx() + dx}px, 0, 0)`
+    },
+    [pagedStepPx, stopPagedAnimation]
+  )
+
+  /** 把舞台从拖拽偏移弹回已落地页（取消翻页时用） */
+  const springPagedStageBack = useCallback(
+    (basePhysical: number) => {
+      const stage = pagedStageRef.current
+      if (stage === null) return
+      const step = pagedStepPx()
+      const target = `translate3d(${-basePhysical * step}px, 0, 0)`
+      if (typeof stage.animate !== 'function') {
+        stage.style.transform = target
+        return
+      }
+      const anim = stage.animate(
+        [{ transform: stage.style.transform || target }, { transform: target }],
+        { duration: 180, easing: 'cubic-bezier(0.32, 0.72, 0, 1)' }
+      )
+      anim.onfinish = () => {
+        stage.style.transform = target
+      }
+    },
+    [pagedStepPx]
+  )
+
+  const handlePagedPointerUp = useCallback(
+    (event: ReactPointerEvent<HTMLDivElement>) => {
+      const drag = pagedDragRef.current
+      if (drag === null || drag.pointerId !== event.pointerId) return
+      pagedDragRef.current = null
+      const stage = pagedStageRef.current
+      const elapsed = performance.now() - drag.startedAt
+      const dx = event.clientX - drag.startX
+      const dy = event.clientY - drag.startY
+      const moved = Math.hypot(dx, dy)
+
+      if (drag.dragging) {
+        const step = pagedStepPx()
+        const threshold = Math.max(48, step * 0.18)
+        suppressTapRef.current = true
+        window.setTimeout(() => {
+          suppressTapRef.current = false
+        }, 0)
+        if (stage !== null) stage.style.willChange = ''
+        if (dx <= -threshold) {
+          if (stage !== null) stage.style.transform = `translate3d(${-drag.basePhysical * step}px, 0, 0)`
+          autoRead.notifyUserAction()
+          // 手指向左拖 = 露出右侧 / 左侧的下一页，与 rtl 无关，逻辑页一律 +1
+          flipPage(1)
+        } else if (dx >= threshold) {
+          if (stage !== null) stage.style.transform = `translate3d(${-drag.basePhysical * step}px, 0, 0)`
+          autoRead.notifyUserAction()
+          flipPage(-1)
+        } else {
+          springPagedStageBack(drag.basePhysical)
+        }
+        return
+      }
+
+      // 短点：按点击区域翻页 / 收放工具栏
+      if (moved > 8 || elapsed > 300) return
+      const scroller = scrollRef.current
+      if (scroller === null) return
+      const rect = scroller.getBoundingClientRect()
+      const ratio = (event.clientX - rect.left) / Math.max(1, rect.width)
+      suppressTapRef.current = true
+      window.setTimeout(() => {
+        suppressTapRef.current = false
+      }, 0)
+      if (ratio < 0.3) {
+        autoRead.notifyUserAction()
+        flipVisual(-1)
+        return
+      }
+      if (ratio > 0.7) {
+        autoRead.notifyUserAction()
+        flipVisual(1)
+        return
+      }
+      setChromeVisible((visible) => {
+        if (visible) {
+          if (chromeTimerRef.current !== null) {
+            window.clearTimeout(chromeTimerRef.current)
+            chromeTimerRef.current = null
+          }
+          return false
+        }
+        bumpChrome()
+        return true
+      })
+    },
+    [autoRead, bumpChrome, flipVisual, pagedStepPx, springPagedStageBack]
+  )
+
+  const handlePagedPointerCancel = useCallback(() => {
+    const drag = pagedDragRef.current
+    pagedDragRef.current = null
+    if (drag?.dragging === true) springPagedStageBack(drag.basePhysical)
+  }, [springPagedStageBack])
+
+
+
   const applyFlow = useCallback(
     (next: NovelFlow) => {
       setFlow(next)
@@ -1491,7 +1753,20 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
       observer.disconnect()
       window.clearTimeout(timer)
     }
-  }, [flow, chapters, fontSize, novelDirection, pagedWidth, textAlign, verticalAlign, measurePagedLayout])
+  }, [
+    flow,
+    chapters,
+    fontSize,
+    novelDirection,
+    pagedWidth,
+    textAlign,
+    verticalAlign,
+    layout.fontFamily,
+    layout.lineSpacing,
+    layout.pageMargin,
+    layout.spread,
+    measurePagedLayout
+  ])
 
   /* ---------------------------- TTS（novel-tts 插件） ---------------------------- */
   const tts = useNovelTts({
@@ -1590,7 +1865,13 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
       ) {
         return
       }
+      bumpChrome()
       if (event.key === 'Escape') {
+        if (document.fullscreenElement !== null) {
+          event.preventDefault()
+          void document.exitFullscreen().catch(() => undefined)
+          return
+        }
         if (ttsMenu !== null) {
           setTtsMenu(null)
           return
@@ -1611,22 +1892,54 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
         event.preventDefault()
         // 手动操作 ⇒ 自动阅读立即暂停（且不自动恢复）
         autoRead.notifyUserAction()
-        if (flowRef.current === 'paged') flipPage(-1)
+        if (flowRef.current === 'paged') flipVisual(-1)
         else jumpToChapter(currentIndexRef.current - 1)
         return
       }
       if (event.key === 'ArrowRight') {
         event.preventDefault()
         autoRead.notifyUserAction()
-        if (flowRef.current === 'paged') flipPage(1)
+        if (flowRef.current === 'paged') flipVisual(1)
         else jumpToChapter(currentIndexRef.current + 1)
+        return
+      }
+      if (flowRef.current === 'paged' && (event.key === ' ' || event.key === 'Spacebar')) {
+        // Space 下一页；Shift + Space 上一页（与 HomuraReader / 常见阅读器一致）
+        event.preventDefault()
+        autoRead.notifyUserAction()
+        flipPage(event.shiftKey ? -1 : 1)
+        return
+      }
+      if (flowRef.current === 'paged' && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {
+        event.preventDefault()
+        autoRead.notifyUserAction()
+        flipVisual(event.key === 'ArrowUp' ? -1 : 1)
+        return
+      }
+      if (event.key === 'f' || event.key === 'F') {
+        event.preventDefault()
+        if (document.fullscreenElement !== null) {
+          void document.exitFullscreen().catch(() => undefined)
+        } else {
+          void document.documentElement.requestFullscreen().catch(() => undefined)
+        }
         return
       }
       // PageUp / PageDown 保留浏览器原生滚动
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [autoRead.notifyUserAction, exit, flipPage, jumpToChapter, settingsOpen, tocOpen, ttsMenu])
+  }, [
+    autoRead.notifyUserAction,
+    bumpChrome,
+    exit,
+    flipPage,
+    flipVisual,
+    jumpToChapter,
+    settingsOpen,
+    tocOpen,
+    ttsMenu
+  ])
 
   /* ---------------------------- 偏好持久化 ---------------------------- */
   /*
@@ -1670,6 +1983,32 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
     setVerticalAlign(next)
     saveNovelVerticalAlign(next)
   }, [])
+
+  const applyFontFamily = useCallback(
+    (next: NovelFontFamily) => applyLayout({ fontFamily: next }),
+    [applyLayout]
+  )
+  const applyLineSpacing = useCallback(
+    (next: NovelLineSpacing) => applyLayout({ lineSpacing: next }),
+    [applyLayout]
+  )
+  const applyPageMargin = useCallback(
+    (next: NovelPageMargin) => applyLayout({ pageMargin: next }),
+    [applyLayout]
+  )
+  const applySpread = useCallback(
+    (next: NovelSpread) => {
+      if (flowRef.current === 'paged') {
+        // 单双页之间的页数不是线性关系，按「当前页中心比例」重落位
+        pagedRestoreRatioRef.current =
+          pagedPagesRef.current > 1
+            ? (pagedPageRef.current + 0.5) / pagedPagesRef.current
+            : 0
+      }
+      applyLayout({ spread: next })
+    },
+    [applyLayout]
+  )
 
   /**
    * 提交字号输入框。
@@ -1808,6 +2147,8 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
           blocks={chapter.result.blocks}
           tokens={tokens}
           fontSize={fontSize}
+          fontFamily={bodyFontStack}
+          lineHeight={bodyLineHeight}
           direction={novelDirection}
         />
       </div>
@@ -1851,6 +2192,8 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
                 blocks={blocks}
                 tokens={tokens}
                 fontSize={fontSize}
+                fontFamily={bodyFontStack}
+                lineHeight={bodyLineHeight}
                 direction={novelDirection}
               />
 
@@ -1931,26 +2274,40 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
       data-lp-novel-flow={flow}
       data-lp-novel-page={pagedPage}
       data-lp-novel-pages={pagedPages}
+      data-lp-novel-spread={layout.spread}
+      data-lp-novel-double={doubleActive ? 'true' : 'false'}
+      data-lp-novel-font={layout.fontFamily}
+      data-lp-novel-line-spacing={layout.lineSpacing}
+      data-lp-novel-page-margin={layout.pageMargin}
+      data-lp-novel-chrome={chromeVisible ? 'visible' : 'hidden'}
       style={{ background: tokens.bg, color: tokens.text }}
     >
-      <NovelTopBar
-        tokens={tokens}
-        theme={theme}
-        bookTitle={book.title}
-        totalChapters={totalChapters}
-        currentIndex={currentIndex}
-        percent={percent}
-        flow={flow}
-        pagedPage={pagedPage}
-        pagedPages={pagedPages}
-        opening={opening}
-        autoRead={autoRead}
-        settingsOpen={settingsOpen}
-        onExit={exit}
-        onOpenToc={() => setTocOpen(true)}
-        onApplyFlow={applyFlow}
-        onToggleSettings={() => setSettingsOpen((value) => !value)}
-      />
+      <div
+        className="shrink-0 transition-opacity duration-300"
+        style={{
+          opacity: flow === 'paged' && !chromeVisible ? 0 : 1,
+          pointerEvents: flow === 'paged' && !chromeVisible ? 'none' : 'auto'
+        }}
+      >
+        <NovelTopBar
+          tokens={tokens}
+          theme={theme}
+          bookTitle={book.title}
+          totalChapters={totalChapters}
+          currentIndex={currentIndex}
+          percent={percent}
+          flow={flow}
+          pagedPage={pagedPage}
+          pagedPages={pagedPages}
+          opening={opening}
+          autoRead={autoRead}
+          settingsOpen={settingsOpen}
+          onExit={exit}
+          onOpenToc={() => setTocOpen(true)}
+          onApplyFlow={applyFlow}
+          onToggleSettings={() => setSettingsOpen((value) => !value)}
+        />
+      </div>
 
       {ttsMenu !== null ? (
         <NovelTtsMenu
@@ -1966,6 +2323,15 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
         data-testid="novel-scroller"
         onScroll={handleScroll}
         onContextMenu={handleContextMenu}
+        onPointerDown={handlePagedPointerDown}
+        onPointerMove={handlePagedPointerMove}
+        onPointerUp={handlePagedPointerUp}
+        onPointerCancel={handlePagedPointerCancel}
+        onClickCapture={(event) => {
+          if (!suppressTapRef.current) return
+          event.preventDefault()
+          event.stopPropagation()
+        }}
         className={cn(
           'min-h-0 flex-1 overscroll-contain',
           flow === 'paged' ? 'overflow-hidden' : 'overflow-y-auto',
@@ -1974,7 +2340,9 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
         style={{
           scrollbarColor: tokens.line,
           scrollBehavior: 'auto',
-          ...(flow === 'paged' ? { scrollbarWidth: 'none' as const } : {})
+          ...(flow === 'paged'
+            ? { scrollbarWidth: 'none' as const, touchAction: 'pan-y' }
+            : {})
         }}
       >
         {flow === 'paged' ? (
@@ -1991,14 +2359,20 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
             data-lp-paged-stage="true"
             style={{ height: '100%', width: '100%', willChange: 'transform' }}
           >
-            <div style={{ height: '100%', boxSizing: 'border-box', padding: '32px 24px' }}>
+            <div style={{ height: '100%', boxSizing: 'border-box', padding: `32px ${margin.pad}px` }}>
               <div
                 ref={pagedContentRef}
+                /*
+                 * Chromium 在容器宽度不变、只改 column-width（单页 1272 → 双页 612）时，
+                 * 可能沿用旧的列数，把内容仍按一列排。换 key 让列容器重挂载，
+                 * 首帧就以新列宽参与布局，切单/双页立刻生效。
+                 */
+                key={doubleActive ? 'spread-double' : 'spread-single'}
                 style={{
                   height: '100%',
-                  width: pagedWidth > 48 ? `${pagedWidth - 48}px` : '100%',
-                  columnWidth: pagedWidth > 48 ? `${pagedWidth - 48}px` : undefined,
-                  columnGap: '48px',
+                  width: pagedWidth > 0 ? `${pagedWidth - margin.pad * 2}px` : '100%',
+                  columnWidth: columnWidth > 0 ? `${columnWidth}px` : undefined,
+                  columnGap: `${columnGap}px`,
                   columnFill: 'auto',
                   overflowWrap: 'break-word',
                   // 阅读菜单里的「版式」：左右翻页也按用户的对齐偏好排
@@ -2012,9 +2386,11 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
         ) : (
           <div
             data-testid="novel-content"
-            className="mx-auto flex min-h-full w-full flex-col px-6 pb-16 pt-8"
+            className="mx-auto flex min-h-full w-full flex-col pb-16 pt-8"
             style={{
-              maxWidth: 680,
+              maxWidth: margin.scrollMax,
+              paddingLeft: margin.pad,
+              paddingRight: margin.pad,
               textAlign,
               justifyContent: verticalAlign === 'center' ? 'center' : 'flex-start'
             }}
@@ -2030,6 +2406,7 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
           page={pagedPage}
           pages={pagedPages}
           chapterIndex={currentIndex}
+          visible={chromeVisible}
           onPrev={() => {
             autoRead.notifyUserAction()
             flipPage(-1)
@@ -2051,6 +2428,8 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
         verticalAlign={verticalAlign}
         theme={theme}
         pageTurn={novelPageTurn}
+        layout={layout}
+        doubleActive={doubleActive}
         ttsPluginActive={ttsPluginActive}
         tts={tts}
         onClose={() => setSettingsOpen(false)}
@@ -2061,6 +2440,10 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
         onApplyDirection={applyDirection}
         onApplyTextAlign={applyTextAlign}
         onApplyVerticalAlign={applyVerticalAlign}
+        onApplyFontFamily={applyFontFamily}
+        onApplyLineSpacing={applyLineSpacing}
+        onApplyPageMargin={applyPageMargin}
+        onApplySpread={applySpread}
         onApplyTheme={applyTheme}
         onApplyPageTurn={applyNovelPageTurn}
       />

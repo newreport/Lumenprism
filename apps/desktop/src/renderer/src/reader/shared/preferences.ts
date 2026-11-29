@@ -12,6 +12,192 @@ import type { NovelTextAlign, NovelVerticalAlign } from '../novel/novelTheme'
 export type ComicSpread = 'single' | 'double'
 export type NovelFlow = 'scroll' | 'paged'
 
+/* ───────────────────────── 漫画纵向阅读宽度 ───────────────────────── */
+
+/**
+ * 上下滚动时单页的宽度档位（对标 HomuraReader 的三档）：
+ *  - fit  完整单张：最多 720px，长条页也能一屏看全宽度；
+ *  - wide 适中宽幅：最多 900px（旧版固定宽度，保持默认）；
+ *  - full 超宽满屏：铺满可用宽度，适合跨页大图和 4K 竖屏。
+ */
+export type ComicWidthMode = 'fit' | 'wide' | 'full'
+
+const COMIC_WIDTH_MODE_KEY = 'lumenprism.comic.widthMode'
+
+export function loadComicWidthMode(): ComicWidthMode {
+  const value = read(COMIC_WIDTH_MODE_KEY)
+  return value === 'fit' || value === 'full' ? value : 'wide'
+}
+
+export function saveComicWidthMode(value: ComicWidthMode): void {
+  write(COMIC_WIDTH_MODE_KEY, value)
+}
+
+export const COMIC_WIDTH_MODE_OPTIONS: ReadonlyArray<{
+  key: ComicWidthMode
+  label: string
+  max: number | null
+}> = [
+  { key: 'fit', label: '完整', max: 720 },
+  { key: 'wide', label: '适中', max: 900 },
+  { key: 'full', label: '满屏', max: null }
+]
+
+/* ───────────────────────── 小说排版（对标 HomuraReader） ───────────────────────── */
+
+/**
+ * 正文字体族。只暴露系统里有稳定 CJK 覆盖的字体栈，不联网加载 webfont：
+ * 阅读器断网也必须能正常排版，且字体晚到会让分页先按回退字体算一遍、
+ * 落地后再重排，读者会看到页码跳一次。
+ */
+export type NovelFontFamily = 'system' | 'square' | 'song' | 'kai' | 'round'
+
+export const NOVEL_FONT_FAMILY_OPTIONS: ReadonlyArray<{
+  key: NovelFontFamily
+  label: string
+  stack: string
+}> = [
+  {
+    key: 'system',
+    label: '原始',
+    stack: '"Inter", "PingFang SC", "Hiragino Sans GB", system-ui, -apple-system, sans-serif'
+  },
+  {
+    key: 'square',
+    label: '方体',
+    stack: '"PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif'
+  },
+  {
+    key: 'song',
+    label: '宋体',
+    stack: '"Songti SC", "Noto Serif CJK SC", "Source Han Serif SC", "SimSun", serif'
+  },
+  {
+    key: 'kai',
+    label: '楷体',
+    stack: '"Kaiti SC", "STKaiti", "KaiTi", "KaiTi_GB2312", serif'
+  },
+  {
+    key: 'round',
+    label: '圆体',
+    stack: '"Yuanti SC", "Hiragino Maru Gothic ProN", "Quicksand", "PingFang SC", sans-serif'
+  }
+]
+
+export type NovelLineSpacing = 'tight' | 'normal' | 'loose'
+
+/** 行距档位。中文长行需要比西文更松，标准档取 1.9。 */
+export const NOVEL_LINE_SPACING_OPTIONS: ReadonlyArray<{
+  key: NovelLineSpacing
+  label: string
+  ratio: number
+}> = [
+  { key: 'tight', label: '紧凑', ratio: 1.62 },
+  { key: 'normal', label: '标准', ratio: 1.9 },
+  { key: 'loose', label: '宽松', ratio: 2.12 }
+]
+
+export type NovelPageMargin = 'narrow' | 'normal' | 'wide'
+
+/**
+ * 页边距档位。`pad` 是左右页边（px），列间距固定取 `pad × 2`：
+ * 这样「列宽 + 列间距 = 视口宽」的翻页契约在任何档位下都成立，
+ * 翻页步长仍然是整整一屏，不会因为加宽页边而累积漂移。
+ */
+export const NOVEL_PAGE_MARGIN_OPTIONS: ReadonlyArray<{
+  key: NovelPageMargin
+  label: string
+  pad: number
+  scrollMax: number
+}> = [
+  { key: 'narrow', label: '窄', pad: 16, scrollMax: 664 },
+  { key: 'normal', label: '标准', pad: 24, scrollMax: 680 },
+  { key: 'wide', label: '宽', pad: 40, scrollMax: 712 }
+]
+
+export type NovelSpread = 'single' | 'double'
+
+/** 每本书的排版偏好（HomuraReader 口径：按书保存，换书不互相覆盖）。 */
+export interface NovelLayoutPrefs {
+  fontFamily: NovelFontFamily
+  lineSpacing: NovelLineSpacing
+  pageMargin: NovelPageMargin
+  spread: NovelSpread
+}
+
+export const DEFAULT_NOVEL_LAYOUT: NovelLayoutPrefs = {
+  fontFamily: 'system',
+  lineSpacing: 'normal',
+  pageMargin: 'normal',
+  spread: 'single'
+}
+
+const NOVEL_LAYOUT_PREFIX = 'lumenprism.novel.layout.'
+
+function isNovelFontFamily(value: unknown): value is NovelFontFamily {
+  return NOVEL_FONT_FAMILY_OPTIONS.some((option) => option.key === value)
+}
+
+function isNovelLineSpacing(value: unknown): value is NovelLineSpacing {
+  return NOVEL_LINE_SPACING_OPTIONS.some((option) => option.key === value)
+}
+
+function isNovelPageMargin(value: unknown): value is NovelPageMargin {
+  return NOVEL_PAGE_MARGIN_OPTIONS.some((option) => option.key === value)
+}
+
+/**
+ * 读一本书的排版偏好。
+ *
+ * 只存**这本书**的四个键，不写全局默认：用户在 A 书调了宽页边，
+ * 不应该让 B 书也跟着变（HomuraReader 的按书持久化就是为了这个）。
+ */
+export function loadNovelLayout(bookId: string): NovelLayoutPrefs {
+  const raw = read(`${NOVEL_LAYOUT_PREFIX}${bookId}`)
+  if (raw === null) return DEFAULT_NOVEL_LAYOUT
+  try {
+    const parsed = JSON.parse(raw) as Partial<NovelLayoutPrefs>
+    return {
+      fontFamily: isNovelFontFamily(parsed.fontFamily)
+        ? parsed.fontFamily
+        : DEFAULT_NOVEL_LAYOUT.fontFamily,
+      lineSpacing: isNovelLineSpacing(parsed.lineSpacing)
+        ? parsed.lineSpacing
+        : DEFAULT_NOVEL_LAYOUT.lineSpacing,
+      pageMargin: isNovelPageMargin(parsed.pageMargin)
+        ? parsed.pageMargin
+        : DEFAULT_NOVEL_LAYOUT.pageMargin,
+      spread: parsed.spread === 'double' ? 'double' : 'single'
+    }
+  } catch {
+    return DEFAULT_NOVEL_LAYOUT
+  }
+}
+
+export function saveNovelLayout(bookId: string, prefs: NovelLayoutPrefs): void {
+  write(`${NOVEL_LAYOUT_PREFIX}${bookId}`, JSON.stringify(prefs))
+}
+
+export function novelFontStack(value: NovelFontFamily): string {
+  return (
+    NOVEL_FONT_FAMILY_OPTIONS.find((option) => option.key === value) ?? NOVEL_FONT_FAMILY_OPTIONS[0]!
+  ).stack
+}
+
+export function novelLineHeight(value: NovelLineSpacing): number {
+  return (
+    NOVEL_LINE_SPACING_OPTIONS.find((option) => option.key === value) ??
+    NOVEL_LINE_SPACING_OPTIONS[1]!
+  ).ratio
+}
+
+export function novelPageMargin(value: NovelPageMargin): { pad: number; scrollMax: number } {
+  return (
+    NOVEL_PAGE_MARGIN_OPTIONS.find((option) => option.key === value) ??
+    NOVEL_PAGE_MARGIN_OPTIONS[1]!
+  )
+}
+
 const COMIC_SPREAD_KEY = 'lumenprism.comic.spread'
 const COMIC_SPREAD_GAP_KEY = 'lumenprism.comic.spreadGap'
 const COMIC_PAGE_GAP_KEY = 'lumenprism.comic.pageGap'
