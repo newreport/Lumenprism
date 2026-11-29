@@ -2,6 +2,15 @@ import type { SVGProps } from 'react'
 
 type IconProps = SVGProps<SVGSVGElement> & { size?: number }
 
+/**
+ * 图标底层。
+ *
+ * 2026-11-29 按 Lucide（ISC，https://lucide.dev）的几何重绘：
+ * 参考 UI Moments 的线性图标观感 —— 同一条 1.5px 线宽、同一套端点半径、
+ * 同一个 24 网格，小尺寸下不会有的粗有的细。Lucide 的 path 数据随本文件
+ * 分发，版权归 Lucide 贡献者所有（ISC License）。少数语义图标（层级、
+ * 子级、排序方向、窗口控制、品牌标记）仍是自绘，但共用同一网格。
+ */
 function Icon({ size = 16, children, ...rest }: IconProps): JSX.Element {
   return (
     <svg
@@ -10,9 +19,10 @@ function Icon({ size = 16, children, ...rest }: IconProps): JSX.Element {
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      strokeWidth={1.6}
+      strokeWidth={1.5}
       strokeLinecap="round"
       strokeLinejoin="round"
+      shapeRendering="geometricPrecision"
       aria-hidden="true"
       {...rest}
     >
@@ -21,61 +31,54 @@ function Icon({ size = 16, children, ...rest }: IconProps): JSX.Element {
   )
 }
 
+/** 书 / 打开的书 */
 export function BookIcon(props: IconProps): JSX.Element {
   return (
     <Icon {...props}>
-      <path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H19v15.5H6.5A2.5 2.5 0 0 0 4 21V5.5Z" />
-      <path d="M4 18.5A2.5 2.5 0 0 1 6.5 16H19" />
+      <path d="M12 5v16" />
+      <path d="M20.001 19A2 2 0 0022 17V5a2 2 0 00-1.999-2L16 3.002A5 5 0 0012 5a5 5 0 00-4-2H4a2 2 0 00-2 2v12a2 2 0 001.999 2H8a5 5 0 014 2 5 5 0 014-2z" />
     </Icon>
   )
 }
 
+/** 编辑（方框 + 笔，和纯铅笔区分） */
 export function EditIcon(props: IconProps): JSX.Element {
   return (
     <Icon {...props}>
-      <path d="M14.5 5.5 18.5 9.5" />
-      <path d="M5 15.8 16.2 4.6a2 2 0 0 1 2.8 0l.4.4a2 2 0 0 1 0 2.8L8.2 19.4l-4.2.9.9-4.2Z" />
+      <path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
+      <path d="M18.375 2.625a1 1 0 0 1 3 3l-9.013 9.014a2 2 0 0 1-.853.505l-2.873.84a.5.5 0 0 1-.62-.62l.84-2.873a2 2 0 0 1 .506-.852z" />
     </Icon>
   )
 }
 
+/** 复制 */
 export function CopyIcon(props: IconProps): JSX.Element {
   return (
     <Icon {...props}>
-      <rect x="8.5" y="8.5" width="11" height="11" rx="2" />
-      <path d="M15.5 8.5V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v7.5a2 2 0 0 0 2 2h2.5" />
+      <rect width="14" height="14" x="8" y="8" rx="2" ry="2" />
+      <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />
     </Icon>
   )
 }
 
+/** 标签 */
 export function TagIcon(props: IconProps): JSX.Element {
   return (
     <Icon {...props}>
-      <path d="M3.5 11.2V4.5A1 1 0 0 1 4.5 3.5h6.7a1 1 0 0 1 .7.3l8 8a1 1 0 0 1 0 1.4l-6.7 6.7a1 1 0 0 1-1.4 0l-8-8a1 1 0 0 1-.3-.7Z" />
-      <circle cx="7.8" cy="7.8" r="1.2" />
+      <path d="M12.586 2.586A2 2 0 0 0 11.172 2H4a2 2 0 0 0-2 2v7.172a2 2 0 0 0 .586 1.414l8.704 8.704a2.426 2.426 0 0 0 3.42 0l6.58-6.58a2.426 2.426 0 0 0 0-3.42z" />
+      <circle cx="7.5" cy="7.5" r=".5" fill="currentColor" />
     </Icon>
   )
 }
 
-/** 合集：多本书叠在一起 */
+/** 合集：多本书并排 */
 export function CollectionIcon(props: IconProps): JSX.Element {
   return (
     <Icon {...props}>
-      <rect x="7.5" y="3.5" width="13" height="13" rx="2.2" />
-      <path d="M16.5 19.2a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8.5" />
-    </Icon>
-  )
-}
-
-/** 排序方向切换：上下箭头 */
-export function SortDirIcon({ direction, ...props }: IconProps & { direction?: 'asc' | 'desc' }): JSX.Element {
-  const up = direction !== 'desc'
-  return (
-    <Icon {...props}>
-      <path d="M7 4v16" opacity={up ? 1 : 0.28} />
-      <path d="M3.6 7.4 7 4l3.4 3.4" opacity={up ? 1 : 0.28} />
-      <path d="M17 20V4" opacity={up ? 0.28 : 1} />
-      <path d="M20.4 16.6 17 20l-3.4-3.4" opacity={up ? 0.28 : 1} />
+      <path d="m16 6 4 14" />
+      <path d="M12 6v14" />
+      <path d="M8 8v12" />
+      <path d="M4 4v16" />
     </Icon>
   )
 }
@@ -84,9 +87,9 @@ export function SortDirIcon({ direction, ...props }: IconProps & { direction?: '
 export function MoveIcon(props: IconProps): JSX.Element {
   return (
     <Icon {...props}>
-      <path d="M3 7.5A1.5 1.5 0 0 1 4.5 6h4.2l2 2.4h8.8A1.5 1.5 0 0 1 21 9.9v8.6a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5Z" />
-      <path d="M12 11.5v5" />
-      <path d="M9.8 14.2 12 16.4l2.2-2.2" />
+      <path d="M2 13h8" />
+      <path d="M2 9V5a2 2 0 012-2h3.9a2 2 0 011.69.9l.81 1.2a2 2 0 001.67.9H20a2 2 0 012 2v10a2 2 0 01-2 2H4a2 2 0 01-2-2v-1" />
+      <path d="m7 16 3-3-3-3" />
     </Icon>
   )
 }
@@ -95,21 +98,8 @@ export function MoveIcon(props: IconProps): JSX.Element {
 export function PencilIcon(props: IconProps): JSX.Element {
   return (
     <Icon {...props}>
-      <path d="M14.5 5.5 18.5 9.5" />
-      <path d="M5 15.8 16.2 4.6a2 2 0 0 1 2.8 0l.4.4a2 2 0 0 1 0 2.8L8.2 19.4l-4.2.9.9-4.2Z" />
-    </Icon>
-  )
-}
-
-/** 层级：父子节点 */
-export function HierarchyIcon(props: IconProps): JSX.Element {
-  return (
-    <Icon {...props}>
-      <rect x="9" y="3" width="6" height="5" rx="1.4" />
-      <rect x="3" y="16" width="6" height="5" rx="1.4" />
-      <rect x="15" y="16" width="6" height="5" rx="1.4" />
-      <path d="M12 8v4" />
-      <path d="M6 16v-2.2a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1V16" />
+      <path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z" />
+      <path d="m15 5 4 4" />
     </Icon>
   )
 }
@@ -118,20 +108,24 @@ export function HierarchyIcon(props: IconProps): JSX.Element {
 export function GridIcon(props: IconProps): JSX.Element {
   return (
     <Icon {...props}>
-      <rect x="3.5" y="3.5" width="7" height="7" rx="1.6" />
-      <rect x="13.5" y="3.5" width="7" height="7" rx="1.6" />
-      <rect x="3.5" y="13.5" width="7" height="7" rx="1.6" />
-      <rect x="13.5" y="13.5" width="7" height="7" rx="1.6" />
+      <rect width="7" height="7" x="3" y="3" rx="1" />
+      <rect width="7" height="7" x="14" y="3" rx="1" />
+      <rect width="7" height="7" x="14" y="14" rx="1" />
+      <rect width="7" height="7" x="3" y="14" rx="1" />
     </Icon>
   )
 }
 
-/** 列表样式（目录视图的呈现方式，与视图模式正交） */
+/** 列表视图 */
 export function ListIcon(props: IconProps): JSX.Element {
   return (
     <Icon {...props}>
-      <path d="M4 6.5h3M4 12h3M4 17.5h3" strokeWidth={2} />
-      <path d="M10 6.5h10M10 12h10M10 17.5h10" strokeWidth={1.4} />
+      <path d="M3 5h.01" />
+      <path d="M3 12h.01" />
+      <path d="M3 19h.01" />
+      <path d="M8 5h13" />
+      <path d="M8 12h13" />
+      <path d="M8 19h13" />
     </Icon>
   )
 }
@@ -140,10 +134,10 @@ export function ListIcon(props: IconProps): JSX.Element {
 export function FolderTreeIcon(props: IconProps): JSX.Element {
   return (
     <Icon {...props}>
-      <rect x="3" y="3.5" width="7" height="5" rx="1.4" />
-      <rect x="14" y="15" width="7" height="5" rx="1.4" />
-      <path d="M6.5 8.5v6a1 1 0 0 0 1 1H14" />
-      <path d="M6.5 11.5h4a1 1 0 0 1 1 1v2.5" />
+      <path d="M20 10a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1h-2.5a1 1 0 0 1-.8-.4l-.9-1.2A1 1 0 0 0 15 3h-2a1 1 0 0 0-1 1v5a1 1 0 0 0 1 1Z" />
+      <path d="M20 21a1 1 0 0 0 1-1v-3a1 1 0 0 0-1-1h-2.9a1 1 0 0 1-.88-.55l-.42-.85a1 1 0 0 0-.92-.6H13a1 1 0 0 0-1 1v5a1 1 0 0 0 1 1Z" />
+      <path d="M3 5a2 2 0 0 0 2 2h3" />
+      <path d="M3 3v13a2 2 0 0 0 2 2h3" />
     </Icon>
   )
 }
@@ -152,139 +146,146 @@ export function FolderTreeIcon(props: IconProps): JSX.Element {
 export function RemoteIcon(props: IconProps): JSX.Element {
   return (
     <Icon {...props}>
-      <rect x="3" y="4" width="18" height="7" rx="1.8" />
-      <rect x="3" y="13" width="18" height="7" rx="1.8" />
-      <path d="M7 7.5h.01" />
-      <path d="M7 16.5h.01" />
+      <path d="M10 16h.01" />
+      <path d="M2.212 11.577a2 2 0 0 0-.212.896V18a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-5.527a2 2 0 0 0-.212-.896L18.55 5.11A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z" />
+      <path d="M21.946 12.013H2.054" />
+      <path d="M6 16h.01" />
     </Icon>
   )
 }
 
-/** 加子级 */
-export function SubtreeIcon(props: IconProps): JSX.Element {
-  return (
-    <Icon {...props}>
-      <path d="M12 5v6" />
-      <path d="M12 11H6.5a1 1 0 0 0-1 1v2" />
-      <path d="M12 11h5.5a1 1 0 0 1 1 1v2" />
-      <path d="M9.5 4h5" />
-      <rect x="3" y="15" width="5" height="4.5" rx="1.2" />
-      <rect x="16" y="15" width="5" height="4.5" rx="1.2" />
-    </Icon>
-  )
-}
-
+/** 文件夹 */
 export function FolderIcon(props: IconProps): JSX.Element {
   return (
     <Icon {...props}>
-      <path d="M3 7.5A1.5 1.5 0 0 1 4.5 6h4l2 2.5h9A1.5 1.5 0 0 1 21 10v7.5A1.5 1.5 0 0 1 19.5 19h-15A1.5 1.5 0 0 1 3 17.5v-10Z" />
+      <path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" />
     </Icon>
   )
 }
 
+/** 网络 */
 export function NetworkIcon(props: IconProps): JSX.Element {
   return (
     <Icon {...props}>
-      <rect x="3" y="4" width="18" height="5" rx="1.5" />
-      <rect x="3" y="15" width="18" height="5" rx="1.5" />
-      <path d="M7 9v6M17 9v6" />
+      <rect x="16" y="16" width="6" height="6" rx="1" />
+      <rect x="2" y="16" width="6" height="6" rx="1" />
+      <rect x="9" y="2" width="6" height="6" rx="1" />
+      <path d="M5 16v-3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v3" />
+      <path d="M12 12V8" />
     </Icon>
   )
 }
 
+/** 云 */
 export function CloudIcon(props: IconProps): JSX.Element {
   return (
     <Icon {...props}>
-      <path d="M7.5 18.5a4 4 0 0 1-.5-7.97 5.5 5.5 0 0 1 10.55 1.1A3.5 3.5 0 0 1 17 18.5H7.5Z" />
+      <path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z" />
     </Icon>
   )
 }
 
+/** 服务器 */
 export function ServerIcon(props: IconProps): JSX.Element {
   return (
     <Icon {...props}>
-      <rect x="3.5" y="3.5" width="17" height="7" rx="1.5" />
-      <rect x="3.5" y="13.5" width="17" height="7" rx="1.5" />
-      <path d="M7 7h.01M7 17h.01" />
+      <rect width="20" height="8" x="2" y="2" rx="2" ry="2" />
+      <rect width="20" height="8" x="2" y="14" rx="2" ry="2" />
+      <line  />
+      <line  />
     </Icon>
   )
 }
 
+/** 搜索 */
 export function SearchIcon(props: IconProps): JSX.Element {
   return (
     <Icon {...props}>
-      <circle cx="11" cy="11" r="6.5" />
-      <path d="m16 16 4 4" />
+      <path d="m21 21-4.34-4.34" />
+      <circle cx="11" cy="11" r="8" />
     </Icon>
   )
 }
 
+/** 排序 */
 export function SortIcon(props: IconProps): JSX.Element {
   return (
     <Icon {...props}>
-      <path d="M7 4v16M7 20l-3-3M7 20l3-3M17 20V4M17 4l-3 3M17 4l3 3" />
+      <path d="m21 16-4 4-4-4" />
+      <path d="M17 20V4" />
+      <path d="m3 8 4-4 4 4" />
+      <path d="M7 4v16" />
     </Icon>
   )
 }
 
+/** 刷新 */
 export function RefreshIcon(props: IconProps): JSX.Element {
   return (
     <Icon {...props}>
-      <path d="M20 11a8 8 0 1 0-2.4 5.7" />
-      <path d="M20 4v6h-6" />
+      <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8" />
+      <path d="M21 3v5h-5" />
     </Icon>
   )
 }
 
+/** 设置 */
 export function GearIcon(props: IconProps): JSX.Element {
   return (
     <Icon {...props}>
+      <path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915" />
       <circle cx="12" cy="12" r="3" />
-      <path d="M19.4 14.5a1.6 1.6 0 0 0 .32 1.77l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.6 1.6 0 0 0-1.77-.32 1.6 1.6 0 0 0-.97 1.46V21a2 2 0 1 1-4 0v-.11a1.6 1.6 0 0 0-1.05-1.46 1.6 1.6 0 0 0-1.77.32l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.6 1.6 0 0 0 .32-1.77 1.6 1.6 0 0 0-1.46-.97H3a2 2 0 1 1 0-4h.11a1.6 1.6 0 0 0 1.46-1.05 1.6 1.6 0 0 0-.32-1.77l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.6 1.6 0 0 0 1.77.32H9a1.6 1.6 0 0 0 .97-1.46V3a2 2 0 1 1 4 0v.11a1.6 1.6 0 0 0 .97 1.46 1.6 1.6 0 0 0 1.77-.32l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.6 1.6 0 0 0-.32 1.77V9a1.6 1.6 0 0 0 1.46.97H21a2 2 0 1 1 0 4h-.11a1.6 1.6 0 0 0-1.46.97Z" />
     </Icon>
   )
 }
 
+/** 左箭头 */
 export function ChevronLeftIcon(props: IconProps): JSX.Element {
   return (
     <Icon {...props}>
-      <path d="m14.5 5-7 7 7 7" />
+      <path d="m15 18-6-6 6-6" />
     </Icon>
   )
 }
 
+/** 右箭头 */
 export function ChevronRightIcon(props: IconProps): JSX.Element {
   return (
     <Icon {...props}>
-      <path d="m9.5 5 7 7-7 7" />
+      <path d="m9 18 6-6-6-6" />
     </Icon>
   )
 }
 
+/** 下箭头 */
 export function ChevronDownIcon(props: IconProps): JSX.Element {
   return (
     <Icon {...props}>
-      <path d="m6 9.5 6 6 6-6" />
+      <path d="m6 9 6 6 6-6" />
     </Icon>
   )
 }
 
+/** 勾选 */
 export function CheckIcon(props: IconProps): JSX.Element {
   return (
     <Icon {...props}>
-      <path d="m4.5 12.5 4.5 4.5 10-11" />
+      <path d="M20 6 9 17l-5-5" />
     </Icon>
   )
 }
 
+/** 加 */
 export function PlusIcon(props: IconProps): JSX.Element {
   return (
     <Icon {...props}>
-      <path d="M12 5v14M5 12h14" />
+      <path d="M5 12h14" />
+      <path d="M12 5v14" />
     </Icon>
   )
 }
 
+/** 减 */
 export function MinusIcon(props: IconProps): JSX.Element {
   return (
     <Icon {...props}>
@@ -293,40 +294,90 @@ export function MinusIcon(props: IconProps): JSX.Element {
   )
 }
 
+/** 删除 */
 export function TrashIcon(props: IconProps): JSX.Element {
   return (
     <Icon {...props}>
-      <path d="M4 7h16M9.5 7V4.5h5V7M6.5 7l.8 12a1.5 1.5 0 0 0 1.5 1.4h6.4a1.5 1.5 0 0 0 1.5-1.4l.8-12" />
-      <path d="M10.5 11v6M13.5 11v6" />
+      <path d="M10 11v6" />
+      <path d="M14 11v6" />
+      <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" />
+      <path d="M3 6h18" />
+      <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
     </Icon>
   )
 }
 
+/** AI / 亮点 */
 export function SparkIcon(props: IconProps): JSX.Element {
   return (
     <Icon {...props}>
-      <path d="M12 3.5 13.7 9l5.5 1.7-5.5 1.7L12 18l-1.7-5.6L4.8 10.7 10.3 9 12 3.5Z" />
+      <path d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z" />
+      <path d="M20 2v4" />
+      <path d="M22 4h-4" />
+      <circle cx="4" cy="20" r="2" />
     </Icon>
   )
 }
 
+/** 信息 */
 export function InfoIcon(props: IconProps): JSX.Element {
   return (
     <Icon {...props}>
-      <circle cx="12" cy="12" r="8.5" />
-      <path d="M12 11v5.5M12 7.8h.01" />
+      <circle cx="12" cy="12" r="10" />
+      <path d="M12 16v-4" />
+      <path d="M12 8h.01" />
     </Icon>
   )
 }
 
-/** 破损文件：无法识别的占位图标，不暗示任何可读格式 */
+/** 破损文件 */
 export function BrokenFileIcon(props: IconProps): JSX.Element {
   return (
     <Icon {...props}>
-      <path d="M6 3.5h7l5 5v12a1.5 1.5 0 0 1-1.5 1.5H6a1.5 1.5 0 0 1-1.5-1.5v-15A1.5 1.5 0 0 1 6 3.5Z" />
-      <path d="M13 3.5v5h5" />
-      <path d="M9.2 13.2 12 16l2.8-2.8" />
-      <path d="M12 16v3.2" />
+      <path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z" />
+      <path d="M14 2v5a1 1 0 0 0 1 1h5" />
+      <path d="m14.5 12.5-5 5" />
+      <path d="m9.5 12.5 5 5" />
+    </Icon>
+  )
+}
+
+/** 层级：父子节点（自绘，语义比通用 network 更贴切） */
+export function HierarchyIcon(props: IconProps): JSX.Element {
+  return (
+    <Icon {...props}>
+      <rect x="9" y="3" width="6" height="5" rx="1.5" />
+      <rect x="3" y="16" width="6" height="5" rx="1.5" />
+      <rect x="15" y="16" width="6" height="5" rx="1.5" />
+      <path d="M12 8v3.5" />
+      <path d="M6 16v-2.5a1.5 1.5 0 0 1 1.5-1.5h9A1.5 1.5 0 0 1 18 13.5V16" />
+    </Icon>
+  )
+}
+
+/** 加子级 */
+export function SubtreeIcon(props: IconProps): JSX.Element {
+  return (
+    <Icon {...props}>
+      <path d="M12 5v5.5" />
+      <path d="M12 10.5H6.5a1.5 1.5 0 0 0-1.5 1.5v2" />
+      <path d="M12 10.5h5.5a1.5 1.5 0 0 1 1.5 1.5v2" />
+      <path d="M9.5 4h5" />
+      <rect x="3" y="15" width="5" height="4.5" rx="1.4" />
+      <rect x="16" y="15" width="5" height="4.5" rx="1.4" />
+    </Icon>
+  )
+}
+
+/** 排序方向切换：上下箭头（未选中的一侧压到 28% 不透明度） */
+export function SortDirIcon({ direction, ...props }: IconProps & { direction?: 'asc' | 'desc' }): JSX.Element {
+  const up = direction !== 'desc'
+  return (
+    <Icon {...props}>
+      <path d="M7 4v16" opacity={up ? 1 : 0.28} />
+      <path d="M3.6 7.4 7 4l3.4 3.4" opacity={up ? 1 : 0.28} />
+      <path d="M17 20V4" opacity={up ? 0.28 : 1} />
+      <path d="M20.4 16.6 17 20l-3.4-3.4" opacity={up ? 0.28 : 1} />
     </Icon>
   )
 }
