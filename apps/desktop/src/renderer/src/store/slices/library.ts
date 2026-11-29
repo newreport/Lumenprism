@@ -37,6 +37,14 @@ export interface LibrarySlice {
   moveBook(bookId: string, destRelPath: string): Promise<void>
   /** 批量移动（只允许同源），成功后重拉书库因为 id 会变 */
   moveBooks(bookIds: readonly string[], destRelPath: string): Promise<BatchMoveResult>
+  /** 收藏 / 取消收藏 */
+  setFavorite(bookId: string, favorite: boolean): Promise<void>
+  /** 批量收藏 / 取消收藏 */
+  setFavorites(bookIds: readonly string[], favorite: boolean): Promise<void>
+  /** 选本地图片当封面（主进程弹系统对话框）；返回是否设置了 */
+  pickCustomCover(bookId: string): Promise<boolean>
+  /** 恢复原封面 */
+  resetCustomCover(bookId: string): Promise<void>
 }
 
 function applyKind(book: BookItem, kind: BookKind): BookItem {
@@ -269,6 +277,58 @@ export const createLibrarySlice: StateCreator<AppState, [], [], LibrarySlice> = 
           message
         }))
       }
+    }
+  },
+
+  async setFavorite(bookId, favorite) {
+    try {
+      const updated = await window.reader.library.setFavorite(bookId, favorite)
+      if (updated === null) return
+      syncBook(set, get, updated)
+      get().pushToast(favorite ? '已收藏' : '已取消收藏', 'success')
+    } catch (error) {
+      get().pushToast(errorText(error, '收藏操作失败'), 'error')
+    }
+  },
+
+  async setFavorites(bookIds, favorite) {
+    const ids = [...new Set(bookIds)]
+    if (ids.length === 0) return
+    try {
+      const updated = await window.reader.library.setFavorites(ids, favorite)
+      if (updated.length === 0) return
+      const byId = new Map(updated.map((item) => [item.id, item]))
+      set({ books: get().books.map((item) => byId.get(item.id) ?? item) })
+      const session = get().session
+      const next = session ? byId.get(session.book.id) : undefined
+      if (session && next !== undefined) set({ session: { ...session, book: next } })
+      get().pushToast(favorite ? `已收藏 ${updated.length} 本` : `已取消收藏 ${updated.length} 本`, 'success')
+    } catch (error) {
+      get().pushToast(errorText(error, '批量收藏失败'), 'error')
+    }
+  },
+
+  async pickCustomCover(bookId) {
+    try {
+      const updated = await window.reader.covers.pickCustom(bookId)
+      if (updated === null) return false
+      syncBook(set, get, updated)
+      get().pushToast('已设置自定义封面', 'success')
+      return true
+    } catch (error) {
+      get().pushToast(errorText(error, '设置封面失败'), 'error')
+      return false
+    }
+  },
+
+  async resetCustomCover(bookId) {
+    try {
+      const updated = await window.reader.covers.resetCustom(bookId)
+      if (updated === null) return
+      syncBook(set, get, updated)
+      get().pushToast('已恢复原封面', 'success')
+    } catch (error) {
+      get().pushToast(errorText(error, '恢复封面失败'), 'error')
     }
   }
 })

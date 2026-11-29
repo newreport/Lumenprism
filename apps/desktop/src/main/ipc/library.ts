@@ -153,6 +153,24 @@ export function registerLibraryHandlers(context: IpcContext, ipc: IpcHandle, war
     return fileOps.moveBooks(ids, dest)
   })
 
+  handle(IPC.librarySetFavorite, (bookIdArg, favoriteArg) => {
+    const bookId = requireString(bookIdArg, 'bookId')
+    const favorite = favoriteArg === true
+    const updated = store.setFavorite(bookId, favorite)
+    if (updated === null) throw new Error('书库中找不到这本书，请重新扫描')
+    return updated
+  })
+
+  handle(IPC.librarySetFavorites, (bookIdsArg, favoriteArg) => {
+    if (!Array.isArray(bookIdsArg)) throw new Error('批量收藏需要书目 id 数组')
+    const ids = bookIdsArg
+      .map((item) => requireString(item, 'bookId'))
+      .filter((item, index, list) => list.indexOf(item) === index)
+    if (ids.length === 0) throw new Error('没有选中任何书')
+    if (ids.length > 5000) throw new Error('一次最多批量收藏 5000 本')
+    return store.setFavorites(ids, favoriteArg === true)
+  })
+
   // ── tags（多级标签树）──────────────────────────────────────────────────
 
   handle(IPC.tagsList, () => store.listTags())
@@ -181,12 +199,13 @@ export function registerLibraryHandlers(context: IpcContext, ipc: IpcHandle, war
 
   handle(IPC.collectionsList, () => store.listCollections())
 
-  handle(IPC.collectionsCreate, (nameArg, bookIdsArg, ruleArg, descriptionArg) => {
+  handle(IPC.collectionsCreate, (nameArg, bookIdsArg, ruleArg, descriptionArg, parentArg) => {
     const name = requireString(nameArg, 'name')
     const bookIds = requireStringArray(bookIdsArg, 'bookIds')
     const rule = requireRule(ruleArg)
     const description = typeof descriptionArg === 'string' ? descriptionArg : null
-    return store.createCollection(name, bookIds, rule, description)
+    const parentId = typeof parentArg === 'string' && parentArg.length > 0 ? parentArg : null
+    return store.createCollection(name, bookIds, rule, description, parentId)
   })
 
   handle(IPC.collectionsUpdate, (collectionIdArg, patchArg) => {
@@ -198,6 +217,7 @@ export function registerLibraryHandlers(context: IpcContext, ipc: IpcHandle, war
       description?: string | null
       bookIds?: string[]
       rule?: ReturnType<typeof requireRule>
+      parentId?: string | null
     } = {}
     if ('name' in raw) patch.name = requireString(raw['name'], 'name')
     if ('description' in raw) {
@@ -205,6 +225,9 @@ export function registerLibraryHandlers(context: IpcContext, ipc: IpcHandle, war
     }
     if ('bookIds' in raw) patch.bookIds = requireStringArray(raw['bookIds'], 'bookIds')
     if ('rule' in raw) patch.rule = requireRule(raw['rule'])
+    if ('parentId' in raw) {
+      patch.parentId = typeof raw['parentId'] === 'string' && raw['parentId'].length > 0 ? raw['parentId'] : null
+    }
     return store.updateCollection(collectionId, patch)
   })
 

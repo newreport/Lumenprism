@@ -43,6 +43,8 @@ const MAX_TAGS_TOTAL = 500
 const MAX_COLLECTIONS_TOTAL = 200
 const MAX_COLLECTION_MEMBERS = 5000
 const MAX_COLLECTION_NAME_LENGTH = 60
+/** 合集嵌套层数上限（与标签树同口径） */
+const MAX_COLLECTION_DEPTH = 4
 
 interface LibrarySnapshot {
   version: number
@@ -204,6 +206,9 @@ function sanitizeCollections(raw: unknown): Collection[] {
           : null,
       bookIds,
       rule: sanitizeRule(item['rule']),
+      parentId: typeof item['parentId'] === 'string' && item['parentId'].trim().length > 0
+        ? item['parentId'].trim()
+        : null,
       createdAt,
       updatedAt,
     })
@@ -881,6 +886,10 @@ export class LibraryStore {
           typeof next.coverAspect === 'number' && Number.isFinite(next.coverAspect)
             ? next.coverAspect
             : (existing?.coverAspect ?? null),
+        // 用户数据（扫描器不知道它们）：收藏与自定义封面标记必须保住，
+        // 否则重扫一次「收藏」就全灭了。
+        favorite: existing?.favorite ?? next.favorite ?? false,
+        coverCustom: existing?.coverCustom ?? next.coverCustom ?? null,
       }
       if (existingIndex === undefined) {
         indexById.set(merged.id, this.state.books.length)
@@ -987,6 +996,52 @@ export class LibraryStore {
 
   stats(): { bookCount: number; sourceCount: number } {
     return { bookCount: this.state.books.length, sourceCount: this.state.sources.length }
+  }
+
+  /** 收藏 / 取消收藏；返回更新后的书，不存在返回 null。 */
+  setFavorite(bookId: string, favorite: boolean): BookItem | null {
+    const index = this.state.books.findIndex((book) => book.id === bookId)
+    const existing = this.state.books[index]
+    if (existing === undefined) return null
+    const next = favorite === true
+    if ((existing.favorite === true) === next) return cloneBook(existing)
+    const updated: BookItem = { ...existing, favorite: next }
+    this.state.books[index] = updated
+    this.scheduleSave()
+    return cloneBook(updated)
+  }
+
+  /** 批量收藏 / 取消收藏；返回实际变更的书（已是目标状态的跳过）。 */
+  setFavorites(bookIds: readonly string[], favorite: boolean): BookItem[] {
+    const next = favorite === true
+    const changed: BookItem[] = []
+    const seen = new Set<string>()
+    for (const bookId of bookIds) {
+      if (seen.has(bookId)) continue
+      seen.add(bookId)
+      // 已是目标状态的跳过：setFavorite 对「无变化」也返回克隆，不能拿它判变更
+      const current = this.state.books.find((book) => book.id === bookId)
+      if (current === undefined || (current.favorite === true) === next) continue
+      const updated = this.setFavorite(bookId, next)
+      if (updated !== null) changed.push(updated)
+    }
+    return changed
+  }
+
+  /**
+   * 记录自定义封面的设置时间；null = 已恢复原封面。
+   * 只改标记，不动文件 —— 文件由 coverService 负责。
+   */
+  setCoverCustom(bookId: string, setAt: number | null): BookItem | null {
+    const index = this.state.books.findIndex((book) => book.id === bookId)
+    const existing = this.state.books[index]
+    if (existing === undefined) return null
+    const value = setAt === null ? null : Math.trunc(setAt)
+    if ((existing.coverCustom ?? null) === value) return cloneBook(existing)
+    const updated: BookItem = { ...existing, coverCustom: value }
+    this.state.books[index] = updated
+    this.scheduleSave()
+    return cloneBook(updated)
   }
 
   saveProgress(bookId: string, progress: Omit<BookProgress, 'updatedAt'>): void {
@@ -1227,10 +1282,15 @@ export class LibraryStore {
     bookIds: string[],
     rule: CollectionRule | null = null,
     description: string | null = null,
+    parentId: string | null = null,
   ): Collection | null {
     const trimmed = name.replace(/[\r\n\t]/g, ' ').trim().slice(0, MAX_COLLECTION_NAME_LENGTH)
     if (trimmed.length === 0) return null
     if (this.state.collections.length >= MAX_COLLECTIONS_TOTAL) return null
+    // 父合集必须存在，且层级有限（防环 / 防无限深）
+    const parent = parentId !== null ? this.state.collections.find((item) => item.id === parentId) : undefined
+    if (parentId !== null && parent === undefined) return null
+    if (parent !== undefined && this.collectionDepthOf(parent.id) >= MAX_COLLECTION_DEPTH) return null
 
     const members = [...new Set(bookIds)].slice(0, MAX_COLLECTION_MEMBERS)
     const now = Date.now()
@@ -1243,6 +1303,7 @@ export class LibraryStore {
           : description.trim().slice(0, MAX_COLLECTION_NAME_LENGTH * 3),
       bookIds: members,
       rule,
+      parentId: parent?.id ?? null,
       createdAt: now,
       updatedAt: now,
     }
@@ -1256,7 +1317,13 @@ export class LibraryStore {
 
   updateCollection(
     collectionId: string,
-    patch: { name?: string; description?: string | null; bookIds?: string[]; rule?: CollectionRule | null },
+    patch: {
+      name?: string
+      description?: string | null
+      bookIds?: string[]
+      rule?: CollectionRule | null
+      parentId?: string | null
+    },
   ): Collection | null {
     const index = this.state.collections.findIndex((item) => item.id === collectionId)
     const existing = this.state.collections[index]
@@ -1280,6 +1347,20 @@ export class LibraryStore {
     if (patch.rule !== undefined) {
       updated.rule = patch.rule
     }
+    if (patch.parentId !== undefined) {
+      const nextParent = patch.parentId
+      if (nextParent !== null) {
+        // 不能挂到自己 / 自己的后代下（成环），也不能超过层级上限
+        if (nextParent === collectionId) return null
+        if (this.collectionDescendantIds(collectionId).has(nextParent)) return null
+        if (this.state.collections.find((item) => item.id === nextParent) === undefined) return null
+        // 新深度 = 父深度 + 1； deepest 节点 = 父深度 + 自身子树高度，不能**超过**层级上限
+        if (this.collectionDepthOf(nextParent) + this.collectionHeightOf(collectionId) > MAX_COLLECTION_DEPTH) {
+          return null
+        }
+      }
+      updated.parentId = nextParent
+    }
     updated.updatedAt = Date.now()
 
     this.state.collections[index] = updated
@@ -1289,10 +1370,58 @@ export class LibraryStore {
     return { ...updated, bookIds: this.freshMembersFor(updated) }
   }
 
+  /** 合集自身的深度：顶级 = 1。 */
+  private collectionDepthOf(collectionId: string): number {
+    const byId = new Map(this.state.collections.map((item) => [item.id, item] as const))
+    let depth = 0
+    let current = byId.get(collectionId)
+    const guard = new Set<string>()
+    while (current !== undefined && !guard.has(current.id)) {
+      guard.add(current.id)
+      depth += 1
+      current = current.parentId === null ? undefined : byId.get(current.parentId)
+    }
+    return depth
+  }
+
+  /** 以某合集为根的子树高度：叶子 = 1。 */
+  private collectionHeightOf(collectionId: string): number {
+    const children = this.state.collections.filter((item) => item.parentId === collectionId)
+    if (children.length === 0) return 1
+    return 1 + Math.max(...children.map((child) => this.collectionHeightOf(child.id)))
+  }
+
+  /** 某合集的全部后代 id（不含自己）。 */
+  collectionDescendantIds(collectionId: string): Set<string> {
+    const out = new Set<string>()
+    const queue = [collectionId]
+    while (queue.length > 0) {
+      const current = queue.pop() as string
+      for (const item of this.state.collections) {
+        if (item.parentId === current && !out.has(item.id)) {
+          out.add(item.id)
+          queue.push(item.id)
+        }
+      }
+    }
+    out.delete(collectionId)
+    return out
+  }
+
+  /**
+   * 删合集。子合集**提升到被删合集的父级**，不跟着消失 ——
+   * 与删标签的口径一致：用户删的是一个抽屉，不是抽屉里的东西。
+   */
   deleteCollection(collectionId: string): boolean {
-    const before = this.state.collections.length
-    this.state.collections = this.state.collections.filter((item) => item.id !== collectionId)
-    if (this.state.collections.length === before) return false
+    const target = this.state.collections.find((item) => item.id === collectionId)
+    if (target === undefined) return false
+    this.state.collections = this.state.collections
+      .filter((item) => item.id !== collectionId)
+      .map((item) =>
+        item.parentId === collectionId
+          ? { ...item, parentId: target.parentId, updatedAt: Date.now() }
+          : item,
+      )
     this.scheduleSave()
     return true
   }

@@ -7,10 +7,28 @@
  */
 
 import type { StateCreator } from 'zustand'
-import type { Collection, CollectionRule, TagNode } from '@reader/core'
+import type { BookFormat, Collection, CollectionRule, TagNode } from '@reader/core'
 import type { AppState } from '../appStore'
 import type { PanelMode } from '../types'
 import { errorText } from '../types'
+
+/** 书架「格式」筛选的可选项；与 HomuraReader 的格式筛选对齐（文件夹并入漫画，不单独列） */
+export const SHELF_FORMAT_FILTERS: ReadonlyArray<{ key: BookFormat; label: string }> = [
+  { key: 'epub', label: 'EPUB' },
+  { key: 'zip', label: 'ZIP' },
+  { key: 'cbz', label: 'CBZ' },
+  { key: 'pdf', label: 'PDF' },
+  { key: 'mobi', label: 'MOBI' },
+  { key: 'txt', label: 'TXT' },
+  { key: 'folder', label: '图片目录' }
+]
+
+/** 格式筛选是否命中一本书（mobi 系列归为一类；azw3 也算 MOBI）。 */
+export function matchesFormatFilter(book: { format: BookFormat }, filter: BookFormat | null): boolean {
+  if (filter === null) return true
+  if (filter === 'mobi') return book.format === 'mobi' || book.format === 'azw3'
+  return book.format === filter
+}
 
 export interface OrganizationSlice {
   /** 多级标签树 */
@@ -21,10 +39,16 @@ export interface OrganizationSlice {
   panel: PanelMode
   /** 标签筛选：null = 不过滤；否则是工具栏胶囊的 id（`tag:<id>` 或 `flat:<name>`） */
   activeTag: string | null
+  /** 只看收藏；与类型 / 格式 / 标签筛选正交，可叠加 */
+  onlyFavorites: boolean
+  /** 格式筛选；null = 全部格式 */
+  formatFilter: BookFormat | null
   /** 打开 / 关闭右侧管理面板 */
   setPanel(panel: PanelMode): void
   /** 设置标签筛选；null = 清除 */
   setActiveTag(tagId: string | null): void
+  setOnlyFavorites(enabled: boolean): void
+  setFormatFilter(format: BookFormat | null): void
   refreshTags(): Promise<void>
   createTag(name: string, parentId: string | null): Promise<TagNode | null>
   renameTag(tagId: string, name: string, parentId?: string | null): Promise<void>
@@ -34,7 +58,8 @@ export interface OrganizationSlice {
     name: string,
     bookIds: string[],
     rule?: CollectionRule | null,
-    description?: string | null
+    description?: string | null,
+    parentId?: string | null
   ): Promise<Collection | null>
   updateCollection(
     collectionId: string,
@@ -43,6 +68,7 @@ export interface OrganizationSlice {
       description?: string | null
       bookIds?: string[]
       rule?: CollectionRule | null
+      parentId?: string | null
     }
   ): Promise<void>
   deleteCollection(collectionId: string): Promise<void>
@@ -53,6 +79,8 @@ export const createOrganizationSlice: StateCreator<AppState, [], [], Organizatio
   collections: [],
   panel: 'none',
   activeTag: null,
+  onlyFavorites: false,
+  formatFilter: null,
 
   setPanel(panel) {
     set({ panel })
@@ -60,6 +88,14 @@ export const createOrganizationSlice: StateCreator<AppState, [], [], Organizatio
 
   setActiveTag(tagId) {
     set({ activeTag: tagId })
+  },
+
+  setOnlyFavorites(enabled) {
+    set({ onlyFavorites: enabled })
+  },
+
+  setFormatFilter(format) {
+    set({ formatFilter: format })
   },
 
   async refreshTags() {
@@ -118,11 +154,14 @@ export const createOrganizationSlice: StateCreator<AppState, [], [], Organizatio
     }
   },
 
-  async createCollection(name, bookIds, rule, description) {
+  async createCollection(name, bookIds, rule, description, parentId) {
     try {
-      const collection = await window.reader.collections.create(name, bookIds, rule, description)
+      const collection = await window.reader.collections.create(name, bookIds, rule, description, parentId)
       if (collection === null) {
-        get().pushToast('合集建不了：名字不能为空', 'error')
+        get().pushToast(
+          parentId ? '子合集建不了：名字为空、父合集不存在或层级太深' : '合集建不了：名字不能为空',
+          'error'
+        )
         return null
       }
       await get().refreshCollections()
@@ -138,7 +177,10 @@ export const createOrganizationSlice: StateCreator<AppState, [], [], Organizatio
     try {
       const updated = await window.reader.collections.update(collectionId, patch)
       if (updated === null) {
-        get().pushToast('合集不存在', 'error')
+        get().pushToast(
+          patch.parentId !== undefined ? '无法移动：会造成循环或超过层级上限' : '合集不存在',
+          'error'
+        )
         return
       }
       await get().refreshCollections()

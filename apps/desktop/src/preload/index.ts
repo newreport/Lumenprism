@@ -145,6 +145,12 @@ const api: ReaderApi = {
     moveBooks(bookIds: string[], destRelPath: string) {
       return ipcRenderer.invoke(IPC.libraryMoveBooks, bookIds, destRelPath)
     },
+    setFavorite(bookId: string, favorite: boolean) {
+      return ipcRenderer.invoke(IPC.librarySetFavorite, bookId, favorite)
+    },
+    setFavorites(bookIds: string[], favorite: boolean) {
+      return ipcRenderer.invoke(IPC.librarySetFavorites, bookIds, favorite)
+    },
     onScanProgress(listener: (progress: ScanProgress) => void): () => void {
       const handler = (_event: IpcRendererEvent, progress: ScanProgress): void => {
         listener(progress)
@@ -180,11 +186,17 @@ const api: ReaderApi = {
       name: string,
       bookIds: string[],
       rule?: CollectionRule | null,
-      description?: string | null
+      description?: string | null,
+      parentId?: string | null
     ): Promise<Collection | null> {
-      return ipcRenderer.invoke(IPC.collectionsCreate, name, bookIds, rule ?? null, description ?? null) as Promise<
-        Collection | null
-      >
+      return ipcRenderer.invoke(
+        IPC.collectionsCreate,
+        name,
+        bookIds,
+        rule ?? null,
+        description ?? null,
+        parentId ?? null
+      ) as Promise<Collection | null>
     },
     update(
       collectionId: string,
@@ -193,6 +205,7 @@ const api: ReaderApi = {
         description?: string | null
         bookIds?: string[]
         rule?: CollectionRule | null
+        parentId?: string | null
       }
     ): Promise<Collection | null> {
       return ipcRenderer.invoke(IPC.collectionsUpdate, collectionId, patch) as Promise<Collection | null>
@@ -256,6 +269,12 @@ const api: ReaderApi = {
     },
     save(bookId: string, data: Uint8Array, mediaType: string): Promise<void> {
       return ipcRenderer.invoke(IPC.coverSave, bookId, data, mediaType) as Promise<void>
+    },
+    pickCustom(bookId: string) {
+      return ipcRenderer.invoke(IPC.coverPickCustom, bookId)
+    },
+    resetCustom(bookId: string) {
+      return ipcRenderer.invoke(IPC.coverResetCustom, bookId)
     },
   },
 

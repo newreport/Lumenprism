@@ -84,6 +84,8 @@ export const IPC = {
   libraryRenameBook: 'library:rename-book',
   libraryMoveBook: 'library:move-book',
   libraryMoveBooks: 'library:move-books',
+  librarySetFavorite: 'library:set-favorite',
+  librarySetFavorites: 'library:set-favorites',
 
   tagsList: 'tags:list',
   tagsCreate: 'tags:create',
@@ -108,6 +110,10 @@ export const IPC = {
   coverUrl: 'cover:url',
   coverEnsure: 'cover:ensure',
   coverSave: 'cover:save',
+  /** 弹系统图片选择器设为自定义封面；用户取消返回 null */
+  coverPickCustom: 'cover:pick-custom',
+  /** 恢复原封面（删自定义文件，不碰挂载源） */
+  coverResetCustom: 'cover:reset-custom',
 
   novelOpen: 'novel:open',
   novelChapter: 'novel:chapter',
@@ -339,6 +345,10 @@ export interface ReaderApi {
     moveBook(bookId: string, destRelPath: string): Promise<BookItem | null>
     /** 批量移动：只允许同一挂载源，跨源在动手前就拒绝 */
     moveBooks(bookIds: string[], destRelPath: string): Promise<BatchMoveResult>
+    /** 收藏 / 取消收藏；返回更新后的书 */
+    setFavorite(bookId: string, favorite: boolean): Promise<BookItem | null>
+    /** 批量收藏 / 取消收藏；返回实际变更的书 */
+    setFavorites(bookIds: string[], favorite: boolean): Promise<BookItem[]>
     onScanProgress(listener: (progress: ScanProgress) => void): () => void
   }
   tags: {
@@ -355,12 +365,13 @@ export interface ReaderApi {
   }
   collections: {
     list(): Promise<Collection[]>
-    /** 建合集；bookIds 可跨源、可混搭漫画与小说 */
+    /** 建合集；bookIds 可跨源、可混搭漫画与小说；parentId 为 null 建顶级 */
     create(
       name: string,
       bookIds: string[],
       rule?: CollectionRule | null,
-      description?: string | null
+      description?: string | null,
+      parentId?: string | null
     ): Promise<Collection | null>
     update(
       collectionId: string,
@@ -369,6 +380,8 @@ export interface ReaderApi {
         description?: string | null
         bookIds?: string[]
         rule?: CollectionRule | null
+        /** 改层级；null = 提到顶级。成环 / 超深时返回 null */
+        parentId?: string | null
       }
     ): Promise<Collection | null>
     remove(collectionId: string): Promise<boolean>
@@ -405,6 +418,10 @@ export interface ReaderApi {
     ensure(bookId: string): Promise<boolean>
     /** 渲染进程渲染出的封面（PDF 首页）回存，主进程统一转成缩略图 */
     save(bookId: string, data: Uint8Array, mediaType: string): Promise<void>
+    /** 选一张本地图片当封面；用户取消返回 null */
+    pickCustom(bookId: string): Promise<BookItem | null>
+    /** 恢复原封面；返回更新后的书 */
+    resetCustom(bookId: string): Promise<BookItem | null>
   }
   data: {
     info(): Promise<DataLocationInfo>

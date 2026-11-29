@@ -586,6 +586,9 @@ export class Scanner {
             metaOverride?.seriesIndex ?? parsedSeriesIndex ?? existing?.seriesIndex ?? null,
           pageCount: null,
           coverPath: null,
+          // 用户数据：扫描器不知道它们，从既有记录保住
+          coverCustom: existing?.coverCustom ?? null,
+          favorite: existing?.favorite ?? false,
           addedAt: existing?.addedAt ?? Date.now(),
           progress: existing?.progress ?? null,
         }
@@ -678,6 +681,9 @@ export class Scanner {
           metaOverride?.seriesIndex ?? parsedSeriesIndex ?? existing?.seriesIndex ?? null,
         pageCount,
         coverPath: reusedCover,
+        // 用户数据：扫描器不知道它们，从既有记录保住
+        coverCustom: existing?.coverCustom ?? null,
+        favorite: existing?.favorite ?? false,
         addedAt: existing?.addedAt ?? Date.now(),
         progress: existing?.progress ?? null,
       }

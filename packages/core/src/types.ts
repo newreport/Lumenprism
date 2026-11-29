@@ -103,6 +103,13 @@ export interface Collection {
   bookIds: string[]
   /** 自动合集规则；手动合集为 null */
   rule: CollectionRule | null
+  /**
+   * 父合集 id；顶级为 null。
+   *
+   * 合集与标签一样可以多级嵌套（对标 HomuraReader 的「子书库」）：
+   * 删父合集时子合集**提升到被删合集的父级**，不跟着一起消失。
+   */
+  parentId: string | null
   createdAt: number
   updatedAt: number
 }
@@ -254,6 +261,18 @@ export interface BookItem {
   pageCount: number | null
   /** 首图缓存的本地绝对路径；null 表示尚未抽取 */
   coverPath: string | null
+  /**
+   * 自定义封面的设置时间（epoch ms）；undefined / null = 用原封面。
+   *
+   * 用户选一张本地图片当封面时写入；文件落在 `<coversDir>/<id>.custom.<ext>`，
+   * `lpcover://` 协议**优先**返回它。恢复原封面只需删掉那个文件并清掉本字段 ——
+   * 不碰挂载源、不重新解包，离线也能瞬间还原。
+   *
+   * 兼作渲染层 URL 的缓存穿透参数：同一个 `<img src>` 换了文件 Chromium 不会重拉。
+   */
+  coverCustom?: number | null
+  /** 用户收藏；扫描器永远不写这个字段，重扫必须保住。undefined = 未收藏（老数据）。 */
+  favorite?: boolean
   /**
    * 封面的宽高比（宽 / 高，REQ-18）。
    *

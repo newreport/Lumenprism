@@ -248,7 +248,9 @@ function registerCoverProtocol(coversDir: string, remoteDir: string): void {
       // 只允许安全字符：彻底堵死 ../ 目录穿越
       if (!/^[A-Za-z0-9_-]{1,64}$/.test(bookId)) return new Response('Bad Request', { status: 400 })
 
+      // 自定义封面 `<id>.custom.<ext>` 优先于原封面；找不到再回落到本地 / 远程缓存
       let file =
+        (await findCoverFile(coversDir, `${bookId}.custom`)) ??
         (await findCoverFile(coversDir, bookId)) ??
         (await findCoverFile(remoteDir, bookId))
       if (file === null) return new Response('Not Found', { status: 404 })

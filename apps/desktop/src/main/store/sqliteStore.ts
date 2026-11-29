@@ -87,6 +87,9 @@ interface BookRow {
   cover_path: string | null
   cover_aspect: number | null
   added_at: number
+  /** 后加列（ensureColumn）：老库 ALTER 后才有 */
+  favorite: number
+  cover_custom: number | null
 }
 
 interface ProgressRow {
@@ -115,6 +118,20 @@ function parseJson<T>(text: string, fallback: T): T {
   } catch {
     return fallback
   }
+}
+
+/**
+ * 给已存在的表补列（幂等）。
+ *
+ * `CREATE TABLE IF NOT EXISTS` 对老库不会加新列，所以新增字段一律走这里：
+ * 先查 `PRAGMA table_info`，缺了才 `ALTER TABLE ... ADD COLUMN`。
+ * SQLite 的 ADD COLUMN 不能带非恒定默认值，所以新列一律 `NULL` 或常量 DEFAULT，
+ * 读出来后在映射层兜底。
+ */
+function ensureColumn(db: Database.Database, table: string, column: string, ddl: string): void {
+  const rows = db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>
+  if (rows.some((row) => row.name === column)) return
+  db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${ddl}`)
 }
 
 export class AppSqlite {
@@ -229,6 +246,10 @@ export class AppSqlite {
         updated_at INTEGER NOT NULL
       );
     `)
+    // ── 老库补列（新库由上面的 CREATE 建出来时还没有这几列，这里统一补）──
+    ensureColumn(this.db, 'books', 'favorite', 'INTEGER NOT NULL DEFAULT 0')
+    ensureColumn(this.db, 'books', 'cover_custom', 'INTEGER')
+    ensureColumn(this.db, 'collections', 'parent_id', 'TEXT')
   }
 
   hasLibrary(): boolean {
@@ -285,6 +306,8 @@ export class AppSqlite {
         coverPath:
           row.cover_path === null ? null : toRuntimeCover(this.coverBaseDir, row.cover_path),
         coverAspect: row.cover_aspect,
+        coverCustom: row.cover_custom ?? null,
+        favorite: row.favorite === 1,
         addedAt: row.added_at,
         progress:
           sidecar === undefined
@@ -331,6 +354,7 @@ export class AppSqlite {
       rule_json: string | null
       created_at: number
       updated_at: number
+      parent_id: string | null
     }>
     const memberRows = this.db
       .prepare('SELECT * FROM collection_books ORDER BY collection_id, ord')
@@ -347,6 +371,7 @@ export class AppSqlite {
       description: row.description,
       bookIds: members.get(row.id) ?? [],
       rule: row.rule_json === null ? null : parseJson<Collection['rule']>(row.rule_json, null),
+      parentId: row.parent_id ?? null,
       createdAt: row.created_at,
       updatedAt: row.updated_at
     }))
@@ -402,8 +427,8 @@ export class AppSqlite {
           id, source_id, uri, rel_path, title, format, kind, confidence, needs_confirm,
           evidence_json, overridden, auto_kind, size_bytes, mtime, group_path,
           tags_json, tag_ids_json, author, series, status, folder_name_parsed,
-          series_index, page_count, cover_path, cover_aspect, added_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          series_index, page_count, cover_path, cover_aspect, added_at, favorite, cover_custom
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
       for (const book of state.books) {
         insertBook.run(
@@ -432,7 +457,9 @@ export class AppSqlite {
           book.pageCount,
           book.coverPath === null ? null : toStoredCover(this.coverBaseDir, book.coverPath),
           book.coverAspect ?? null,
-          book.addedAt
+          book.addedAt,
+          book.favorite === true ? 1 : 0,
+          book.coverCustom ?? null
         )
       }
 
@@ -473,8 +500,8 @@ export class AppSqlite {
       }
 
       const insertCollection = this.db.prepare(
-        `INSERT INTO collections (id, name, description, rule_json, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?)`
+        `INSERT INTO collections (id, name, description, rule_json, created_at, updated_at, parent_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`
       )
       const insertMember = this.db.prepare(
         'INSERT INTO collection_books (collection_id, book_id, ord) VALUES (?, ?, ?)'
@@ -486,7 +513,8 @@ export class AppSqlite {
           collection.description,
           collection.rule === null ? null : JSON.stringify(collection.rule),
           collection.createdAt,
-          collection.updatedAt
+          collection.updatedAt,
+          collection.parentId ?? null
         )
         collection.bookIds.forEach((bookId, index) => {
           insertMember.run(collection.id, bookId, index)

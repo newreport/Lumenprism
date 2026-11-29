@@ -154,13 +154,87 @@ export class CoverService {
       console.warn('[cover] 非法的 bookId：', bookId)
       return null
     }
+    return this.ingestAs(bookId, bytes, sourceName)
+  }
+
+  /**
+   * 自定义封面：用户选的本地图片，落成 `<bookId>.custom.<ext>`。
+   *
+   * 与原封面 `<bookId>.<ext>` **并存**：`lpcover://` 优先返回自定义那份，
+   * 恢复原封面只需 `clearCustom` —— 不碰挂载源、不重新解包，离线也瞬间还原。
+   */
+  async setCustom(bookId: string, bytes: Uint8Array, sourceName: string): Promise<string | null> {
+    if (!BOOK_ID_PATTERN.test(bookId)) return null
+    const saved = await this.ingestAs(`${bookId}.custom`, bytes, sourceName)
+    if (saved !== null) await this.clearDisplayCache(bookId)
+    return saved
+  }
+
+  /** 自定义封面文件路径；没有返回 null。 */
+  async customPathOf(bookId: string): Promise<string | null> {
+    if (!BOOK_ID_PATTERN.test(bookId)) return null
+    const names = await this.names()
+    for (const extension of COVER_EXTENSIONS) {
+      const fileName = `${bookId}.custom.${extension}`
+      if (names.has(fileName)) {
+        const full = path.join(this.coversDir, fileName)
+        try {
+          const stats = await fsp.stat(full)
+          if (stats.isFile() && stats.size > 0) return full
+        } catch {
+          // 继续试下一个扩展名
+        }
+      }
+    }
+    return null
+  }
+
+  /** 删自定义封面（恢复原封面）；顺带清显示档缓存，否则书架还显示旧图。 */
+  async clearCustom(bookId: string): Promise<void> {
+    if (!BOOK_ID_PATTERN.test(bookId)) return
+    this.aspectCache.delete(bookId)
+    this.statsCache = null
+    await Promise.all(
+      COVER_EXTENSIONS.map((extension) => {
+        const fileName = `${bookId}.custom.${extension}`
+        this.index?.delete(fileName)
+        return fsp.unlink(path.join(this.coversDir, fileName)).catch(() => undefined)
+      }),
+    )
+    await this.clearDisplayCache(bookId)
+  }
+
+  /**
+   * 清掉某本书的「显示档」缓存（`<coversDir>/.display/<bookId>_<w>_<kb>.jpg`）。
+   * 换封面后必须调：显示档按 bookId 命名，不清会一直吐旧缩略图。
+   */
+  async clearDisplayCache(bookId: string): Promise<void> {
+    if (!BOOK_ID_PATTERN.test(bookId)) return
+    const dir = path.join(this.coversDir, '.display')
+    let entries: string[]
+    try {
+      entries = await fsp.readdir(dir)
+    } catch {
+      return
+    }
+    const prefix = `${bookId}_`
+    await Promise.all(
+      entries
+        .filter((name) => name.startsWith(prefix))
+        .map((name) => fsp.unlink(path.join(dir, name)).catch(() => undefined)),
+    )
+  }
+
+  /** 真正的落盘：`stem` 是文件名主干（`<id>` 或 `<id>.custom`）。 */
+  private async ingestAs(stem: string, bytes: Uint8Array, sourceName: string): Promise<string | null> {
+    const bookId = stem.split('.')[0] ?? stem
     if (bytes.length === 0 || bytes.length > MAX_INPUT_BYTES) return null
 
     await fsp.mkdir(this.coversDir, { recursive: true })
 
     const converted = this.toThumbnail(bytes)
     if (converted !== null) {
-      const saved = await this.writeCover(bookId, converted.bytes, 'jpg')
+      const saved = await this.writeCover(stem, converted.bytes, 'jpg')
       if (saved !== null && converted.aspect !== null) this.aspectCache.set(bookId, converted.aspect)
       return saved
     }
@@ -171,7 +245,7 @@ export class CoverService {
     if (this.transcode !== null && mime.length > 0) {
       const transcoded = await this.transcode(bytes, mime)
       if (transcoded !== null) {
-        const saved = await this.writeCover(bookId, transcoded, 'jpg')
+        const saved = await this.writeCover(stem, transcoded, 'jpg')
         if (saved !== null) {
           // 转码结果同样能算宽高比（REQ-18）；算不出就留 null，界面回退 2:3
           const aspect = this.aspectOfBytes(transcoded)
@@ -190,7 +264,7 @@ export class CoverService {
       }
       extension = 'jpg'
     }
-    return this.writeCover(bookId, bytes, extension)
+    return this.writeCover(stem, bytes, extension)
   }
 
   /** 书架懒加载入口：缺封面才抽；返回最终是否有封面。 */
@@ -228,9 +302,14 @@ export class CoverService {
     await Promise.all(
       COVER_EXTENSIONS.map((extension) => {
         this.index?.delete(`${bookId}.${extension}`)
-        return fsp.unlink(path.join(this.coversDir, `${bookId}.${extension}`)).catch(() => undefined)
+        this.index?.delete(`${bookId}.custom.${extension}`)
+        return Promise.all([
+          fsp.unlink(path.join(this.coversDir, `${bookId}.${extension}`)).catch(() => undefined),
+          fsp.unlink(path.join(this.coversDir, `${bookId}.custom.${extension}`)).catch(() => undefined),
+        ])
       }),
     )
+    await this.clearDisplayCache(bookId)
   }
 
   /**
@@ -247,7 +326,8 @@ export class CoverService {
   async aspectOf(bookId: string): Promise<number | null> {
     const cached = this.aspectCache.get(bookId)
     if (cached !== undefined) return cached
-    const filePath = await this.pathOf(bookId)
+    // 自定义封面优先：用户换了封面，卡片高度要按新图算
+    const filePath = (await this.customPathOf(bookId)) ?? (await this.pathOf(bookId))
     if (filePath === null) return null
     try {
       const buffer = await fsp.readFile(filePath)
