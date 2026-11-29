@@ -5,7 +5,7 @@
 
 ## 1. 这是什么
 
-Windows 优先的本地漫画 / 电子书阅读器（Electron 33 + React 18 + TypeScript）。三端策略是「纯内核 + 多宿主」：
+Windows 优先的本地漫画 / 电子书阅读器（Electron 39 + React 18 + TypeScript）。三端策略是「纯内核 + 多宿主」：
 `packages/core` 不碰 DOM / Node / Electron，桌面宿主与将来的移动宿主各自实现壳。
 
 - 工作区：npm workspaces（`packages/*` + `apps/*`），包名 `@reader/core` / `@lumenprism/desktop`

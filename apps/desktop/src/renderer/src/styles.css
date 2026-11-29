@@ -45,6 +45,40 @@ body,
   height: 100%;
 }
 
+/* ── 连续曲线圆角（Apple superellipse）──────────────────────────────────────
+   苹果的圆角不是「四段圆弧」，而是曲率连续变化的超椭圆（squircle）。
+   原生实现是 `corner-shape: squircle`（Chromium ≥139 / Electron ≥38），
+   只改形状、不动 `border` 与 `box-shadow` 的绘制 —— 用 `clip-path` 近似会
+   把卡片外阴影一起裁掉，所以不能那么做。
+
+   这里是全局默认：凡是有圆角的元素都走连续曲线，样式表里不用一处一处改，
+   新加的卡片天然继承同一套观感。旧内核（Electron 33 / Chromium 130）不支持
+   这个属性，`@supports` 直接整块跳过，退化为原来的正圆弧角，不会碎版。
+
+   两个例外保持正圆（`corner-shape: round`）：
+   - `.rounded-full`：胶囊与圆形头像/开关。苹果的胶囊本身就是半圆端，
+     不存在「连续曲线胶囊」这种东西，改成超椭圆会变成两端发方的怪形状。
+   - `[data-lp-corner='round']`：给个别必须正圆的元素留的手动开关。 */
+@supports (corner-shape: squircle) {
+  *,
+  *::before,
+  *::after {
+    corner-shape: squircle;
+  }
+
+  .rounded-full,
+  [data-lp-corner='round'] {
+    corner-shape: round;
+  }
+
+  /* 滚动条与滑杆都是「细长胶囊 + 极短半径」，按超椭圆画会歪，固定正圆 */
+  ::-webkit-scrollbar-thumb,
+  .lp-range::-webkit-slider-thumb,
+  .lp-range::-webkit-slider-runnable-track {
+    corner-shape: round;
+  }
+}
+
 body {
   margin: 0;
   overflow: hidden;

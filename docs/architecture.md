@@ -70,12 +70,15 @@
 | `store/appStore.ts` | zustand 单一 store：书库、会话、偏好、标签、合集、增强镜像、toast |
 | `components/` | 书架网格 / 列表 / 目录卡、右键菜单、各类对话框、设置分区 |
 | `reader/ReaderView.tsx` | 阅读器外壳：顶栏、进度、目录抽屉、自动阅读、跨本连读；按格式分派给子阅读器 |
-| `reader/NovelReader.tsx` | 小说：连续滚动 + 按页翻页、章缓存窗口、排版、TTS |
-| `reader/ComicScrollReader.tsx` | 漫画纵向连续（`ttb`，唯一支持自动阅读的形态） |
-| `reader/ComicPagerReader.tsx` | 漫画横向翻页（`ltr` / `rtl`，含双页与仿真卷页） |
+| `reader/novel/NovelReader.tsx` | 小说引擎：连续滚动 + 按页翻页、章缓存窗口、自动阅读、边缘判定、TTS 接线 |
+| `reader/novel/NovelReaderChrome.tsx` | 小说纯视图：顶栏、翻页浮条、Aa 设置面板、右键朗读菜单（状态全部靠 props 传入） |
+| `reader/novel/NovelChapter.tsx` / `NovelToc.tsx` | 章节正文渲染、目录抽屉 |
+| `reader/novel/novelTheme.ts` / `useNovelTts.ts` | 主题 token 与排版选项、朗读控制器 |
+| `reader/comic/ComicScrollReader.tsx` | 漫画纵向连续（`ttb`，唯一支持自动阅读的形态） |
+| `reader/comic/ComicPagerReader.tsx` | 漫画横向翻页（`ltr` / `rtl`，含双页与仿真卷页） |
 | `reader/PdfReader.tsx` | PDF 按页渲染 |
-| `reader/comicPageSource.ts` | 页 URL 解码、缓存世代、增强结果接入 |
-| `reader/autoRead.tsx` / `useContinuousReading.tsx` / `useNovelTts.ts` | 自动阅读、连读边界提示、朗读 |
+| `reader/comic/comicPageSource.ts` | 页 URL 解码、缓存世代、增强结果接入 |
+| `reader/shared/autoRead.tsx` / `useContinuousReading.tsx` / `pageTurnFx.ts` | 自动阅读、连读边界提示、翻页动画实现 |
 | `lib/` | 纯前端小工具：格式化、分组折叠、标签树、视图尺寸、封面展示、远程表单 |
 | `shared/`（`apps/desktop/src/shared`） | `ipc.ts` 通道契约、`i18n/` 文案、`pluginApi/` 插件面向 UI 的类型 |
 
@@ -134,7 +137,7 @@ JSON 快照（`library.json` / `progress.json` / `settings.json`）现在只在�
 
 ## 7. 已知技术债（按优先级）
 
-1. `renderer/reader/NovelReader.tsx`（≈2.4k 行）：滚动、分页、排版、TTS、目录全在一个组件里，拆成 hook + 子视图是下一步。
+1. `renderer/reader/novel/NovelReader.tsx`（≈2.0k 行）：视图层（顶栏 / 设置面板 / 翻页条 / 朗读菜单）已抽到 `NovelReaderChrome.tsx`，剩下的滚动、分页、接章、边缘判定、TTS 接线仍在同一组件里，下一步按 hook 拆。
 2. `store/appStore.ts`（≈1.4k 行）：书库、偏好、增强、toast 混在一个 store，可按 slice 拆。
 3. `main/ipc.ts`（≈1.1k 行）：handler 全在一个函数里，可按域拆文件（受远程冻结影响，暂不动 `sources` 段）。
 4. 封面第一页缓存的预热逻辑寄生在 `ipc.ts` 内，适合下沉为独立服务。

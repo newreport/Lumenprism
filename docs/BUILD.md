@@ -63,9 +63,11 @@ Windows 上更省事的方式是双击仓库根的 `打包.bat`（等价于 `npm
   隐性故障，代价远大于这 0.86 MiB。
 - renderer 侧 pdfjs 的 worker 是构建产物（`out/renderer/assets/pdf.worker.*.mjs`），
   被 `out/**/*` 覆盖，无需 `asarUnpack`。
-- `devDependencies.electron` 写的是**精确版本**（`33.4.11`，不是 `^33.0.2`）：
+- `devDependencies.electron` 写的是**精确版本**（`39.8.10`，不是 `^39.8.10`）：
   electron-builder 需要下载「某个具体版本」的平台二进制，拿范围号无法解析，会直接报
   `Electron version "^33.0.2" is a range, not a fixed version`。升级 electron 时记得同步改这里。
+  39.8.10 对应 Chromium 142 —— 界面里的苹果连续曲线圆角（`corner-shape: squircle`）依赖
+  Chromium ≥139，降到 38 以下会静默退回正圆弧角（`@supports` 整块跳过，不碎版）。
 - `electronFuses` 关掉了三个二进制级后门：
   - `runAsNode: false` —— **`ELECTRON_RUN_AS_NODE` 是存在性检查**，只要它在环境里存在
     （哪怕是空字符串），Electron 就以纯 Node 模式启动：不显示窗口、进程秒退、退出码 0、

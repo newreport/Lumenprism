@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { AnimatePresence, motion } from 'framer-motion'
 import {
   AUTO_READ_MIN_INTERVAL_MS,
   clampNovelFontSize,
@@ -7,7 +6,6 @@ import {
   trackAutoReadStall,
   NOVEL_FONT_MAX,
   NOVEL_FONT_MIN,
-  PAGE_TURN_ANIMATIONS,
   type PageTurnAnimation,
   type AutoReadAdvanceResult,
   type AutoReadStallState
@@ -16,11 +14,12 @@ import type { BookItem, NovelDirection } from '@reader/core'
 import type { NovelChapterResult, NovelOpenResult } from '../../../../shared/ipc'
 import { useAppStore } from '@/store/appStore'
 import { cn } from '@/lib/cn'
-import { BookIcon, ChevronLeftIcon, ChevronRightIcon, InfoIcon } from '@/components/icons'
+import { ChevronLeftIcon, ChevronRightIcon, InfoIcon } from '@/components/icons'
 import { NovelChapterBody } from './NovelChapter'
 import { NovelTocDrawer } from './NovelToc'
+import { NovelPagedBar, NovelSettingsPanel, NovelTopBar, NovelTtsMenu } from './NovelReaderChrome'
 import { readableError } from '../shared/hooks'
-import { AutoReadControl, useAutoRead } from '../shared/autoRead'
+import { useAutoRead } from '../shared/autoRead'
 import { useNovelTts } from './useNovelTts'
 import { playSimulatedTurn } from '../shared/pageTurnFx'
 import {
@@ -36,11 +35,7 @@ import {
 } from '../shared/preferences'
 import { EdgeHintBar, useContinuousReading } from '../shared/useContinuousReading'
 import {
-  NOVEL_ALIGN_OPTIONS,
-  NOVEL_DIRECTION_OPTIONS,
-  NOVEL_FONT_SIZES,
   NOVEL_TOKENS,
-  NOVEL_VERTICAL_OPTIONS,
   novelChapterTitleStyle,
   novelDirectionStyle,
   type NovelTextAlign,
@@ -1884,141 +1879,32 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
       data-lp-novel-pages={pagedPages}
       style={{ background: tokens.bg, color: tokens.text }}
     >
-      <header
-        className="z-20 flex h-14 shrink-0 items-center gap-2 border-b px-3 backdrop-blur-xl"
-        style={{ background: tokens.panel, borderColor: tokens.line }}
-      >
-        <button
-          type="button"
-          onClick={exit}
-          className="flex h-8 shrink-0 items-center gap-1 rounded-full pl-2 pr-3 text-[12.5px] font-medium transition-colors"
-          style={{ background: tokens.control, color: tokens.text }}
-        >
-          <ChevronLeftIcon size={14} />
-          书架
-        </button>
-
-        <button
-          type="button"
-          data-testid="novel-toc-title"
-          aria-label="打开目录"
-          title="点击书名打开目录"
-          onClick={() => setTocOpen(true)}
-          disabled={totalChapters === 0}
-          className="min-w-0 flex-1 px-1 text-left transition-opacity hover:opacity-75 disabled:cursor-default disabled:hover:opacity-100"
-        >
-          <p className="flex min-w-0 items-center gap-1 text-[13px] font-medium" title={book.title}>
-            <BookIcon size={12} />
-            <span className="truncate">{book.title}</span>
-          </p>
-          <p className="mt-0.5 truncate text-[10.5px] tabular-nums" style={{ color: tokens.sub }}>
-            {totalChapters > 0
-              ? flow === 'paged'
-                ? `第 ${pagedPage + 1} / ${pagedPages} 页 · 第 ${currentIndex + 1} / ${totalChapters} 章`
-                : `第 ${currentIndex + 1} / ${totalChapters} 章 · ${percent}%`
-              : opening
-                ? '正在打开…'
-                : '没有章节'}
-          </p>
-        </button>
-
-        {/* 自动阅读入口贴着「阅读方式」左侧，用户不必再进文字设置二级菜单 */}
-        <AutoReadControl
-          variant="bar"
-          tone={theme === 'dark' ? 'dark' : 'light'}
-          enabled={autoRead.enabled}
-          running={autoRead.running}
-          paused={autoRead.paused}
-          stopped={autoRead.stopped}
-          stopReason={autoRead.stopReason}
-          intervalMs={autoRead.intervalMs}
-          onToggle={autoRead.toggle}
-          onResume={autoRead.resume}
-          onIntervalChange={autoRead.changeInterval}
-        />
-
-        <div
-          data-testid="novel-flow"
-          className="flex h-8 shrink-0 items-center rounded-full p-0.5"
-          style={{ background: tokens.control }}
-          role="group"
-          aria-label="阅读方式"
-        >
-          {([
-            { key: 'scroll', label: '上下滚动' },
-            { key: 'paged', label: '左右翻页' }
-          ] as const).map((item) => (
-            <button
-              key={item.key}
-              type="button"
-              data-testid={`novel-flow-${item.key}`}
-              aria-pressed={flow === item.key}
-              onClick={() => applyFlow(item.key)}
-              className="h-7 rounded-full px-2.5 text-[11px] font-medium transition-colors"
-              style={{
-                background: flow === item.key ? tokens.bg : 'transparent',
-                color: flow === item.key ? tokens.text : tokens.sub
-              }}
-            >
-              {item.label}
-            </button>
-          ))}
-        </div>
-
-        <button
-          type="button"
-          aria-label="阅读设置"
-          aria-expanded={settingsOpen}
-          data-testid="novel-settings-toggle"
-          onClick={() => setSettingsOpen((value) => !value)}
-          className={cn(
-            'flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[14px] font-semibold transition-colors'
-          )}
-          style={{
-            background: settingsOpen ? tokens.controlHover : tokens.control,
-            color: tokens.text
-          }}
-        >
-          Aa
-        </button>
-      </header>
+      <NovelTopBar
+        tokens={tokens}
+        theme={theme}
+        bookTitle={book.title}
+        totalChapters={totalChapters}
+        currentIndex={currentIndex}
+        percent={percent}
+        flow={flow}
+        pagedPage={pagedPage}
+        pagedPages={pagedPages}
+        opening={opening}
+        autoRead={autoRead}
+        settingsOpen={settingsOpen}
+        onExit={exit}
+        onOpenToc={() => setTocOpen(true)}
+        onApplyFlow={applyFlow}
+        onToggleSettings={() => setSettingsOpen((value) => !value)}
+      />
 
       {ttsMenu !== null ? (
-        <>
-          <div
-            className="fixed inset-0 z-40"
-            onClick={() => setTtsMenu(null)}
-            onContextMenu={(event) => {
-              event.preventDefault()
-              setTtsMenu(null)
-            }}
-            aria-hidden
-          />
-          <div
-            data-testid="novel-tts-context"
-            className="fixed z-50 w-[208px] rounded-xl border p-1.5 shadow-lift backdrop-blur-xl"
-            style={{
-              left: Math.max(8, Math.min(ttsMenu.x, window.innerWidth - 224)),
-              top: Math.max(8, Math.min(ttsMenu.y, window.innerHeight - 96)),
-              background: tokens.panel,
-              borderColor: tokens.line,
-              color: tokens.text
-            }}
-          >
-            <button
-              type="button"
-              data-testid="novel-tts-start-here"
-              onClick={startTtsFromMenu}
-              className="flex h-9 w-full items-center rounded-lg px-2.5 text-left text-[12px] font-medium transition-colors hover:opacity-80"
-              style={{ background: tokens.control }}
-            >
-              从此处开始朗读
-            </button>
-            <p className="px-2.5 pt-1.5 text-[10px]" style={{ color: tokens.sub }}>
-              第 {ttsMenu.chapterIndex + 1} 章 · 第 {ttsMenu.blockIndex + 1} 段
-            </p>
-          </div>
-        </>
+        <NovelTtsMenu
+          tokens={tokens}
+          menu={ttsMenu}
+          onClose={() => setTtsMenu(null)}
+          onStartHere={startTtsFromMenu}
+        />
       ) : null}
 
       <div
@@ -2028,9 +1914,7 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
         onContextMenu={handleContextMenu}
         className={cn(
           'min-h-0 flex-1 overscroll-contain',
-          flow === 'paged'
-            ? 'overflow-x-auto overflow-y-hidden'
-            : 'overflow-y-auto',
+          flow === 'paged' ? 'overflow-x-auto overflow-y-hidden' : 'overflow-y-auto',
           theme === 'dark' && 'lp-dark-scroll'
         )}
         style={{ scrollbarColor: tokens.line, scrollBehavior: 'auto' }}
@@ -2070,461 +1954,45 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
       </div>
 
       {flow === 'paged' && !opening && !openError && chapters.length > 0 ? (
-        <div className="pointer-events-none absolute inset-x-0 bottom-4 z-20 flex justify-center">
-          <div
-            data-testid="novel-paged-bar"
-            className="pointer-events-auto flex h-11 items-center gap-1 rounded-2xl border px-1 shadow-lift backdrop-blur-2xl"
-            style={{ background: tokens.panel, borderColor: tokens.line }}
-          >
-            <button
-              type="button"
-              aria-label="上一页"
-              onClick={() => {
-                autoRead.notifyUserAction()
-                flipPage(-1)
-              }}
-              className="flex h-9 w-9 items-center justify-center rounded-xl transition-colors hover:opacity-80"
-              style={{ color: tokens.text }}
-            >
-              <ChevronLeftIcon size={16} />
-            </button>
-            <span
-              className="min-w-[92px] text-center text-[11px] tabular-nums"
-              style={{ color: tokens.sub }}
-            >
-              {pagedPage + 1} / {pagedPages} 页 · 第 {currentIndex + 1} 章
-            </span>
-            <button
-              type="button"
-              aria-label="下一页"
-              onClick={() => {
-                autoRead.notifyUserAction()
-                flipPage(1)
-              }}
-              className="flex h-9 w-9 items-center justify-center rounded-xl transition-colors hover:opacity-80"
-              style={{ color: tokens.text }}
-            >
-              <ChevronRightIcon size={16} />
-            </button>
-          </div>
-        </div>
+        <NovelPagedBar
+          tokens={tokens}
+          page={pagedPage}
+          pages={pagedPages}
+          chapterIndex={currentIndex}
+          onPrev={() => {
+            autoRead.notifyUserAction()
+            flipPage(-1)
+          }}
+          onNext={() => {
+            autoRead.notifyUserAction()
+            flipPage(1)
+          }}
+        />
       ) : null}
 
-      <AnimatePresence>
-        {settingsOpen ? (
-          <>
-            <div
-              className="absolute inset-0 z-30"
-              onClick={() => setSettingsOpen(false)}
-              aria-hidden
-            />
-            <motion.div
-              key="novel-settings"
-              initial={{ opacity: 0, y: -6 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -6 }}
-              transition={{ duration: 0.22, ease: EASE }}
-              data-testid="novel-settings-panel"
-              className="absolute right-3 top-[60px] z-40 w-[248px] rounded-xl2 border p-4 shadow-lift backdrop-blur-xl"
-              style={{ background: tokens.panel, borderColor: tokens.line, color: tokens.text }}
-            >
-              <div className="flex items-baseline justify-between">
-                <p
-                  className="text-[10.5px] font-semibold uppercase tracking-[0.12em]"
-                  style={{ color: tokens.sub }}
-                >
-                  字号
-                </p>
-                <span
-                  className="text-[10.5px] tabular-nums"
-                  data-testid="novel-font-value"
-                  data-font-size={fontSize}
-                  style={{ color: tokens.sub }}
-                >
-                  {fontSize}px
-                </span>
-              </div>
-
-              {/* 四档快捷预设：只是入口，不是合法值域（REQ-07.2 / 07.3） */}
-              <div className="mt-2 flex items-center gap-1.5">
-                {NOVEL_FONT_SIZES.map((size) => {
-                  const active = fontSize === size
-                  return (
-                    <button
-                      key={size}
-                      type="button"
-                      aria-label={`字号 ${size}`}
-                      aria-pressed={active}
-                      title={`${size}px`}
-                      onClick={() => applyFontSize(size)}
-                      className="flex h-10 flex-1 items-center justify-center rounded-lg transition-colors"
-                      style={{
-                        background: active ? 'rgba(91,108,249,0.14)' : tokens.control,
-                        color: active ? '#5b6cf9' : tokens.text,
-                        // 「A」的字号用**相对比例**，不用 `size - 7`：
-                        // 自由输入放开到 12–40 之后，40px 会算出 33px 的按钮文字，
-                        // 把 40px 高的按钮撑变形（REQ-07.3 引入自由输入的直接后果）。
-                        fontSize: `${Math.round(size * 0.72)}px`,
-                        fontWeight: 500
-                      }}
-                    >
-                      A
-                    </button>
-                  )
-                })}
-              </div>
-
-              {/*
-                自由输入（REQ-07.3）：Enter 提交、Esc 丢弃；
-                非数字 / 越界 → 退回上一个有效值 + toast（在 commitFontDraft 里）。
-                ↑ / ↓ ±1px，Shift + ↑ / ↓ ±5px（REQ-07.4），点号与输入同框更符合直觉。
-              */}
-              <div className="mt-2 flex items-center gap-2">
-                <input
-                  data-testid="novel-font-input"
-                  type="text"
-                  inputMode="numeric"
-                  aria-label={`小说字号（${NOVEL_FONT_MIN}–${NOVEL_FONT_MAX}）`}
-                  value={fontDraft ?? String(fontSize)}
-                  onChange={(event) => setFontDraft(event.target.value)}
-                  onBlur={commitFontDraft}
-                  onKeyDown={(event) => {
-                    if (event.key === 'Enter') {
-                      event.preventDefault()
-                      commitFontDraft()
-                      return
-                    }
-                    if (event.key === 'Escape') {
-                      event.preventDefault()
-                      setFontDraft(null)
-                      event.currentTarget.blur()
-                      return
-                    }
-                    if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
-                      // 必须 preventDefault：否则 ↑/↓ 会把光标跳到字首/字尾（REQ-07.4）
-                      event.preventDefault()
-                      const step = event.shiftKey ? 5 : 1
-                      nudgeFontSize(event.key === 'ArrowUp' ? step : -step)
-                    }
-                  }}
-                  className="h-9 min-w-0 flex-1 rounded-lg border px-2.5 text-center text-[12.5px] tabular-nums outline-none transition-colors focus:border-[#5b6cf9]"
-                  style={{
-                    background: tokens.control,
-                    borderColor: tokens.line,
-                    color: tokens.text
-                  }}
-                />
-                <span className="shrink-0 text-[10.5px] tabular-nums" style={{ color: tokens.sub }}>
-                  {NOVEL_FONT_MIN}–{NOVEL_FONT_MAX}
-                </span>
-              </div>
-
-              {/*
-                设置项标题必须是「排版方向」，不能叫「方向」/「翻页方向」：
-                漫画那套是「翻页方向」（REQ-06.1），两个视图的字面量还有重合，
-                名字取得一样会被误传参数，而且传错了两边都不报错（REQ-06.10）。
-              */}
-              <p
-                className="mt-4 text-[10.5px] font-semibold uppercase tracking-[0.12em]"
-                style={{ color: tokens.sub }}
-              >
-                排版方向
-              </p>
-              <div
-                className="mt-2 flex items-center gap-1.5"
-                role="radiogroup"
-                aria-label="排版方向"
-                data-testid="novel-direction"
-              >
-                {NOVEL_DIRECTION_OPTIONS.map((option) => {
-                  const active = novelDirection === option.key
-                  return (
-                    <button
-                      key={option.key}
-                      type="button"
-                      role="radio"
-                      aria-checked={active}
-                      aria-label={option.label}
-                      title={option.hint}
-                      data-testid="novel-direction-option"
-                      data-direction={option.key}
-                      onClick={() => applyDirection(option.key)}
-                      className="flex h-9 flex-1 items-center justify-center rounded-lg text-[11.5px] transition-colors"
-                      style={{
-                        background: active ? 'rgba(91,108,249,0.14)' : tokens.control,
-                        color: active ? '#5b6cf9' : tokens.text,
-                        fontWeight: active ? 600 : 500
-                      }}
-                    >
-                      {option.label}
-                    </button>
-                  )
-                })}
-              </div>
-
-              {/* 版式：用户要求「居中、垂直这些」都放进阅读菜单，而不是顶栏常驻 */}
-              <p
-                className="mt-4 text-[10.5px] font-semibold uppercase tracking-[0.12em]"
-                style={{ color: tokens.sub }}
-              >
-                版式
-              </p>
-              <div
-                className="mt-2 flex items-center gap-1.5"
-                role="radiogroup"
-                aria-label="正文对齐"
-                data-testid="novel-text-align"
-              >
-                {NOVEL_ALIGN_OPTIONS.map((option) => {
-                  const active = textAlign === option.key
-                  return (
-                    <button
-                      key={option.key}
-                      type="button"
-                      role="radio"
-                      aria-checked={active}
-                      data-testid="novel-text-align-option"
-                      data-align={option.key}
-                      onClick={() => applyTextAlign(option.key)}
-                      className="flex h-9 flex-1 items-center justify-center rounded-lg text-[11.5px] transition-colors"
-                      style={{
-                        background: active ? 'rgba(91,108,249,0.14)' : tokens.control,
-                        color: active ? '#5b6cf9' : tokens.text,
-                        fontWeight: active ? 600 : 500
-                      }}
-                    >
-                      {option.label}
-                    </button>
-                  )
-                })}
-              </div>
-              <div
-                className="mt-1.5 flex items-center gap-1.5"
-                role="radiogroup"
-                aria-label="垂直位置"
-                data-testid="novel-vertical-align"
-              >
-                {NOVEL_VERTICAL_OPTIONS.map((option) => {
-                  const active = verticalAlign === option.key
-                  return (
-                    <button
-                      key={option.key}
-                      type="button"
-                      role="radio"
-                      aria-checked={active}
-                      data-testid="novel-vertical-align-option"
-                      data-align={option.key}
-                      onClick={() => applyVerticalAlign(option.key)}
-                      className="flex h-9 flex-1 items-center justify-center rounded-lg text-[11.5px] transition-colors"
-                      style={{
-                        background: active ? 'rgba(91,108,249,0.14)' : tokens.control,
-                        color: active ? '#5b6cf9' : tokens.text,
-                        fontWeight: active ? 600 : 500
-                      }}
-                    >
-                      {option.label}
-                    </button>
-                  )
-                })}
-              </div>
-
-              <p
-                className="mt-4 text-[10.5px] font-semibold uppercase tracking-[0.12em]"
-                style={{ color: tokens.sub }}
-              >
-                主题
-              </p>
-              <div className="mt-2 flex items-center gap-2">
-                {THEME_OPTIONS.map((option) => {
-                  const optionTokens = NOVEL_TOKENS[option.key]
-                  const active = theme === option.key
-                  return (
-                    <button
-                      key={option.key}
-                      type="button"
-                      aria-pressed={active}
-                      onClick={() => applyTheme(option.key)}
-                      className="flex flex-1 flex-col items-center gap-1 rounded-lg p-1.5 text-[10.5px] transition-colors"
-                      style={{
-                        background: active ? 'rgba(91,108,249,0.12)' : 'transparent',
-                        color: active ? '#5b6cf9' : tokens.sub
-                      }}
-                    >
-                      <span
-                        className="flex h-6 w-full items-center justify-center rounded-md border text-[10px]"
-                        style={{
-                          background: optionTokens.bg,
-                          borderColor: active ? '#5b6cf9' : optionTokens.line,
-                          color: optionTokens.text
-                        }}
-                      >
-                        文
-                      </span>
-                      {option.label}
-                    </button>
-                  )
-                })}
-              </div>
-
-              <div className="mt-4 border-t pt-3" style={{ borderColor: tokens.line }}>
-                <p
-                  className="text-[10.5px] font-semibold uppercase tracking-[0.12em]"
-                  style={{ color: tokens.sub }}
-                >
-                  翻页动画
-                </p>
-                <div
-                  className="mt-2 flex items-center gap-1.5"
-                  role="radiogroup"
-                  aria-label="小说翻页动画"
-                  data-testid="page-turn-animation"
-                  data-page-turn-animation={novelPageTurn}
-                >
-                  {PAGE_TURN_ANIMATIONS.map((key) => {
-                    const active = novelPageTurn === key
-                    const label =
-                      key === 'none'
-                        ? '无动画'
-                        : key === 'slide'
-                          ? '滑动'
-                          : key === 'simulate'
-                            ? '仿真'
-                            : '淡入'
-                    return (
-                      <button
-                        key={key}
-                        type="button"
-                        role="radio"
-                        aria-checked={active}
-                        data-testid={`page-turn-${key}`}
-                        onClick={() => applyNovelPageTurn(key)}
-                        className="flex h-9 flex-1 items-center justify-center rounded-lg text-[11.5px] transition-colors"
-                        style={{
-                          background: active ? 'rgba(91,108,249,0.14)' : tokens.control,
-                          color: active ? '#5b6cf9' : tokens.text,
-                          fontWeight: active ? 600 : 500
-                        }}
-                      >
-                        {label}
-                      </button>
-                    )
-                  })}
-                </div>
-              </div>
-              {/*
-                novel-tts 插件：朗读、逐字高亮、跟随翻页。
-                插件被用户在设置页停用时整块不挂载（不留一个点了没反应的按钮）。
-              */}
-              {ttsPluginActive && tts.supported ? (
-                <>
-                  <div
-                    className="mt-4 border-t pt-3"
-                    style={{ borderColor: tokens.line }}
-                    data-testid="novel-tts"
-                    data-tts-speaking={tts.speaking ? 'true' : 'false'}
-                  >
-                    <div className="flex items-center justify-between">
-                      <p
-                        className="text-[10.5px] font-semibold uppercase tracking-[0.12em]"
-                        style={{ color: tokens.sub }}
-                      >
-                        朗读
-                      </p>
-                      <span className="text-[10px]" style={{ color: tokens.sub }}>
-                        {tts.engineLabel}
-                      </span>
-                    </div>
-
-                    <div className="mt-2 flex items-center gap-2">
-                      <button
-                        type="button"
-                        data-testid="novel-tts-toggle"
-                        data-tts-speaking={tts.speaking ? 'true' : 'false'}
-                        aria-pressed={tts.speaking}
-                        onClick={tts.toggle}
-                        className="relative flex h-[18px] w-9 shrink-0 items-center rounded-full transition-colors"
-                        style={{ background: tts.speaking ? '#34d399' : tokens.control }}
-                      >
-                        <span
-                          aria-hidden
-                          className={cn(
-                            'absolute top-[2px] h-[14px] w-[14px] rounded-full bg-white shadow-sm transition-transform',
-                            tts.speaking ? 'translate-x-[20px]' : 'translate-x-[2px]'
-                          )}
-                        />
-                      </button>
-                      <p className="text-[11px]" style={{ color: tokens.text }}>
-                        {tts.speaking ? '正在朗读 · 点一下暂停' : '从本章开头朗读'}
-                      </p>
-                    </div>
-
-                    <div className="mt-3 flex items-center justify-between">
-                      <span className="text-[10.5px]" style={{ color: tokens.sub }}>
-                        语速 {tts.rate.toFixed(1)}×
-                      </span>
-                      <button
-                        type="button"
-                        data-testid="novel-tts-highlight"
-                        aria-pressed={tts.highlight}
-                        onClick={() => tts.setHighlight(!tts.highlight)}
-                        className="flex h-6 items-center rounded-full px-2 text-[10.5px]"
-                        style={{
-                          background: tts.highlight ? 'rgba(91,108,249,0.14)' : tokens.control,
-                          color: tts.highlight ? '#5b6cf9' : tokens.sub
-                        }}
-                      >
-                        逐字标记 {tts.highlight ? '开' : '关'}
-                      </button>
-                    </div>
-                    <input
-                      type="range"
-                      data-testid="novel-tts-rate"
-                      aria-label="朗读语速"
-                      min={0.5}
-                      max={2}
-                      step={0.1}
-                      value={tts.rate}
-                      onChange={(event) => tts.setRate(Number(event.target.value))}
-                      className="mt-1.5 h-6 w-full"
-                      style={{ accentColor: '#5b6cf9' }}
-                    />
-
-                    <p className="mt-2 text-[10.5px]" style={{ color: tokens.sub }}>
-                      音色
-                    </p>
-                    <select
-                      data-testid="novel-tts-voice"
-                      aria-label="朗读音色"
-                      value={
-                        tts.voices.some((voice) => voice.voiceURI === tts.voiceUri)
-                          ? tts.voiceUri
-                          : tts.voices[0]?.voiceURI ?? ''
-                      }
-                      onChange={(event) => tts.setVoice(event.target.value)}
-                      className="mt-1 h-8 w-full rounded-lg px-2 text-[11px] outline-none"
-                      style={{
-                        background: tokens.control,
-                        color: tokens.text,
-                        border: `1px solid ${tokens.line}`
-                      }}
-                    >
-                      {tts.voices.map((voice) => (
-                        <option key={voice.voiceURI} value={voice.voiceURI}>
-                          {voice.name} · {voice.lang}
-                        </option>
-                      ))}
-                    </select>
-                    <p className="mt-1.5 text-[10px] leading-relaxed" style={{ color: tokens.sub }}>
-                      高亮跟着当前读到的字走；读到当前屏末尾自动翻到下一页。
-                      当前只用系统离线语音，GPU/核显推理需要额外模型包，未启用前不会冒充 GPU。
-                    </p>
-                  </div>
-                </>
-              ) : null}
-            </motion.div>
-          </>
-        ) : null}
-      </AnimatePresence>
+      <NovelSettingsPanel
+        open={settingsOpen}
+        tokens={tokens}
+        fontSize={fontSize}
+        fontDraft={fontDraft}
+        direction={novelDirection}
+        textAlign={textAlign}
+        verticalAlign={verticalAlign}
+        theme={theme}
+        pageTurn={novelPageTurn}
+        ttsPluginActive={ttsPluginActive}
+        tts={tts}
+        onClose={() => setSettingsOpen(false)}
+        onFontDraft={setFontDraft}
+        onCommitFontDraft={commitFontDraft}
+        onNudgeFontSize={nudgeFontSize}
+        onApplyFontSize={applyFontSize}
+        onApplyDirection={applyDirection}
+        onApplyTextAlign={applyTextAlign}
+        onApplyVerticalAlign={applyVerticalAlign}
+        onApplyTheme={applyTheme}
+        onApplyPageTurn={applyNovelPageTurn}
+      />
 
       <NovelTocDrawer
         open={tocOpen}
