@@ -24,6 +24,7 @@ import { cn } from '@/lib/cn'
 import { useNarrowViewport } from '@/lib/useViewport'
 import { useAppStore } from '@/store/appStore'
 import { ShelfGrid } from '@/components/ShelfGrid'
+import { ContinueReadingRow } from '@/components/ContinueReadingRow'
 import { ShelfBreadcrumb, ShelfFolderCards } from '@/components/ShelfFolderCards'
 import { SourceSidebar } from '@/components/SourceSidebar'
 import { TitleBar } from '@/components/TitleBar'
@@ -581,6 +582,26 @@ function ShelfScreen(): JSX.Element {
   ])
 
   /**
+   * 首页「继续阅读」条：只取读过、且不在搜索/筛选中的书。
+   *
+   * 排序按最后阅读时间倒序 —— 与 HomuraReader 的「继续阅读」一致，
+   * 不是按书名。最多 8 本，避免把首页变成第二个书架。
+   */
+  const continueBooks = useMemo(() => {
+    return visibleBooks
+      .filter((book) => {
+        const progress = book.progress
+        return (
+          progress !== undefined &&
+          progress !== null &&
+          (progress.permille > 0 || (progress.pageIndex ?? 0) > 0)
+        )
+      })
+      .sort((left, right) => (right.progress?.updatedAt ?? 0) - (left.progress?.updatedAt ?? 0))
+      .slice(0, 8)
+  }, [visibleBooks])
+
+  /**
    * 目录视图的分组标题：优先用书里的 `series`（可由「目录名正则识别」解析成
    * 干净的合集名），没有才退回原始路径的最后一段。
    *
@@ -906,6 +927,20 @@ function ShelfScreen(): JSX.Element {
                   dir={browsingDir}
                   stat={browsingStat}
                   onNavigate={setBrowsingDir}
+                />
+              ) : null}
+
+              {shelfView === 'directory' &&
+              browsingDir === null &&
+              deferredQuery.trim() === '' &&
+              activeTag === null &&
+              kind === 'all' &&
+              !selectMode ? (
+                <ContinueReadingRow
+                  books={continueBooks}
+                  tagNamesOf={tagNamesOf}
+                  onOpen={handleShelfOpen}
+                  onMenu={handleMenu}
                 />
               ) : null}
 
