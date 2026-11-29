@@ -16,6 +16,7 @@ import { FileOpsService } from '../apps/desktop/src/main/library/fileOps'
 import { Scanner } from '../apps/desktop/src/main/library/scanner'
 import { createLocalProvider } from '../apps/desktop/src/main/providers/localProvider'
 import { LibraryStore, bookIdFor, sourceIdFor } from '../apps/desktop/src/main/store/libraryStore'
+import { readIpcSource, readStoreSource } from './lib/sourceText'
 import type { CoverService } from '../apps/desktop/src/main/covers/coverService'
 
 const REPO = process.cwd()
@@ -201,15 +202,12 @@ async function main(): Promise<void> {
   )
   check('批量删除要求输入 2', dialogText.includes("confirmText.trim() !== '2'") && dialogText.includes('batch-delete-confirm-input'))
   check('键盘 2 也能确认', dialogText.includes("event.key === '2'") && dialogText.includes("setConfirmText('2')"))
-  const ipcText = fs.readFileSync(path.join(REPO, 'apps/desktop/src/main/ipc.ts'), 'utf8')
+  const ipcText = readIpcSource(REPO)
   check('IPC 注册批量删除', ipcText.includes('IPC.libraryDeleteBooks') && ipcText.includes('fileOps.deleteBooks('))
   check('IPC 注册批量移动', ipcText.includes('IPC.libraryMoveBooks') && ipcText.includes('fileOps.moveBooks('))
   const preloadText = fs.readFileSync(path.join(REPO, 'apps/desktop/src/preload/index.ts'), 'utf8')
   check('preload 暴露 deleteBooks / moveBooks', preloadText.includes('deleteBooks(') && preloadText.includes('moveBooks('))
-  const storeText = fs.readFileSync(
-    path.join(REPO, 'apps/desktop/src/renderer/src/store/appStore.ts'),
-    'utf8'
-  )
+  const storeText = readStoreSource(REPO)
   check('renderer store 有批量动作', storeText.includes('async deleteBooks(') && storeText.includes('async moveBooks('))
 
   store.close()

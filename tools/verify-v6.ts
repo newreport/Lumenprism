@@ -135,8 +135,8 @@ function section(title: string): void {
 const TEMP = fs.mkdtempSync(path.join(os.tmpdir(), 'lp-v6-'))
 const ROOT = process.cwd()
 
-/** 打开一个 store 并登记，收尾统一 flush（避免销毁临时目录后定时器再写盘报错）。 */
-const opened: Array<{ flush: () => void }> = []
+/** 打开一个 store 并登记，收尾统一 close（释放 SQLite 句柄，否则 Windows 下删临时目录报 EBUSY）。 */
+const opened: Array<{ flush: () => void; close: () => void }> = []
 function openStore(dataDir: string): LibraryStore {
   fs.mkdirSync(dataDir, { recursive: true })
   const store = new LibraryStore(dataDir)
@@ -1428,7 +1428,9 @@ note(
 // 汇总
 // ═══════════════════════════════════════════════════════════════════════
 
+// 先 flush 再 close：close 内部会停掉防抖定时器，但显式 flush 让意图更清楚。
 for (const writable of opened) writable.flush()
+for (const writable of opened) writable.close()
 fs.rmSync(TEMP, { recursive: true, force: true })
 
 console.log(`\n═══ 汇总 ═══`)

@@ -25,6 +25,7 @@ import * as fs from 'node:fs'
 import * as http from 'node:http'
 import type { AddressInfo } from 'node:net'
 import * as path from 'node:path'
+import { readIpcSource, readStoreSource } from './lib/sourceText'
 import type {
   BookItem,
   FileSystemProvider,
@@ -679,7 +680,8 @@ async function main(): Promise<void> {
     }
 
     // ⑦ 静态接线：action 必须真的被 IPC 调用（纯函数测试抓不到「漏了调用」）
-    const ipcText = fs.readFileSync(path.join(REPO, 'apps/desktop/src/main/ipc.ts'), 'utf8')
+    // 读取路径走 tools/lib/sourceText.ts（ipc.ts 已按域拆目录）；断言本身未改动。
+    const ipcText = readIpcSource(REPO)
     const mountBlock = sliceBetween(ipcText, 'handle(IPC.sourcesMountRemote', 'handle(IPC.libraryList')
     check('IPC 挂载处理器调用了 registerMount（落库唯一入口）', mountBlock.includes('registerMount('))
     check(
@@ -712,10 +714,7 @@ async function main(): Promise<void> {
 
     const preloadText = fs.readFileSync(path.join(REPO, 'apps/desktop/src/preload/index.ts'), 'utf8')
     check('preload 暴露 pauseScan / resumeScan', preloadText.includes('pauseScan') && preloadText.includes('resumeScan'))
-    const storeText = fs.readFileSync(
-      path.join(REPO, 'apps/desktop/src/renderer/src/store/appStore.ts'),
-      'utf8'
-    )
+    const storeText = readStoreSource(REPO)
     check(
       '书架 store 维护按源进度与暂停状态',
       storeText.includes('scanBySource') && storeText.includes('pausedSources')

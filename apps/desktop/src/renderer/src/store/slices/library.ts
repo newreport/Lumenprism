@@ -1,0 +1,274 @@
+/**
+ * Slice：书库（books）与书目级操作（改判 / 元信息 / 文件操作）+ 首屏 `load()`。
+ *
+ * `load()` 是唯一一个会写多个 slice 字段的 action（sources / books / tags / collections /
+ * 所有偏好）—— 它是「把磁盘状态灌进内存」的总入口，放这里而不是拆成 N 个子调用：
+ * 首屏要求「一次 set」，否则会闪一帧半成品状态。
+ */
+
+import type { StateCreator, StoreApi } from 'zustand'
+import type { BookItem, BookKind, BookMetaPatch } from '@reader/core'
+import type { BatchDeleteResult, BatchMoveResult } from '../../../../shared/ipc'
+import type { AppState } from '../appStore'
+import { errorText } from '../types'
+import { ensureScanSubscription } from './scan'
+import { migrateLegacyNovelPrefs, settingsIntoStore } from './preferences'
+
+export interface LibrarySlice {
+  booted: boolean
+  loading: boolean
+  books: BookItem[]
+  load(): Promise<void>
+  refreshBooks(): Promise<void>
+  setKind(bookId: string, kind: BookKind): Promise<void>
+  /** 批量改判：书架上多选后一次性写入 */
+  setKinds(bookIds: readonly string[], kind: BookKind): Promise<void>
+  /** 撤销改判，回到自动判定 */
+  clearKind(bookId: string): Promise<void>
+  /** 编辑标签 / 作者 / 系列 / 卷号（写进覆盖表，扫描不冲掉） */
+  setMeta(bookId: string, patch: BookMetaPatch): Promise<BookItem | null>
+  /** 删除磁盘文件并从书库移除 */
+  deleteBook(bookId: string): Promise<void>
+  /** 批量删除磁盘文件；部分失败要原样返回给弹窗显示 */
+  deleteBooks(bookIds: readonly string[]): Promise<BatchDeleteResult>
+  /** 同一层内改名 */
+  renameBook(bookId: string, newName: string): Promise<void>
+  /** 移到同一挂载点的另一个目录 */
+  moveBook(bookId: string, destRelPath: string): Promise<void>
+  /** 批量移动（只允许同源），成功后重拉书库因为 id 会变 */
+  moveBooks(bookIds: readonly string[], destRelPath: string): Promise<BatchMoveResult>
+}
+
+function applyKind(book: BookItem, kind: BookKind): BookItem {
+  return {
+    ...book,
+    kind,
+    overridden: true,
+    needsConfirm: false,
+    confidence: 1,
+    evidence: [...book.evidence, '用户手动改判']
+  }
+}
+
+function kindLabel(kind: BookKind): string {
+  return kind === 'comic' ? '漫画' : kind === 'novel' ? '小说' : '不支持'
+}
+
+/** 把更新后的书同步进 books 与（若正开着）session。 */
+function syncBook(set: StoreApi<AppState>['setState'], get: StoreApi<AppState>['getState'], updated: BookItem): void {
+  set({ books: get().books.map((item) => (item.id === updated.id ? updated : item)) })
+  const session = get().session
+  if (session && session.book.id === updated.id) {
+    set({ session: { ...session, book: updated } })
+  }
+}
+
+export const createLibrarySlice: StateCreator<AppState, [], [], LibrarySlice> = (set, get) => ({
+  booted: false,
+  loading: false,
+  books: [],
+
+  async load() {
+    set({ loading: true })
+    try {
+      ensureScanSubscription(set, get)
+      const [sources, books, tags, collections, storedSettings] = await Promise.all([
+        window.reader.sources.list(),
+        window.reader.library.list(),
+        window.reader.tags.list(),
+        window.reader.collections.list(),
+        window.reader.settings.get()
+      ])
+      // 一次性迁移放在「读到设置之后、写 store 之前」：
+      // 这样首帧渲染出来的就是迁移后的字号/主题，不会先闪一下默认值。
+      const legacyPatch = migrateLegacyNovelPrefs()
+      const settings = legacyPatch === null ? storedSettings : { ...storedSettings, ...legacyPatch }
+      if (legacyPatch !== null) void window.reader.settings.set(legacyPatch)
+      const current = get().currentSourceId
+      const stillExists = current !== null && sources.some((source) => source.id === current)
+      set({
+        sources,
+        books,
+        tags,
+        collections,
+        ...settingsIntoStore(settings),
+        currentSourceId: stillExists ? current : (sources[0]?.id ?? null)
+      })
+    } catch (error) {
+      get().pushToast(errorText(error, '读取资料库失败'), 'error')
+    } finally {
+      set({ loading: false, booted: true })
+    }
+  },
+
+  async refreshBooks() {
+    try {
+      const books = await window.reader.library.list()
+      // REQ-20：书库刷新（扫描 / 重扫 / 换源）后重掷文件夹卡的随机封面
+      set({ books, coverRerollEpoch: get().coverRerollEpoch + 1 })
+    } catch (error) {
+      get().pushToast(errorText(error, '刷新书架失败'), 'error')
+    }
+  },
+
+  async setKind(bookId, kind) {
+    try {
+      const updated = await window.reader.library.setKind(bookId, kind)
+      const books = get().books.map((item) => {
+        if (item.id !== bookId) return item
+        return updated ?? applyKind(item, kind)
+      })
+      set({ books })
+      const session = get().session
+      if (session && session.book.id === bookId) {
+        const next = books.find((item) => item.id === bookId) ?? session.book
+        set({ session: { ...session, book: next } })
+      }
+      get().pushToast(`已标记为${kindLabel(kind)}`, 'success')
+    } catch (error) {
+      get().pushToast(errorText(error, '改判失败'), 'error')
+    }
+  },
+
+  async setKinds(bookIds, kind) {
+    const ids = [...new Set(bookIds)]
+    if (ids.length === 0) return
+    try {
+      const updated = await window.reader.library.setKinds(ids, kind)
+      const byId = new Map(updated.map((item) => [item.id, item]))
+      set({ books: get().books.map((item) => byId.get(item.id) ?? item) })
+      const session = get().session
+      if (session) {
+        const next = byId.get(session.book.id)
+        if (next !== undefined) set({ session: { ...session, book: next } })
+      }
+      get().pushToast(`已把 ${updated.length} 本标记为${kindLabel(kind)}`, 'success')
+    } catch (error) {
+      get().pushToast(errorText(error, '批量改判失败'), 'error')
+    }
+  },
+
+  async clearKind(bookId) {
+    try {
+      const updated = await window.reader.library.clearKind(bookId)
+      if (updated === null) return
+      syncBook(set, get, updated)
+      get().pushToast('已恢复自动判定', 'success')
+    } catch (error) {
+      get().pushToast(errorText(error, '恢复失败'), 'error')
+    }
+  },
+
+  async setMeta(bookId, patch) {
+    try {
+      const updated = await window.reader.library.setMeta(bookId, patch)
+      if (updated !== null) syncBook(set, get, updated)
+      return updated
+    } catch (error) {
+      get().pushToast(errorText(error, '保存信息失败'), 'error')
+      return null
+    }
+  },
+
+  async deleteBook(bookId) {
+    const book = get().books.find((item) => item.id === bookId)
+    try {
+      await window.reader.library.deleteBook(bookId)
+      set({ books: get().books.filter((item) => item.id !== bookId) })
+      const session = get().session
+      if (session && session.book.id === bookId) {
+        set({ session: null, view: 'shelf' })
+      }
+      // 合集里的成员引用也要清
+      const collections = await window.reader.collections.list()
+      set({ collections })
+      get().pushToast(`已删除「${book?.title ?? '这本书'}」`, 'success')
+    } catch (error) {
+      get().pushToast(errorText(error, '删除失败'), 'error')
+    }
+  },
+
+  async deleteBooks(bookIds) {
+    const ids = [...new Set(bookIds)]
+    if (ids.length === 0) return { deletedIds: [], failed: [] }
+    try {
+      const result = await window.reader.library.deleteBooks(ids)
+      if (result.deletedIds.length > 0) {
+        const removed = new Set(result.deletedIds)
+        set({ books: get().books.filter((item) => !removed.has(item.id)) })
+        const session = get().session
+        if (session && removed.has(session.book.id)) {
+          set({ session: null, view: 'shelf' })
+        }
+        const collections = await window.reader.collections.list()
+        set({ collections })
+      }
+      return result
+    } catch (error) {
+      return {
+        deletedIds: [],
+        failed: ids.map((bookId) => ({
+          bookId,
+          title: get().books.find((item) => item.id === bookId)?.title ?? bookId,
+          message: errorText(error, '批量删除失败')
+        }))
+      }
+    }
+  },
+
+  async renameBook(bookId, newName) {
+    try {
+      const updated = await window.reader.library.renameBook(bookId, newName)
+      if (updated !== null) {
+        set({ books: get().books.map((item) => (item.id === bookId ? updated : item)) })
+      }
+      await get().refreshBooks()
+      get().pushToast(`已重命名为「${newName}」`, 'success')
+    } catch (error) {
+      get().pushToast(errorText(error, '重命名失败'), 'error')
+    }
+  },
+
+  async moveBook(bookId, destRelPath) {
+    try {
+      const updated = await window.reader.library.moveBook(bookId, destRelPath)
+      if (updated !== null) {
+        set({ books: get().books.map((item) => (item.id === bookId ? updated : item)) })
+      }
+      await get().refreshBooks()
+      const label = destRelPath === '' ? '挂载根目录' : destRelPath
+      get().pushToast(`已移动到「${label}」`, 'success')
+    } catch (error) {
+      get().pushToast(errorText(error, '移动失败'), 'error')
+    }
+  },
+
+  async moveBooks(bookIds, destRelPath) {
+    const ids = [...new Set(bookIds)]
+    if (ids.length === 0) {
+      return { moved: [], skipped: 0, failed: [], destination: destRelPath }
+    }
+    try {
+      const result = await window.reader.library.moveBooks(ids, destRelPath)
+      if (result.moved.length > 0) {
+        // 路径变了 id 也变，局部替换对不上，直接重拉书库
+        await get().refreshBooks()
+        const collections = await window.reader.collections.list()
+        set({ collections })
+      }
+      return result
+    } catch (error) {
+      const message = errorText(error, '批量移动失败')
+      return {
+        moved: [],
+        skipped: 0,
+        destination: destRelPath,
+        failed: ids.map((bookId) => ({
+          bookId,
+          title: get().books.find((item) => item.id === bookId)?.title ?? bookId,
+          message
+        }))
+      }
+    }
+  }
+})

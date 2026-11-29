@@ -1,0 +1,423 @@
+/**
+ * Slice：阅读 / 界面偏好（与 settings.json 逐字段对应）。
+ *
+ * 这里的每个字段都有一条「五处同步」契约：
+ *   AppSettingsPayload → ipc 白名单 → settingsStore 清洗 → 本 slice 的初值与 `settingsIntoStore` → 设置页控件。
+ * 漏一处的表现是「改了不生效」，没有报错。
+ *
+ * 两个纯函数 `settingsIntoStore` / `pickSettingsIntoStore` 把「设置对象 → store 字段」的映射
+ * 收敛到一处，`verify-settings` 直接断言它覆盖了 `AppSettingsPayload` 的每个键。
+ */
+
+import type { StateCreator } from 'zustand'
+import type {
+  AppSettingsPayload
+} from '../../../../shared/ipc'
+import type {
+  ContinuousScope,
+  CoverSizeMode,
+  DirectoryLayout,
+  NovelDirection,
+  PageTurnAnimation,
+  ReaderDirection,
+  ShelfSortKey,
+  ShelfViewMode,
+  SortDirection
+} from '@reader/core'
+import {
+  AUTO_READ_DEFAULT_COMIC_MS,
+  AUTO_READ_DEFAULT_NOVEL_MS,
+  SHELF_SCALE_DEFAULT,
+  clampShelfScale,
+  normalizeAutoReadInterval
+} from '@reader/core'
+import type { Locale } from '../../../../shared/i18n/types'
+import type { AppState } from '../appStore'
+
+export interface PreferencesSlice {
+  /** 书架视图模式（平铺 / 原始目录 / 标签 / 合集） */
+  shelfView: ShelfViewMode
+  /** 排序口径 */
+  sortKey: ShelfSortKey
+  /** 排序方向 */
+  sortDir: SortDirection
+  /** 侧边栏是否折叠 */
+  sidebarCollapsed: boolean
+  /** 界面语言。首启由主进程按系统语言检测后落盘（REQ-08.6） */
+  locale: Locale
+  /** 目录视图内的呈现方式：网格 / 列表 */
+  directoryLayout: DirectoryLayout
+  /** 漫画缩放倍率 0.6~2.0（与 core 的 READER_ZOOM_MIN/MAX 一致） */
+  readerZoom: number
+  /** 漫画阅读方向 */
+  comicDirection: ReaderDirection
+  /** 小说排版方向 */
+  novelDirection: NovelDirection
+  /** 小说字号（px）12~40（与 core 的 NOVEL_FONT_MIN/MAX 一致） */
+  novelFontSize: number
+  /** 小说主题 */
+  novelTheme: 'light' | 'sepia' | 'dark'
+  /** 左右翻页动画；上下滚动不使用 */
+  pageTurnAnimation: PageTurnAnimation
+  /** 改翻页动画（立即落盘） */
+  setPageTurnAnimation(mode: PageTurnAnimation): void
+  /** 分组折叠记忆：键 `${viewMode}::${groupKey}` → true（只记折叠态） */
+  groupCollapse: Record<string, boolean>
+  /** 跨本连续阅读范围：group（仅同分组，默认）/ queue（整个队列） */
+  continuousScope: ContinuousScope
+  /**
+   * 书架卡片大小（百分比，50–200，步长 5，默认 100）。
+   * 字段名与落盘键都是 `shelfCardScale`（PRD REQ-17.2.9）——
+   * 它与 settings.json、`AppSettingsPayload` 一字不差，改名时五处必须一起改。
+   */
+  shelfCardScale: number
+  /** 封面尺寸模式：uniform（统一大小，默认）/ firstPage（按第一页大小） */
+  coverSizeMode: CoverSizeMode
+  /** 目录卡是否使用组内随机封面（REQ-20） */
+  folderCardCover: boolean
+  /** 自动阅读总开关（REQ-21）；每本覆盖只在会话内叠加（见 reader/autoRead.tsx） */
+  autoReadEnabled: boolean
+  /** 漫画自动翻页间隔（整数毫秒，1000–60000） */
+  autoReadComicIntervalMs: number
+  /** 小说自动滚动间隔（整数毫秒，1000–60000） */
+  autoReadNovelIntervalMs: number
+  /** 目录名正则（空串 = 关闭）；扫描时解析状态 / 作者 / 书名 / 合集名 */
+  folderNamePattern: string
+
+  /** 切视图模式（持久化到 settings.json） */
+  setShelfView(mode: ShelfViewMode): void
+  /** 切排序口径 */
+  setSortKey(key: ShelfSortKey): void
+  /** 切排序方向 */
+  setSortDir(dir: SortDirection): void
+  /** 折叠 / 展开侧边栏 */
+  setSidebarCollapsed(collapsed: boolean): void
+  /**
+   * 更新并持久化阅读 / 界面偏好。
+   *
+   * 一个通用入口，而不是给 N 个字段各写一个 setter —— 那会是 N 段
+   * 「set + IPC」的复制粘贴，以后每加一个偏好就要再抄一遍。
+   * patch 是**浅合并**：调用方只传要改的字段。
+   * （旧的 setShelfView / setSortKey / setSortDir / setSidebarCollapsed 保持原样，
+   * 它们已在用且各自带了额外语义 —— 比如 setShelfView 还要顺手清标签筛选。）
+   */
+  updateSettings(patch: Partial<AppSettingsPayload>): Promise<void>
+  /**
+   * 书架卡片大小（REQ-17）：拖动滑杆时调用。
+   *
+   * **内存立即生效、写盘防抖 500ms** —— 拖一次滑杆会产生几十个 change 事件，
+   * 每个都写一次 settings.json 纯属浪费（还会把 IPC 队列塞满）。
+   * 画面必须立刻跟着变（否则拖起来是「一顿一顿」的），所以只有落盘是延迟的。
+   *
+   * 名字保留 `setBookCardScale`：它是对外的 action 名，改了会波及 App / Toolbar 的
+   * 调用点却没有任何语义收益；**落盘的键**才是 PRD 硬约束（`shelfCardScale`）。
+   */
+  setBookCardScale(scale: number): void
+  /** 封面尺寸模式（REQ-18）：统一大小 / 按第一页大小 */
+  setCoverSizeMode(mode: CoverSizeMode): void
+  /** 目录卡随机封面开关（REQ-20） */
+  setFolderCardCover(enabled: boolean): void
+  /** 自动阅读总开关（REQ-21） */
+  setAutoReadEnabled(enabled: boolean): void
+  /** 漫画自动翻页间隔（毫秒，内部按 core 的 1.0–60.0s 归一化） */
+  setAutoReadComicInterval(ms: number): void
+  /** 小说自动滚动间隔（毫秒） */
+  setAutoReadNovelInterval(ms: number): void
+}
+
+/**
+ * `AppSettingsPayload` 里哪些键是**本 slice 持有的偏好**。
+ *
+ * `cacheDir` 不在其中：它是「缓存根位置」，由设置页的缓存卡片直接走 IPC 读写，
+ * 从不进渲染层 store（进来了就得在搬迁成功 / 失败两条路径上手动回滚，没必要）。
+ */
+export const PREFERENCE_KEYS = [
+  'viewMode',
+  'sortKey',
+  'sortDir',
+  'sidebarCollapsed',
+  'locale',
+  'directoryLayout',
+  'readerZoom',
+  'comicDirection',
+  'novelDirection',
+  'novelFontSize',
+  'novelTheme',
+  'pageTurnAnimation',
+  'groupCollapse',
+  'continuousScope',
+  'shelfCardScale',
+  'coverSizeMode',
+  'folderCardCover',
+  'autoReadEnabled',
+  'autoReadComicIntervalMs',
+  'autoReadNovelIntervalMs',
+  'folderNamePattern'
+] as const satisfies readonly (keyof AppSettingsPayload)[]
+
+export type PreferenceKey = (typeof PREFERENCE_KEYS)[number]
+
+/** 落到 store 里的键：除 `viewMode → shelfView` 改名外与 `PreferenceKey` 一致。 */
+export type StoredPreferenceKey = Exclude<PreferenceKey, 'viewMode'> | 'shelfView'
+
+export type StoredPreferences = Pick<PreferencesSlice, StoredPreferenceKey>
+
+/** 偏好字段的初值（IPC 回来之前）；与 main/store/settingsStore.ts 的 defaultSettings() 一致。 */
+export const PREFERENCE_DEFAULTS: StoredPreferences = {
+  shelfView: 'directory',
+  sortKey: 'recent',
+  sortDir: 'desc',
+  sidebarCollapsed: false,
+  locale: 'zh-Hans',
+  directoryLayout: 'grid',
+  readerZoom: 1,
+  comicDirection: 'ttb',
+  novelDirection: 'ltr',
+  novelFontSize: 19,
+  novelTheme: 'light',
+  pageTurnAnimation: 'slide',
+  groupCollapse: {},
+  continuousScope: 'group',
+  shelfCardScale: SHELF_SCALE_DEFAULT,
+  coverSizeMode: 'uniform',
+  folderCardCover: true,
+  autoReadEnabled: false,
+  autoReadComicIntervalMs: AUTO_READ_DEFAULT_COMIC_MS,
+  autoReadNovelIntervalMs: AUTO_READ_DEFAULT_NOVEL_MS,
+  folderNamePattern: ''
+}
+
+/**
+ * 设置对象 → 本 slice 的字段。`viewMode` 落到 `shelfView`（唯一一个改了名的键）。
+ * 纯函数，可被验证脚本直接断言。
+ */
+export function settingsIntoStore(settings: AppSettingsPayload): StoredPreferences {
+  return {
+    shelfView: settings.viewMode,
+    sortKey: settings.sortKey,
+    sortDir: settings.sortDir,
+    sidebarCollapsed: settings.sidebarCollapsed,
+    locale: settings.locale,
+    directoryLayout: settings.directoryLayout,
+    readerZoom: settings.readerZoom,
+    comicDirection: settings.comicDirection,
+    novelDirection: settings.novelDirection,
+    novelFontSize: settings.novelFontSize,
+    novelTheme: settings.novelTheme,
+    pageTurnAnimation: settings.pageTurnAnimation,
+    groupCollapse: settings.groupCollapse,
+    continuousScope: settings.continuousScope,
+    shelfCardScale: settings.shelfCardScale,
+    coverSizeMode: settings.coverSizeMode,
+    folderCardCover: settings.folderCardCover,
+    autoReadEnabled: settings.autoReadEnabled,
+    autoReadComicIntervalMs: settings.autoReadComicIntervalMs,
+    autoReadNovelIntervalMs: settings.autoReadNovelIntervalMs,
+    folderNamePattern: settings.folderNamePattern
+  }
+}
+
+/**
+ * 局部设置补丁 → store 补丁。只搬补丁里**真的出现**的键，
+ * 并把 `viewMode` 改名为 `shelfView` —— 以前 `updateSettings({ viewMode })` 会把 `viewMode`
+ * 原样塞进 state 成为一个没人读的孤儿键，而 `shelfView` 不变。
+ */
+export function preferencePatchIntoStore(patch: Partial<AppSettingsPayload>): Partial<StoredPreferences> {
+  const out: Partial<StoredPreferences> = {}
+  for (const key of PREFERENCE_KEYS) {
+    if (!(key in patch)) continue
+    if (key === 'viewMode') out.shelfView = patch.viewMode
+    else (out as Record<string, unknown>)[key] = patch[key]
+  }
+  return out
+}
+
+/* ───────────────────────── 书架卡片大小的写盘防抖 ───────────────────────── */
+
+/**
+ * 拖滑杆时内存里的值**立即**变（画面必须跟手），但落盘延迟 500ms ——
+ * 一次拖动会产生几十个 change 事件，逐个写盘既浪费也会把 IPC 队列塞满。
+ *
+ * 500ms 是「用户松手后基本不会再动」的量级：早一点会写得太勤，晚一点会让
+ * 「拖完立刻退出应用」丢掉最后一次修改。
+ */
+const BOOK_CARD_SCALE_PERSIST_DEBOUNCE_MS = 500
+let bookCardScaleTimer: number | null = null
+let pendingBookCardScale: number | null = null
+let bookCardScaleUnloadHooked = false
+
+/** 把待写盘的书籍大小立刻落盘（退出前 / 卸载前调用）。 */
+function flushBookCardScale(): void {
+  if (bookCardScaleTimer !== null) {
+    window.clearTimeout(bookCardScaleTimer)
+    bookCardScaleTimer = null
+  }
+  if (pendingBookCardScale === null) return
+  const value = pendingBookCardScale
+  pendingBookCardScale = null
+  // 落盘键是 PRD 硬约束的 `shelfCardScale`（验收直接读 settings.json）
+  void window.reader.settings.set({ shelfCardScale: value })
+}
+
+/**
+ * 记住「卸载前要把待写值冲掉」。
+ *
+ * 没有它的话，用户拖完滑杆 100ms 就关掉应用，这次修改就丢了 ——
+ * 而用户下次打开会发现滑杆回到了旧值，完全想不通发生了什么。
+ */
+function ensureBookCardScaleUnloadHook(): void {
+  if (bookCardScaleUnloadHooked) return
+  bookCardScaleUnloadHooked = true
+  window.addEventListener('beforeunload', () => {
+    flushBookCardScale()
+  })
+}
+
+/* ───────────────────────── v5 → v6 一次性迁移 ───────────────────────── */
+
+/**
+ * 把存在 localStorage 里的小说字号 / 主题搬进 settings.json。
+ *
+ * 为什么必须在 renderer 做：只有渲染进程能读 localStorage；
+ * 主进程启动时还没渲染上下文。
+ *
+ * 为什么必须写 `migrated` 标记：不写的话每次启动都会重跑一遍，
+ * 用户后来在设置里改过字号，下次启动就会被旧的 localStorage 值盖回去。
+ *
+ * @returns 需要写进 settings 的补丁；没有可迁移内容时返回 null
+ */
+const LEGACY_MIGRATED_KEY = 'lp.novelPrefs.migrated'
+const LEGACY_NOVEL_FONT_KEY = 'lp.novel.fontSize'
+const LEGACY_NOVEL_THEME_KEY = 'lp.novel.theme'
+/** **v5 的旧值域**（当时只有 17/19/21/23 四档）；用旧值域做闸门能把脏值挡在外面 */
+const LEGACY_NOVEL_FONT_MIN = 14
+const LEGACY_NOVEL_FONT_MAX = 28
+
+export function migrateLegacyNovelPrefs(): Partial<AppSettingsPayload> | null {
+  let storage: Storage
+  try {
+    storage = window.localStorage
+    if (storage.getItem(LEGACY_MIGRATED_KEY) === '1') return null
+  } catch {
+    // localStorage 不可用（隐私模式 / 被策略禁用）：偏好丢了不影响阅读。
+    // 这种情况连标记都写不进去，但下次启动同样读不到旧值，等于无事发生。
+    return null
+  }
+
+  const patch: Partial<AppSettingsPayload> = {}
+  try {
+    const rawFont = storage.getItem(LEGACY_NOVEL_FONT_KEY)
+    if (rawFont !== null) {
+      const size = Number.parseInt(rawFont, 10)
+      // 手改过的脏值（'abc' / 999）不搬，免得把非法值带进 settings.json。
+      if (Number.isFinite(size) && size >= LEGACY_NOVEL_FONT_MIN && size <= LEGACY_NOVEL_FONT_MAX) {
+        patch.novelFontSize = size
+      }
+    }
+    const rawTheme = storage.getItem(LEGACY_NOVEL_THEME_KEY)
+    if (rawTheme === 'light' || rawTheme === 'sepia' || rawTheme === 'dark') {
+      patch.novelTheme = rawTheme
+    }
+  } catch {
+    // 读失败就当没有旧偏好
+  }
+
+  // 标记必须写：即使上面读失败也要写，否则每次启动都会重试。
+  try {
+    storage.setItem(LEGACY_MIGRATED_KEY, '1')
+  } catch {
+    // 写不进去也不影响本次迁移结果
+  }
+
+  return Object.keys(patch).length > 0 ? patch : null
+}
+
+/* ───────────────────────── slice ───────────────────────── */
+
+export const createPreferencesSlice: StateCreator<AppState, [], [], PreferencesSlice> = (set, get) => ({
+  ...PREFERENCE_DEFAULTS,
+
+  setShelfView(mode) {
+    // 切视图 = 换一套分组结构。标签筛选只在它自己的视图里有意义，
+    // 跨视图留着它，下一个视图的书就被上一视图的筛选悄悄砍掉 ——
+    // 合集视图最明显：合集成员被标签筛走，分组标题的计数就错了
+    // （这正是「标签和合集多次点击互相串」的根因，见 docs/v6-ARCHITECTURE.md §4.9）。
+    //
+    // 同一次 set 里改两个字段：先改视图再清筛选的话，React 会多渲染一帧
+    // 「新视图 + 旧筛选」的中间态，那一帧里分组标题就是错的。
+    const changed = get().shelfView !== mode
+    set(changed ? { shelfView: mode, activeTag: null } : { shelfView: mode })
+    void window.reader.settings.set({ viewMode: mode })
+  },
+
+  setSortKey(key) {
+    set({ sortKey: key })
+    void window.reader.settings.set({ sortKey: key })
+  },
+
+  setSortDir(dir) {
+    set({ sortDir: dir })
+    void window.reader.settings.set({ sortDir: dir })
+  },
+
+  setSidebarCollapsed(collapsed) {
+    set({ sidebarCollapsed: collapsed })
+    void window.reader.settings.set({ sidebarCollapsed: collapsed })
+  },
+
+  updateSettings(patch) {
+    // 先改内存再落盘：拖缩放滑杆这类高频操作，等 IPC 往返再渲染会明显掉帧。
+    // 返回 Promise 只给「改完必须立刻重扫」这类顺序敏感操作（目录名正则）；
+    // 其它调用方照旧不 await，落盘失败也不弹错 —— 偏好不是数据。
+    set(preferencePatchIntoStore(patch))
+    return window.reader.settings.set(patch).then(() => undefined).catch(() => undefined)
+  },
+
+  setBookCardScale(scale) {
+    // 归一化在 store 里做一次：滑杆给的已经是 5 的倍数，但设置文件可能被手改。
+    // 用 core 的 clampShelfScale（夹紧 + 吸附步进），保证「存进去的一定是滑杆能拖出来的值」。
+    const next = clampShelfScale(scale)
+    set({ shelfCardScale: next })
+    ensureBookCardScaleUnloadHook()
+    pendingBookCardScale = next
+    if (bookCardScaleTimer !== null) window.clearTimeout(bookCardScaleTimer)
+    bookCardScaleTimer = window.setTimeout(() => {
+      bookCardScaleTimer = null
+      flushBookCardScale()
+    }, BOOK_CARD_SCALE_PERSIST_DEBOUNCE_MS)
+  },
+
+  setCoverSizeMode(mode) {
+    set({ coverSizeMode: mode })
+    void window.reader.settings.set({ coverSizeMode: mode })
+  },
+
+  setPageTurnAnimation(mode) {
+    set({ pageTurnAnimation: mode })
+    void window.reader.settings.set({ pageTurnAnimation: mode })
+  },
+
+  setFolderCardCover(enabled) {
+    set({ folderCardCover: enabled })
+    void window.reader.settings.set({ folderCardCover: enabled })
+  },
+
+  setAutoReadEnabled(enabled) {
+    set({ autoReadEnabled: enabled })
+    void window.reader.settings.set({ autoReadEnabled: enabled })
+  },
+
+  setAutoReadComicInterval(ms) {
+    // 归一化放在这里而不是调用方：输入框、滑杆、手改 settings.json 三条路径
+    // 最终都要经过这里，保证内存与盘上是同一个值。
+    const next = normalizeAutoReadInterval(ms, AUTO_READ_DEFAULT_COMIC_MS)
+    set({ autoReadComicIntervalMs: next })
+    void window.reader.settings.set({ autoReadComicIntervalMs: next })
+  },
+
+  setAutoReadNovelInterval(ms) {
+    const next = normalizeAutoReadInterval(ms, AUTO_READ_DEFAULT_NOVEL_MS)
+    set({ autoReadNovelIntervalMs: next })
+    void window.reader.settings.set({ autoReadNovelIntervalMs: next })
+  }
+})
