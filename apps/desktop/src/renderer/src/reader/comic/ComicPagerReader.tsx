@@ -22,10 +22,10 @@ import {
   type ComicDirection,
   type ComicLayout
 } from '@reader/core'
-import { useElementWidth, readableError } from './hooks'
+import { useElementWidth, readableError } from '../shared/hooks'
 import { useComicPageSource, type PageEntry } from './comicPageSource'
-import { playSimulatedTurn } from './pageTurnFx'
-import type { ReaderCommonProps, ReaderHandle } from './types'
+import { playSimulatedTurn } from '../shared/pageTurnFx'
+import type { ReaderCommonProps, ReaderHandle } from '../shared/types'
 import { useAppStore } from '@/store/appStore'
 
 /**

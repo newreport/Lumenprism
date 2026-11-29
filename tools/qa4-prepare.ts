@@ -51,7 +51,16 @@ const scanner = new Scanner({
   emit: () => undefined
 })
 
-const BENZI = 'G:\\sync\\benzi'
+/**
+ * 真实样本根（可选）：`LUMEN_QA_LIBRARY=<书库根>`，其下需有 benzi 目录。
+ * 源码里不写死本机路径 —— 未设置时直接退出，避免往空路径挂源。
+ */
+const LIB_ROOT = process.env['LUMEN_QA_LIBRARY'] ?? ''
+if (LIB_ROOT === '') {
+  console.log('SKIP qa4-prepare :: 未设置 LUMEN_QA_LIBRARY（指向含 benzi 的样本书库根）')
+  process.exit(0)
+}
+const BENZI = path.join(LIB_ROOT, 'benzi')
 const benziSourceId = sourceIdFor('local', BENZI)
 if (store.getSource(benziSourceId) === null) {
   store.addSource({ id: benziSourceId, kind: 'local', label: 'benzi', uri: BENZI, createdAt: Date.now() })

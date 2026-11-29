@@ -4,7 +4,9 @@
 
 当前阶段：**S0 · Windows 桌面（Electron）**。漫画、PDF、EPUB、TXT 均可阅读；Android（S1）、iOS（S2）复用同一套纯 TS 内核。
 
-- 存储格式与迁移流程：见 **[docs/STORAGE.md](docs/STORAGE.md)**（当前是 JSON 快照，不是 SQLite；可在设置里换数据目录）。
+- 代码分层、模块职责、不可破坏的契约：见 **[docs/architecture.md](docs/architecture.md)**（改动前先读）。
+- 全部文档索引：**[docs/README.md](docs/README.md)**。
+- 书库存在哪、怎么迁移：见 **[docs/STORAGE.md](docs/STORAGE.md)**。**生产库是 SQLite**（`lumenprism.db`）；JSON 快照只在调试镜像时落盘。
 - 启动、打包与数据位置：见 **[docs/BUILD.md](docs/BUILD.md)**（双击 `启动.bat` / `打包.bat`，产物在 `dist\`）。
 
 ## 版本介绍
@@ -61,23 +63,30 @@ Electron 只能产出 Windows / macOS / Linux 桌面包，**打不出 Android / 
 packages/core/            纯 TS 内核（零 DOM / 零 Node，三端复用）
   src/types.ts            领域契约：BookItem / Classification / ScanProgress…
   src/provider.ts         FileSystemProvider / RangeReader / PageSource 三个 Port
-  src/archive/zipDirectory.ts   ZIP 中央目录流式解析（Range 读，不整包下载）
-  src/sources/            ZIP、图片目录 → 统一 PageSource
+  src/archive/            ZIP 中央目录流式解析（Range 读，不整包下载）
+  src/sources/            ZIP / 图片目录 / EPUB / MOBI → 统一 PageSource
   src/classify/           漫画 / 小说 / 不支持 的证据打分管线
   src/novel/              EPUB / TXT / 文本 ZIP → NovelSource（OPF、NCX、编码探测、切章、HTML→块）
+  src/mobi/               PalmDOC 解码、记录表、图片、EXTH
+  src/util/               排序 / 方向 / 进度 / 自动阅读节奏 / 阅读上下限 / 远程地址
   src/viewer/             页序列状态机（预加载窗口、缩放、进度）
 
 apps/desktop/             Electron 桌面宿主（S0）
-  src/main/               窗口 / 封面协议 / IPC / 扫描编排 / Store / 数据迁移
-  src/main/covers/        封面缩略图（nativeImage + WebP 离屏转码）与历史缓存压缩
-  src/main/store/         LibraryStore（schema v2）、dataRoot、migrateStore
+  src/main/               窗口 / 封面协议 / IPC / 扫描编排 / 服务 / Provider / 插件宿主
+  src/main/store/         业务存储（LibraryStore）、SQLite 映射、设置、数据根、缓存根、凭据、迁移
+  src/main/library/       扫描器、页面与小说会话、文件操作、挂载源注册表
+  src/main/providers/     本地 Provider + 远程 Provider（SMB / FTP / WebDAV，当前冻结）
+  src/main/plugins/       插件清单、沙箱、安装、权限、宿主 API
+  src/main/covers/        封面缩略图与远程第一页缓存
   src/preload/            仅暴露 window.reader，contextIsolation 开启
-  src/renderer/           React + Tailwind + MagicUI 风格组件
+  src/renderer/           React + 自有样式组件
   src/shared/ipc.ts       IPC 契约（三方共用的唯一真相）
 
-tools/                    素材生成与内核复核脚本（非产品代码）
-arch/                     架构推演产物见 .arch/（dashboard.html 可看全局）
+tools/                    内核复核（verify-*）与端到端冒烟（qa-*），非产品代码
+docs/                     现状文档 + 批次文档 + 格式参考
 ```
+
+细节与调用链见 [docs/architecture.md](docs/architecture.md)。
 
 ## 运行
 
@@ -109,7 +118,7 @@ npm run typecheck    # core + desktop 双端类型检查
 
 ```bash
 python tools/gen-fixtures.py
-# 然后在应用里「挂载本地目录」选择 H:\AICache\Lumenprism\fixtures
+# 然后在应用里「挂载本地目录」选择仓库里的 fixtures
 ```
 
 ## 当前能力
@@ -153,9 +162,8 @@ env -u ELECTRON_RUN_AS_NODE npx electron tools/qa-harness.cjs   # 打开漫画�
 ```
 
 - `tools/verify-core.ts`：不启动界面，直接验证内核的判定与页序（`npx esbuild` 打包后 node 运行）。
-- `tools/verify-novel.ts`：验证小说链路——GBK/UTF-8 探测、切章、文本 ZIP 兜底、EPUB 目录与首章正文。
-- `tools/verify-store.ts`：验证数据根解析、schema v1→v5、六步迁移与指针切换（只在系统临时目录里跑，不碰真实书库）。
-- `tools/verify-scan-v3.ts`：拿**工具内配置的真实书库**（路径按本机环境填写，示例 `D:\library\comics` / `manga` / `novels`）跑一遍扫描，核对分组数、页数、大小、作者、EPUB 漫画翻页、标签不被重扫冲掉。
+- `tools/verify-store.ts`：验证数据根解析、schema 迁移与指针切换（只在系统临时目录里跑，不碰真实书库）。
+- `tools/verify-scan-v3.ts`：真实书库扫描核对（分组数、页数、大小、作者、EPUB 漫画翻页、标签不被重扫冲掉）。样本路径只从 `LUMEN_VERIFY_LIBRARY`（指向含 `benzi` / `mh` / `xs` 的书库根）取，不设就 SKIP。
 - `tools/verify-v5.ts`：文件操作（重命名/移动/删除 + 属性搬运 + 扩展名保留）、**书架排序方向**（七个口径各正反断言一次）、远程 Provider 契约、缓存根解析、远程首图缓存。
 - `tools/qa-harness.cjs` / `qa-harness2.cjs` / `qa-harness4.cjs`：复用真实主进程，用 `webContents` 驱动点击与滚动的端到端验收，截图输出到 `.tmp/`。
 - `tools/qa-harness5.cjs`：v5 新能力的 UI 验收 —— 四种视图模式、多级标签树、合集、文件操作、排序方向、侧栏折叠、420px 窄屏、缓存目录。跑在 `.tmp/qa5-src` 沙箱副本上，**不会碰真实书库**。
@@ -164,12 +172,15 @@ env -u ELECTRON_RUN_AS_NODE npx electron tools/qa-harness.cjs   # 打开漫画�
 - `tools/cdp-qa.mjs`：CDP 远程调试版验收（需要 `--remote-debugging-port=9222`）。
 - `tools/qa-exe-launch.cjs`：**打包产物能不能真的启动**。跑 `dist\win-unpacked\Lumenprism.exe`，用 CDP 确认渲染窗口真的画出来了（标题「棱光 · 阅读」+ `#root` 有子节点），并断言 fuse 位。12 项断言。
 
-一键跑完全部静态验收：
+一键跑完静态验收（逐条执行，一次一条，别串成复合命令）：
 
 ```bash
-npm run verify     # verify-core + verify-store + verify-scan + verify-v5
-npm run qa:exe     # 打包产物启动验收（需先 npm run dist）
+npm run verify:core && npm run verify:store && npm run verify:scan    # 内核 / 存储 / 扫描
+npm run verify:v5 && npm run verify:v6 && npm run verify:reading       # 文件操作 / 排序 / 阅读链路
+npm run typecheck                                                      # core + desktop + tools
 ```
+
+日常只跑改动对应的那一条（清单见 [docs/architecture.md §6](docs/architecture.md)）；改 core 模型、扫描器、存储迁移或发版前才跑全量。
 
 > **为什么要单独验打包产物**：有些缺陷只在运行时暴露，typecheck / build / verify 全都看不出来。
 > 典型例子：`webdav@5` 是纯 ESM 包，顶层 `import` 会被外部化成 `require('webdav')`，
@@ -186,7 +197,7 @@ npm run qa:exe     # 打包产物启动验收（需先 npm run dist）
 
 - **ZIP 不整包解压**：只读尾部 EOCD + 中央目录，按页 inflate 单条数据。远程源将来只需 Range 请求即可翻页，不必先下载整本。
 - **判定靠证据不靠扩展名**：扩展名只作先验加分，最终看容器内图片/文本占比、EPUB 的 mimetype 与 OPF、PDF 的页对象。每条依据都写进 `evidence` 展示给用户。
-- **存储先不上 SQLite**：`library.json` 原子写 + 防抖，避开 better-sqlite3 的 Electron ABI 原生编译风险；4211 本书 4.4MB、解析约 30ms，仍在 JSON 的合理区间。`LibraryStore` 接口与调用方解耦，超过 2 万本或写入可感知时再换实现，schema 与迁移脚本届时进 `@reader/core`。细节见 [docs/STORAGE.md](docs/STORAGE.md)。
+- **存储已切 SQLite**：`library.json` 每次翻页/改标签都要整文件重写，扫描 3000+ 本时序列化会卡主进程，崩溃只能整份回滚。现在生产库是 `<数据目录>/lumenprism.db`（WAL、按源删改），`LibraryStore` 的对外接口不变，业务规则仍在那里；JSON 快照退为「调试镜像」。代价是 `better-sqlite3` 是原生模块，Node 测试进程与 Electron 各需一份 ABI 对应的 `.node`（由 `npm run sqlite:node` / `sqlite:electron` 切换）。细节见 [docs/architecture.md](docs/architecture.md)。
 - **封面只存缩略图**：原图直接落盘会让 3000 本书的缓存涨到 2GB。统一 400px JPEG（WebP 走隐藏窗口离屏转码），并把 ZIP 封面改成进入视口才抽，首扫不再为几千张图付代价。
 - **增量缓存带分类器版本**：修完 ZIP 解包 bug 后，文件 mtime/size 没变，旧结论会被复用。`SourceRecord.classifierVersion` 让规则一升级就自动失效重判。
 - **`overrides` 永远优先**：用户手动改判的书籍，后续扫描不得覆盖。自动识别可以错，但不能和用户抢方向盘。改判时把 `autoKind` 一并落库，右键「恢复自动判定」才能真的退回去。

@@ -10,8 +10,8 @@ import { useVirtualizer } from '@tanstack/react-virtual'
 import * as pdfjsLib from 'pdfjs-dist'
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
-import { useElementWidth, useZoomAnchor, readableError } from './hooks'
-import type { ReaderCommonProps, ReaderHandle } from './types'
+import { useElementWidth, useZoomAnchor, readableError } from './shared/hooks'
+import type { ReaderCommonProps, ReaderHandle } from './shared/types'
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = workerUrl
 

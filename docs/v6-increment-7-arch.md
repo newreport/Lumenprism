@@ -3,7 +3,7 @@
 > **文档类型**：增量开发架构设计（不是从零设计）
 > **编写人**：高见远（Gao）· 架构师
 > **基线代码**：`H:\AICache\Lumenprism`（无 git 仓库，见 §0.3）
-> **上游输入**：`docs/PRD-增量-批次7.md`、`.tmp/ARCH-INPUT.md`、`.tmp/MOBI-FULL-FINDINGS.md`、`.tmp/COMIC-MOBI-FINDINGS.md`
+> **上游输入**：`docs/v6-increment-7-prd.md`、`.tmp/ARCH-INPUT.md`、`.tmp/MOBI-FULL-FINDINGS.md`、`.tmp/COMIC-MOBI-FINDINGS.md`
 > **落盘时间**：批次 7 启动后第 1 天
 
 ---
@@ -1909,7 +1909,7 @@ package.json
 | **优先级** | P0（收尾） |
 | **依赖** | T01–T07 全部 |
 | **风险** | 低 |
-| **涉及文件** | `tools/qa-harness7.cjs`（新增）、`package.json`、`docs/STORAGE.md`、`docs/PRD-增量-批次7.md`（编号回填） |
+| **涉及文件** | `tools/qa-harness7.cjs`（新增）、`package.json`、`docs/STORAGE.md`、`docs/v6-increment-7-prd.md`（编号回填） |
 
 **做什么**：
 
@@ -1920,14 +1920,14 @@ package.json
    - **D 自动阅读**：开 → 前进 → 手动 → 暂停
 2. `package.json`：加 `"qa7": "node tools/qa-run-electron.cjs tools/qa-harness7.cjs --data small"`。
 3. `docs/STORAGE.md`：更新 `settings.json` / `library.json` 的字段表与版本号。
-4. `docs/PRD-增量-批次7.md`：回填最终 REQ 编号（REQ-16.x ~ REQ-21.x）与实现状态。
+4. `docs/v6-increment-7-prd.md`：回填最终 REQ 编号（REQ-16.x ~ REQ-21.x）与实现状态。
 
 **完成判据**：
 
 - `npm run qa7` 通过（A/B/C/D 四段全绿）
 - `npm run verify:bat` / `verify:mobi` / `verify:v7` 逐条通过（**不跑复合 `npm run verify`** —— 会被安全策略拦截）
 - `npm run typecheck` 三段全过
-- `docs/STORAGE.md` 与 `docs/PRD-增量-批次7.md` 已更新
+- `docs/STORAGE.md` 与 `docs/v6-increment-7-prd.md` 已更新
 
 **回滚**：删除 `tools/qa-harness7.cjs`；还原 `package.json` / `docs/*`。
 

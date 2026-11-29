@@ -1,6 +1,13 @@
 # 本地数据：存在哪、是什么格式、怎么迁移
 
-> 这份文档回答三个问题：书库存在哪、为什么不是 SQLite、换位置/换版本时数据怎么走。
+> ⚠️ **状态说明（2026-11）**：本文写于 v5「JSON 快照」时期，描述的是 `library.json` /
+> `progress.json` / `settings.json` 的结构与迁移流程，**仍然有效作为历史与结构参考**。
+> 但 v6 起生产库已切到 SQLite（`<数据目录>\lumenprism.db`，见
+> `apps/desktop/src/main/store/sqliteStore.ts`），JSON 只在开启调试镜像时落盘。
+> 「数据放哪、怎么指路」的规则没变；真正以哪份为准，看
+> [architecture.md](architecture.md) 的「存储」一节。
+
+> 这份文档回答三个问题：书库存在哪、数据长什么样、换位置/换版本时数据怎么走。
 
 ## 一、结论先说
 
@@ -17,7 +24,7 @@
 
 ## 二、界面上的样子
 
-![设置 → 本地数据](settings-data.png)
+![设置 → 本地数据](diagrams/settings-data.png)
 
 路径、占用、指针文件位置都在这一块；右上角「更改数据位置」选新目录，
 数据不在程序目录时还会多一个「搬到程序目录」。标题旁的小胶囊标注数据现在落在哪
@@ -80,7 +87,7 @@
 ```jsonc
 {
   "version": 5,
-  "sources": [{ "id": "...", "kind": "local", "label": "xs", "uri": "G:\\sync\\xs", "createdAt": 0 }],
+  "sources": [{ "id": "...", "kind": "local", "label": "books", "uri": "D:\\library", "createdAt": 0 }],
   "books":   [{ "id": "...", "relPath": "...", "kind": "novel", "format": "epub",
                 "groupPath": "kindle", "tags": ["轻小说"], "tagIds": ["t1"],
                 "author": "…", "series": "…",

@@ -13,16 +13,16 @@ import {
   type AutoReadStallState
 } from '@reader/core'
 import type { BookItem, NovelDirection } from '@reader/core'
-import type { NovelChapterResult, NovelOpenResult } from '../../../shared/ipc'
+import type { NovelChapterResult, NovelOpenResult } from '../../../../shared/ipc'
 import { useAppStore } from '@/store/appStore'
 import { cn } from '@/lib/cn'
 import { BookIcon, ChevronLeftIcon, ChevronRightIcon, InfoIcon } from '@/components/icons'
 import { NovelChapterBody } from './NovelChapter'
 import { NovelTocDrawer } from './NovelToc'
-import { readableError } from './hooks'
-import { AutoReadControl, useAutoRead } from './autoRead'
+import { readableError } from '../shared/hooks'
+import { AutoReadControl, useAutoRead } from '../shared/autoRead'
 import { useNovelTts } from './useNovelTts'
-import { playSimulatedTurn } from './pageTurnFx'
+import { playSimulatedTurn } from '../shared/pageTurnFx'
 import {
   loadNovelFlow,
   loadNovelPageTurn,
@@ -33,8 +33,8 @@ import {
   saveNovelTextAlign,
   saveNovelVerticalAlign,
   type NovelFlow
-} from './preferences'
-import { EdgeHintBar, useContinuousReading } from './useContinuousReading'
+} from '../shared/preferences'
+import { EdgeHintBar, useContinuousReading } from '../shared/useContinuousReading'
 import {
   NOVEL_ALIGN_OPTIONS,
   NOVEL_DIRECTION_OPTIONS,

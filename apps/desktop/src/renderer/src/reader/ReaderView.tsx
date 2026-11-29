@@ -15,12 +15,12 @@ import { cn } from '@/lib/cn'
 import { ChevronLeftIcon, GearIcon, InfoIcon, MinusIcon, PlusIcon } from '@/components/icons'
 import { ImageEnhanceSettings } from '@/components/ImageEnhanceSettings'
 import { PageTurnAnimationControl } from '@/components/PageTurnAnimationControl'
-import { ComicScrollReader } from './ComicScrollReader'
-import { ComicPagerReader } from './ComicPagerReader'
+import { ComicScrollReader } from './comic/ComicScrollReader'
+import { ComicPagerReader } from './comic/ComicPagerReader'
 import { PdfReader } from './PdfReader'
-import { NovelReader } from './NovelReader'
-import { AutoReadControl, useAutoRead } from './autoRead'
-import { EdgeHintBar, useContinuousReading } from './useContinuousReading'
+import { NovelReader } from './novel/NovelReader'
+import { AutoReadControl, useAutoRead } from './shared/autoRead'
+import { EdgeHintBar, useContinuousReading } from './shared/useContinuousReading'
 import {
   loadComicPageGap,
   loadComicSpread,
@@ -29,8 +29,8 @@ import {
   saveComicSpread,
   saveComicSpreadGap,
   type ComicSpread
-} from './preferences'
-import type { ReaderHandle } from './types'
+} from './shared/preferences'
+import type { ReaderHandle } from './shared/types'
 
 /*
  * ── 缩放为什么用「整数百分比」而不是「倍率」 ──────────────────────────

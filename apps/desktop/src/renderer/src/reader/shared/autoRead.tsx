@@ -41,7 +41,7 @@ import {
   type AutoReadSettingsSnapshot,
   type AutoReadStopReason
 } from '@reader/core'
-import type { AppSettingsPayload } from '../../../shared/ipc'
+import type { AppSettingsPayload } from '../../../../shared/ipc'
 import { cn } from '@/lib/cn'
 
 /* ───────────────────────── 会话内覆盖表 ───────────────────────── */

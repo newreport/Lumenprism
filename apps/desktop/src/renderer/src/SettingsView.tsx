@@ -35,7 +35,7 @@ import {
   saveNovelPageTurn,
   type ComicSpread,
   type NovelFlow
-} from './reader/preferences'
+} from './reader/shared/preferences'
 import {
   ChevronLeftIcon,
   CloudIcon,
@@ -51,7 +51,7 @@ const EASE = [0.22, 1, 0.36, 1] as const
 const APP_VERSION = '0.1.0'
 
 /** 目录名识别的演示样本：与用户给的例子一致，用来实时预览规则效果。 */
-const FOLDER_NAME_SAMPLE = '[完结][十本スイ][すまき俊悟]金色文字使 被四名勇者波及的独特外挂'
+const FOLDER_NAME_SAMPLE = '[连载][作者甲][作者乙]样例书名 副标题'
 /** 点「填入示例」写入的规则：状态 + 最多三个作者 + 书名。 */
 const FOLDER_NAME_SAMPLE_PATTERN =
   '^\\[(?<status>[^\\]]+)\\](?:\\[(?<author1>[^\\]]+)\\])?(?:\\[(?<author2>[^\\]]+)\\])?(?:\\[(?<author3>[^\\]]+)\\])?\\s*(?<title>.+)$'

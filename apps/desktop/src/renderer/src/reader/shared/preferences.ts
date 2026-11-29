@@ -7,7 +7,7 @@
  * 字号、主题、阅读方向这类跨端语义更强的设置走 settings.json。
  */
 import type { PageTurnAnimation } from '@reader/core'
-import type { NovelTextAlign, NovelVerticalAlign } from './novelTheme'
+import type { NovelTextAlign, NovelVerticalAlign } from '../novel/novelTheme'
 
 export type ComicSpread = 'single' | 'double'
 export type NovelFlow = 'scroll' | 'paged'

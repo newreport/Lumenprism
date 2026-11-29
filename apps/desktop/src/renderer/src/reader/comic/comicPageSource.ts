@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useAppStore } from '@/store/appStore'
-import type { PluginErrorCode } from '../../../shared/pluginApi'
-import { FALLBACK_ASPECT } from './types'
+import type { PluginErrorCode } from '../../../../shared/pluginApi'
+import { FALLBACK_ASPECT } from '../shared/types'
 
 /** 一页图片的加载结果。 */
 export interface PageEntry {

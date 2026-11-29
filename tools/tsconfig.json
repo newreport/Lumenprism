@@ -26,9 +26,8 @@
     "../apps/desktop/src/preload/index.d.ts"
   ],
   // 以下文件暂不纳入（历史遗留，清完再启用；不要让它们把闸门直接卡死）：
-  //  - verify-novel.ts: 引用了已删除的 NovelBookMeta.encodingSuspicious（陈旧脚本，不在 verify 链里）
-  //  - qa5-prepare.ts : qa5-prepare.ts(86) Object is possibly 'undefined'（一次性准备脚本）
-  //
-  // 注：verify-v5.ts 的 7 处 TS2722 已由工程师修完，现已纳回检查范围（2026-11-21）。
-  "exclude": ["verify-novel.ts", "qa5-prepare.ts"]
+  //  - verify-novel.ts: 引用了已删除的 NovelBookMeta.encodingSuspicious，且不在任何 verify 链里。
+  //    ⇒ 2026-11 已删除，小说链路由 verify:reading / verify:core 覆盖。
+  //  - qa5-prepare.ts : 原 books[0] 无收窄的 TS 报错已于 2026-11 修掉，现纳回检查范围。
+  "exclude": []
 }

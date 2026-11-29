@@ -16,7 +16,7 @@ import type {
 import type { Locale } from '../../../shared/i18n/types'
 import { useAppStore } from '@/store/appStore'
 import { cn } from '@/lib/cn'
-import { readableError } from '@/reader/hooks'
+import { readableError } from '@/reader/shared/hooks'
 import {
   ChevronDownIcon,
   FolderIcon,

@@ -82,8 +82,9 @@ async function main(): Promise<void> {
     console.log('预置标签:', parent.name, '/', child?.name ?? '(子级创建失败)')
   }
   const books = store.listBooksOfSource(sourceId)
-  if (books.length > 0 && parent !== null) {
-    const tagged = store.updateMeta(books[0].id, { tagIds: [parent.id] })
+  const firstBook = books[0]
+  if (firstBook !== undefined && parent !== null) {
+    const tagged = store.updateMeta(firstBook.id, { tagIds: [parent.id] })
     console.log('预置挂载:', tagged?.title, '→ 冒烟父级')
   }
   const comicIds = books.filter((b) => b.kind === 'comic').map((b) => b.id)

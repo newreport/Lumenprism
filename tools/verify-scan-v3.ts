@@ -7,7 +7,10 @@
  *  3. EPUB 漫画：vol.moe 风格的图片型 EPUB 判为 comic，spine 顺序出页可翻
  *  4. 标签 / 作者 / 系列字段随扫描落库，meta 覆盖表在重扫时不被冲掉
  *
- * 安全边界：书库写到系统临时目录，绝不碰 H:\AICache\Lumenprism\data。
+ * 安全边界：临时书库写在系统临时目录，绝不碰项目里的 data。
+ * 真实书库段（目录分组 / 目录名正则 / EPUB 判定）依赖外部样本：
+ *   设 `LUMEN_VERIFY_LIBRARY=<书库根>`（其下需有 benzi / mh / xs 三个子目录）才跑，
+ *   不设或目录不存在时逐段 SKIP —— 源码里不写死任何本机路径。
  * 运行方式：
  *   npx esbuild tools/verify-scan-v3.ts --bundle --platform=node --format=esm --outfile=.tmp/verify-scan-v3.mjs && node .tmp/verify-scan-v3.mjs
  */
@@ -21,6 +24,12 @@ import { LibraryStore, sourceIdFor } from '../apps/desktop/src/main/store/librar
 import { Scanner } from '../apps/desktop/src/main/library/scanner'
 
 const ROOT = fs.mkdtempSync(path.join(os.tmpdir(), 'lp-scan-'))
+
+/** 真实书库根（可选）：只从环境变量取，缺失时返回空串让各段自然 SKIP。 */
+const LIBRARY_ROOT = process.env['LUMEN_VERIFY_LIBRARY'] ?? ''
+const BENZI_ROOT = LIBRARY_ROOT === '' ? '' : path.join(LIBRARY_ROOT, 'benzi')
+const MH_ROOT = LIBRARY_ROOT === '' ? '' : path.join(LIBRARY_ROOT, 'mh')
+const XS_ROOT = LIBRARY_ROOT === '' ? '' : path.join(LIBRARY_ROOT, 'xs')
 
 /**
  * 从 `libraryStore.ts` 源码读出当前的 `SNAPSHOT_VERSION`。
@@ -111,35 +120,30 @@ async function scanRoot(label: string, absolute: string): Promise<void> {
 
 async function main(): Promise<void> {
   // ── 1) 真实目录扫描 ───────────────────────────────────────────────
-  await scanRoot('benzi', 'G:\\sync\\benzi')
-  await scanRoot('mh', 'G:\\sync\\mh')
+  await scanRoot('benzi', BENZI_ROOT)
+  await scanRoot('mh', MH_ROOT)
   folderNamePattern =
     '^\\[(?<status>[^\\]]+)\\](?:\\[(?<author1>[^\\]]+)\\])?(?:\\[(?<author2>[^\\]]+)\\])?(?:\\[(?<author3>[^\\]]+)\\])?\\s*(?<title>.+)$'
-  await scanRoot('xs', 'G:\\sync\\xs')
+  await scanRoot('xs', XS_ROOT)
   folderNamePattern = ''
 
   const books = store.listBooks()
 
   /*
-   * 目录名正则 → 扫描结果 的端到端断言。
-   *
-   * 期望来自 xs 里真实存在的目录：
-   *   `[完结][十本スイ][すまき俊悟]金色文字使 被四名勇者波及的独特外挂`
-   * 书名不覆盖每卷自己的文件名（同目录 13 本），但 series / status / author 要落上。
+   * 目录名正则 → 扫描结果 的端到端断言（不依赖具体书名）：
+   * 凡是解析出 series 的书，status 与 author 必须同时落上 —— 三者来自同一条正则，
+   * 只落一半说明分组语义又被拆散了。
    */
-  const parsedCollectionBooks = books.filter(
-    (book) =>
-      book.sourceId === sourceIdFor('local', 'G:\\sync\\xs') &&
-      book.series === '金色文字使 被四名勇者波及的独特外挂'
-  )
-  check(
-    '目录名正则：解析出 status / 多作者 / 合集名',
-    parsedCollectionBooks.length > 0 &&
-      parsedCollectionBooks.every(
-        (book) => book.status === '完结' && book.author === '十本スイ / すまき俊悟'
-      ),
-    `${parsedCollectionBooks.length} 本；样例=${parsedCollectionBooks[0] === undefined ? 'none' : `${parsedCollectionBooks[0].title} | ${parsedCollectionBooks[0].status} | ${parsedCollectionBooks[0].author}`}`
-  )
+  const seriesBooks = XS_ROOT === '' ? [] : books.filter((book) => book.sourceId === sourceIdFor('local', XS_ROOT) && book.series !== null)
+  if (XS_ROOT === '' || seriesBooks.length === 0) {
+    console.log('SKIP 目录名正则 :: 没有样本（设 LUMEN_VERIFY_LIBRARY 指向含 xs 的书库根）')
+  } else {
+    check(
+      '目录名正则：series / status / author 同时落库',
+      seriesBooks.every((book) => book.status !== null && book.author !== null),
+      `${seriesBooks.length} 本带系列名；样例=${seriesBooks[0] === undefined ? 'none' : `${seriesBooks[0].title} | ${seriesBooks[0].status} | ${seriesBooks[0].author}`}`
+    )
+  }
   // ★ 版本号从源码读，不写死 —— 升 schema 时这条断言不该跟着改
   //   （写死的话每次升版本都会红一轮，人会习惯性改断言，那就失去了断言的意义）
   const expectedVersion = readSnapshotVersionFromSource()
@@ -155,22 +159,26 @@ async function main(): Promise<void> {
     const key = book.groupPath === '' ? '' : (book.groupPath.split('/')[0] ?? '')
     groups.set(key, (groups.get(key) ?? 0) + 1)
   }
-  const benziBooks = books.filter((book) => book.sourceId === sourceIdFor('local', 'G:\\sync\\benzi'))
+  const benziBooks = books.filter((book) => book.sourceId === sourceIdFor('local', BENZI_ROOT))
   const benziGroups = new Set(
     benziBooks
       .filter((book) => book.groupPath !== '')
       .map((book) => book.groupPath.split('/')[0])
   )
-  const onDisk = fs
-    .readdirSync('G:\\sync\\benzi', { withFileTypes: true })
+  const onDisk = BENZI_ROOT === '' ? [] : fs
+    .readdirSync(BENZI_ROOT, { withFileTypes: true })
     .filter((entry) => entry.isDirectory() && !entry.name.startsWith('.'))
     .map((entry) => entry.name)
   const missingGroups = onDisk.filter((name) => !benziGroups.has(name))
-  check(
-    'benzi 顶层目录全部成为分组',
-    fs.existsSync('G:\\sync\\benzi') && missingGroups.length === 0,
-    `磁盘 ${onDisk.length} 个目录 vs 分组 ${benziGroups.size} 个${missingGroups.length > 0 ? `，缺：${missingGroups.join('/')}` : ''}`
-  )
+  if (BENZI_ROOT === '' || !fs.existsSync(BENZI_ROOT)) {
+    console.log('SKIP benzi 分组 :: 没有样本（设 LUMEN_VERIFY_LIBRARY 指向含 benzi 的书库根）')
+  } else {
+    check(
+      'benzi 顶层目录全部成为分组',
+      missingGroups.length === 0,
+      `磁盘 ${onDisk.length} 个目录 vs 分组 ${benziGroups.size} 个${missingGroups.length > 0 ? `，缺：${missingGroups.join('/')}` : ''}`
+    )
+  }
   console.log(`GROUPS benzi :: ${[...benziGroups].join(' / ')}`)
   console.log(`GROUPS all :: ${[...groups.entries()].map(([k, v]) => `${k === '' ? '(根)' : k}:${v}`).join(' · ')}`)
 
@@ -232,8 +240,8 @@ async function main(): Promise<void> {
   const epubComics = books.filter((book) => book.format === 'epub' && book.kind === 'comic')
   console.log(`EPUB 判定 :: comic=${epubComics.length} novel=${epubNovels.length}`)
   // xs 主体是文本小说：novel 应占绝对多数
-  if (fs.existsSync('G:\\sync\\xs')) {
-    const xsSourceId = sourceIdFor('local', 'G:\\sync\\xs')
+  if (XS_ROOT !== '' && fs.existsSync(XS_ROOT)) {
+    const xsSourceId = sourceIdFor('local', XS_ROOT)
     const xsEpubs = books.filter((book) => book.sourceId === xsSourceId && book.format === 'epub')
     const xsComic = xsEpubs.filter((book) => book.kind === 'comic').length
     check(

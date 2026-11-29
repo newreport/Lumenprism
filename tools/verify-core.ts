@@ -114,15 +114,15 @@ async function main(): Promise<void> {
   console.log(`[mobi] KF8 kindle:embed 与 recindex 均按出现顺序解析：${kf8Refs.join(',')}`)
 
   // 目录名解析：状态 / 多作者 / 书名，书名默认兼作合集名
-  const sampleName = '[完结][十本スイ][すまき俊悟]金色文字使 被四名勇者波及的独特外挂'
+  const sampleName = '[连载][作者甲][作者乙]样例书名 副标题'
   const samplePattern =
     '^\\[(?<status>[^\\]]+)\\](?:\\[(?<author1>[^\\]]+)\\])?(?:\\[(?<author2>[^\\]]+)\\])?\\s*(?<title>.+)$'
   const parsedName = parseFolderName(sampleName, samplePattern)
   if (
     parsedName === null ||
-    parsedName.status !== '完结' ||
-    parsedName.authors.join('/') !== '十本スイ/すまき俊悟' ||
-    parsedName.title !== '金色文字使 被四名勇者波及的独特外挂' ||
+    parsedName.status !== '连载' ||
+    parsedName.authors.join('/') !== '作者甲/作者乙' ||
+    parsedName.title !== '样例书名 副标题' ||
     parsedName.series !== parsedName.title
   ) {
     throw new Error(`目录名解析不符：${JSON.stringify(parsedName)}`)

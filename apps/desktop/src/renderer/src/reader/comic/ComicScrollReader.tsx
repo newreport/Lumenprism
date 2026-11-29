@@ -15,9 +15,9 @@ import {
   nextAutoPage
 } from '@reader/core'
 import { cn } from '@/lib/cn'
-import { useElementWidth, useZoomAnchor, readableError } from './hooks'
+import { useElementWidth, useZoomAnchor, readableError } from '../shared/hooks'
 import { useComicPageSource, type PageEntry } from './comicPageSource'
-import { FALLBACK_ASPECT, type ReaderCommonProps, type ReaderHandle } from './types'
+import { FALLBACK_ASPECT, type ReaderCommonProps, type ReaderHandle } from '../shared/types'
 
 const PREFETCH_RADIUS = 3
 const MAX_COLUMN = 900

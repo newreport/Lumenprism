@@ -7,7 +7,7 @@ import type {
 } from '../../../shared/ipc'
 import { useAppStore } from '@/store/appStore'
 import { formatBytes, truncateMiddle } from '@/lib/format'
-import { readableError } from '../reader/hooks'
+import { readableError } from '../reader/shared/hooks'
 import { ShimmerButton } from './magic/ShimmerButton'
 import { CheckIcon, FolderIcon, InfoIcon, RefreshIcon } from './icons'
 

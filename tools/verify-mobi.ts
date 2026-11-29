@@ -57,10 +57,13 @@ function section(title: string): void {
 }
 
 // ── 样本路径 ─────────────────────────────────────────────────────────────
+//
+// 源码里不写死任何本机路径 / 真实书名：样本由环境变量提供，缺失时相关断言自动 SKIP。
+//   LUMEN_MOBI_SAMPLE_1  ← 文本型 MOBI（期望值见 EXPECT.S1）
+//   LUMEN_MOBI_SAMPLE_2  ← 带图片的 MOBI（期望值见 EXPECT.S2）
 
-const S1_PATH =
-  'G:\\sync\\xs\\[完结][西尾维新]世界系列1-4\\Ni Wo De Beng Huai Shi Jie  - Xi Wei Wei Xin.mobi'
-const S2_PATH = 'G:\\sync\\mh\\[完结][冬目景]昨日之歌\\[Vol.moe][昨日之歌]第01卷.mobi'
+const S1_PATH = process.env['LUMEN_MOBI_SAMPLE_1'] ?? ''
+const S2_PATH = process.env['LUMEN_MOBI_SAMPLE_2'] ?? ''
 
 /** oracle 产出的解压后正文（Python mobi 库）。不存在则跳过字节级比对。 */
 const S1_ORACLE = path.resolve('.tmp/S1-RAWML.bin')
