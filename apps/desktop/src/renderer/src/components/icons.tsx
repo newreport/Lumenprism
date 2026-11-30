@@ -379,6 +379,29 @@ export function ArrowUpIcon(props: IconProps): JSX.Element {
   )
 }
 
+/** 导入：箭头落进托盘（拖拽导入 / 导出方向相反时按需镜像） */
+export function ImportIcon(props: IconProps): JSX.Element {
+  return (
+    <Icon {...props}>
+      <path d="M12 3v12" />
+      <path d="m7 10 5 5 5-5" />
+      <path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
+    </Icon>
+  )
+}
+
+/** 运行日志：带折角的文本页 + 行 */
+export function LogIcon(props: IconProps): JSX.Element {
+  return (
+    <Icon {...props}>
+      <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+      <path d="M14 2v6h6" />
+      <path d="M8 13h8" />
+      <path d="M8 17h5" />
+    </Icon>
+  )
+}
+
 /** 删除 */
 export function TrashIcon(props: IconProps): JSX.Element {
   return (

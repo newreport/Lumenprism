@@ -39,6 +39,7 @@ import { FileOpsDialog, type FileOpsMode } from '@/components/FileOpsDialog'
 import { BatchFileOpsDialog, type BatchFileOpsMode } from '@/components/BatchFileOpsDialog'
 import { ScanToast } from '@/components/ScanToast'
 import { ToastHost } from '@/components/ToastHost'
+import { DropImportZone } from '@/components/DropImportZone'
 import { TagPanel } from '@/components/TagPanel'
 import { CollectionPanel } from '@/components/CollectionPanel'
 import { SettingsView } from '@/SettingsView'
@@ -1158,6 +1159,8 @@ export default function App(): JSX.Element {
       </div>
       <ToastHost />
       {view !== 'reader' ? <ScanToast /> : null}
+      {/* 拖文件到窗口任何位置都能导入：挂在最外层，阅读器里也生效 */}
+      <DropImportZone />
     </div>
   )
 }

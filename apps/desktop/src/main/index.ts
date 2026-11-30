@@ -35,6 +35,8 @@ import { createImageTranscoder } from './covers/imageTranscoder'
 import { RemotePageCache } from './covers/remotePageCache'
 import { FileOpsService } from './library/fileOps'
 import { registerIpcHandlers } from './ipc'
+import { BookImporter } from './library/importer'
+import { RuntimeLog } from './store/runtimeLog'
 import { PluginManager } from './plugins/manager'
 import { createPluginApi } from './plugins/apiBridge'
 import { PLUGIN_SCHEME, registerPluginProtocol } from './plugins/protocol'
@@ -708,6 +710,9 @@ async function mountRemote(config: RemoteMountConfig): Promise<SourceRecord> {
 
 async function bootstrap(): Promise<void> {
   const userDataDir = app.getPath('userData')
+  // 运行日志最先装：它把 console 接到文件上，下面每一步启动日志都能留下痕迹
+  const runtimeLog = new RuntimeLog(path.join(userDataDir, 'logs'))
+  void runtimeLog.install()
   // 数据根默认就在「程序目录/data」（便携，用户能直接看到并手改）；
   // 也可以被便携指针、旧指针或环境变量指到别处。解析优先级见 store/dataRoot.ts。
   const appDir = resolveAppDir()
@@ -847,7 +852,7 @@ async function bootstrap(): Promise<void> {
     probeRemote,
     probeSource,
     emitProgress,
-  })
+  }, { importer: new BookImporter(store, scanner), runtimeLog })
 
   registerCoverProtocol(cacheRoot.coversDir, cacheRoot.remoteDir)
 

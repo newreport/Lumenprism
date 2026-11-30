@@ -56,7 +56,7 @@ export const SETTINGS_DOCK_ITEMS: readonly SettingsDockItem[] = [
   {
     key: 'data',
     label: '数据与缓存',
-    hint: '数据位置、封面缓存与版本信息',
+    hint: '数据位置、磁盘占用、封面缓存、运行日志与版本信息',
     icon: ServerIcon
   }
 ]

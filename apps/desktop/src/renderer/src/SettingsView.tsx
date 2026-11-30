@@ -30,6 +30,7 @@ import { BlurFade } from '@/components/magic/BlurFade'
 import { ShimmerButton } from '@/components/magic/ShimmerButton'
 import { DataSection } from '@/components/DataSection'
 import { CacheSection } from '@/components/CacheSection'
+import { LogSection } from '@/components/LogSection'
 import { PluginSettingsSection } from '@/components/PluginSettingsSection'
 import { RemoteMountDialog } from '@/components/RemoteMountDialog'
 import { PageTurnAnimationControl } from '@/components/PageTurnAnimationControl'
@@ -1128,6 +1129,8 @@ export function SettingsView(): JSX.Element {
         <DataSection />
 
         <CacheSection />
+
+        <LogSection />
 
         <section className="space-y-2">
           <GroupHeading>关于</GroupHeading>

@@ -5,6 +5,7 @@
 export * from './types'
 export * from './theme'
 export * from './bookmarks'
+export * from './importer'
 export * from './provider'
 export * from './util/natural'
 export * from './util/progress'

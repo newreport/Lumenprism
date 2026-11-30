@@ -16,6 +16,8 @@ import type {
   ContinuousScope,
   CoverSizeMode,
   DirectoryLayout,
+  ImportEntryResult,
+  ImportSummary,
   NovelBlock,
   NovelChapterMeta,
   NovelDirection,
@@ -133,6 +135,14 @@ export const IPC = {
   dataMigrationProgress: 'data:migration-progress',
   /** 用系统文件管理器打开一个目录（数据位置 / 缓存目录卡片用） */
   openFolder: 'system:open-folder',
+  /** 拖拽导入：把文件 / 文件夹拷进本地书库目录并重扫 */
+  libraryImport: 'library:import',
+  /** 运行日志：看尾部 / 导出 / 清空 / 渲染进程代写 */
+  logTail: 'log:tail',
+  logExport: 'log:export',
+  logClear: 'log:clear',
+  logDir: 'log:dir',
+  logWrite: 'log:write',
 
   scanProgressEvent: 'scan:progress',
 
@@ -233,6 +243,12 @@ export interface DataLocationInfo {
   coverBytes: number
   /** 数据根目录总占用（含封面、日志） */
   totalBytes: number
+  /** 书库文件本体：按书目记录的大小汇总（含远程源的书） */
+  libraryBytes: number
+  /** SQLite 数据库本体 + WAL */
+  databaseBytes: number
+  /** backups 目录 */
+  backupBytes: number
   /** 上次迁移的来源目录，可提示用户手动清理 */
   migratedFrom: string | null
   /** 旧目录是否真的还存在（已手动清掉就不要再提示） */
@@ -309,6 +325,16 @@ export interface PluginOpenDirResult {
   path: string
 }
 
+/** 一次拖拽导入的结果。 */
+export interface ImportResult {
+  sourceId: string
+  targetDir: string
+  entries: ImportEntryResult[]
+  summary: ImportSummary
+  /** 有文件真正拷进去时才会重扫；没拷就是 null */
+  scan: ScanResult | null
+}
+
 /** preload 通过 contextBridge 暴露为 window.reader */
 export interface ReaderApi {
   sources: {
@@ -359,6 +385,11 @@ export interface ReaderApi {
     setFavorite(bookId: string, favorite: boolean): Promise<BookItem | null>
     /** 批量收藏 / 取消收藏；返回实际变更的书 */
     setFavorites(bookIds: string[], favorite: boolean): Promise<BookItem[]>
+    /**
+     * 拖拽导入：把一组绝对路径拷进本地书库目录并重扫。
+     * `targetSourceId` 不传就用第一个本地源；没有本地源时抛可读的中文错误。
+     */
+    importPaths(paths: string[], targetSourceId?: string): Promise<ImportResult>
     onScanProgress(listener: (progress: ScanProgress) => void): () => void
   }
   tags: {
@@ -460,6 +491,23 @@ export interface ReaderApi {
   system: {
     /** 用系统文件管理器打开目录；路径必须是已存在的目录 */
     openFolder(path: string): Promise<void>
+  }
+  /**
+   * 拖进窗口的 File → 磁盘上的绝对路径。
+   * Electron 32 起 `File.path` 被移除，只能经 preload 的 webUtils 取；渲染进程自己拿不到。
+   */
+  pathForFile(file: File): string
+  /** 运行日志（主进程落盘，渲染进程的报错也汇进去） */
+  logs: {
+    /** 最近 n 行（最多 500），新的在后面 */
+    tail(lines: number): Promise<string[]>
+    /** 把当前日志文件另存到用户选的位置；用户取消返回 null */
+    exportToFile(): Promise<string | null>
+    clear(): Promise<void>
+    /** 日志目录（「打开目录」用） */
+    dir(): Promise<string>
+    /** 渲染进程代写一条：console.error / 未捕获异常 / 未处理的 Promise 拒绝 */
+    write(level: 'info' | 'warn' | 'error', message: string): void
   }
   /** 插件：清单 / 启停 / 设置 / 授权 / 命令调用 */
   plugins: PluginsApi

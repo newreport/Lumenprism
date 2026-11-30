@@ -5,7 +5,7 @@
  * 渲染进程永远拿不到 ipcRenderer 本体，也就无法构造任意 channel。
  */
 
-import { contextBridge, ipcRenderer } from 'electron'
+import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import type { IpcRendererEvent } from 'electron'
 import type {
   BookmarkToggle,
@@ -27,6 +27,7 @@ import type {
   CacheInfo,
   CacheMoveResult,
   DataLocationInfo,
+  ImportResult,
   MigrationProgress,
   MigrationResult,
   NovelChapterResult,
@@ -172,6 +173,9 @@ const api: ReaderApi = {
     },
     setFavorites(bookIds: string[], favorite: boolean) {
       return ipcRenderer.invoke(IPC.librarySetFavorites, bookIds, favorite)
+    },
+    importPaths(paths: string[], targetSourceId?: string): Promise<ImportResult> {
+      return ipcRenderer.invoke(IPC.libraryImport, paths, targetSourceId) as Promise<ImportResult>
     },
     onScanProgress(listener: (progress: ScanProgress) => void): () => void {
       const handler = (_event: IpcRendererEvent, progress: ScanProgress): void => {
@@ -340,6 +344,28 @@ const api: ReaderApi = {
   system: {
     openFolder(path: string): Promise<void> {
       return ipcRenderer.invoke(IPC.openFolder, path) as Promise<void>
+    },
+  },
+
+  pathForFile(file: File): string {
+    return webUtils.getPathForFile(file)
+  },
+
+  logs: {
+    tail(lines: number): Promise<string[]> {
+      return ipcRenderer.invoke(IPC.logTail, lines) as Promise<string[]>
+    },
+    exportToFile(): Promise<string | null> {
+      return ipcRenderer.invoke(IPC.logExport) as Promise<string | null>
+    },
+    clear(): Promise<void> {
+      return ipcRenderer.invoke(IPC.logClear) as Promise<void>
+    },
+    dir(): Promise<string> {
+      return ipcRenderer.invoke(IPC.logDir) as Promise<string>
+    },
+    write(level: 'info' | 'warn' | 'error', message: string): void {
+      void ipcRenderer.invoke(IPC.logWrite, level, message).catch(() => undefined)
     },
   },
 

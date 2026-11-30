@@ -8,6 +8,7 @@
  *   settings.ts  设置与缓存目录
  *   reading.ts   pages / novel / covers
  *   data.ts      数据位置与迁移
+ *   ingest.ts    拖拽导入 + 运行日志
  *   window.ts    窗口控制
  * 共享层（上下文类型、包装器、校验器）在 shared.ts。
  */
@@ -21,6 +22,7 @@ import { registerSettingsHandlers } from './settings'
 import { registerReadingHandlers } from './reading'
 import { registerDataHandlers } from './data'
 import { registerWindowHandlers } from './window'
+import { registerIngestHandlers, type IngestServices } from './ingest'
 
 export type { IpcContext } from './shared'
 
@@ -30,7 +32,7 @@ export type { IpcContext } from './shared'
  * 返回创建出来的 `RemoteCoverWarmup`：它有跨域的生命周期（扫描启动它、移除源时该停），
  * 装配方（main/index.ts）可能需要在关停前 await 它。
  */
-export function registerIpcHandlers(context: IpcContext): RemoteCoverWarmup {
+export function registerIpcHandlers(context: IpcContext, ingest: IngestServices): RemoteCoverWarmup {
   const ipc = createHandle()
   const warmup = new RemoteCoverWarmup({
     store: context.store,
@@ -45,5 +47,6 @@ export function registerIpcHandlers(context: IpcContext): RemoteCoverWarmup {
   registerReadingHandlers(context, ipc)
   registerDataHandlers(context, ipc)
   registerWindowHandlers()
+  registerIngestHandlers(context, ipc, ingest)
   return warmup
 }

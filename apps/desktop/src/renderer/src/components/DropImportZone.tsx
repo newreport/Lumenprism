@@ -1,0 +1,222 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { AnimatePresence, motion } from 'framer-motion'
+import { describeImport } from '@reader/core'
+import type { SourceRecord } from '@reader/core'
+import type { ImportResult } from '../../../shared/ipc'
+import { useAppStore } from '@/store/appStore'
+import { ImportIcon } from './icons'
+
+const EASE = [0.22, 1, 0.36, 1] as const
+/** 上次选的导入目标：下次拖进来还是导到同一个书库 */
+const TARGET_KEY = 'lp.import.targetSourceId'
+
+/**
+ * 拖拽导入：把文件 / 文件夹从资源管理器拖到窗口任何位置，松手就拷进书库并重扫。
+ *
+ * 拖放的识别靠 `dataTransfer.types` 里有没有 `Files`：应用内部没有自己的拖放
+ * （书卡、图片都 `draggable={false}`），所以带 Files 的一定是来自系统外面的东西。
+ * 全程 preventDefault：Electron 默认会「导航到被拖进来的文件」，那会把整个界面替换掉。
+ *
+ * dragenter / dragleave 在子元素间穿行时会成对连发，用计数器而不是布尔值判断
+ * 「还在不在窗口里」，否则蒙层会一路闪烁。
+ */
+export function DropImportZone(): JSX.Element {
+  const pushToast = useAppStore((state) => state.pushToast)
+  const refreshBooks = useAppStore((state) => state.refreshBooks)
+
+  const [depth, setDepth] = useState(0)
+  const depthRef = useRef(0)
+  const [itemCount, setItemCount] = useState(0)
+  const [busy, setBusy] = useState(false)
+  const [sources, setSources] = useState<SourceRecord[]>([])
+  const [targetId, setTargetId] = useState<string>('')
+  const targetIdRef = useRef('')
+
+  const localSources = sources.filter((source) => source.kind === 'local')
+
+  const begin = useCallback((): void => {
+    depthRef.current += 1
+    setDepth(depthRef.current)
+    if (depthRef.current === 1) {
+      void window.reader.sources
+        .list()
+        .then((list) => {
+          const local = list.filter((source) => source.kind === 'local')
+          setSources(local)
+          const remembered = localStorage.getItem(TARGET_KEY) ?? ''
+          const chosen = local.find((source) => source.id === remembered)?.id ?? local[0]?.id ?? ''
+          targetIdRef.current = chosen
+          setTargetId(chosen)
+        })
+        .catch(() => undefined)
+    }
+  }, [])
+
+  const end = useCallback((): void => {
+    depthRef.current = Math.max(0, depthRef.current - 1)
+    setDepth(depthRef.current)
+  }, [])
+
+  useEffect(() => {
+    const hasFiles = (event: DragEvent): boolean => Array.from(event.dataTransfer?.types ?? []).includes('Files')
+
+    const onDragEnter = (event: DragEvent): void => {
+      if (!hasFiles(event)) return
+      event.preventDefault()
+      setItemCount(event.dataTransfer?.items.length ?? 0)
+      begin()
+    }
+    const onDragOver = (event: DragEvent): void => {
+      if (!hasFiles(event)) return
+      // 必须 preventDefault，否则浏览器不派发 drop、反而去「打开」这个文件
+      event.preventDefault()
+      if (event.dataTransfer !== null) event.dataTransfer.dropEffect = 'copy'
+    }
+    const onDragLeave = (event: DragEvent): void => {
+      if (!hasFiles(event) && depthRef.current === 0) return
+      event.preventDefault()
+      end()
+    }
+    const onDrop = async (event: DragEvent): Promise<void> => {
+      // 不管是不是文件都拦下：不能让 Electron 把拖进来的东西当页面打开
+      event.preventDefault()
+      const files = Array.from(event.dataTransfer?.files ?? [])
+      depthRef.current = 0
+      setDepth(0)
+      if (files.length === 0) return
+      const paths = files
+        .map((file) => {
+          try {
+            return window.reader.pathForFile(file)
+          } catch {
+            return ''
+          }
+        })
+        .filter((path) => path !== '')
+      if (paths.length === 0) {
+        pushToast('拖进来的东西拿不到文件路径，无法导入', 'error')
+        return
+      }
+      const target = targetIdRef.current !== '' ? targetIdRef.current : undefined
+      if (target === undefined && localSources.length === 0) {
+        pushToast('还没有书库目录：请先在书架里添加一个本地文件夹，再把书拖进来', 'error')
+        return
+      }
+      setBusy(true)
+      try {
+        const result: ImportResult = await window.reader.library.importPaths(paths, target)
+        localStorage.setItem(TARGET_KEY, result.sourceId)
+        await refreshBooks()
+        const tone = describeImport(result.summary)
+        pushToast(tone.text, tone.tone)
+        const firstFailure = result.entries.find((entry) => entry.status === 'failed')
+        if (firstFailure !== undefined) {
+          pushToast(`${firstFailure.source.split(/[\\/]/).pop() ?? firstFailure.source}：${firstFailure.message}`, 'info')
+        }
+      } catch (error) {
+        pushToast(error instanceof Error ? error.message : '导入失败', 'error')
+      } finally {
+        setBusy(false)
+      }
+    }
+
+    window.addEventListener('dragenter', onDragEnter)
+    window.addEventListener('dragover', onDragOver)
+    window.addEventListener('dragleave', onDragLeave)
+    window.addEventListener('drop', onDrop)
+    return () => {
+      window.removeEventListener('dragenter', onDragEnter)
+      window.removeEventListener('dragover', onDragOver)
+      window.removeEventListener('dragleave', onDragLeave)
+      window.removeEventListener('drop', onDrop)
+    }
+  }, [begin, end, pushToast, refreshBooks, localSources.length])
+
+  const target = localSources.find((source) => source.id === targetId) ?? null
+
+  return (
+    <>
+      <AnimatePresence>
+        {depth > 0 ? (
+          <motion.div
+            key="drop-import"
+            data-testid="drop-import-overlay"
+            data-target={targetId}
+            data-count={itemCount}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.18 }}
+            className="fixed inset-0 z-[90] flex items-center justify-center bg-ink-900/35 px-8 backdrop-blur-[3px]"
+          >
+            <motion.div
+              initial={{ scale: 0.97, y: 8 }}
+              animate={{ scale: 1, y: 0 }}
+              transition={{ duration: 0.26, ease: EASE }}
+              className="flex w-full max-w-[460px] flex-col items-center gap-4 rounded-xl3 border-2 border-dashed border-accent/60 bg-surface/95 px-8 py-9 text-center shadow-lift"
+            >
+              <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-accent-soft text-accent">
+                <ImportIcon size={26} />
+              </span>
+              <p className="text-[17px] font-semibold tracking-tight text-ink-900">
+                {itemCount > 0 ? `松手导入这 ${itemCount} 项` : '松手导入到书库'}
+              </p>
+              <p className="text-[12px] leading-relaxed text-ink-400">
+                文件会复制进书库目录，原文件保持不动；支持 cbz / zip / pdf / epub / txt / md / mobi，以及装满图片的文件夹
+              </p>
+              <label className="flex w-full items-center gap-2 text-[12px] text-ink-500">
+                <span className="shrink-0">导入到</span>
+                <select
+                  data-testid="drop-import-target"
+                  value={targetId}
+                  disabled={localSources.length <= 1}
+                  onChange={(event) => {
+                    targetIdRef.current = event.target.value
+                    setTargetId(event.target.value)
+                  }}
+                  className="min-w-0 flex-1 rounded-lg border border-ink-900/[0.08] bg-paper-100/80 px-2.5 py-1.5 text-[12px] text-ink-900 disabled:opacity-70"
+                >
+                  {localSources.length === 0 ? <option value="">（还没有书库目录）</option> : null}
+                  {localSources.map((source) => (
+                    <option key={source.id} value={source.id} title={source.uri}>
+                      {source.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {target === null ? (
+                <p className="text-[11.5px] leading-relaxed text-amber-600">
+                  还没有书库目录：请先在书架左侧「添加本地目录」，再把书拖进来。
+                </p>
+              ) : (
+                <p className="max-w-full truncate font-mono text-[10.5px] text-ink-300" title={target.uri}>
+                  {target.uri}
+                </p>
+              )}
+            </motion.div>
+          </motion.div>
+        ) : null}
+      </AnimatePresence>
+
+      {/* 导入期间不挡界面：大文件夹可能要拷几十秒，这期间照样能翻书 */}
+      <AnimatePresence>
+        {busy ? (
+          <motion.div
+            key="import-busy"
+            data-testid="drop-import-busy"
+            initial={{ opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 8 }}
+            transition={{ duration: 0.22, ease: EASE }}
+            className="pointer-events-none fixed inset-x-0 bottom-8 z-[90] flex justify-center"
+          >
+            <div className="flex items-center gap-2.5 rounded-full border border-white/10 bg-ink-900/85 px-4 py-2 text-[12px] text-white/85 shadow-lift backdrop-blur-xl">
+              <ImportIcon size={14} className="animate-pulse" />
+              正在导入并扫描，完成后书架会自动刷新…
+            </div>
+          </motion.div>
+        ) : null}
+      </AnimatePresence>
+    </>
+  )
+}

@@ -7,6 +7,7 @@ import type {
 } from '../../../shared/ipc'
 import { useAppStore } from '@/store/appStore'
 import { formatBytes, truncateMiddle } from '@/lib/format'
+import { cn } from '@/lib/cn'
 import { readableError } from '../reader/shared/hooks'
 import { ShimmerButton } from './magic/ShimmerButton'
 import { CheckIcon, FolderIcon, InfoIcon, RefreshIcon } from './icons'
@@ -328,6 +329,13 @@ export function DataSection(): JSX.Element {
               {formatBytes(info.coverBytes)}） · 书目 {info.bookCount} 本 / 源 {info.sourceCount} 个
             </p>
 
+            <UsageBar
+              libraryBytes={info.libraryBytes}
+              cacheBytes={info.coverBytes}
+              dataBytes={info.databaseBytes + info.backupBytes}
+              bookCount={info.bookCount}
+            />
+
             {info.warning ? (
               <p className="mt-1 flex items-start gap-1 text-[11px] leading-relaxed text-amber-600">
                 <InfoIcon size={11} className="mt-[2px] shrink-0" />
@@ -583,5 +591,52 @@ export function DataSection(): JSX.Element {
         ) : null}
       </AnimatePresence>
     </section>
+  )
+}
+
+/**
+ * 磁盘占用三段：书库文件 / 封面缓存 / 数据（数据库与备份）。
+ *
+ * 只给一个总数时，用户不知道「到底是谁占了地方」；分成三段、各标上数字，
+ * 一眼就能看出该清缓存还是该删书。三段用同一主题色的深浅，换哪套主题都分得开。
+ */
+function UsageBar(props: { libraryBytes: number; cacheBytes: number; dataBytes: number; bookCount: number }): JSX.Element {
+  const segments = [
+    { key: 'library', label: '书库文件', bytes: props.libraryBytes, hint: props.bookCount > 0 ? `${props.bookCount} 本` : '', className: 'bg-accent' },
+    { key: 'cache', label: '封面缓存', bytes: props.cacheBytes, hint: '可再生', style: { background: 'rgb(var(--accent) / 0.55)' } },
+    { key: 'data', label: '数据库与备份', bytes: props.dataBytes, hint: '', style: { background: 'rgb(var(--accent) / 0.25)' } }
+  ]
+  const total = segments.reduce((sum, segment) => sum + segment.bytes, 0)
+  return (
+    <div className="mt-3" data-testid="usage-breakdown" data-total={total}>
+      <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-paper-100">
+        {total > 0
+          ? segments.map((segment) => (
+              <span
+                key={segment.key}
+                data-testid={`usage-segment-${segment.key}`}
+                data-bytes={segment.bytes}
+                className={segment.className ?? ''}
+                style={{ width: `${(segment.bytes / total) * 100}%`, ...('style' in segment ? segment.style : undefined) }}
+              />
+            ))
+          : null}
+      </div>
+      <dl className="mt-2 grid grid-cols-3 gap-2 text-[11px]">
+        {segments.map((segment) => (
+          <div key={segment.key} className="min-w-0">
+            <dt className="flex items-center gap-1.5 truncate text-ink-400">
+              <span
+                className={cn('h-2 w-2 shrink-0 rounded-full', segment.className ?? '')}
+                style={'style' in segment ? segment.style : undefined}
+              />
+              {segment.label}
+              {segment.hint !== '' ? <span className="text-ink-300">· {segment.hint}</span> : null}
+            </dt>
+            <dd className="mt-0.5 font-mono text-[11.5px] text-ink-700">{formatBytes(segment.bytes)}</dd>
+          </div>
+        ))}
+      </dl>
+    </div>
   )
 }

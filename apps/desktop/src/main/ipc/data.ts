@@ -9,6 +9,7 @@ import type { DataLocationInfo, MigrationProgress, MigrationResult } from '../..
 import { IPC } from '../../shared/ipc'
 import type { IpcMainInvokeEvent } from 'electron'
 import { writeRootPointer } from '../store/dataRoot'
+import { DATABASE_FILE } from '../store/sqliteStore'
 import { migrateDataRoot } from '../store/migrateStore'
 import { messageOf, requireString, type IpcContext, type IpcHandle } from './shared'
 
@@ -77,7 +78,19 @@ export function registerDataHandlers(context: IpcContext, ipc: IpcHandle): void 
       .then((stats) => stats.size)
       .catch(() => 0)
     const backupBytes = await directorySize(path.join(dataRoot.dataDir, 'backups'), 0).catch(() => 0)
-    const totalBytes = snapshotBytes + backupBytes + coverStats.bytes
+    // 磁盘占用分三段给用户看（书库文件 / 封面缓存 / 数据），各自能单独打开、单独清：
+    // 只给一个总数时用户不知道「到底是谁占了地方」。
+    // 书库文件按书目记录的大小汇总（含远程源的书，它们不在本机，但用户关心的是「我的书多大」）；
+    // 不去遍历源目录 —— 几千本时会把设置页卡住，而且远程源根本不该被遍历。
+    const libraryBytes = store.listBooks().reduce((sum, book) => sum + book.sizeBytes, 0)
+    const databaseBytes = (
+      await Promise.all(
+        [DATABASE_FILE, `${DATABASE_FILE}-wal`, `${DATABASE_FILE}-shm`].map((name) =>
+          fsp.stat(path.join(dataRoot.dataDir, name)).then((stats) => stats.size).catch(() => 0)
+        )
+      )
+    ).reduce((sum, size) => sum + size, 0)
+    const totalBytes = snapshotBytes + backupBytes + coverStats.bytes + databaseBytes
     const migratedFromExists =
       dataRoot.migratedFrom !== null &&
       (await fsp
@@ -97,6 +110,9 @@ export function registerDataHandlers(context: IpcContext, ipc: IpcHandle): void 
       sourceCount,
       coverCount: coverStats.count,
       coverBytes: coverStats.bytes,
+      libraryBytes,
+      databaseBytes,
+      backupBytes,
       totalBytes,
       migratedFrom: dataRoot.migratedFrom,
       migratedFromExists,
