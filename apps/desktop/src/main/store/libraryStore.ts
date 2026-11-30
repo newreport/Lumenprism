@@ -24,8 +24,10 @@ import type {
   CollectionRule,
   SourceRecord,
   TagNode,
+  PageBookmark,
+  BookmarkToggle,
 } from '@reader/core'
-import { natCompare } from '@reader/core'
+import { natCompare, normalizeBookmarks, toggleBookmark } from '@reader/core'
 import { AppSqlite, shouldMirrorDebugJson } from './sqliteStore'
 
 const SNAPSHOT_VERSION = 6
@@ -733,6 +735,7 @@ export class LibraryStore {
     // 合集里的成员引用必须一起清：源没了，书也没了，合集里留着 id
     // 就是指向幽灵的悬空引用（合集面板会显示一个打不开的空位）。
     this.pruneCollectionMembers(removedIds)
+    this.pruneBookmarks(removedIds)
     this.markAutoCollectionsDirty()
     this.scheduleSave()
     return removed
@@ -998,6 +1001,33 @@ export class LibraryStore {
     return { bookCount: this.state.books.length, sourceCount: this.state.sources.length }
   }
 
+  /* ── 页书签（按书持久化，一页最多一条） ───────────────────────────────── */
+
+  /** 某本书的全部页书签（按页升序）；书不存在返回 null。 */
+  listBookmarks(bookId: string): PageBookmark[] {
+    if (this.state.books.some((book) => book.id === bookId) === false) return []
+    return normalizeBookmarks(this.db.readBookmarks(bookId))
+  }
+
+  /**
+   * 切换某一页的书签。返回 `{ list, added }`；书不存在返回 null。
+   *
+   * `added === null` 表示到了单本上限没加上，调用方据此给提示。
+   */
+  toggleBookmark(bookId: string, pageIndex: number, title = ''): BookmarkToggle | null {
+    if (this.state.books.some((book) => book.id === bookId) === false) return null
+    const current = normalizeBookmarks(this.db.readBookmarks(bookId))
+    const result = toggleBookmark(current, pageIndex, Date.now(), title)
+    if (result.added !== null) this.db.writeBookmarks(bookId, result.list)
+    return result
+  }
+
+  /** 丢弃一批书的书签（书真的没了才调；`updateSource` 那种「扫完还会回来」的不算）。 */
+  private pruneBookmarks(removing: Set<string>): void {
+    if (removing.size === 0) return
+    this.db.deleteBookmarks([...removing])
+  }
+
   /** 收藏 / 取消收藏；返回更新后的书，不存在返回 null。 */
   setFavorite(bookId: string, favorite: boolean): BookItem | null {
     const index = this.state.books.findIndex((book) => book.id === bookId)
@@ -1071,6 +1101,7 @@ export class LibraryStore {
       delete this.state.meta[id]
     }
     this.pruneCollectionMembers(removing)
+    this.pruneBookmarks(removing)
     this.markAutoCollectionsDirty()
     this.scheduleSave()
   }

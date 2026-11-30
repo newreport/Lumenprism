@@ -7,6 +7,7 @@ import type {
   AppTheme,
   BookFormat,
   BookItem,
+  BookmarkToggle,
   BookKind,
   BookMetaPatch,
   BookProgress,
@@ -18,6 +19,7 @@ import type {
   NovelBlock,
   NovelChapterMeta,
   NovelDirection,
+  PageBookmark,
   PageTurnAnimation,
   ReaderDirection,
   RemoteMountConfig,
@@ -109,6 +111,9 @@ export const IPC = {
   pagesOpen: 'pages:open',
   pagesGet: 'pages:get',
   pagesFile: 'pages:file',
+  /** 按书的页书签：读列表 / 切换某一页 */
+  bookmarksList: 'bookmarks:list',
+  bookmarksToggle: 'bookmarks:toggle',
   coverUrl: 'cover:url',
   coverEnsure: 'cover:ensure',
   coverSave: 'cover:save',
@@ -411,6 +416,19 @@ export interface ReaderApi {
     getPage(bookId: string, index: number): Promise<PagePayload>
     /** 仅 needsWholeFile 时调用（PDF） */
     getFile(bookId: string): Promise<Uint8Array>
+  }
+  /**
+   * 页书签（PDF 先用，按书持久化到 SQLite，与进度同一口径的 0 起页索引）。
+   * 一页最多一条：同一页再切一次就是移除。
+   */
+  bookmarks: {
+    /** 某本书的全部书签（按页升序）；书不存在返回空数组 */
+    list(bookId: string): Promise<PageBookmark[]>
+    /**
+     * 切换某一页的书签，返回切换后的完整列表。
+     * `added === null` 表示到了单本上限没加上。
+     */
+    toggle(bookId: string, pageIndex: number, title?: string): Promise<BookmarkToggle>
   }
   novel: {
     open(bookId: string): Promise<NovelOpenResult>

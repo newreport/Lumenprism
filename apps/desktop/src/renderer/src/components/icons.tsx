@@ -337,6 +337,28 @@ export function FullScreenIcon({ exit = false, ...props }: IconProps & { exit?: 
   )
 }
 
+/** 书签（丝带；实心由调用方通过 fill 控制） */
+export function BookmarkIcon({ filled = false, ...props }: IconProps & { filled?: boolean }): JSX.Element {
+  return (
+    <Icon {...props} fill={filled ? 'currentColor' : 'none'}>
+      <path d="M6 3.5A1.5 1.5 0 0 1 7.5 2h9A1.5 1.5 0 0 1 18 3.5V21l-6-4-6 4z" />
+    </Icon>
+  )
+}
+
+/** 目录树（多级缩进的条目） */
+export function OutlineIcon(props: IconProps): JSX.Element {
+  return (
+    <Icon {...props}>
+      <path d="M4 6h16" />
+      <path d="M4 12h9" />
+      <path d="M4 18h9" />
+      <circle cx="17" cy="12" r="1" />
+      <circle cx="17" cy="18" r="1" />
+    </Icon>
+  )
+}
+
 /** 清除筛选（小叉） */
 export function XIcon(props: IconProps): JSX.Element {
   return (

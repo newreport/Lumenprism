@@ -8,6 +8,7 @@ import * as path from 'node:path'
 import type { IpcContext, IpcHandle } from './shared'
 import { extensionForMediaType, requireBytes, requireIndex, requireString } from './shared'
 import { IPC } from '../../shared/ipc'
+import { BOOKMARK_TITLE_MAX } from '@reader/core'
 
 const MAX_COVER_BYTES = 12 * 1024 * 1024
 
@@ -43,6 +44,24 @@ export function registerReadingHandlers(context: IpcContext, ipc: IpcHandle): vo
   handle(IPC.pagesFile, (bookIdArg) => {
     const bookId = requireString(bookIdArg, 'bookId')
     return reader.getFile(bookId)
+  })
+
+  // ── bookmarks（页书签，按书持久化） ────────────────────────────────────
+
+  handle(IPC.bookmarksList, (bookIdArg) => {
+    const bookId = requireString(bookIdArg, 'bookId')
+    if (store.getBook(bookId) === null) throw new Error('书库中找不到这本书，请重新扫描')
+    return store.listBookmarks(bookId)
+  })
+
+  handle(IPC.bookmarksToggle, (bookIdArg, pageIndexArg, titleArg) => {
+    const bookId = requireString(bookIdArg, 'bookId')
+    const pageIndex = requireIndex(pageIndexArg)
+    if (pageIndex < 0) throw new Error('页码无效：不能是负数')
+    const title = typeof titleArg === 'string' ? titleArg.slice(0, BOOKMARK_TITLE_MAX) : ''
+    const result = store.toggleBookmark(bookId, pageIndex, title)
+    if (result === null) throw new Error('书库中找不到这本书，请重新扫描')
+    return result
   })
 
   // ── novel ─────────────────────────────────────────────────────────────

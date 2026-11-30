@@ -8,11 +8,13 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type { IpcRendererEvent } from 'electron'
 import type {
+  BookmarkToggle,
   BookKind,
   BookMetaPatch,
   BookProgress,
   Collection,
   CollectionRule,
+  PageBookmark,
   RemoteMountConfig,
   RemoteProbeResult,
   ScanProgress,
@@ -268,6 +270,15 @@ const api: ReaderApi = {
     },
     getFile(bookId: string): Promise<Uint8Array> {
       return ipcRenderer.invoke(IPC.pagesFile, bookId) as Promise<Uint8Array>
+    },
+  },
+
+  bookmarks: {
+    list(bookId: string): Promise<PageBookmark[]> {
+      return ipcRenderer.invoke(IPC.bookmarksList, bookId) as Promise<PageBookmark[]>
+    },
+    toggle(bookId: string, pageIndex: number, title?: string): Promise<BookmarkToggle> {
+      return ipcRenderer.invoke(IPC.bookmarksToggle, bookId, pageIndex, title) as Promise<BookmarkToggle>
     },
   },
 

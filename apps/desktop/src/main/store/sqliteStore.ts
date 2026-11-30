@@ -245,6 +245,16 @@ export class AppSqlite {
         value TEXT NOT NULL,
         updated_at INTEGER NOT NULL
       );
+
+      -- 按书的页书签（PDF 等）。独立成表而不是塞进 book_meta：
+      -- 一页一条、按页升序读，不需要每次改书签都重写整份 meta 补丁。
+      CREATE TABLE IF NOT EXISTS page_bookmarks (
+        book_id TEXT NOT NULL,
+        page_index INTEGER NOT NULL,
+        title TEXT NOT NULL DEFAULT '',
+        created_at INTEGER NOT NULL,
+        PRIMARY KEY (book_id, page_index)
+      );
     `)
     // ── 老库补列（新库由上面的 CREATE 建出来时还没有这几列，这里统一补）──
     ensureColumn(this.db, 'books', 'favorite', 'INTEGER NOT NULL DEFAULT 0')
@@ -551,6 +561,39 @@ export class AppSqlite {
           book.progress.updatedAt
         )
       }
+    })
+    tx()
+  }
+
+  /** 某本书的全部页书签（按页升序）。 */
+  readBookmarks(bookId: string): Array<{ pageIndex: number; title: string; createdAt: number }> {
+    const rows = this.db
+      .prepare('SELECT page_index, title, created_at FROM page_bookmarks WHERE book_id = ? ORDER BY page_index ASC')
+      .all(bookId) as Array<{ page_index: number; title: string; created_at: number }>
+    return rows.map((row) => ({ pageIndex: row.page_index, title: row.title, createdAt: row.created_at }))
+  }
+
+  /** 整份替换某本书的书签（增删都走这里：数据量很小，事务里删插最简单也最不容易错位）。 */
+  writeBookmarks(
+    bookId: string,
+    marks: ReadonlyArray<{ pageIndex: number; title: string; createdAt: number }>
+  ): void {
+    const tx = this.db.transaction(() => {
+      this.db.prepare('DELETE FROM page_bookmarks WHERE book_id = ?').run(bookId)
+      const insert = this.db.prepare(
+        'INSERT OR REPLACE INTO page_bookmarks (book_id, page_index, title, created_at) VALUES (?, ?, ?, ?)'
+      )
+      for (const mark of marks) insert.run(bookId, mark.pageIndex, mark.title, mark.createdAt)
+    })
+    tx()
+  }
+
+  /** 书被移除后清掉它的书签，不留幽灵行。 */
+  deleteBookmarks(bookIds: readonly string[]): void {
+    if (bookIds.length === 0) return
+    const del = this.db.prepare('DELETE FROM page_bookmarks WHERE book_id = ?')
+    const tx = this.db.transaction(() => {
+      for (const id of bookIds) del.run(id)
     })
     tx()
   }

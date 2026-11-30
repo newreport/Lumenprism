@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { motion } from 'framer-motion'
 import {
+  BOOKMARKS_PER_BOOK_MAX,
   clampZoomPercent,
   directionSemantics,
   doublePageFits,
   nextQueueBookId,
+  pageLabelOf,
   READER_ZOOM_MAX,
   READER_ZOOM_MIN,
   readingBoundary,
@@ -14,7 +16,17 @@ import {
 } from '@reader/core'
 import { useAppStore, type ReadingSession } from '@/store/appStore'
 import { cn } from '@/lib/cn'
-import { ChevronLeftIcon, FullScreenIcon, GearIcon, InfoIcon, MinusIcon, PlusIcon } from '@/components/icons'
+import {
+  BookmarkIcon,
+  ChevronLeftIcon,
+  FullScreenIcon,
+  GearIcon,
+  GridIcon,
+  InfoIcon,
+  MinusIcon,
+  OutlineIcon,
+  PlusIcon
+} from '@/components/icons'
 import { FavoriteButton } from '@/components/FavoriteButton'
 import { ImageEnhanceSettings } from '@/components/ImageEnhanceSettings'
 import { PageTurnAnimationControl } from '@/components/PageTurnAnimationControl'
@@ -22,6 +34,8 @@ import { ComicScrollReader } from './comic/ComicScrollReader'
 import { ComicPagerReader } from './comic/ComicPagerReader'
 import { PdfReader } from './PdfReader'
 import { NovelReader } from './novel/NovelReader'
+import { usePageBookmarks } from './pdf/usePageBookmarks'
+import type { PdfPanelTab } from './pdf/PdfSidePanel'
 import { AutoReadControl, useAutoRead } from './shared/autoRead'
 import { EdgeHintBar, useContinuousReading } from './shared/useContinuousReading'
 import {
@@ -40,7 +54,7 @@ import {
   type ComicSpread
 } from './shared/preferences'
 import type { ReaderHandle } from './shared/types'
-import { useElementWidth } from './shared/hooks'
+import { useElementWidth, readableError } from './shared/hooks'
 
 /*
  * ── 缩放为什么用「整数百分比」而不是「倍率」 ──────────────────────────
@@ -74,6 +88,13 @@ const ZOOM_BUTTON_STEP = 10
 
 /** Ctrl + 滚轮保留 v5 的粗粒度手感：每格 10%（现状 ZOOM_STEP = 0.1 的等价物） */
 const WHEEL_ZOOM_PERCENT_STEP = 10
+
+/** PDF 侧栏三个页签（顶栏分段按钮与侧栏共用一份定义） */
+const PDF_PANEL_OPTIONS: ReadonlyArray<{ key: PdfPanelTab; label: string; testId: string }> = [
+  { key: 'outline', label: '目录', testId: 'pdf-panel-toggle-outline' },
+  { key: 'grid', label: '缩略图', testId: 'pdf-panel-toggle-grid' },
+  { key: 'bookmarks', label: '书签', testId: 'pdf-panel-toggle-bookmarks' }
+]
 
 /** 拖动灵敏度：水平 4px = 1%，向右变大（REQ-10.2） */
 const DRAG_PX_PER_PERCENT = 4
@@ -595,6 +616,45 @@ function ReaderShell({
     }
   }, [bumpChrome])
 
+  /* ---------- PDF 侧栏（目录 / 缩略图 / 书签）与页书签（按书持久化） ---------- */
+  const isPdf = open.format === 'pdf'
+  const [pdfPanel, setPdfPanel] = useState<PdfPanelTab | null>(null)
+  const pdfPanelRef = useRef<PdfPanelTab | null>(null)
+  pdfPanelRef.current = pdfPanel
+  /** PDF 的印刷页码（i / ii / 1…），没有就回落到索引 + 1 */
+  const [pdfLabels, setPdfLabels] = useState<string[] | null>(null)
+  const pdfLabelsRef = useRef(pdfLabels)
+  pdfLabelsRef.current = pdfLabels
+  const pageBookmarks = usePageBookmarks(book.id, isPdf)
+  const togglePageBookmark = pageBookmarks.toggle
+
+  const togglePdfPanel = useCallback(
+    (tab: PdfPanelTab) => {
+      setPdfPanel((current) => (current === tab ? null : tab))
+      bumpChrome()
+    },
+    [bumpChrome]
+  )
+
+  const toggleBookmarkAt = useCallback(
+    (pageIndex: number) => {
+      void togglePageBookmark(pageIndex).then(
+        (added) => {
+          const label = pageLabelOf(pdfLabelsRef.current, pageIndex)
+          const toast = useAppStore.getState().pushToast
+          if (added === true) toast(`已加书签：第 ${label} 页`, 'success')
+          else if (added === false) toast(`已移除第 ${label} 页的书签`, 'info')
+          else toast(`书签已满（每本最多 ${BOOKMARKS_PER_BOOK_MAX} 个）`, 'error')
+        },
+        (error: unknown) => {
+          useAppStore.getState().pushToast(readableError(error, '书签保存失败'), 'error')
+        }
+      )
+      bumpChrome()
+    },
+    [togglePageBookmark, bumpChrome]
+  )
+
   /* ---------- 全屏（F / F11）：Esc 先退全屏，再退阅读器 ---------- */
   const [fullScreen, setFullScreen] = useState(false)
   const fullScreenRef = useRef(false)
@@ -781,11 +841,17 @@ function ReaderShell({
     [beginZoomEdit, persistZoomNow]
   )
 
-  /* ---------- 键盘：Esc 逐层退出（全屏 → 阅读器），←/→/空格 翻页，F 全屏 ---------- */
+  /* ---------- 键盘：Esc 逐层退出（PDF 面板 → 全屏 → 阅读器），←/→/空格 翻页，F 全屏，B 书签 ---------- */
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent): void {
       if (event.key === 'Escape') {
         event.preventDefault()
+        // 最里层先退：PDF 侧栏开着就只收侧栏，别把人一路踢回书架
+        if (pdfPanelRef.current !== null) {
+          setPdfPanel(null)
+          bumpChrome()
+          return
+        }
         // 全屏下 Esc 只退全屏：读者想先回到窗口，而不是被直接踢回书架。
         // macOS 自己就把 Esc 绑成了退全屏，这里再切一次反而会重新进全屏。
         if (fullScreenRef.current) {
@@ -802,6 +868,13 @@ function ReaderShell({
         if (event.ctrlKey || event.metaKey || event.altKey) return
         event.preventDefault()
         toggleFullScreen()
+        return
+      }
+      // B：PDF 当前页加 / 移书签（对标 HomuraReader）
+      if ((event.key === 'b' || event.key === 'B') && isPdf) {
+        if (event.ctrlKey || event.metaKey || event.altKey) return
+        event.preventDefault()
+        toggleBookmarkAt(pageIndexRef.current)
         return
       }
       // rtl 下语义整体反转：→ 是「上一页」（REQ-06.5）。
@@ -825,7 +898,15 @@ function ReaderShell({
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [autoRead.notifyUserAction, bumpChrome, exit, setFullScreen, toggleFullScreen])
+  }, [
+    autoRead.notifyUserAction,
+    bumpChrome,
+    exit,
+    isPdf,
+    setFullScreen,
+    toggleBookmarkAt,
+    toggleFullScreen
+  ])
 
   /* ---------- Ctrl + 滚轮缩放（保留 v5 行为，与控件上的滚轮互不冲突） ---------- */
   useEffect(() => {
@@ -847,6 +928,14 @@ function ReaderShell({
       const selection = window.getSelection()?.toString() ?? ''
       if (selection.length > 0) return
       /*
+       * 从 PDF 侧栏里冒上来的点击不算「点了正文」。
+       *
+       * 侧栏浮在正文容器之上、DOM 上又挂在容器里面（它需要拿到文档对象），
+       * 点目录项 / 缩略图会一路冒到这里；按坐标算它落在左缘 → 被当成「上一页」，
+       * 结果点一下目录先跳目标页、紧接着又被翻回去一页。
+       */
+      if (event.target instanceof Element && event.target.closest('[data-pdf-overlay]') !== null) return
+      /*
        * 增强面板开着时，点画面只负责把它收起来。
        *
        * 不能让这一下同时触发「左右翻页」：用户点画面的意图是「关掉这个浮层」，
@@ -856,6 +945,16 @@ function ReaderShell({
         setEnhanceOpen(false)
         bumpChrome()
         return
+      }
+      // PDF 侧栏开着时，点正文中间只收面板（同上：不要顺手翻页）
+      if (pdfPanelRef.current !== null) {
+        const rectForPanel = event.currentTarget.getBoundingClientRect()
+        const ratioForPanel = (event.clientX - rectForPanel.left) / Math.max(1, rectForPanel.width)
+        if (tapZoneAction(ratioForPanel, semantics.rightStep) === 'toggle') {
+          setPdfPanel(null)
+          bumpChrome()
+          return
+        }
       }
       const rect = event.currentTarget.getBoundingClientRect()
       if (rect.width <= 0) return
@@ -919,6 +1018,12 @@ function ReaderShell({
         zoom={zoomScale}
         onPageChange={handlePageChange}
         onPageCount={setPageCount}
+        panel={pdfPanel}
+        onPanelChange={setPdfPanel}
+        bookmarks={pageBookmarks.list}
+        bookmarksLoaded={pageBookmarks.loaded}
+        onToggleBookmark={toggleBookmarkAt}
+        onLabels={setPdfLabels}
       />
     ) : open.kind === 'comic' ? (
       /*
@@ -1009,6 +1114,76 @@ function ReaderShell({
             {book.title}
           </p>
         </div>
+        {open.format === 'pdf' ? (
+          /*
+            PDF 导航（对标 HomuraReader）：目录 / 缩略图 / 书签三个页签，
+            再点一次当前页签 = 收起侧栏。书签是按书持久化的，顶栏星标旁的书签按钮
+            对当前页加 / 移，快捷键 B 同效。
+          */
+          <>
+            <div
+              role="tablist"
+              aria-label="PDF 导航"
+              data-testid="pdf-panel-toggle"
+              data-active={pdfPanel ?? ''}
+              className="flex h-9 shrink-0 items-center gap-0.5 rounded-full border border-white/10 bg-white/10 p-1 backdrop-blur-xl"
+            >
+              {PDF_PANEL_OPTIONS.map((option) => (
+                <button
+                  key={option.key}
+                  type="button"
+                  role="tab"
+                  aria-selected={pdfPanel === option.key}
+                  data-testid={option.testId}
+                  onClick={() => togglePdfPanel(option.key)}
+                  className={cn(
+                    'flex h-7 items-center gap-1 whitespace-nowrap rounded-full px-2.5 text-[11px] font-medium transition-colors',
+                    pdfPanel === option.key
+                      ? 'bg-white/85 text-ink-900'
+                      : 'text-white/60 hover:text-white'
+                  )}
+                >
+                  {option.key === 'outline' ? (
+                    <OutlineIcon size={11} />
+                  ) : option.key === 'grid' ? (
+                    <GridIcon size={11} />
+                  ) : (
+                    <BookmarkIcon size={11} filled={pageBookmarks.list.length > 0} />
+                  )}
+                  {option.label}
+                  {option.key === 'bookmarks' && pageBookmarks.list.length > 0 ? (
+                    <span
+                      data-testid="pdf-bookmark-badge"
+                      className={cn(
+                        'rounded-full px-1.5 text-[10px] tabular-nums leading-4',
+                        pdfPanel === option.key ? 'bg-ink-900/10 text-ink-900' : 'bg-white/20 text-white/85'
+                      )}
+                    >
+                      {pageBookmarks.list.length}
+                    </span>
+                  ) : null}
+                </button>
+              ))}
+            </div>
+            <button
+              type="button"
+              aria-pressed={pageBookmarks.has(pageIndex)}
+              aria-label={pageBookmarks.has(pageIndex) ? '移除当前页书签' : '为当前页加书签'}
+              title={pageBookmarks.has(pageIndex) ? '移除当前页书签（B）' : '为当前页加书签（B）'}
+              data-testid="reader-bookmark-current"
+              data-bookmarked={pageBookmarks.has(pageIndex) ? 'true' : 'false'}
+              onClick={() => toggleBookmarkAt(pageIndex)}
+              className={cn(
+                'flex h-9 w-9 shrink-0 items-center justify-center rounded-full border backdrop-blur-md transition-colors',
+                pageBookmarks.has(pageIndex)
+                  ? 'border-white/30 bg-white/85 text-ink-900'
+                  : 'border-white/10 bg-white/10 text-white/70 hover:bg-white/20 hover:text-white'
+              )}
+            >
+              <BookmarkIcon size={13} filled={pageBookmarks.has(pageIndex)} />
+            </button>
+          </>
+        ) : null}
         {/*
           漫画翻页方向就地切换（REQ-06）。
           放在阅读器里而不是只放设置页，是为了让 REQ-06.7「切方向不丢页码」
@@ -1516,7 +1691,9 @@ function ReaderShell({
         aria-hidden={!hintVisible}
       >
         <p className="rounded-full bg-black/40 px-3 py-1 text-[10.5px] leading-none text-white/50 backdrop-blur-sm">
-          {semantics.reversed
+          {open.format === 'pdf'
+            ? '上下滚动 · 点击中间显示或隐藏工具条 · B 加 / 移书签 · Esc 返回'
+            : semantics.reversed
             ? '点击左 / 右两侧翻页（从右向左） · 点击中间显示或隐藏工具条 · Esc 返回'
             : semantics.horizontal
               ? '点击左侧 / 右侧翻页（从左向右） · 点击中间显示或隐藏工具条 · Esc 返回'
