@@ -1,5 +1,6 @@
 import type { BookItem } from '@reader/core'
 import { BookCard } from './BookCard'
+import { t } from '@/lib/i18n'
 
 interface ContinueReadingRowProps {
   books: BookItem[]
@@ -25,8 +26,8 @@ export function ContinueReadingRow({
   return (
     <section data-testid="continue-reading" className="mb-5">
       <header className="mb-2 flex items-baseline gap-2">
-        <h2 className="text-[13px] font-semibold tracking-wide text-ink-700">继续阅读</h2>
-        <span className="text-[11px] text-ink-400">最近读过的书</span>
+        <h2 className="text-[13px] font-semibold tracking-wide text-ink-700">{t('shelf.continue.title')}</h2>
+        <span className="text-[11px] text-ink-400">{t('shelf.continue.subtitle')}</span>
       </header>
       <div className="lp-hide-scrollbar flex gap-3 overflow-x-auto pb-1">
         {books.map((book) => (

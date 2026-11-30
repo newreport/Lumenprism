@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { createPortal } from 'react-dom'
 import { cn } from '@/lib/cn'
+import { t } from '@/lib/i18n'
 
 interface ConfirmDialogProps {
   title: string
@@ -22,8 +23,8 @@ interface ConfirmDialogProps {
 export function ConfirmDialog({
   title,
   message,
-  confirmLabel = '确定',
-  cancelLabel = '取消',
+  confirmLabel = t('common.ok'),
+  cancelLabel = t('common.cancel'),
   danger = false,
   testId = 'confirm-dialog',
   onConfirm,

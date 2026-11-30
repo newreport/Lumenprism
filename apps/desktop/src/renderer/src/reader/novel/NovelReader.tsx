@@ -59,6 +59,7 @@ import {
   type NovelTokens,
   type NovelVerticalAlign
 } from './novelTheme'
+import { t } from '@/lib/i18n'
 
 const BLOCK_SOFT_LIMIT = 800
 const BLOCK_PAGE = 400
@@ -98,9 +99,9 @@ const NOVEL_SIMULATE_MS = 560
 const NOVEL_FADE_MS = 180
 
 const THEME_OPTIONS: ReadonlyArray<{ key: NovelTheme; label: string }> = [
-  { key: 'light', label: '浅色' },
-  { key: 'sepia', label: '米黄' },
-  { key: 'dark', label: '深色' }
+  { key: 'light', get label() { return t('theme.light') } },
+  { key: 'sepia', get label() { return t('theme.sepia') } },
+  { key: 'dark', get label() { return t('theme.dark') } }
 ]
 
 interface NovelReaderProps {
@@ -174,8 +175,7 @@ function ReaderNotice({
               className="inline-flex h-9 items-center rounded-full px-4 text-[13px] font-medium"
               style={{ background: '#101014', color: '#fff' }}
             >
-              重试
-            </button>
+              {t('common.retry')}</button>
           ) : null}
           <button
             type="button"
@@ -187,8 +187,7 @@ function ReaderNotice({
             }}
           >
             <ChevronLeftIcon size={14} />
-            返回书架
-          </button>
+            {t('reader.back-to-shelf')}</button>
         </div>
       </div>
     </div>
@@ -619,12 +618,12 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
           .catch((error: unknown) => {
             if (cancelled) return
             setFailedIndex(initial)
-            setChapterError(readableError(error, '本章加载失败'))
+            setChapterError(readableError(error, t('novel.chapter.load-failed')))
           })
       })
       .catch((error: unknown) => {
         if (cancelled) return
-        setOpenError(readableError(error, '无法打开这本书'))
+        setOpenError(readableError(error, t('novel.open-failed')))
         setOpening(false)
       })
 
@@ -1396,7 +1395,7 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
           jumpingRef.current = false
           pendingTargetRef.current = null
           setFailedIndex(target)
-          setChapterError(readableError(error, '本章加载失败'))
+          setChapterError(readableError(error, t('novel.chapter.load-failed')))
         })
     },
     [loadChapter, stopPagedAnimation, totalChapters]
@@ -2148,7 +2147,7 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
     const parsed = /^\d+$/.test(trimmed) ? Number.parseInt(trimmed, 10) : Number.NaN
     if (!Number.isFinite(parsed) || parsed < NOVEL_FONT_MIN || parsed > NOVEL_FONT_MAX) {
       pushToast(
-        `字号要填 ${NOVEL_FONT_MIN}–${NOVEL_FONT_MAX} 之间的整数，已保留 ${fontSize}px`,
+        t('novel.font-size-invalid', { NOVEL_FONT_MIN: NOVEL_FONT_MIN, NOVEL_FONT_MAX: NOVEL_FONT_MAX, fontSize: fontSize }),
         'error'
       )
       return
@@ -2200,7 +2199,7 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
     body = (
       <ReaderNotice
         tokens={tokens}
-        title="打开失败"
+        title={t('reader.toast.open-failed')}
         detail={openError}
         onRetry={() => setOpenAttempt((value) => value + 1)}
         onBack={onExit}
@@ -2210,8 +2209,8 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
     body = (
       <ReaderNotice
         tokens={tokens}
-        title="这本书没有解析出章节"
-        detail="可能是不常见的排版结构，或文件本身不完整。换一本 EPUB / TXT 试试，或重新扫描后再打开。"
+        title={t('novel.no-chapters.title')}
+        detail={t('novel.no-chapters.desc')}
         onBack={onExit}
       />
     )
@@ -2219,7 +2218,7 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
     body = (
       <ReaderNotice
         tokens={tokens}
-        title="本章加载失败"
+        title={t('novel.chapter.load-failed')}
         detail={chapterError}
         onRetry={() => {
           const target = failedIndex
@@ -2328,8 +2327,7 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
                   className="mx-auto mt-6 flex h-10 items-center rounded-full px-5 text-[12.5px] font-medium transition-opacity hover:opacity-80"
                   style={{ background: tokens.control, color: tokens.text }}
                 >
-                  继续加载本章剩余内容（还有 {remaining} 段）
-                </button>
+                  {t('novel.load-more', { remaining: remaining })}</button>
               ) : null}
             </div>
           )
@@ -2341,8 +2339,7 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
             className="mt-12 border-t pt-6 text-center text-[11px]"
             style={{ borderColor: tokens.line, color: tokens.sub }}
           >
-            已到最后一章
-          </p>
+            {t('novel.last-chapter')}</p>
         ) : (
           <div className="mt-8 flex justify-center" aria-hidden>
             <div className="h-6 w-6 animate-spin rounded-full border-2 border-transparent" style={{ borderTopColor: tokens.sub }} />
@@ -2361,16 +2358,14 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
             style={{ color: tokens.text }}
           >
             <ChevronLeftIcon size={14} />
-            上一章
-          </button>
+            {t('novel.prev-chapter')}</button>
           <button
             type="button"
             onClick={() => setTocOpen(true)}
             className="flex h-9 items-center rounded-full px-4 text-[12.5px] font-medium transition-opacity hover:opacity-75"
             style={{ background: tokens.control, color: tokens.text }}
           >
-            目录
-          </button>
+            {t('reader.panel.toc')}</button>
           <button
             type="button"
             disabled={currentIndex >= totalChapters - 1}
@@ -2378,14 +2373,12 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
             className="flex h-9 items-center gap-1 rounded-full px-3 text-[12.5px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-35"
             style={{ color: tokens.text }}
           >
-            下一章
-            <ChevronRightIcon size={14} />
+            {t('novel.next-chapter')}<ChevronRightIcon size={14} />
           </button>
         </div>
 
         <p className="mt-6 text-center text-[10.5px]" style={{ color: tokens.sub }}>
-          上下滚动自动衔接章节 · ← / → 跳章 · Esc 返回书架
-        </p>
+          {t('novel.hint')}</p>
       </>
     )
   }

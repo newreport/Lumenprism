@@ -24,6 +24,7 @@ import { toggleCollapse, toggleFull, type GroupViewState } from '@/lib/groupColl
 import { cn } from '@/lib/cn'
 import { useNarrowViewport } from '@/lib/useViewport'
 import { useThemeApplier } from '@/lib/useTheme'
+import { applyLocale, t, useLocale } from '@/lib/i18n'
 import { useAppStore } from '@/store/appStore'
 import { matchesFormatFilter, SHELF_FORMAT_FILTERS } from '@/store/slices/organization'
 import { ShelfGrid } from '@/components/ShelfGrid'
@@ -52,10 +53,10 @@ interface MenuState {
 }
 
 const KIND_LABELS: Record<KindFilter, string> = {
-  all: '全部',
-  comic: '漫画',
-  novel: '小说',
-  unsupported: '未识别'
+  get all() { return t('common.all') },
+  get comic() { return t('common.comic') },
+  get novel() { return t('common.novel') },
+  get unsupported() { return t('shelf.kind.unsupported') }
 }
 
 /**
@@ -667,17 +668,17 @@ function ShelfScreen(): JSX.Element {
         case 'directory':
           // 第二层的键是完整路径（`漫画/单行本`），标题只取最后一段 ——
           // 否则组标题会变成一条又长又重复的路径。
-          if (key === '') return browsingDir === '' ? '根目录' : '未分组'
+          if (key === '') return browsingDir === '' ? t('common.root') : t('shelf.group.ungrouped')
           return directorySeriesLabels.get(key) ?? lastSegmentOf(key)
         case 'tags':
-          return key === '' ? '未分类' : (tagPaths.get(key) ?? key)
+          return key === '' ? t('shelf.group.uncategorized') : (tagPaths.get(key) ?? key)
         case 'collections': {
-          if (key === '') return '未归入合集'
-          return collections.find((collection) => collection.id === key)?.name ?? '合集'
+          if (key === '') return t('shelf.group.no-collection')
+          return collections.find((collection) => collection.id === key)?.name ?? t('common.collection')
         }
         case 'flat':
         default:
-          return '全部'
+          return t('common.all')
       }
     },
     [browsingDir, collections, directorySeriesLabels, shelfView, tagPaths]
@@ -722,10 +723,10 @@ function ShelfScreen(): JSX.Element {
   const handleOpen = useCallback(
     (book: BookItem) => {
       if (book.kind === 'unsupported') {
-        const reason = book.evidence[0] ?? '文件头与扩展名均无法识别'
+        const reason = book.evidence[0] ?? t('book.unreadable-hint')
         pushToast(reason, 'info', [
-          { label: '标记为漫画', onSelect: () => void markKind(book.id, 'comic') },
-          { label: '标记为小说', onSelect: () => void markKind(book.id, 'novel') }
+          { label: t('book.menu.mark-comic'), onSelect: () => void markKind(book.id, 'comic') },
+          { label: t('book.menu.mark-novel'), onSelect: () => void markKind(book.id, 'novel') }
         ])
         return
       }
@@ -769,7 +770,7 @@ function ShelfScreen(): JSX.Element {
   const applyKindToSelection = useCallback(
     async (kind: 'comic' | 'novel') => {
       if (selectedIds.size === 0) {
-        pushToast('先勾选要改判的书', 'info')
+        pushToast(t('shelf.bulk.select-first-classify'), 'info')
         return
       }
       await markKinds([...selectedIds], kind)
@@ -783,7 +784,7 @@ function ShelfScreen(): JSX.Element {
   const openBatchOps = useCallback(
     (mode: BatchFileOpsMode) => {
       if (selectedBooks.length === 0) {
-        pushToast('先勾选要操作的书', 'info')
+        pushToast(t('shelf.bulk.select-first-action'), 'info')
         return
       }
       setBatchOps(mode)
@@ -839,15 +840,13 @@ function ShelfScreen(): JSX.Element {
               <div className="flex items-end justify-between gap-4">
                 <div className="min-w-0">
                   <h1 className="truncate text-[22px] font-bold leading-tight tracking-tight text-ink-700">
-                    {sourceLabel ?? '书架'}
+                    {sourceLabel ?? t('shelf.title')}
                   </h1>
                   <p className="mt-1 text-[12px] text-ink-400">
-                    共 {readableCount} 本
-                    {pendingCount > 0 ? (
+                    {t('shelf.header.total', { count: readableCount })}{pendingCount > 0 ? (
                       <span className="ml-1.5 inline-flex items-center gap-1 rounded-full bg-amber-soft px-2 py-[2px] text-[10.5px] font-medium text-amber-DEFAULT">
                         <span className="h-1.5 w-1.5 rounded-full bg-amber-DEFAULT" />
-                        {pendingCount} 本待确认
-                      </span>
+                        {t('shelf.header.pending', { count: pendingCount })}</span>
                     ) : null}
                   </p>
                 </div>
@@ -863,7 +862,7 @@ function ShelfScreen(): JSX.Element {
                         : 'border border-ink-900/[0.06] bg-surface text-ink-500 hover:bg-paper-100 hover:text-ink-900'
                     )}
                   >
-                    {selectMode ? '退出批量' : '批量操作'}
+                    {selectMode ? t('shelf.bulk.exit') : t('shelf.bulk.title')}
                   </button>
                 </div>
               </div>
@@ -874,8 +873,7 @@ function ShelfScreen(): JSX.Element {
                   className="mt-3 flex flex-wrap items-center gap-2 rounded-xl border border-accent/25 bg-accent-soft/40 px-3 py-2"
                 >
                   <span className="text-[12px] font-medium tabular-nums text-ink-700">
-                    已选 {selectedIds.size} 本
-                  </span>
+                    {t('collections.selected-count', { count: selectedIds.size })}</span>
                   <button
                     type="button"
                     data-testid="bulk-select-all"
@@ -884,24 +882,21 @@ function ShelfScreen(): JSX.Element {
                     }
                     className="rounded-full bg-surface px-2.5 py-1 text-[11.5px] text-ink-500 transition-colors hover:text-ink-900"
                   >
-                    全选当前 {visibleBooks.length} 本
-                  </button>
+                    {t('shelf.bulk.select-all', { count: visibleBooks.length })}</button>
                   <button
                     type="button"
                     data-testid="bulk-kind-comic"
                     onClick={() => void applyKindToSelection('comic')}
                     className="rounded-full bg-surface px-2.5 py-1 text-[11.5px] font-medium text-accent transition-colors hover:bg-paper-100"
                   >
-                    设为漫画
-                  </button>
+                    {t('shelf.bulk.set-comic')}</button>
                   <button
                     type="button"
                     data-testid="bulk-kind-novel"
                     onClick={() => void applyKindToSelection('novel')}
                     className="rounded-full bg-surface px-2.5 py-1 text-[11.5px] font-medium text-accent transition-colors hover:bg-paper-100"
                   >
-                    设为小说
-                  </button>
+                    {t('shelf.bulk.set-novel')}</button>
                   <button
                     type="button"
                     data-testid="bulk-favorite"
@@ -912,8 +907,7 @@ function ShelfScreen(): JSX.Element {
                     }}
                     className="rounded-full bg-surface px-2.5 py-1 text-[11.5px] font-medium text-accent transition-colors hover:bg-paper-100"
                   >
-                    收藏
-                  </button>
+                    {t('book.favorite')}</button>
                   <button
                     type="button"
                     data-testid="bulk-unfavorite"
@@ -924,32 +918,28 @@ function ShelfScreen(): JSX.Element {
                     }}
                     className="rounded-full bg-surface px-2.5 py-1 text-[11.5px] font-medium text-accent transition-colors hover:bg-paper-100"
                   >
-                    取消收藏
-                  </button>
+                    {t('book.unfavorite')}</button>
                   <button
                     type="button"
                     data-testid="bulk-move"
                     onClick={() => openBatchOps('move')}
                     className="rounded-full bg-surface px-2.5 py-1 text-[11.5px] font-medium text-ink-700 transition-colors hover:bg-paper-100"
                   >
-                    移动…
-                  </button>
+                    {t('shelf.bulk.move')}</button>
                   <button
                     type="button"
                     data-testid="bulk-delete"
                     onClick={() => openBatchOps('delete')}
                     className="rounded-full bg-surface px-2.5 py-1 text-[11.5px] font-medium text-rose-deep transition-colors hover:bg-rose-soft"
                   >
-                    删除…
-                  </button>
+                    {t('shelf.bulk.delete')}</button>
                   <button
                     type="button"
                     onClick={() => setSelectedIds(new Set<string>())}
                     className="ml-auto rounded-full px-2.5 py-1 text-[11.5px] text-ink-400 transition-colors hover:text-ink-700"
                   >
-                    清空选择
-                  </button>
-                  <span className="text-[10.5px] text-ink-300">选择模式下单击卡片只勾选，不会打开</span>
+                    {t('shelf.bulk.clear')}</button>
+                  <span className="text-[10.5px] text-ink-300">{t('shelf.bulk.hint')}</span>
                 </div>
               ) : null}
 
@@ -998,7 +988,7 @@ function ShelfScreen(): JSX.Element {
             >
               {shelfView === 'directory' && browsingDir !== null && browsingStat !== null ? (
                 <ShelfBreadcrumb
-                  sourceLabel={sourceLabel ?? '书架'}
+                  sourceLabel={sourceLabel ?? t('shelf.title')}
                   dir={browsingDir}
                   stat={browsingStat}
                   onNavigate={setBrowsingDir}
@@ -1053,15 +1043,15 @@ function ShelfScreen(): JSX.Element {
                   emptyTitle={
                     // 空态文案按「最可能是原因」的那个筛选取，一句说清为什么空
                     onlyFavorites && favoriteCount === 0
-                      ? '还没有收藏的书'
+                      ? t('shelf.empty.favorites')
                       : kind !== 'all'
-                        ? `这个源里没有「${KIND_LABELS[kind]}」类的书`
+                        ? t('shelf.empty.kind', { kind: KIND_LABELS[kind] })
                         : activeTag !== null
-                          ? '还没有书打上这个标签'
+                          ? t('shelf.empty.tag')
                           : formatFilter !== null
-                            ? `这个源里没有「${SHELF_FORMAT_FILTERS.find((item) => item.key === formatFilter)?.label ?? formatFilter}」格式的书`
+                            ? t('shelf.empty.format', { find: SHELF_FORMAT_FILTERS.find((item) => item.key === formatFilter)?.label ?? formatFilter })
                             : onlyFavorites
-                              ? '收藏的书都被其它筛选条件筛掉了'
+                              ? t('shelf.empty.favorites-filtered')
                               : undefined
                   }
                   onOpen={handleShelfOpen}
@@ -1126,8 +1116,29 @@ export default function App(): JSX.Element {
   const session = useAppStore((state) => state.session)
   const load = useAppStore((state) => state.load)
   const hydrateEnhance = useAppStore((state) => state.hydrateEnhance)
+  const locale = useAppStore((state) => state.locale)
+  /*
+   * 订阅 i18n 运行时本身（而不只是 store 里的 locale）：
+   * 组件里的 `t()` 是普通函数、不会自己订阅；根组件挂一个订阅后，任何一次
+   * setLocale（启动、切换、外部同步）都会让整棵树重渲染，子组件读到的就是新语言。
+   * 当前组件树没有 React.memo 节点，根订阅足够；以后给某个子树加 memo 时，
+   * 那棵子树里的组件要改用 useT() 自己订阅。
+   */
+  useLocale()
   /** 外观 → 根元素 data-theme 与主题色变量（整页生效，不触发组件重渲染） */
   useThemeApplier()
+
+  /*
+   * 语言：store 里的 locale 是唯一真相（来自 settings.json），这里把它推给 i18n 运行时。
+   *
+   * 为什么必须有一个 effect 兜底，而不是只在设置页的 onChange 里推：
+   *  - 启动时语言是从 IPC 异步读回来的，读回来之前运行时用的是 navigator 检测值；
+   *  - 设置页之外还有别的路径会改它（比如以后的手动改配置文件 / 插件）。
+   * 这个 effect 是幂等的：同值不通知订阅者，所以多跑几次没有成本。
+   */
+  useEffect(() => {
+    applyLocale(locale)
+  }, [locale])
 
   /*
    * 启动时一次拿齐两样东西：

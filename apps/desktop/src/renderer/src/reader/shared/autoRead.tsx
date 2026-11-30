@@ -43,6 +43,7 @@ import {
 } from '@reader/core'
 import type { AppSettingsPayload } from '../../../../shared/ipc'
 import { cn } from '@/lib/cn'
+import { t } from '@/lib/i18n'
 
 /* ───────────────────────── 会话内覆盖表 ───────────────────────── */
 
@@ -630,8 +631,7 @@ export function AutoReadControl(props: AutoReadControlProps): JSX.Element {
           dark ? 'text-white/60' : 'opacity-70'
         )}
       >
-        自动阅读
-      </span>
+        {t('auto-read.title')}</span>
       {/*
         开关必须固定尺寸：以前是「自动 / 自动读」文字按钮，开启态改文案会改宽度，
         右侧控件整体位移，用户在原地再点一下就会点错。现在只有轨道 + 滑块，
@@ -642,8 +642,8 @@ export function AutoReadControl(props: AutoReadControlProps): JSX.Element {
         data-testid="auto-read-toggle"
         data-auto-read-enabled={enabled ? 'true' : 'false'}
         aria-pressed={active}
-        aria-label={active ? '关闭自动阅读' : '开启自动阅读'}
-        title={active ? '自动阅读已开启' : paused ? '已暂停，点一下从当前位置继续' : '自动阅读已关闭'}
+        aria-label={active ? t('auto-read.disable') : t('auto-read.enable')}
+        title={active ? t('auto-read.on') : paused ? t('auto-read.paused') : t('auto-read.off')}
         onClick={() => {
           if (paused || stopped) {
             onResume()
@@ -683,7 +683,7 @@ export function AutoReadControl(props: AutoReadControlProps): JSX.Element {
         <button
           type="button"
           data-testid="auto-read-interval-decrease"
-          aria-label="自动阅读减速 1 秒"
+          aria-label={t('auto-read.slower')}
           onClick={() => stepBy(-1)}
           disabled={seconds <= AUTO_READ_MIN_INTERVAL_MS / 1000}
           className={cn(
@@ -700,7 +700,7 @@ export function AutoReadControl(props: AutoReadControlProps): JSX.Element {
             data-testid="auto-read-interval-input"
             type="text"
             inputMode="decimal"
-            aria-label="自动阅读间隔（秒）"
+            aria-label={t('auto-read.interval')}
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
             onBlur={commitDraft}
@@ -725,12 +725,12 @@ export function AutoReadControl(props: AutoReadControlProps): JSX.Element {
           <span
             role="slider"
             tabIndex={0}
-            aria-label="自动阅读间隔（秒）"
+            aria-label={t('auto-read.interval')}
             aria-valuemin={AUTO_READ_MIN_INTERVAL_MS / 1000}
             aria-valuemax={AUTO_READ_MAX_INTERVAL_MS / 1000}
             aria-valuenow={seconds}
             aria-valuetext={formatAutoReadSeconds(intervalMs)}
-            title="单击输入 · 左右拖动调 0.1 秒"
+            title={t('auto-read.interval-hint')}
             onPointerDown={handlePointerDown}
             onPointerMove={handlePointerMove}
             onPointerUp={endDrag}
@@ -761,7 +761,7 @@ export function AutoReadControl(props: AutoReadControlProps): JSX.Element {
         <button
           type="button"
           data-testid="auto-read-interval-increase"
-          aria-label="自动阅读加速 1 秒"
+          aria-label={t('auto-read.faster')}
           onClick={() => stepBy(1)}
           disabled={seconds >= AUTO_READ_MAX_INTERVAL_MS / 1000}
           className={cn(

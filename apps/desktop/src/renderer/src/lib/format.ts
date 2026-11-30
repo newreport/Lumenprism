@@ -1,54 +1,48 @@
-/** 渲染层展示用格式化工具，纯函数、无副作用。 */
+/**
+ * 渲染层展示用格式化工具。
+ *
+ * 真正的格式化逻辑在 `shared/i18n/format.ts`（locale 敏感、可被主进程复用、
+ * 可被 `verify:i18n` 断言）；这里只是一层**面向渲染层调用点的门面**：
+ * 保持原有函数名不变，调用点不用改，同时自动跟随界面语言。
+ */
 
+import {
+  formatBytes as intlBytes,
+  formatDate as intlDate,
+  formatPermille as intlPermille,
+  formatRelativeTime as intlRelative,
+  t,
+} from '../../../shared/i18n'
+
+export { formatNumber, formatTime } from '../../../shared/i18n'
+
+/** 体积：1024 进制，`4.7 GB`；数字走 Intl，千分位随语言。 */
 export function formatBytes(bytes: number): string {
-  if (!Number.isFinite(bytes) || bytes <= 0) return '0 B'
-  const units = ['B', 'KB', 'MB', 'GB', 'TB']
-  let value = bytes
-  let unit = 0
-  while (value >= 1024 && unit < units.length - 1) {
-    value /= 1024
-    unit += 1
-  }
-  const digits = value >= 100 || unit === 0 ? 0 : value >= 10 ? 1 : 1
-  return `${value.toFixed(digits)} ${units[unit] ?? 'B'}`
+  return intlBytes(bytes)
 }
 
+/** 日期：短格式，随语言（`2026/11/30` / `11/30/2026`）。缺时间戳显示破折号。 */
 export function formatDate(timestamp?: number): string {
   if (!timestamp || !Number.isFinite(timestamp)) return '—'
-  const date = new Date(timestamp)
-  const y = date.getFullYear()
-  const m = `${date.getMonth() + 1}`.padStart(2, '0')
-  const d = `${date.getDate()}`.padStart(2, '0')
-  return `${y}/${m}/${d}`
+  return intlDate(timestamp)
 }
 
+/** 相对时间：刚刚 / N 分钟前 / N 小时前 / N 天前；超过 30 天落到绝对日期。 */
 export function formatRelative(timestamp?: number): string {
-  if (!timestamp || !Number.isFinite(timestamp)) return '从未'
-  const diff = Date.now() - timestamp
-  if (diff < 60_000) return '刚刚'
-  const minutes = Math.floor(diff / 60_000)
-  if (minutes < 60) return `${minutes} 分钟前`
-  const hours = Math.floor(minutes / 60)
-  if (hours < 24) return `${hours} 小时前`
-  const days = Math.floor(hours / 24)
-  if (days < 30) return `${days} 天前`
-  return formatDate(timestamp)
+  return intlRelative(timestamp)
 }
 
-/** 千分比 → 人类文案，与 core 的 formatPermille 同义，UI 侧独立一份避免循环依赖。 */
+/** 千分比 → 阅读进度文案（未读 / 已读完 / xx.x%）。 */
 export function formatPermille(permille: number): string {
-  const value = Math.min(1000, Math.max(0, Math.round(permille)))
-  if (value <= 0) return '未读'
-  if (value >= 1000) return '已读完'
-  const percent = value / 10
-  return Number.isInteger(percent) ? `${percent.toFixed(0)}%` : `${percent.toFixed(1)}%`
+  return intlPermille(permille)
 }
 
-/** 书名首字，用于无封面时的占位块。 */
+/** 书名首字，用于无封面时的占位块。空书名回退到「书」的本地写法。 */
 export function coverInitial(title: string): string {
   const trimmed = title.trim()
-  if (!trimmed) return '书'
-  return Array.from(trimmed)[0] ?? '书'
+  const fallback = t('format.book-initial')
+  if (!trimmed) return fallback
+  return Array.from(trimmed)[0] ?? fallback
 }
 
 const COVER_PALETTE: ReadonlyArray<readonly [string, string]> = [
@@ -71,20 +65,22 @@ export function coverGradient(title: string): { from: string; to: string } {
   return { from: pair[0], to: pair[1] }
 }
 
+/** 书的类型标签：漫画 / 小说 / 不支持。 */
 export function formatKind(kind: 'comic' | 'novel' | 'unsupported'): string {
-  if (kind === 'comic') return '漫画'
-  if (kind === 'novel') return '小说'
-  return '不支持'
+  if (kind === 'comic') return t('format.kind-comic')
+  if (kind === 'novel') return t('format.kind-novel')
+  return t('format.kind-unsupported')
 }
 
+/** 容器格式标签。`PDF` / `EPUB` 这类专有名词在四语里保持原样。 */
 export function formatFormat(format: string): string {
   switch (format) {
     case 'zip':
-      return 'ZIP 压缩包'
+      return t('format.zip')
     case 'cbz':
-      return 'CBZ 压缩包'
+      return t('format.cbz')
     case 'folder':
-      return '图片文件夹'
+      return t('format.folder-images')
     case 'pdf':
       return 'PDF'
     case 'epub':
@@ -96,12 +92,13 @@ export function formatFormat(format: string): string {
     case 'txt':
       return 'TXT'
     case 'image':
-      return '单张图片'
+      return t('format.single-image')
     default:
-      return '未知格式'
+      return t('format.unknown-format')
   }
 }
 
+/** 中间省略：`很长的书名…结尾`。用于一行放不下时保留首尾信息。 */
 export function truncateMiddle(text: string, max = 48): string {
   if (text.length <= max) return text
   const head = Math.ceil((max - 1) / 2)

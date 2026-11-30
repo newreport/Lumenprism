@@ -11,6 +11,7 @@ import type { BookFormat, Collection, CollectionRule, TagNode } from '@reader/co
 import type { AppState } from '../appStore'
 import type { PanelMode } from '../types'
 import { errorText } from '../types'
+import { t } from '../../../../shared/i18n'
 
 /** 书架「格式」筛选的可选项；与 HomuraReader 的格式筛选对齐（文件夹并入漫画，不单独列） */
 export const SHELF_FORMAT_FILTERS: ReadonlyArray<{ key: BookFormat; label: string }> = [
@@ -20,7 +21,7 @@ export const SHELF_FORMAT_FILTERS: ReadonlyArray<{ key: BookFormat; label: strin
   { key: 'pdf', label: 'PDF' },
   { key: 'mobi', label: 'MOBI' },
   { key: 'txt', label: 'TXT' },
-  { key: 'folder', label: '图片目录' }
+  { key: 'folder', get label() { return t('shelf.format.folder-images') } }
 ]
 
 /** 格式筛选是否命中一本书（mobi 系列归为一类；azw3 也算 MOBI）。 */
@@ -103,7 +104,7 @@ export const createOrganizationSlice: StateCreator<AppState, [], [], Organizatio
       const tags = await window.reader.tags.list()
       set({ tags })
     } catch (error) {
-      get().pushToast(errorText(error, '读取标签失败'), 'error')
+      get().pushToast(errorText(error, t('tags.toast.load-failed')), 'error')
     }
   },
 
@@ -111,13 +112,13 @@ export const createOrganizationSlice: StateCreator<AppState, [], [], Organizatio
     try {
       const tag = await window.reader.tags.create(name, parentId)
       if (tag === null) {
-        get().pushToast('标签建不了：名字为空，或层级太深', 'error')
+        get().pushToast(t('tags.toast.create-invalid'), 'error')
         return null
       }
       await get().refreshTags()
       return tag
     } catch (error) {
-      get().pushToast(errorText(error, '创建标签失败'), 'error')
+      get().pushToast(errorText(error, t('tags.toast.create-failed')), 'error')
       return null
     }
   },
@@ -126,12 +127,12 @@ export const createOrganizationSlice: StateCreator<AppState, [], [], Organizatio
     try {
       const tag = await window.reader.tags.rename(tagId, name, parentId)
       if (tag === null) {
-        get().pushToast('改名失败：可能是同名，或会造成层级循环', 'error')
+        get().pushToast(t('tags.toast.rename-invalid'), 'error')
         return
       }
       await get().refreshTags()
     } catch (error) {
-      get().pushToast(errorText(error, '标签改名失败'), 'error')
+      get().pushToast(errorText(error, t('tags.toast.rename-failed')), 'error')
     }
   },
 
@@ -139,9 +140,9 @@ export const createOrganizationSlice: StateCreator<AppState, [], [], Organizatio
     try {
       await window.reader.tags.remove(tagId)
       await Promise.all([get().refreshTags(), get().refreshBooks()])
-      get().pushToast('标签已删除', 'success')
+      get().pushToast(t('tags.toast.deleted'), 'success')
     } catch (error) {
-      get().pushToast(errorText(error, '删除标签失败'), 'error')
+      get().pushToast(errorText(error, t('tags.toast.delete-failed')), 'error')
     }
   },
 
@@ -150,7 +151,7 @@ export const createOrganizationSlice: StateCreator<AppState, [], [], Organizatio
       const collections = await window.reader.collections.list()
       set({ collections })
     } catch (error) {
-      get().pushToast(errorText(error, '读取合集失败'), 'error')
+      get().pushToast(errorText(error, t('collections.toast.load-failed')), 'error')
     }
   },
 
@@ -159,16 +160,16 @@ export const createOrganizationSlice: StateCreator<AppState, [], [], Organizatio
       const collection = await window.reader.collections.create(name, bookIds, rule, description, parentId)
       if (collection === null) {
         get().pushToast(
-          parentId ? '子合集建不了：名字为空、父合集不存在或层级太深' : '合集建不了：名字不能为空',
+          parentId ? t('collections.toast.create-child-invalid') : t('collections.toast.create-empty'),
           'error'
         )
         return null
       }
       await get().refreshCollections()
-      get().pushToast(`已创建合集「${collection.name}」`, 'success')
+      get().pushToast(t('collections.toast.created', { name: collection.name }), 'success')
       return collection
     } catch (error) {
-      get().pushToast(errorText(error, '创建合集失败'), 'error')
+      get().pushToast(errorText(error, t('collections.toast.create-failed')), 'error')
       return null
     }
   },
@@ -178,14 +179,14 @@ export const createOrganizationSlice: StateCreator<AppState, [], [], Organizatio
       const updated = await window.reader.collections.update(collectionId, patch)
       if (updated === null) {
         get().pushToast(
-          patch.parentId !== undefined ? '无法移动：会造成循环或超过层级上限' : '合集不存在',
+          patch.parentId !== undefined ? t('collections.toast.move-invalid') : t('collections.toast.not-found'),
           'error'
         )
         return
       }
       await get().refreshCollections()
     } catch (error) {
-      get().pushToast(errorText(error, '更新合集失败'), 'error')
+      get().pushToast(errorText(error, t('collections.toast.update-failed')), 'error')
     }
   },
 
@@ -193,9 +194,9 @@ export const createOrganizationSlice: StateCreator<AppState, [], [], Organizatio
     try {
       await window.reader.collections.remove(collectionId)
       await get().refreshCollections()
-      get().pushToast('合集已删除', 'success')
+      get().pushToast(t('collections.toast.deleted'), 'success')
     } catch (error) {
-      get().pushToast(errorText(error, '删除合集失败'), 'error')
+      get().pushToast(errorText(error, t('collections.toast.delete-failed')), 'error')
     }
   }
 })

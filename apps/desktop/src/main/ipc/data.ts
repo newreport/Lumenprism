@@ -12,6 +12,7 @@ import { writeRootPointer } from '../store/dataRoot'
 import { DATABASE_FILE } from '../store/sqliteStore'
 import { migrateDataRoot } from '../store/migrateStore'
 import { messageOf, requireString, type IpcContext, type IpcHandle } from './shared'
+import { t } from '../../shared/i18n'
 
 /** 统计数据根占用时的最大递归深度（covers 在第二层，够用） */
 const SIZE_SCAN_MAX_DEPTH = 3
@@ -122,8 +123,8 @@ export function registerDataHandlers(context: IpcContext, ipc: IpcHandle): void 
 
   handle(IPC.dataChooseLocation, async () => {
     const result = await dialog.showOpenDialog({
-      title: '选择数据目录',
-      buttonLabel: '使用此目录',
+      title: t('dialog.choose-data-dir'),
+      buttonLabel: t('dialog.use-this-folder'),
       properties: ['openDirectory', 'createDirectory'],
     })
     if (result.canceled) return null

@@ -5,6 +5,7 @@ import type { SourceRecord } from '@reader/core'
 import type { ImportResult } from '../../../shared/ipc'
 import { useAppStore } from '@/store/appStore'
 import { ImportIcon } from './icons'
+import { t } from '@/lib/i18n'
 
 const EASE = [0.22, 1, 0.36, 1] as const
 /** 上次选的导入目标：下次拖进来还是导到同一个书库 */
@@ -94,12 +95,12 @@ export function DropImportZone(): JSX.Element {
         })
         .filter((path) => path !== '')
       if (paths.length === 0) {
-        pushToast('拖进来的东西拿不到文件路径，无法导入', 'error')
+        pushToast(t('import.toast.no-path'), 'error')
         return
       }
       const target = targetIdRef.current !== '' ? targetIdRef.current : undefined
       if (target === undefined && localSources.length === 0) {
-        pushToast('还没有书库目录：请先在书架里添加一个本地文件夹，再把书拖进来', 'error')
+        pushToast(t('import.toast.no-library'), 'error')
         return
       }
       setBusy(true)
@@ -114,7 +115,7 @@ export function DropImportZone(): JSX.Element {
           pushToast(`${firstFailure.source.split(/[\\/]/).pop() ?? firstFailure.source}：${firstFailure.message}`, 'info')
         }
       } catch (error) {
-        pushToast(error instanceof Error ? error.message : '导入失败', 'error')
+        pushToast(error instanceof Error ? error.message : t('import.toast.failed'), 'error')
       } finally {
         setBusy(false)
       }
@@ -159,13 +160,12 @@ export function DropImportZone(): JSX.Element {
                 <ImportIcon size={26} />
               </span>
               <p className="text-[17px] font-semibold tracking-tight text-ink-900">
-                {itemCount > 0 ? `松手导入这 ${itemCount} 项` : '松手导入到书库'}
+                {itemCount > 0 ? t('import.drop-count', { count: itemCount }) : t('import.drop-title')}
               </p>
               <p className="text-[12px] leading-relaxed text-ink-400">
-                文件会复制进书库目录，原文件保持不动；支持 cbz / zip / pdf / epub / txt / md / mobi，以及装满图片的文件夹
-              </p>
+                {t('import.drop-desc')}</p>
               <label className="flex w-full items-center gap-2 text-[12px] text-ink-500">
-                <span className="shrink-0">导入到</span>
+                <span className="shrink-0">{t('import.target')}</span>
                 <select
                   data-testid="drop-import-target"
                   value={targetId}
@@ -176,7 +176,7 @@ export function DropImportZone(): JSX.Element {
                   }}
                   className="min-w-0 flex-1 rounded-lg border border-ink-900/[0.08] bg-paper-100/80 px-2.5 py-1.5 text-[12px] text-ink-900 disabled:opacity-70"
                 >
-                  {localSources.length === 0 ? <option value="">（还没有书库目录）</option> : null}
+                  {localSources.length === 0 ? <option value="">{t('import.no-library-suffix')}</option> : null}
                   {localSources.map((source) => (
                     <option key={source.id} value={source.id} title={source.uri}>
                       {source.label}
@@ -186,8 +186,7 @@ export function DropImportZone(): JSX.Element {
               </label>
               {target === null ? (
                 <p className="text-[11.5px] leading-relaxed text-amber-600">
-                  还没有书库目录：请先在书架左侧「添加本地目录」，再把书拖进来。
-                </p>
+                  {t('import.empty-hint')}</p>
               ) : (
                 <p className="max-w-full truncate font-mono text-[10.5px] text-ink-300" title={target.uri}>
                   {target.uri}
@@ -212,8 +211,7 @@ export function DropImportZone(): JSX.Element {
           >
             <div className="flex items-center gap-2.5 rounded-full border border-surface/70 bg-surface/95 px-4 py-2 text-[12px] text-ink-700 shadow-lift backdrop-blur-xl">
               <ImportIcon size={14} className="animate-pulse" />
-              正在导入并扫描，完成后书架会自动刷新…
-            </div>
+              {t('import.importing')}</div>
           </motion.div>
         ) : null}
       </AnimatePresence>

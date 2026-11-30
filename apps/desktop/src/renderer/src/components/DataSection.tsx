@@ -11,27 +11,28 @@ import { cn } from '@/lib/cn'
 import { readableError } from '../reader/shared/hooks'
 import { ShimmerButton } from './magic/ShimmerButton'
 import { CheckIcon, FolderIcon, InfoIcon, RefreshIcon } from './icons'
+import { t } from '@/lib/i18n'
 
 const EASE = [0.22, 1, 0.36, 1] as const
 
 type DialogStage = 'idle' | 'confirm' | 'migrating' | 'done' | 'failed'
 
 const PHASE_LABEL: Record<MigrationProgress['phase'], string> = {
-  preparing: '准备迁移',
-  copying: '复制文件',
-  verifying: '校验副本',
-  switching: '切换数据位置',
-  done: '完成',
-  failed: '失败'
+  get preparing() { return t('data.migration.step-prepare') },
+  get copying() { return t('data.migration.step-copy') },
+  get verifying() { return t('data.migration.step-verify') },
+  get switching() { return t('data.migration.step-switch') },
+  get done() { return t('common.done') },
+  get failed() { return t('data.migration.step-failed') }
 }
 
 /** 数据根来源 → 徽标文案。'自定义' 在下面按实际落点单独判断。 */
 const SOURCE_LABEL: Record<DataLocationInfo['source'], string> = {
-  env: '环境变量覆盖',
-  'portable-pointer': '程序目录',
-  'portable-default': '程序目录',
-  'legacy-pointer': '系统目录',
-  'userdata-default': '系统目录'
+  get env() { return t('data.origin.env') },
+  get ['portable-pointer']() { return t('data.origin.program') },
+  get ['portable-default']() { return t('data.origin.program') },
+  get ['legacy-pointer']() { return t('data.origin.system') },
+  get ['userdata-default']() { return t('data.origin.system') }
 }
 
 /** 路径比较：Windows 下大小写与斜杠方向都不敏感。 */
@@ -59,15 +60,15 @@ function parentDirOf(value: string): string | null {
 function locationBadge(info: DataLocationInfo): string {
   if (info.source === 'env') return SOURCE_LABEL.env
   // 「数据在哪」优先于「为什么在那」：落点就是程序目录时，即便走的是旧指针也要如实说程序目录
-  if (info.portableDir !== null && samePathLike(info.dataDir, info.portableDir)) return '程序目录'
-  if (info.source === 'portable-pointer' || info.source === 'portable-default') return '自定义'
+  if (info.portableDir !== null && samePathLike(info.dataDir, info.portableDir)) return t('data.origin.program')
+  if (info.source === 'portable-pointer' || info.source === 'portable-default') return t('common.custom')
   if (info.source === 'legacy-pointer' || info.source === 'userdata-default') {
     // 旧指针就在 userData 根里，用它反推 userData，不必再加一个字段
     const legacyRoot = parentDirOf(info.configPath)
-    if (legacyRoot !== null && samePathLike(info.dataDir, legacyRoot)) return '系统目录'
-    return '自定义'
+    if (legacyRoot !== null && samePathLike(info.dataDir, legacyRoot)) return t('data.origin.system')
+    return t('common.custom')
   }
-  return info.isCustom ? '自定义' : '系统目录'
+  return info.isCustom ? t('common.custom') : t('data.origin.system')
 }
 
 function PathRow({
@@ -85,22 +86,21 @@ function PathRow({
       <button
         type="button"
         onClick={openFolder}
-        title={`在文件管理器中打开 ${path}`}
+        title={t('data.open-in-explorer', { path: path })}
         className="group flex min-w-0 flex-1 items-center gap-2 rounded-lg bg-paper-100/70 px-2.5 py-1.5 text-left transition-colors hover:bg-paper-100"
       >
         <FolderIcon size={13} className="shrink-0 text-ink-400 group-hover:text-accent" />
         <span className="min-w-0 flex-1 break-all font-mono text-[11px] leading-relaxed text-ink-700">
           {truncateMiddle(path, 72)}
         </span>
-        <span className="shrink-0 text-[10.5px] text-ink-300 group-hover:text-ink-500">打开</span>
+        <span className="shrink-0 text-[10.5px] text-ink-300 group-hover:text-ink-500">{t('common.open')}</span>
       </button>
       <button
         type="button"
         onClick={() => onCopy(path)}
         className="h-7 shrink-0 rounded-full px-2.5 text-[11px] text-ink-500 transition-colors hover:bg-paper-100 hover:text-ink-900"
       >
-        复制路径
-      </button>
+        {t('data.copy-path')}</button>
     </div>
   )
 }
@@ -140,7 +140,7 @@ export function DataSection(): JSX.Element {
       const next = await window.reader.data.info()
       setInfo(next)
     } catch (error) {
-      setInfoError(readableError(error, '读取数据位置失败'))
+      setInfoError(readableError(error, t('data.toast.read-failed')))
     } finally {
       setLoadingInfo(false)
     }
@@ -158,9 +158,9 @@ export function DataSection(): JSX.Element {
     async (path: string) => {
       try {
         await navigator.clipboard.writeText(path)
-        pushToast('路径已复制', 'success')
+        pushToast(t('data.toast.path-copied'), 'success')
       } catch {
-        pushToast('复制失败，请手动记录路径', 'error')
+        pushToast(t('data.toast.copy-failed'), 'error')
       }
     },
     [pushToast]
@@ -177,7 +177,7 @@ export function DataSection(): JSX.Element {
       setMigrationError(null)
       setStage('confirm')
     } catch (error) {
-      pushToast(readableError(error, '选择目录失败'), 'error')
+      pushToast(readableError(error, t('data.toast.choose-failed')), 'error')
     } finally {
       setChoosing(false)
     }
@@ -212,11 +212,11 @@ export function DataSection(): JSX.Element {
         setPendingRestart(true)
         setStage('done')
       } else {
-        setMigrationError(migrated.warnings[0] ?? '迁移未完成，请检查目标目录是否可写后重试')
+        setMigrationError(migrated.warnings[0] ?? t('data.toast.migrate-incomplete'))
         setStage('failed')
       }
     } catch (error) {
-      setMigrationError(readableError(error, '迁移失败'))
+      setMigrationError(readableError(error, t('data.toast.migrate-failed')))
       setStage('failed')
     } finally {
       unsubRef.current?.()
@@ -228,7 +228,7 @@ export function DataSection(): JSX.Element {
     try {
       await window.reader.data.relaunch()
     } catch (error) {
-      pushToast(readableError(error, '重启失败，请手动关闭再打开应用'), 'error')
+      pushToast(readableError(error, t('data.toast.restart-failed')), 'error')
     }
   }, [pushToast])
 
@@ -256,12 +256,10 @@ export function DataSection(): JSX.Element {
     <section className="mt-8">
       <div className="flex items-baseline justify-between px-1">
         <h2 className="text-[11px] font-semibold uppercase tracking-[0.12em] text-ink-300">
-          本地数据
-        </h2>
+          {t('data.section.local')}</h2>
         {pendingRestart ? (
           <span className="rounded-full bg-amber-50 px-2 py-[2px] text-[10.5px] text-amber-600">
-            重启后生效
-          </span>
+            {t('data.restart-to-apply')}</span>
         ) : null}
       </div>
 
@@ -277,8 +275,7 @@ export function DataSection(): JSX.Element {
               className="flex h-8 shrink-0 items-center gap-1 rounded-full border border-ink-100 px-3 text-[12px] text-ink-500 transition-colors hover:text-ink-900"
             >
               <RefreshIcon size={12} />
-              重试
-            </button>
+              {t('common.retry')}</button>
           </div>
         ) : info ? (
           <>
@@ -289,8 +286,7 @@ export function DataSection(): JSX.Element {
                 </span>
                 <div className="min-w-0">
                   <p className="flex items-center gap-1.5 text-[13px] font-medium text-ink-900">
-                    数据位置
-                    <span className="inline-flex items-center gap-1 rounded-full bg-paper-100 px-1.5 py-[1px] text-[10px] font-normal text-ink-500">
+                    {t('data.location.title')}<span className="inline-flex items-center gap-1 rounded-full bg-paper-100 px-1.5 py-[1px] text-[10px] font-normal text-ink-500">
                       <InfoIcon size={10} />
                       {locationBadge(info)}
                     </span>
@@ -306,8 +302,7 @@ export function DataSection(): JSX.Element {
                     title={info.portableDir ?? undefined}
                     className="h-8 shrink-0 rounded-full border border-ink-100 px-3 text-[12px] text-ink-500 transition-colors hover:bg-paper-100 hover:text-ink-900 disabled:opacity-50"
                   >
-                    搬到程序目录
-                  </button>
+                    {t('data.location.move-to-program')}</button>
                 ) : null}
                 {envLocked ? null : (
                   <button
@@ -316,7 +311,7 @@ export function DataSection(): JSX.Element {
                     disabled={choosing}
                     className="h-8 shrink-0 rounded-full border border-ink-100 px-3 text-[12px] text-ink-500 transition-colors hover:text-ink-900 disabled:opacity-50"
                   >
-                    {choosing ? '选择中…' : '更改数据位置'}
+                    {choosing ? t('data.location.choosing') : t('data.location.change')}
                   </button>
                 )}
               </div>
@@ -325,9 +320,7 @@ export function DataSection(): JSX.Element {
             <PathRow path={info.dataDir} onCopy={(path) => void copyPath(path)} />
 
             <p className="mt-3 text-[12px] leading-relaxed text-ink-500">
-              总计 {formatBytes(info.totalBytes)} · 封面 {info.coverCount} 张（
-              {formatBytes(info.coverBytes)}） · 书目 {info.bookCount} 本 / 源 {info.sourceCount} 个
-            </p>
+              {t('data.stats.summary', { totalBytes: formatBytes(info.totalBytes), coverCount: info.coverCount, coverBytes: formatBytes(info.coverBytes), bookCount: info.bookCount, sourceCount: info.sourceCount })}</p>
 
             <UsageBar
               libraryBytes={info.libraryBytes}
@@ -349,55 +342,51 @@ export function DataSection(): JSX.Element {
               </span>
               <span className="inline-flex items-center gap-1 rounded-full bg-paper-100 px-2 py-[2px] text-[10.5px] text-ink-500">
                 <InfoIcon size={11} />
-                JSON 快照（非 SQLite）
-              </span>
+                {t('data.json-snapshot')}</span>
             </div>
 
             <p className="mt-2 flex items-baseline gap-1 text-[11px] leading-relaxed text-ink-400">
-              <span className="shrink-0">指针文件（记录数据位置，迁移时只改它）：</span>
+              <span className="shrink-0">{t('data.pointer-hint')}</span>
               <span className="min-w-0 flex-1 truncate font-mono text-ink-500" title={info.configPath}>
                 {info.configPath}
               </span>
             </p>
 
             <p className="mt-2 text-[11px] leading-relaxed text-ink-400">
-              {'数据默认就放在程序目录下的 '}
+              {t('data.help.default-prefix')}
               <span className="font-mono text-ink-500">{info.portableDir ?? info.defaultDir}</span>
               {envLocked
-                ? '。想换位置要先清掉环境变量（见下方说明），或者直接改指针文件里的 '
-                : `。想换位置有两种办法：点上面的按钮选一个新目录${canMoveToPortable ? '或搬回程序目录' : ''}；也可以直接用记事本改指针文件里的 `}
+                ? t('data.help.env-suffix')
+                : t('data.help.choose-prefix', { canMoveToPortable: canMoveToPortable ? t('data.help.move-back') : '' })}
               <span className="font-mono text-ink-500">dataDir</span>
-              {'，重启后生效。'}
+              {t('data.help.restart-suffix')}
             </p>
             {envLocked ? (
               <p className="mt-1 text-[11px] leading-relaxed text-amber-600">
-                {'当前由环境变量 '}
+                {t('data.help.env-current-prefix')}
                 <span className="font-mono">LUMENPRISM_DATA_DIR</span>
-                {' 指定，优先级高于指针文件；清掉该变量后才会回到「程序目录 / 指针文件」的规则。'}
+                {t('data.help.env-current-suffix')}
               </p>
             ) : null}
 
             {legacyDir ? (
               <div className="mt-3 rounded-xl bg-paper-100/60 px-3 py-2">
                 <p className="text-[11px] leading-relaxed text-ink-500">
-                  迁移前的旧数据仍保留在 <span className="text-ink-700">{truncateMiddle(legacyDir, 60)}</span>
-                  ，确认新位置可用后可手动清理。
-                </p>
+                  {t('data.help.old-prefix')}<span className="text-ink-700">{truncateMiddle(legacyDir, 60)}</span>
+                  {t('data.help.old-suffix')}</p>
                 <div className="mt-1 flex items-center gap-3">
                   <button
                     type="button"
                     onClick={() => void window.reader.system.openFolder(legacyDir).catch(() => undefined)}
                     className="text-[11px] text-accent transition-opacity hover:opacity-70"
                   >
-                    打开目录
-                  </button>
+                    {t('data.open-folder')}</button>
                   <button
                     type="button"
                     onClick={() => void copyPath(legacyDir)}
                     className="text-[11px] text-accent transition-opacity hover:opacity-70"
                   >
-                    复制路径
-                  </button>
+                    {t('data.copy-path')}</button>
                 </div>
               </div>
             ) : null}
@@ -405,8 +394,7 @@ export function DataSection(): JSX.Element {
             {pendingRestart ? (
               <p className="mt-3 flex items-center gap-1.5 text-[11.5px] leading-relaxed text-amber-600">
                 <InfoIcon size={12} />
-                数据已复制到新目录，重启应用后生效。
-              </p>
+                {t('data.migration.done-banner')}</p>
             ) : null}
           </>
         ) : null}
@@ -436,35 +424,29 @@ export function DataSection(): JSX.Element {
               {stage === 'confirm' ? (
                 <>
                   <h3 className="text-[16px] font-semibold tracking-tight text-ink-900">
-                    更改数据位置
-                  </h3>
+                    {t('data.location.change')}</h3>
                   <p className="mt-2 text-[12.5px] leading-relaxed text-ink-500">
-                    将把书目索引与封面复制到新目录，旧目录不会被删除；完成后需要重启应用才会生效。
-                  </p>
+                    {t('data.migration.confirm-desc')}</p>
                   {target ? (
                     <div className="mt-3 rounded-xl bg-paper-100/70 px-3 py-2">
                       <p className="text-[10.5px] uppercase tracking-[0.08em] text-ink-300">
-                        目标位置
-                      </p>
+                        {t('data.migration.target')}</p>
                       <p className="mt-1 break-all font-mono text-[11.5px] leading-relaxed text-ink-700">
                         {target}
                       </p>
                     </div>
                   ) : null}
                   <p className="mt-2 text-[11.5px] text-ink-300">
-                    预计复制约 {formatBytes(info?.totalBytes ?? 0)}（按当前数据总量估算）
-                  </p>
+                    {t('data.migration.estimate', { totalBytes: formatBytes(info?.totalBytes ?? 0) })}</p>
                   <div className="mt-5 flex justify-end gap-2">
                     <button
                       type="button"
                       onClick={closeDialog}
                       className="h-9 rounded-full px-4 text-[12.5px] font-medium text-ink-500 transition-colors hover:bg-paper-100 hover:text-ink-900"
                     >
-                      取消
-                    </button>
+                      {t('common.cancel')}</button>
                     <ShimmerButton tone="dark" size="sm" onClick={() => void startMigration()}>
-                      开始迁移
-                    </ShimmerButton>
+                      {t('data.migration.start')}</ShimmerButton>
                   </div>
                 </>
               ) : null}
@@ -472,18 +454,17 @@ export function DataSection(): JSX.Element {
               {stage === 'migrating' ? (
                 <>
                   <h3 className="text-[16px] font-semibold tracking-tight text-ink-900">
-                    {progress ? PHASE_LABEL[progress.phase] : '正在迁移数据'}
+                    {progress ? PHASE_LABEL[progress.phase] : t('data.migration.running-title')}
                   </h3>
                   <p className="mt-2 text-[12.5px] leading-relaxed text-ink-500">
-                    正在把数据复制到新目录，请勿关闭应用。
-                  </p>
+                    {t('data.migration.running-desc')}</p>
 
                   <div className="mt-4">
                     <div className="flex items-center justify-between text-[11px] text-ink-300">
                       <span className="tabular-nums">
                         {progress
-                          ? `${progress.copiedFiles} / ${progress.totalFiles} 个文件`
-                          : '准备中…'}
+                          ? t('data.migration.progress-files', { copiedFiles: progress.copiedFiles, totalFiles: progress.totalFiles })
+                          : t('data.migration.preparing')}
                       </span>
                       <span className="tabular-nums">{progressPercent}%</span>
                     </div>
@@ -506,8 +487,7 @@ export function DataSection(): JSX.Element {
                       disabled
                       className="h-9 cursor-not-allowed rounded-full px-4 text-[12.5px] font-medium text-ink-300"
                     >
-                      迁移中…
-                    </button>
+                      {t('data.migration.running')}</button>
                   </div>
                 </>
               ) : null}
@@ -519,16 +499,13 @@ export function DataSection(): JSX.Element {
                       <CheckIcon size={16} />
                     </span>
                     <h3 className="text-[16px] font-semibold tracking-tight text-ink-900">
-                      迁移完成
-                    </h3>
+                      {t('data.migration.done-title')}</h3>
                   </div>
                   <p className="mt-2 text-[12.5px] leading-relaxed text-ink-500">
-                    数据已复制到新位置，重启应用后生效。旧目录中的文件仍然保留，可自行清理。
-                  </p>
+                    {t('data.migration.done-desc')}</p>
                   <div className="mt-3 rounded-xl bg-paper-100/70 px-3 py-2">
                     <p className="text-[10.5px] uppercase tracking-[0.08em] text-ink-300">
-                      新数据位置
-                    </p>
+                      {t('data.migration.new-location')}</p>
                     <p className="mt-1 break-all font-mono text-[11.5px] leading-relaxed text-ink-700">
                       {result.dataDir}
                     </p>
@@ -544,11 +521,9 @@ export function DataSection(): JSX.Element {
                       onClick={closeDialog}
                       className="h-9 rounded-full px-4 text-[12.5px] font-medium text-ink-500 transition-colors hover:bg-paper-100 hover:text-ink-900"
                     >
-                      稍后
-                    </button>
+                      {t('data.migration.later')}</button>
                     <ShimmerButton tone="dark" size="sm" onClick={() => void relaunch()}>
-                      立即重启
-                    </ShimmerButton>
+                      {t('data.migration.restart-now')}</ShimmerButton>
                   </div>
                 </>
               ) : null}
@@ -556,33 +531,28 @@ export function DataSection(): JSX.Element {
               {stage === 'failed' ? (
                 <>
                   <h3 className="text-[16px] font-semibold tracking-tight text-ink-900">
-                    迁移未完成
-                  </h3>
+                    {t('data.migration.incomplete-title')}</h3>
                   <p className="mt-2 break-words text-[12.5px] leading-relaxed text-ink-500">
-                    {migrationError ?? '未知错误'}
+                    {migrationError ?? t('common.unknown-error')}
                   </p>
                   <p className="mt-2 text-[11.5px] leading-relaxed text-ink-300">
-                    当前数据仍在原位置，可以换一个目录后重试。
-                  </p>
+                    {t('data.migration.incomplete-desc')}</p>
                   <div className="mt-5 flex justify-end gap-2">
                     <button
                       type="button"
                       onClick={closeDialog}
                       className="h-9 rounded-full px-4 text-[12.5px] font-medium text-ink-500 transition-colors hover:bg-paper-100 hover:text-ink-900"
                     >
-                      关闭
-                    </button>
+                      {t('common.close')}</button>
                     <button
                       type="button"
                       onClick={() => void chooseLocation()}
                       disabled={choosing}
                       className="h-9 rounded-full border border-ink-100 px-4 text-[12.5px] font-medium text-ink-700 transition-colors hover:bg-paper-100 disabled:opacity-50"
                     >
-                      换一个目录
-                    </button>
+                      {t('data.migration.choose-another')}</button>
                     <ShimmerButton tone="dark" size="sm" onClick={() => void startMigration()}>
-                      重试
-                    </ShimmerButton>
+                      {t('common.retry')}</ShimmerButton>
                   </div>
                 </>
               ) : null}
@@ -602,9 +572,9 @@ export function DataSection(): JSX.Element {
  */
 function UsageBar(props: { libraryBytes: number; cacheBytes: number; dataBytes: number; bookCount: number }): JSX.Element {
   const segments = [
-    { key: 'library', label: '书库文件', bytes: props.libraryBytes, hint: props.bookCount > 0 ? `${props.bookCount} 本` : '', className: 'bg-accent' },
-    { key: 'cache', label: '封面缓存', bytes: props.cacheBytes, hint: '可再生', style: { background: 'rgb(var(--accent) / 0.55)' } },
-    { key: 'data', label: '数据库与备份', bytes: props.dataBytes, hint: '', style: { background: 'rgb(var(--accent) / 0.25)' } }
+    { key: 'library', label: t('data.storage.library'), bytes: props.libraryBytes, hint: props.bookCount > 0 ? t('common.books', { count: props.bookCount }) : '', className: 'bg-accent' },
+    { key: 'cache', label: t('data.storage.covers'), bytes: props.cacheBytes, hint: t('data.storage.regenerable'), style: { background: 'rgb(var(--accent) / 0.55)' } },
+    { key: 'data', label: t('data.storage.database'), bytes: props.dataBytes, hint: '', style: { background: 'rgb(var(--accent) / 0.25)' } }
   ]
   const total = segments.reduce((sum, segment) => sum + segment.bytes, 0)
   return (

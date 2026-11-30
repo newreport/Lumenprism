@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { readingBoundary } from '@reader/core'
 import { useAppStore } from '@/store/appStore'
+import { t } from '@/lib/i18n'
 
 /**
  * 跨书连续阅读的边界提示（REQ-05.5 / 05.8）。
@@ -155,12 +156,12 @@ export function EdgeHintBar({ hint, onContinue }: EdgeHintBarProps): JSX.Element
   if (hint === null) return null
   const text =
     hint === 'queue-end'
-      ? '已是最后一本'
+      ? t('continuous.last-book')
       : hint === 'group-end'
-        ? '本目录已读完'
+        ? t('continuous.dir-finished')
         : hint === 'queue-start'
-          ? '已是第一本'
-          : '已是本目录的第一本'
+          ? t('continuous.first-book')
+          : t('continuous.dir-first')
   const direction = hint === 'group-end' || hint === 'queue-end' ? 'next' : 'prev'
   return (
     <div className="pointer-events-none absolute inset-x-0 bottom-[124px] z-20 flex justify-center px-6">
@@ -177,8 +178,7 @@ export function EdgeHintBar({ hint, onContinue }: EdgeHintBarProps): JSX.Element
             onClick={() => onContinue(direction)}
             className="rounded-full bg-white/15 px-2.5 py-0.5 text-[11.5px] text-white/90 transition-colors hover:bg-white/25"
           >
-            切换到整个队列继续
-          </button>
+            {t('continuous.switch-to-queue')}</button>
         ) : null}
       </div>
     </div>

@@ -1,5 +1,6 @@
 import type { SVGProps } from 'react'
 import { cn } from '@/lib/cn'
+import { useT } from '@/lib/i18n'
 import { BookIcon, FolderTreeIcon, GridIcon, ServerIcon, SparkIcon } from './icons'
 
 /**
@@ -15,15 +16,18 @@ type DockIcon = (props: SVGProps<SVGSVGElement> & { size?: number }) => JSX.Elem
 
 export interface SettingsDockItem {
   key: SettingsDockKey
-  /** 栏目名，显示在 dock 上 */
-  label: string
-  /** 悬停提示，一句话说明这一栏放什么 */
-  hint: string
+  /** 栏目名的词条 key（渲染时经 `t()` 取译文，模块加载期不能取） */
+  labelKey: string
+  /** 悬停提示的词条 key，一句话说明这一栏放什么 */
+  hintKey: string
   icon: DockIcon
 }
 
 /**
  * 五个一级栏目。顺序固定（外观 → 阅读 → 插件 → 挂载源 → 数据）。
+ *
+ * 存的是**词条 key 而不是译文**：模块级的常量数组在 import 时就求值了，
+ * 那时候界面语言可能还没从 settings.json 读回来 —— 存译文会永久钉死在启动语言上。
  *
  * 为什么「阅读」不做默认第一项：dock 上的视觉顺序按「先看长相、再看怎么翻」
  * 组织，而默认选中项单独由 SettingsView 的 useState 决定（= reading）。
@@ -31,32 +35,32 @@ export interface SettingsDockItem {
 export const SETTINGS_DOCK_ITEMS: readonly SettingsDockItem[] = [
   {
     key: 'appearance',
-    label: '外观',
-    hint: '封面尺寸与书架卡片大小',
+    labelKey: 'settings.dock.appearance',
+    hintKey: 'settings.dock.appearance-hint',
     icon: GridIcon
   },
   {
     key: 'reading',
-    label: '阅读',
-    hint: '漫画翻页方向与跨本连续阅读',
+    labelKey: 'settings.dock.reading',
+    hintKey: 'settings.dock.reading-hint',
     icon: BookIcon
   },
   {
     key: 'plugins',
-    label: '插件',
-    hint: '已安装插件的设置项',
+    labelKey: 'settings.dock.plugins',
+    hintKey: 'settings.dock.plugins-hint',
     icon: SparkIcon
   },
   {
     key: 'sources',
-    label: '挂载源',
-    hint: '本地目录 / SMB / WebDAV / FTP 挂载管理',
+    labelKey: 'settings.dock.sources',
+    hintKey: 'settings.dock.sources-hint',
     icon: FolderTreeIcon
   },
   {
     key: 'data',
-    label: '数据与缓存',
-    hint: '数据位置、磁盘占用、封面缓存、运行日志与版本信息',
+    labelKey: 'settings.dock.data',
+    hintKey: 'settings.dock.data-hint',
     icon: ServerIcon
   }
 ]
@@ -80,9 +84,10 @@ export interface SettingsDockProps {
  * 断言按「有 / 无」判定，`false` 也会命中 `[aria-current]` 选择器。
  */
 export function SettingsDock({ active, onChange, narrow }: SettingsDockProps): JSX.Element {
+  const t = useT()
   return (
     <nav
-      aria-label="设置栏目"
+      aria-label={t('settings.dock.aria-label')}
       data-testid="settings-dock"
       className={cn(
         narrow
@@ -102,7 +107,7 @@ export function SettingsDock({ active, onChange, narrow }: SettingsDockProps): J
             data-testid="settings-dock-item"
             data-dock-key={item.key}
             aria-current={selected ? 'page' : undefined}
-            title={item.hint}
+            title={t(item.hintKey)}
             onClick={() => onChange(item.key)}
             className={cn(
               'flex items-center gap-2 font-medium transition-colors',
@@ -118,7 +123,7 @@ export function SettingsDock({ active, onChange, narrow }: SettingsDockProps): J
             )}
           >
             <Icon size={14} className={selected ? 'text-accent' : 'text-ink-300'} />
-            <span className="truncate">{item.label}</span>
+            <span className="truncate">{t(item.labelKey)}</span>
           </button>
         )
       })}

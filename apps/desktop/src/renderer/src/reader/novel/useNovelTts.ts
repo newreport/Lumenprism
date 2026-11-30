@@ -10,6 +10,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { NovelBlock } from '@reader/core'
+import { t } from '../../../../shared/i18n'
 
 const HIGHLIGHT_NAME = 'lp-tts'
 const DEFAULT_RATE = 1
@@ -414,7 +415,7 @@ export function useNovelTts(options: NovelTtsOptions): NovelTtsController {
     voiceUri,
     voices: voicesMemo,
     highlight,
-    engineLabel: supported ? '系统语音 · CPU' : '当前系统不支持语音合成',
+    engineLabel: supported ? t('novel.tts.voice-system') : t('novel.tts.unsupported'),
     toggle,
     startAt,
     stop,

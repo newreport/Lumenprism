@@ -37,6 +37,7 @@ import {
   normalizeAutoReadInterval
 } from '@reader/core'
 import type { Locale } from '../../../../shared/i18n/types'
+import { applyLocale } from '../../../../shared/i18n'
 import type { AppState } from '../appStore'
 
 export interface PreferencesSlice {
@@ -395,6 +396,13 @@ export const createPreferencesSlice: StateCreator<AppState, [], [], PreferencesS
     // 返回 Promise 只给「改完必须立刻重扫」这类顺序敏感操作（目录名正则）；
     // 其它调用方照旧不 await，落盘失败也不弹错 —— 偏好不是数据。
     set(preferencePatchIntoStore(patch))
+    /*
+     * 语言必须**在这里**就推给 i18n 运行时，而不是只靠 App 里的 effect：
+     *  - 同一个事件回调里紧接着要 pushToast —— 那句提示应该是新语言（REQ-08.4「立即生效」）；
+     *  - effect 要等下一次 commit 才跑，中间那一帧的订阅者会拿到旧语言。
+     * 运行时是幂等的（同值不通知），所以这里多推一次没有副作用。
+     */
+    if (patch.locale !== undefined) applyLocale(patch.locale)
     return window.reader.settings.set(patch).then(() => undefined).catch(() => undefined)
   },
 

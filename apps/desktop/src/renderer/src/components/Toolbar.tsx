@@ -32,33 +32,34 @@ import {
   StarIcon,
   XIcon
 } from './icons'
+import { t } from '@/lib/i18n'
 
 export type SortKey = ShelfSortKey
 export type KindFilter = 'all' | 'comic' | 'novel' | 'unsupported'
 
 export const SORT_LABELS: Record<SortKey, string> = {
-  recent: '最近阅读',
-  title: '名称',
-  author: '作者',
-  series: '系列',
-  size: '大小',
-  pages: '页数',
-  added: '添加时间'
+  get recent() { return t('shelf.sort.recent') },
+  get title() { return t('common.name') },
+  get author() { return t('common.author') },
+  get series() { return t('common.series') },
+  get size() { return t('common.size') },
+  get pages() { return t('shelf.sort.pages') },
+  get added() { return t('shelf.sort.added') }
 }
 
 const KIND_FILTERS: ReadonlyArray<{ key: KindFilter; label: string }> = [
-  { key: 'all', label: '全部' },
-  { key: 'comic', label: '漫画' },
-  { key: 'novel', label: '小说' },
-  { key: 'unsupported', label: '未识别' }
+  { key: 'all', get label() { return t('common.all') } },
+  { key: 'comic', get label() { return t('common.comic') } },
+  { key: 'novel', get label() { return t('common.novel') } },
+  { key: 'unsupported', get label() { return t('shelf.kind.unsupported') } }
 ]
 
 /** 视图模式：四种排布方式，用图标 + 悬停说明区分 */
 const VIEW_MODES: ReadonlyArray<{ key: ShelfViewMode; label: string; hint: string; icon: JSX.Element }> = [
-  { key: 'flat', label: '平铺', hint: '全部平铺，不分组', icon: <GridIcon size={14} /> },
-  { key: 'directory', label: '目录', hint: '按原始目录结构分组', icon: <FolderTreeIcon size={14} /> },
-  { key: 'tags', label: '标签', hint: '按标签分组', icon: <TagIcon size={14} /> },
-  { key: 'collections', label: '合集', hint: '按合集分组', icon: <CollectionIcon size={14} /> }
+  { key: 'flat', get label() { return t('shelf.view.flat') }, get hint() { return t('shelf.view.flat-hint') }, icon: <GridIcon size={14} /> },
+  { key: 'directory', get label() { return t('shelf.view.directory') }, get hint() { return t('shelf.view.directory-hint') }, icon: <FolderTreeIcon size={14} /> },
+  { key: 'tags', get label() { return t('common.tag') }, get hint() { return t('shelf.view.tags-hint') }, icon: <TagIcon size={14} /> },
+  { key: 'collections', get label() { return t('common.collection') }, get hint() { return t('shelf.view.collections-hint') }, icon: <CollectionIcon size={14} /> }
 ]
 
 /**
@@ -69,8 +70,8 @@ const VIEW_MODES: ReadonlyArray<{ key: ShelfViewMode; label: string; hint: strin
  * 塞进 `ShelfViewMode` 会破坏已持久化的 4 值枚举，存量用户的值会变成非法值。
  */
 const LAYOUTS: ReadonlyArray<{ key: DirectoryLayout; label: string; icon: JSX.Element }> = [
-  { key: 'grid', label: '网格', icon: <GridIcon size={13} /> },
-  { key: 'list', label: '列表', icon: <ListIcon size={13} /> }
+  { key: 'grid', get label() { return t('shelf.layout.grid') }, icon: <GridIcon size={13} /> },
+  { key: 'list', get label() { return t('shelf.layout.list') }, icon: <ListIcon size={13} /> }
 ]
 
 /*
@@ -204,13 +205,13 @@ export function Toolbar({
           <input
             value={query}
             onChange={(event) => onQueryChange(event.target.value)}
-            placeholder="搜索书名、作者、系列"
+            placeholder={t('shelf.search.placeholder')}
             className="h-9 w-full rounded-lg border border-ink-900/[0.06] bg-surface/80 pl-9 pr-8 text-[13px] text-ink-700 placeholder:text-ink-300 transition-all duration-200 focus:border-accent/40 focus:bg-surface focus:shadow-[0_0_0_3px_rgb(var(--accent)_/_0.10)]"
           />
           {query ? (
             <button
               type="button"
-              aria-label="清除搜索"
+              aria-label={t('shelf.search.clear')}
               onClick={() => onQueryChange('')}
               className="absolute right-2.5 top-1/2 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-full text-ink-300 transition-colors hover:bg-ink-900/[0.05] hover:text-ink-700"
             >
@@ -227,7 +228,7 @@ export function Toolbar({
         </div>
 
         {/* ── 视图模式：iOS 分段控件 ─────────────────────────────────── */}
-        <div className="flex rounded-lg bg-ink-900/[0.04] p-[2px]" role="group" aria-label="视图模式">
+        <div className="flex rounded-lg bg-ink-900/[0.04] p-[2px]" role="group" aria-label={t('shelf.view-mode')}>
           {VIEW_MODES.map((item) => {
             const active = viewMode === item.key
             return (
@@ -257,7 +258,7 @@ export function Toolbar({
             data-testid="layout-toggle"
             className="flex rounded-lg bg-ink-900/[0.04] p-[2px]"
             role="group"
-            aria-label="显示样式"
+            aria-label={t('shelf.layout-mode')}
           >
             {LAYOUTS.map((item) => {
               const active = directoryLayout === item.key
@@ -268,8 +269,8 @@ export function Toolbar({
                   data-layout={item.key}
                   // REQ-02.2：选中/未选中都要有 aria-pressed，不能只给选中的加
                   aria-pressed={active}
-                  title={`${item.label}显示`}
-                  aria-label={`${item.label}显示`}
+                  title={t('shelf.layout.show-aria', { label: item.label })}
+                  aria-label={t('shelf.layout.show-aria', { label: item.label })}
                   onClick={() => onDirectoryLayoutChange(item.key)}
                   className={cn(
                     'flex h-[30px] items-center gap-1 rounded-md px-2 text-[12px] transition-all duration-200',
@@ -309,8 +310,8 @@ export function Toolbar({
           <button
             type="button"
             onClick={() => onSortDirChange(sortDir === 'desc' ? 'asc' : 'desc')}
-            title={sortDir === 'desc' ? '当前：降序，点一下改成升序' : '当前：升序，点一下改成降序'}
-            aria-label={sortDir === 'desc' ? '改为升序' : '改为降序'}
+            title={sortDir === 'desc' ? t('shelf.sort.desc-hint') : t('shelf.sort.asc-hint')}
+            aria-label={sortDir === 'desc' ? t('shelf.sort.set-asc') : t('shelf.sort.set-desc')}
             className="flex h-9 w-9 items-center justify-center rounded-lg border border-ink-900/[0.06] bg-surface/80 text-ink-500 transition-colors duration-200 hover:text-ink-900"
           >
             <SortDirIcon size={14} direction={sortDir} />
@@ -352,7 +353,7 @@ export function Toolbar({
         <div
           data-testid="shelf-size-control"
           className="flex items-center gap-1 rounded-lg border border-ink-900/[0.06] bg-surface/80 px-1.5 py-1"
-          title="拖动或点 −/+ 调整书架卡片的大小"
+          title={t('shelf.scale.drag-hint')}
         >
           {/*
             −/+ 按钮（REQ-24）：每点一次走一个 `SHELF_SCALE_STEP`（当前 = 10%）。
@@ -366,7 +367,7 @@ export function Toolbar({
           <button
             type="button"
             data-testid="shelf-size-decrease"
-            aria-label="减小书架卡片"
+            aria-label={t('shelf.scale.decrease')}
             disabled={!canBumpShelfScale(shelfCardScale, -1)}
             onClick={() => onShelfCardScaleChange(bumpShelfScale(shelfCardScale, -1))}
             className="flex h-5 w-5 items-center justify-center rounded text-ink-400 transition-colors hover:bg-ink-900/[0.05] hover:text-ink-900 disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:bg-transparent"
@@ -383,7 +384,7 @@ export function Toolbar({
             aria-valuemin={SHELF_SCALE_MIN}
             aria-valuemax={SHELF_SCALE_MAX}
             aria-valuenow={shelfCardScale}
-            aria-label="书架卡片大小"
+            aria-label={t('shelf.scale.aria')}
             data-testid="shelf-size-slider"
             data-lp-toolbar-shelfScale={String(shelfCardScale)}
             onChange={(event) => onShelfCardScaleChange(Number(event.target.value))}
@@ -392,7 +393,7 @@ export function Toolbar({
           <button
             type="button"
             data-testid="shelf-size-increase"
-            aria-label="增大书架卡片"
+            aria-label={t('shelf.scale.increase')}
             disabled={!canBumpShelfScale(shelfCardScale, 1)}
             onClick={() => onShelfCardScaleChange(bumpShelfScale(shelfCardScale, 1))}
             className="flex h-5 w-5 items-center justify-center rounded text-ink-400 transition-colors hover:bg-ink-900/[0.05] hover:text-ink-900 disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:bg-transparent"
@@ -414,15 +415,15 @@ export function Toolbar({
           className="flex h-9 items-center gap-1.5 rounded-lg border border-ink-900/[0.06] bg-surface/80 px-2.5 text-[13px] text-ink-500 transition-colors duration-200 hover:text-ink-900 disabled:cursor-wait disabled:opacity-60"
         >
           <RefreshIcon size={13} className={cn(scanning && 'animate-spin')} />
-          <span className="hidden sm:inline">{scanning ? '扫描中' : '重新扫描'}</span>
+          <span className="hidden sm:inline">{scanning ? t('shelf.scan.scanning') : t('shelf.scan.rescan')}</span>
         </button>
 
         <span className="ml-auto hidden text-[11px] tabular-nums text-ink-400 md:inline">
-          {shown === total ? `${total} 本` : `${shown} / ${total} 本`}
+          {shown === total ? t('shelf.count.total', { count: total }) : t('shelf.count.shown', { shown: shown, total: total })}
         </span>
       </div>
 
-      <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="按类型筛选">
+      <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={t('shelf.filter.kind-aria')}>
         {/*
          * 收藏开关排在类型胶囊最前面、用一根细分隔线隔开：
          * 它和「漫画 / 小说」不是同一维度（一本收藏可以同时是漫画），
@@ -441,8 +442,7 @@ export function Toolbar({
           )}
         >
           <StarIcon size={12} filled={onlyFavorites} />
-          收藏
-          <span
+          {t('shelf.filter.favorites')}<span
             className={cn(
               'text-[10.5px] tabular-nums',
               onlyFavorites ? 'text-amber-DEFAULT/80' : 'text-ink-300'
@@ -490,7 +490,7 @@ export function Toolbar({
           data-testid="format-chips"
           className="flex flex-wrap items-center gap-1.5"
           role="group"
-          aria-label="按格式筛选"
+          aria-label={t('shelf.filter.format-aria')}
         >
           {formatFilter !== null ? (
             <button
@@ -500,8 +500,7 @@ export function Toolbar({
               className="lp-pressable flex h-7 items-center gap-1 rounded-full bg-ink-900/[0.05] px-2.5 text-[12px] text-ink-500 transition-colors duration-200 hover:text-ink-900"
             >
               <XIcon size={11} />
-              全部格式
-            </button>
+              {t('shelf.filter.format-all')}</button>
           ) : null}
           {formatChips.map((item) => {
             const active = formatFilter === item.key
@@ -539,7 +538,7 @@ export function Toolbar({
           data-testid="tag-chips"
           className="flex flex-wrap items-center gap-1.5"
           role="group"
-          aria-label="按标签筛选"
+          aria-label={t('shelf.filter.tag-aria')}
         >
           {activeTag !== null ? (
             <button
@@ -547,8 +546,7 @@ export function Toolbar({
               onClick={() => onTagChange(null)}
               className="lp-pressable flex h-7 items-center rounded-full bg-ink-900/[0.05] px-2.5 text-[12px] text-ink-500 transition-colors duration-200 hover:text-ink-900"
             >
-              清除标签筛选
-            </button>
+              {t('shelf.filter.tag-clear')}</button>
           ) : null}
           {tags.map((tag) => {
             const active = activeTag === tag.id

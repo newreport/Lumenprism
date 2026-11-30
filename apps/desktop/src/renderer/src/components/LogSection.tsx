@@ -4,6 +4,7 @@ import { useAppStore } from '@/store/appStore'
 import { cn } from '@/lib/cn'
 import { ShimmerButton } from './magic/ShimmerButton'
 import { LogIcon, RefreshIcon, TrashIcon, FolderIcon, XIcon } from './icons'
+import { t } from '@/lib/i18n'
 
 const EASE = [0.22, 1, 0.36, 1] as const
 /** 一次拉多少行：500 行的 DOM 对一个 <pre> 来说不算什么，再多就是翻旧账了 */
@@ -43,7 +44,7 @@ export function LogSection(): JSX.Element {
         boxRef.current.scrollTop = boxRef.current.scrollHeight
       }
     } catch (error) {
-      pushToast(error instanceof Error ? error.message : '读取日志失败', 'error')
+      pushToast(error instanceof Error ? error.message : t('logs.toast.read-failed'), 'error')
     }
   }, [pushToast])
 
@@ -62,9 +63,9 @@ export function LogSection(): JSX.Element {
     setBusy('export')
     try {
       const saved = await window.reader.logs.exportToFile()
-      if (saved !== null) pushToast(`日志已导出到 ${saved}`, 'success')
+      if (saved !== null) pushToast(t('logs.toast.exported', { saved: saved }), 'success')
     } catch (error) {
-      pushToast(error instanceof Error ? error.message : '导出日志失败', 'error')
+      pushToast(error instanceof Error ? error.message : t('logs.toast.export-failed'), 'error')
     } finally {
       setBusy(null)
     }
@@ -75,10 +76,10 @@ export function LogSection(): JSX.Element {
     try {
       await window.reader.logs.clear()
       await refresh()
-      pushToast('日志已清空', 'success')
+      pushToast(t('logs.toast.cleared'), 'success')
       setConfirmClear(false)
     } catch (error) {
-      pushToast(error instanceof Error ? error.message : '清空日志失败', 'error')
+      pushToast(error instanceof Error ? error.message : t('logs.toast.clear-failed'), 'error')
     } finally {
       setBusy(null)
     }
@@ -90,9 +91,9 @@ export function LogSection(): JSX.Element {
   return (
     <section className="mt-8" data-testid="log-section">
       <div className="flex items-baseline justify-between px-1">
-        <h2 className="text-[11px] font-semibold uppercase tracking-[0.12em] text-ink-300">运行日志</h2>
+        <h2 className="text-[11px] font-semibold uppercase tracking-[0.12em] text-ink-300">{t('logs.title')}</h2>
         <span className="text-[11px] text-ink-300" data-testid="log-summary">
-          {lines === null ? '读取中…' : `${lines.length} 行${warningCount > 0 ? ` · ${warningCount} 条警告 / 错误` : ''}`}
+          {lines === null ? t('logs.reading') : t('logs.summary-lines', { lineCount: lines.length, warningCount: warningCount > 0 ? t('logs.warning-suffix', { count: warningCount }) : '' })}
         </span>
       </div>
 
@@ -102,17 +103,17 @@ export function LogSection(): JSX.Element {
             <LogIcon size={16} />
           </span>
           <div className="min-w-0 flex-1">
-            <p className="text-[13.5px] font-medium text-ink-900">主进程与界面的运行记录</p>
+            <p className="text-[13.5px] font-medium text-ink-900">{t('logs.subtitle')}</p>
             <button
               type="button"
               data-testid="log-open-dir"
               onClick={() => void window.reader.system.openFolder(logDir).catch(() => undefined)}
-              title={logDir === '' ? '日志目录' : `在文件管理器中打开 ${logDir}`}
+              title={logDir === '' ? t('logs.dir') : t('logs.open-in-explorer', { logDir: logDir })}
               className="mt-1 flex w-full items-center gap-2 break-all rounded-lg bg-paper-100/70 px-2.5 py-1.5 text-left font-mono text-[11px] leading-relaxed text-ink-700 transition-colors hover:bg-paper-100"
             >
               <FolderIcon size={12} className="shrink-0 text-ink-400" />
-              <span className="min-w-0 flex-1 truncate">{logDir === '' ? '日志目录' : logDir}</span>
-              <span className="shrink-0 text-[10.5px] text-ink-300">打开</span>
+              <span className="min-w-0 flex-1 truncate">{logDir === '' ? t('logs.dir') : logDir}</span>
+              <span className="shrink-0 text-[10.5px] text-ink-300">{t('common.open')}</span>
             </button>
           </div>
         </div>
@@ -128,9 +129,9 @@ export function LogSection(): JSX.Element {
           className="mt-3 h-[280px] overflow-auto rounded-lg border border-ink-900/[0.06] bg-paper-100/50 p-3 font-mono text-[11px] leading-[1.65] text-ink-700"
         >
           {shown === null ? (
-            <p className="animate-pulse text-ink-300">正在读取日志…</p>
+            <p className="animate-pulse text-ink-300">{t('logs.loading')}</p>
           ) : shown.length === 0 ? (
-            <p className="text-ink-300">{warningsOnly ? '没有警告或错误' : '日志是空的'}</p>
+            <p className="text-ink-300">{warningsOnly ? t('logs.no-warnings') : t('logs.empty')}</p>
           ) : (
             shown.map((line, index) => (
               <p
@@ -156,8 +157,7 @@ export function LogSection(): JSX.Element {
             className="flex h-8 items-center gap-1.5 rounded-full border border-ink-900/[0.06] bg-surface/80 px-3 text-[12px] font-medium text-ink-700 transition-colors hover:bg-paper-100 disabled:opacity-50"
           >
             <RefreshIcon size={13} />
-            刷新
-          </button>
+            {t('common.refresh')}</button>
           <label className="flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-ink-900/[0.06] bg-surface/80 px-3 text-[12px] text-ink-700">
             <input
               type="checkbox"
@@ -166,8 +166,7 @@ export function LogSection(): JSX.Element {
               onChange={(event) => setAutoRefresh(event.target.checked)}
               className="accent-[rgb(var(--accent))]"
             />
-            自动刷新
-          </label>
+            {t('logs.auto-refresh')}</label>
           <label className="flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-ink-900/[0.06] bg-surface/80 px-3 text-[12px] text-ink-700">
             <input
               type="checkbox"
@@ -176,8 +175,7 @@ export function LogSection(): JSX.Element {
               onChange={(event) => setWarningsOnly(event.target.checked)}
               className="accent-[rgb(var(--accent))]"
             />
-            只看警告 / 错误
-          </label>
+            {t('logs.only-warnings')}</label>
           <button
             type="button"
             data-testid="log-export"
@@ -185,7 +183,7 @@ export function LogSection(): JSX.Element {
             disabled={busy !== null}
             className="flex h-8 items-center gap-1.5 rounded-full border border-ink-900/[0.06] bg-surface/80 px-3 text-[12px] font-medium text-ink-700 transition-colors hover:bg-paper-100 disabled:opacity-50"
           >
-            {busy === 'export' ? '导出中…' : '导出日志'}
+            {busy === 'export' ? t('logs.exporting') : t('logs.export')}
           </button>
           <button
             type="button"
@@ -195,14 +193,11 @@ export function LogSection(): JSX.Element {
             className="flex h-8 items-center gap-1.5 rounded-full border border-ink-900/[0.06] bg-surface/80 px-3 text-[12px] font-medium text-ink-500 transition-colors hover:bg-rose-soft hover:text-rose-deep disabled:opacity-50"
           >
             <TrashIcon size={13} />
-            清空
-          </button>
+            {t('common.clear')}</button>
         </div>
 
         <p className="mt-3 text-[11px] leading-relaxed text-ink-300">
-          日志记录启动、扫描、导入与报错，单个文件到 2MB 自动轮转；界面上的未捕获异常也会写进来。
-          反馈问题时用「导出日志」把文件一并发给开发者。
-        </p>
+          {t('logs.desc')}</p>
       </div>
 
       <AnimatePresence>
@@ -226,21 +221,18 @@ export function LogSection(): JSX.Element {
             >
               <h3 className="flex items-center gap-2 text-[16px] font-semibold tracking-tight text-ink-900">
                 <XIcon size={16} className="text-ink-400" />
-                清空运行日志？
-              </h3>
+                {t('logs.clear-title')}</h3>
               <p className="mt-2 text-[12.5px] leading-relaxed text-ink-500">
-                当前日志文件会被清空（轮转过的旧日志一并删除）。书库、进度、设置都不受影响。
-              </p>
+                {t('logs.clear-desc')}</p>
               <div className="mt-5 flex justify-end gap-2">
                 <button
                   type="button"
                   onClick={() => setConfirmClear(false)}
                   className="h-9 rounded-full px-4 text-[12.5px] font-medium text-ink-500 transition-colors hover:bg-paper-100 hover:text-ink-900"
                 >
-                  取消
-                </button>
+                  {t('common.cancel')}</button>
                 <ShimmerButton tone="dark" size="sm" onClick={() => void handleClear()} disabled={busy !== null}>
-                  {busy === 'clear' ? '清空中…' : '确认清空'}
+                  {busy === 'clear' ? t('logs.clearing') : t('logs.confirm-clear')}
                 </ShimmerButton>
               </div>
             </motion.div>

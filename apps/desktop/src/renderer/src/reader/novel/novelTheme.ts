@@ -25,6 +25,7 @@ import {
   NOVEL_FONT_PRESETS
 } from '@reader/core'
 import type { NovelDirection } from '@reader/core'
+import { t } from '../../../../shared/i18n'
 
 export type NovelTheme = 'light' | 'sepia' | 'dark'
 
@@ -32,9 +33,9 @@ export type NovelTheme = 'light' | 'sepia' | 'dark'
 export type NovelTextAlign = 'left' | 'center' | 'justify'
 
 export const NOVEL_ALIGN_OPTIONS: ReadonlyArray<{ key: NovelTextAlign; label: string }> = [
-  { key: 'left', label: '左对齐' },
-  { key: 'center', label: '居中' },
-  { key: 'justify', label: '两端对齐' }
+  { key: 'left', get label() { return t('reader.align.left') } },
+  { key: 'center', get label() { return t('reader.align.center') } },
+  { key: 'justify', get label() { return t('reader.align.justify') } }
 ]
 
 /** 小说页面垂直位置（左右翻页 / 上下滚动都生效） */
@@ -44,8 +45,8 @@ export const NOVEL_VERTICAL_OPTIONS: ReadonlyArray<{
   key: NovelVerticalAlign
   label: string
 }> = [
-  { key: 'top', label: '顶部' },
-  { key: 'center', label: '垂直居中' }
+  { key: 'top', get label() { return t('reader.valign.top') } },
+  { key: 'center', get label() { return t('reader.valign.center') } }
 ]
 
 export interface NovelTokens {
@@ -129,10 +130,10 @@ export const NOVEL_DIRECTION_OPTIONS: ReadonlyArray<{
   label: string
   hint: string
 }> = [
-  { key: 'ltr', label: '从左向右读', hint: '默认，段落从左往右排' },
-  { key: 'vertical', label: '从上向下读', hint: '章节标题吸顶，正文自上而下' },
-  { key: 'rtl', label: '从右向左读', hint: '段落右对齐，从右往左读' },
-  { key: 'vrtl', label: '竖排', hint: '真·竖排：字从上到下、列从右到左，按列翻页（仿古籍 / 繁体竖排书）' }
+  { key: 'ltr', get label() { return t('reader.direction.ltr-label') }, get hint() { return t('reader.direction.ltr-hint') } },
+  { key: 'vertical', get label() { return t('reader.direction.ttb-label') }, get hint() { return t('reader.direction.ttb-hint') } },
+  { key: 'rtl', get label() { return t('reader.direction.rtl-label') }, get hint() { return t('reader.direction.rtl-hint') } },
+  { key: 'vrtl', get label() { return t('reader.direction.vrtl-label') }, get hint() { return t('reader.direction.vrtl-hint') } }
 ]
 
 /**

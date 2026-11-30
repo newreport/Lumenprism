@@ -34,6 +34,7 @@ import { LogSection } from '@/components/LogSection'
 import { PluginSettingsSection } from '@/components/PluginSettingsSection'
 import { RemoteMountDialog } from '@/components/RemoteMountDialog'
 import { PageTurnAnimationControl } from '@/components/PageTurnAnimationControl'
+import { LanguageSection } from '@/components/LanguageSection'
 import { SettingsDock, type SettingsDockKey } from '@/components/SettingsDock'
 import {
   loadComicSpread,
@@ -59,20 +60,21 @@ import {
   ServerIcon,
   TrashIcon
 } from '@/components/icons'
+import { t } from '@/lib/i18n'
 
 const EASE = [0.22, 1, 0.36, 1] as const
 const APP_VERSION = '0.1.0'
 
 /** 明暗四选一；顺序即展示顺序，「跟随系统」放最后（它是兜底选项，不是首选）。 */
 const APP_THEME_OPTIONS: ReadonlyArray<{ key: AppTheme; label: string }> = [
-  { key: 'light', label: '浅色' },
-  { key: 'dark', label: '深色' },
-  { key: 'black', label: '纯黑' },
-  { key: 'system', label: '跟随系统' }
+  { key: 'light', get label() { return t('theme.light') } },
+  { key: 'dark', get label() { return t('theme.dark') } },
+  { key: 'black', get label() { return t('theme.black') } },
+  { key: 'system', get label() { return t('theme.system') } }
 ]
 
 /** 目录名识别的演示样本：与用户给的例子一致，用来实时预览规则效果。 */
-const FOLDER_NAME_SAMPLE = '[连载][作者甲][作者乙]样例书名 副标题'
+const FOLDER_NAME_SAMPLE = '[连载][作者甲][作者乙]样例书名 副标题' // i18n:locked 目录名解析的演示数据，故意用中文示例
 /** 点「填入示例」写入的规则：状态 + 最多三个作者 + 书名。 */
 const FOLDER_NAME_SAMPLE_PATTERN =
   '^\\[(?<status>[^\\]]+)\\](?:\\[(?<author1>[^\\]]+)\\])?(?:\\[(?<author2>[^\\]]+)\\])?(?:\\[(?<author3>[^\\]]+)\\])?\\s*(?<title>.+)$'
@@ -103,8 +105,8 @@ function SourceGlyph({ kind }: { kind: SourceRecord['kind'] }): JSX.Element {
 }
 
 const MOUNT_LABEL: Record<SourceRecord['kind'], string> = {
-  local: '本地目录',
-  smb: 'SMB 共享',
+  get local() { return t('sidebar.local-folder') },
+  get smb() { return t('sources.kind.smb') },
   webdav: 'WebDAV',
   ftp: 'FTP'
 }
@@ -199,7 +201,7 @@ export function SettingsView(): JSX.Element {
     try {
       const result = await testSource(source.id)
       pushToast(
-        `「${source.label}」连接正常 · 根目录 ${result.entries} 项 · ${result.elapsedMs}ms`,
+        t('settings.connection.ok', { label: source.label, entries: result.entries, elapsedMs: result.elapsedMs }),
         'success'
       )
     } catch (error) {
@@ -213,17 +215,18 @@ export function SettingsView(): JSX.Element {
   function renderAppearance(): JSX.Element {
     return (
       <div className="flex flex-col gap-7">
+        {/* 语言排第一：它是这个栏目的另一个主语（「外观与语言」），也是用户进设置页
+            最可能第一时间找的东西 —— 排在长长的滚动列表下面等于藏起来。 */}
+        <LanguageSection />
         <section className="space-y-2">
-          <GroupHeading>外观主题</GroupHeading>
+          <GroupHeading>{t('settings.appearance.title')}</GroupHeading>
           <SettingCard>
-            <p className="text-[13.5px] font-semibold tracking-tight text-ink-900">明暗</p>
+            <p className="text-[13.5px] font-semibold tracking-tight text-ink-900">{t('settings.appearance.mode')}</p>
             <p className="mt-1 text-[11.5px] leading-relaxed text-ink-500">
-              纯黑模式下界面底色是真正的黑色，OLED 屏幕不发光，夜里更护眼。
-              「跟随系统」会随操作系统的浅色 / 深色实时切换。
-            </p>
+              {t('settings.appearance.mode-desc')}</p>
             <div
               role="radiogroup"
-              aria-label="应用外观"
+              aria-label={t('settings.appearance.theme')}
               data-testid="app-theme"
               className="mt-3 flex flex-wrap gap-2"
             >
@@ -247,13 +250,12 @@ export function SettingsView(): JSX.Element {
               ))}
             </div>
 
-            <p className="mt-6 text-[13.5px] font-semibold tracking-tight text-ink-900">主题色</p>
+            <p className="mt-6 text-[13.5px] font-semibold tracking-tight text-ink-900">{t('settings.appearance.accent')}</p>
             <p className="mt-1 text-[11.5px] leading-relaxed text-ink-500">
-              选中的颜色用在链接、选中态、按钮与收藏角标之外的强调处；整站统一，不逐处覆盖。
-            </p>
+              {t('settings.appearance.accent-desc')}</p>
             <div
               role="radiogroup"
-              aria-label="主题色"
+              aria-label={t('settings.appearance.accent')}
               data-testid="accent-swatches"
               className="mt-3 flex flex-wrap gap-2.5"
             >
@@ -265,7 +267,7 @@ export function SettingsView(): JSX.Element {
                     type="button"
                     role="radio"
                     aria-checked={active}
-                    aria-label={`${accent.label}主题色`}
+                    aria-label={t('settings.appearance.accent-aria', { label: accent.label })}
                     title={`${accent.label}（${accent.en}）`}
                     data-accent={accent.id}
                     onClick={() => void updateSettings({ accentColor: accent.id })}
@@ -285,17 +287,15 @@ export function SettingsView(): JSX.Element {
               })}
             </div>
 
-            <p className="mt-6 text-[13.5px] font-semibold tracking-tight text-ink-900">漫画显示</p>
+            <p className="mt-6 text-[13.5px] font-semibold tracking-tight text-ink-900">{t('settings.comic.title')}</p>
             <p className="mt-1 text-[11.5px] leading-relaxed text-ink-500">
-              只作用于阅读器里的整页图（漫画 / PDF），书架封面不受影响。
-              暖色把画面往纸黄偏一点，夜里看降低蓝光；亮度往下压，纯黑夜里整页白底不再刺眼。
-            </p>
+              {t('settings.comic.desc')}</p>
             <div className="mt-3 space-y-3">
               <div>
                 <div className="flex items-center justify-between text-[11.5px] text-ink-500">
-                  <span>暖色</span>
+                  <span>{t('settings.comic.warmth')}</span>
                   <span className="tabular-nums text-ink-700">
-                    {comicWarmth === 0 ? '关' : `${comicWarmth}%`}
+                    {comicWarmth === 0 ? t('common.off') : `${comicWarmth}%`}
                   </span>
                 </div>
                 <input
@@ -305,14 +305,14 @@ export function SettingsView(): JSX.Element {
                   max={COMIC_WARMTH_MAX}
                   step={5}
                   value={comicWarmth}
-                  aria-label="漫画暖色强度"
+                  aria-label={t('settings.comic.warmth-aria')}
                   onChange={(event) => void updateSettings({ comicWarmth: Number(event.target.value) })}
                   className="lp-range mt-1.5 w-full"
                 />
               </div>
               <div>
                 <div className="flex items-center justify-between text-[11.5px] text-ink-500">
-                  <span>亮度</span>
+                  <span>{t('settings.comic.brightness')}</span>
                   <span className="tabular-nums text-ink-700">{comicBrightness}%</span>
                 </div>
                 <input
@@ -322,7 +322,7 @@ export function SettingsView(): JSX.Element {
                   max={COMIC_BRIGHTNESS_MAX}
                   step={5}
                   value={comicBrightness}
-                  aria-label="漫画亮度"
+                  aria-label={t('settings.comic.brightness-aria')}
                   onChange={(event) => void updateSettings({ comicBrightness: Number(event.target.value) })}
                   className="lp-range mt-1.5 w-full"
                 />
@@ -344,7 +344,7 @@ export function SettingsView(): JSX.Element {
                   />
                 </span>
                 <span className="text-[11px] leading-relaxed text-ink-400">
-                  {pageFilter === 'none' ? '当前不滤镜，按原图显示' : `当前滤镜：${pageFilter}`}
+                  {pageFilter === 'none' ? t('settings.comic.no-filter') : t('settings.comic.filter', { pageFilter: pageFilter })}
                 </span>
               </div>
             </div>
@@ -352,16 +352,14 @@ export function SettingsView(): JSX.Element {
         </section>
 
         <section className="space-y-2">
-          <GroupHeading>封面尺寸</GroupHeading>
+          <GroupHeading>{t('settings.cover.title')}</GroupHeading>
           <SettingCard>
-            <p className="text-[13.5px] font-semibold tracking-tight text-ink-900">封面尺寸</p>
+            <p className="text-[13.5px] font-semibold tracking-tight text-ink-900">{t('settings.cover.title')}</p>
             <p className="mt-1 text-[11.5px] leading-relaxed text-ink-500">
-              统一大小：所有封面按同一个比例裁切，整架书看起来齐整。
-              按第一页大小：封面框按第一页的真实比例撑开，封面完整显示、不裁切，不同比例的书高度不同。
-            </p>
+              {t('settings.cover.desc')}</p>
             <div
               role="radiogroup"
-              aria-label="封面尺寸"
+              aria-label={t('settings.cover.title')}
               data-testid="cover-size-mode"
               className="mt-3 flex flex-wrap gap-2"
             >
@@ -369,13 +367,13 @@ export function SettingsView(): JSX.Element {
                 [
                   {
                     key: 'uniform',
-                    label: '统一大小',
-                    hint: '默认。所有封面按 2:3 裁切填满，整架书视觉齐整'
+                    label: t('settings.cover.uniform'),
+                    hint: t('settings.cover.uniform-hint')
                   },
                   {
                     key: 'firstPage',
-                    label: '按第一页大小',
-                    hint: '封面完整显示第一页、不裁切；卡片高度按第一页比例变化'
+                    label: t('settings.cover.first-page'),
+                    hint: t('settings.cover.first-page-hint')
                   }
                 ] as const
               ).map((option) => (
@@ -400,22 +398,19 @@ export function SettingsView(): JSX.Element {
             </div>
             <p className="mt-2 text-[11px] leading-relaxed text-ink-300">
               {coverSizeMode === 'uniform'
-                ? '统一大小：默认。所有封面按同一比例裁切，占位一致。'
-                : '按第一页大小：封面框按第一页比例撑开，完整显示、不裁切。'}
+                ? t('settings.cover.summary-uniform')
+                : t('settings.cover.summary-first-page')}
             </p>
           </SettingCard>
 
           <SettingCard>
-            <p className="text-[13.5px] font-semibold tracking-tight text-ink-900">封面清晰度</p>
+            <p className="text-[13.5px] font-semibold tracking-tight text-ink-900">{t('settings.cover.quality')}</p>
             <p className="mt-1 text-[11.5px] leading-relaxed text-ink-500">
-              书架同时显示几百张封面时，真正占内存的是解码后的位图。
-              这里限制显示宽度和单张体积，主进程会按参数压一档并缓存，第二次直接读文件；
-              切网格/列表不会再让整批大图重新解码。
-            </p>
+              {t('settings.cover.quality-desc')}</p>
             <div className="mt-3 space-y-3">
               <div>
                 <div className="flex items-center justify-between text-[11.5px] text-ink-500">
-                  <span>显示宽度上限</span>
+                  <span>{t('settings.cover.width')}</span>
                   <span className="tabular-nums text-ink-700">{coverDisplay.maxWidth}px</span>
                 </div>
                 <input
@@ -425,7 +420,7 @@ export function SettingsView(): JSX.Element {
                   max={COVER_WIDTH_MAX}
                   step={20}
                   value={coverDisplay.maxWidth}
-                  aria-label="封面显示宽度上限"
+                  aria-label={t('settings.cover.width-aria')}
                   onChange={(event) =>
                     setCoverDisplay(saveCoverDisplayPrefs({ maxWidth: Number(event.target.value) }))
                   }
@@ -434,7 +429,7 @@ export function SettingsView(): JSX.Element {
               </div>
               <div>
                 <div className="flex items-center justify-between text-[11.5px] text-ink-500">
-                  <span>单张体积上限</span>
+                  <span>{t('settings.cover.bytes')}</span>
                   <span className="tabular-nums text-ink-700">{coverDisplay.maxKb}KB</span>
                 </div>
                 <input
@@ -444,7 +439,7 @@ export function SettingsView(): JSX.Element {
                   max={COVER_KB_MAX}
                   step={10}
                   value={coverDisplay.maxKb}
-                  aria-label="封面单张体积上限"
+                  aria-label={t('settings.cover.bytes-aria')}
                   onChange={(event) =>
                     setCoverDisplay(saveCoverDisplayPrefs({ maxKb: Number(event.target.value) }))
                   }
@@ -453,23 +448,18 @@ export function SettingsView(): JSX.Element {
               </div>
             </div>
             <p className="mt-2 text-[11px] leading-relaxed text-ink-300">
-              调小更快、更省内存；调大更清晰。建议 280–360px / 60–100KB。
-              已缓存的档位不会重复编码，改回来立即复用。
-            </p>
+              {t('settings.cover.quality-hint')}</p>
           </SettingCard>
         </section>
 
         <section className="space-y-2">
-          <GroupHeading>书架卡片</GroupHeading>
+          <GroupHeading>{t('settings.shelf-cards.title')}</GroupHeading>
           <SettingCard>
-            <p className="text-[13.5px] font-semibold tracking-tight text-ink-900">卡片大小</p>
+            <p className="text-[13.5px] font-semibold tracking-tight text-ink-900">{t('settings.shelf-cards.size')}</p>
             <p className="mt-1 text-[11.5px] leading-relaxed text-ink-500">
-              书架卡片的大小用书架顶部工具栏的滑杆调，拖一下就能看到实时效果，所以没有在这里再放一份。
-              这里的「封面尺寸」决定封面怎么裁切，卡片大小只决定它占多大格子。
-            </p>
+              {t('settings.shelf-cards.desc')}</p>
             <p className="mt-2 text-[11px] leading-relaxed text-ink-300">
-              回到书架后点顶部的「视图」就能找到大小滑杆；设置会记住，下次打开还是这个样子。
-            </p>
+              {t('settings.shelf-cards.hint')}</p>
           </SettingCard>
         </section>
       </div>
@@ -481,26 +471,23 @@ export function SettingsView(): JSX.Element {
     return (
       <div className="flex flex-col gap-7">
         <section className="space-y-2">
-          <GroupHeading>漫画阅读</GroupHeading>
+          <GroupHeading>{t('settings.section.comic')}</GroupHeading>
           <SettingCard>
             <p className="text-[13.5px] font-semibold tracking-tight text-ink-900">
-              阅读方向与单双页
-            </p>
+              {t('settings.reading.direction-title')}</p>
             <p className="mt-1 text-[11.5px] leading-relaxed text-ink-500">
-              「从左向右」「从右向左」是整页横向翻动；「从右向左」是日式漫画的翻法，第一页落在屏幕最右侧。
-              阅读器顶栏也能随时切换，切换不会丢当前页。
-            </p>
+              {t('settings.reading.direction-desc')}</p>
             <div
               role="radiogroup"
-              aria-label="漫画阅读方向"
+              aria-label={t('reader.comic.direction')}
               data-testid="comic-direction"
               className="mt-3 flex flex-wrap gap-2"
             >
               {(
                 [
-                  { key: 'ttb', label: '上下滚动', hint: '纵向无缝滚动，滚过末页继续下拉进入下一本' },
-                  { key: 'ltr', label: '从左向右', hint: '整页横向翻动：← 上一页、→ 下一页' },
-                  { key: 'rtl', label: '从右向左', hint: '日式翻法：→ 上一页、← 下一页，第一页在最右侧' }
+                  { key: 'ttb', label: t('reader.comic.direction-ttb'), hint: t('settings.reading.ttb-hint') },
+                  { key: 'ltr', label: t('reader.comic.direction-ltr'), hint: t('reader.comic.direction-ltr-hint') },
+                  { key: 'rtl', label: t('reader.comic.direction-rtl'), hint: t('settings.reading.rtl-hint') }
                 ] as const
               ).map((option) => (
                 <button
@@ -525,15 +512,15 @@ export function SettingsView(): JSX.Element {
 
             <div
               role="radiogroup"
-              aria-label="漫画单页或双页"
+              aria-label={t('settings.reading.spread')}
               data-testid="settings-comic-spread"
               data-spread={comicSpread}
               className="mt-3 flex flex-wrap gap-2"
             >
               {(
                 [
-                  { key: 'single', label: '单页', hint: '一屏一页' },
-                  { key: 'double', label: '双页', hint: '一屏两页，按 1-2、3-4 成对' }
+                  { key: 'single', label: t('reader.comic.single'), hint: t('settings.reading.single-hint') },
+                  { key: 'double', label: t('reader.comic.double'), hint: t('settings.reading.double-hint') }
                 ] as const
               ).map((option) => (
                 <button
@@ -557,11 +544,10 @@ export function SettingsView(): JSX.Element {
                 </button>
               ))}
               <label className="ml-1 flex items-center gap-2 text-[11.5px] text-ink-500">
-                中缝
-                <input
+                {t('reader.comic.gutter')}<input
                   type="range"
                   data-testid="settings-comic-spread-gap"
-                  aria-label="双页中缝间距"
+                  aria-label={t('reader.comic.gutter-aria')}
                   min={-40}
                   max={40}
                   step={1}
@@ -579,11 +565,11 @@ export function SettingsView(): JSX.Element {
             </div>
 
             <div className="mt-3 flex items-center gap-2 text-[11.5px] text-ink-500">
-              <span>上下页间距</span>
+              <span>{t('settings.reading.page-gap')}</span>
               <input
                 type="range"
                 data-testid="settings-comic-page-gap"
-                aria-label="上下滚动页间距"
+                aria-label={t('reader.comic.gap-aria')}
                 min={-40}
                 max={40}
                 step={1}
@@ -597,7 +583,7 @@ export function SettingsView(): JSX.Element {
                 className="h-1 w-24 accent-ink-900 disabled:opacity-40"
               />
               <span className="w-10 tabular-nums text-ink-700">{comicPageGap}px</span>
-              <span className="text-[10.5px] text-ink-300">仅上下滚动模式生效</span>
+              <span className="text-[10.5px] text-ink-300">{t('settings.reading.gap-only-ttb')}</span>
             </div>
           </SettingCard>
 
@@ -607,17 +593,15 @@ export function SettingsView(): JSX.Element {
 
           <SettingCard>
             <p className="text-[13.5px] font-semibold tracking-tight text-ink-900">
-              自动翻页间隔
-            </p>
+              {t('settings.auto-read.comic')}</p>
             <p className="mt-1 text-[11.5px] leading-relaxed text-ink-500">
-              与漫画阅读器顶栏的自动阅读控件共用同一个值；改这里，阅读器里也会变。
-            </p>
+              {t('settings.auto-read.comic-desc')}</p>
             <div className="mt-3 flex items-center gap-3">
               <input
                 type="range"
                 data-testid="settings-comic-auto-interval"
                 data-interval-ms={autoReadComicIntervalMs}
-                aria-label="漫画自动翻页间隔"
+                aria-label={t('settings.auto-read.comic-aria')}
                 min={0.1}
                 max={60}
                 step={0.1}
@@ -635,22 +619,21 @@ export function SettingsView(): JSX.Element {
         </section>
 
         <section className="space-y-2">
-          <GroupHeading>小说阅读</GroupHeading>
+          <GroupHeading>{t('settings.section.novel')}</GroupHeading>
           <SettingCard>
             <p className="text-[13.5px] font-semibold tracking-tight text-ink-900">
-              阅读方式与方向
-            </p>
+              {t('settings.novel.mode-title')}</p>
             <div
               role="radiogroup"
-              aria-label="小说阅读方式"
+              aria-label={t('settings.novel.mode')}
               data-testid="settings-novel-flow"
               data-flow={novelFlow}
               className="mt-3 flex flex-wrap gap-2"
             >
               {(
                 [
-                  { key: 'scroll', label: '上下滚动', hint: '连续纵向滚动，到章末自动接下一章' },
-                  { key: 'paged', label: '左右翻页', hint: '按列横向翻页' }
+                  { key: 'scroll', label: t('reader.comic.direction-ttb'), hint: t('settings.novel.scroll-hint') },
+                  { key: 'paged', label: t('novel.mode.paged'), hint: t('settings.novel.paged-hint') }
                 ] as const
               ).map((option) => (
                 <button
@@ -676,14 +659,14 @@ export function SettingsView(): JSX.Element {
             </div>
             <div
               role="radiogroup"
-              aria-label="小说排版方向"
+              aria-label={t('settings.novel.direction')}
               data-testid="settings-novel-direction"
               className="mt-2 flex flex-wrap gap-2"
             >
               {(
                 [
-                  { key: 'ltr', label: '从左向右' },
-                  { key: 'rtl', label: '从右向左' }
+                  { key: 'ltr', label: t('reader.comic.direction-ltr') },
+                  { key: 'rtl', label: t('reader.comic.direction-rtl') }
                 ] as const
               ).map((option) => (
                 <button
@@ -708,15 +691,14 @@ export function SettingsView(): JSX.Element {
 
           <SettingCard>
             <p className="text-[13.5px] font-semibold tracking-tight text-ink-900">
-              字号、主题与排版
-            </p>
+              {t('settings.novel.typography')}</p>
             <div className="mt-3 flex items-center gap-3">
-              <span className="text-[11.5px] text-ink-500">字号</span>
+              <span className="text-[11.5px] text-ink-500">{t('novel.font-size')}</span>
               <input
                 type="range"
                 data-testid="settings-novel-font-size"
                 data-font-size={novelFontSize}
-                aria-label="小说字号"
+                aria-label={t('settings.novel.font-size')}
                 min={12}
                 max={40}
                 step={1}
@@ -732,15 +714,15 @@ export function SettingsView(): JSX.Element {
             </div>
             <div
               role="radiogroup"
-              aria-label="小说主题"
+              aria-label={t('settings.novel.theme')}
               data-testid="settings-novel-theme"
               className="mt-3 flex flex-wrap gap-2"
             >
               {(
                 [
-                  { key: 'light', label: '浅色' },
-                  { key: 'sepia', label: '米黄' },
-                  { key: 'dark', label: '深色' }
+                  { key: 'light', label: t('theme.light') },
+                  { key: 'sepia', label: t('theme.sepia') },
+                  { key: 'dark', label: t('theme.dark') }
                 ] as const
               ).map((option) => (
                 <button
@@ -777,17 +759,15 @@ export function SettingsView(): JSX.Element {
 
           <SettingCard>
             <p className="text-[13.5px] font-semibold tracking-tight text-ink-900">
-              自动滚动间隔
-            </p>
+              {t('settings.auto-read.novel')}</p>
             <p className="mt-1 text-[11.5px] leading-relaxed text-ink-500">
-              与小说顶栏「自动阅读」共用同一个值；手动滚动会暂停，再点开关从当前位置继续。
-            </p>
+              {t('settings.auto-read.novel-desc')}</p>
             <div className="mt-3 flex items-center gap-3">
               <input
                 type="range"
                 data-testid="settings-novel-auto-interval"
                 data-interval-ms={autoReadNovelIntervalMs}
-                aria-label="小说自动滚动间隔"
+                aria-label={t('settings.auto-read.novel-aria')}
                 min={0.1}
                 max={60}
                 step={0.1}
@@ -805,17 +785,12 @@ export function SettingsView(): JSX.Element {
         </section>
 
         <section className="space-y-2">
-          <GroupHeading>目录名识别</GroupHeading>
+          <GroupHeading>{t('settings.folder-pattern.title')}</GroupHeading>
           <SettingCard>
             <p className="text-[13.5px] font-semibold tracking-tight text-ink-900">
-              从原始目录名解析状态 / 作者 / 书名
-            </p>
+              {t('settings.folder-pattern.subtitle')}</p>
             <p className="mt-1 text-[11.5px] leading-relaxed text-ink-500">
-              用一条正则解析书的目录名（TXT 也会看文件名）。命名捕获组：
-              status（状态）、author1…author3 或 authors（作者）、title（书名）、
-              series（合集名，不填则用书名）、seriesIndex（卷号）。
-              保存后重新扫描才会应用到已有书库。
-            </p>
+              {t('settings.folder-pattern.desc')}</p>
             <textarea
               value={folderPatternDraft}
               onChange={(event) => {
@@ -825,7 +800,7 @@ export function SettingsView(): JSX.Element {
               rows={3}
               spellCheck={false}
               data-testid="folder-name-pattern"
-              placeholder="留空 = 不识别。点下方「填入示例规则」可直接套用。"
+              placeholder={t('settings.folder-pattern.placeholder')}
               className="mt-3 w-full resize-y rounded-xl border border-ink-100 bg-surface/80 px-3 py-2 font-mono text-[11.5px] leading-relaxed text-ink-700 outline-none transition-colors focus:border-accent/50"
             />
             <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -838,8 +813,7 @@ export function SettingsView(): JSX.Element {
                 }}
                 className="rounded-full border border-ink-100 bg-surface/70 px-3 py-1 text-[11.5px] text-ink-500 transition-colors hover:border-ink-300 hover:text-ink-700"
               >
-                填入示例规则
-              </button>
+                {t('settings.folder-pattern.apply-sample')}</button>
               <button
                 type="button"
                 data-testid="folder-name-pattern-save"
@@ -853,8 +827,7 @@ export function SettingsView(): JSX.Element {
                 }}
                 className="rounded-full bg-ink-900 px-3.5 py-1 text-[11.5px] font-medium text-paper-100 transition-opacity hover:opacity-90"
               >
-                保存并重新扫描
-              </button>
+                {t('settings.folder-pattern.save-rescan')}</button>
               <button
                 type="button"
                 onClick={() => {
@@ -864,28 +837,26 @@ export function SettingsView(): JSX.Element {
                 }}
                 className="rounded-full px-2.5 py-1 text-[11.5px] text-ink-400 transition-colors hover:bg-paper-100 hover:text-ink-700"
               >
-                关闭识别
-              </button>
+                {t('settings.folder-pattern.disable')}</button>
               {folderPatternSaved ? (
-                <span className="text-[11px] text-emerald-600">已保存</span>
+                <span className="text-[11px] text-emerald-600">{t('settings.folder-pattern.saved')}</span>
               ) : null}
             </div>
             <div className="mt-3 rounded-xl bg-paper-100/70 px-3 py-2.5">
               <p className="truncate text-[11px] text-ink-400" title={FOLDER_NAME_SAMPLE}>
-                示例：{FOLDER_NAME_SAMPLE}
-              </p>
+                {t('settings.folder-pattern.sample', { FOLDER_NAME_SAMPLE: FOLDER_NAME_SAMPLE })}</p>
               {folderPreview === null ? (
                 <p className="mt-1 text-[11px] text-ink-400">
                   {folderPatternDraft.trim() === ''
-                    ? '未填写规则：目录名会原样作为书名 / 合集名。'
-                    : '这条规则没有识别出示例，检查命名捕获组是否写对。'}
+                    ? t('settings.folder-pattern.empty')
+                    : t('settings.folder-pattern.no-match')}
                 </p>
               ) : (
                 <p className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-ink-600">
-                  <span>状态：{folderPreview.status ?? '—'}</span>
-                  <span>作者：{folderPreview.authors.length > 0 ? folderPreview.authors.join(' / ') : '—'}</span>
-                  <span>书名：{folderPreview.title ?? '—'}</span>
-                  <span>合集名：{folderPreview.series ?? '—'}</span>
+                  <span>{t('settings.folder-pattern.status', { status: folderPreview.status ?? '—' })}</span>
+                  <span>{t('settings.folder-pattern.authors', { count: folderPreview.authors.length > 0 ? folderPreview.authors.join(' / ') : '—' })}</span>
+                  <span>{t('settings.folder-pattern.title-label', { title: folderPreview.title ?? '—' })}</span>
+                  <span>{t('settings.folder-pattern.series', { series: folderPreview.series ?? '—' })}</span>
                 </p>
               )}
             </div>
@@ -893,24 +864,22 @@ export function SettingsView(): JSX.Element {
         </section>
 
         <section className="space-y-2">
-          <GroupHeading>连续阅读</GroupHeading>
+          <GroupHeading>{t('settings.continuous.title')}</GroupHeading>
           <SettingCard>
             <p className="text-[13.5px] font-semibold tracking-tight text-ink-900">
-              跨本连续阅读范围
-            </p>
+              {t('settings.continuous.scope')}</p>
             <p className="mt-1 text-[11.5px] leading-relaxed text-ink-500">
-              读完一本后，在最后一页继续下拉就会进入下一本。下面的顺序跟着书架当前的排序走。
-            </p>
+              {t('settings.continuous.desc')}</p>
             <div
               role="radiogroup"
-              aria-label="跨本连续阅读范围"
+              aria-label={t('settings.continuous.scope')}
               data-testid="continuous-scope"
               className="mt-3 flex flex-wrap gap-2"
             >
               {(
                 [
-                  { key: 'group', label: '仅同分组', hint: '读完跳到同目录/同标签的下一本；到本组末尾会提示「本目录已读完」' },
-                  { key: 'queue', label: '整个队列', hint: '读完直接跳到当前排序结果里的下一本，可以跨目录' }
+                  { key: 'group', label: t('settings.continuous.group'), hint: t('settings.continuous.group-hint') },
+                  { key: 'queue', label: t('settings.continuous.queue'), hint: t('settings.continuous.queue-hint') }
                 ] as const
               ).map((option) => (
                 <button
@@ -943,7 +912,7 @@ export function SettingsView(): JSX.Element {
     return (
       <div className="flex flex-col gap-7">
         <section className="space-y-2">
-          <GroupHeading>插件</GroupHeading>
+          <GroupHeading>{t('settings.dock.plugins')}</GroupHeading>
           <PluginSettingsSection />
         </section>
       </div>
@@ -956,15 +925,14 @@ export function SettingsView(): JSX.Element {
       <div className="flex flex-col gap-7">
         <section className="space-y-2">
           <div className="flex items-baseline justify-between px-1">
-            <GroupHeading>挂载源</GroupHeading>
-            <span className="text-[11px] text-ink-300">{sources.length} 个</span>
+            <GroupHeading>{t('common.source')}</GroupHeading>
+            <span className="text-[11px] text-ink-300">{t('plugins.count', { count: sources.length })}</span>
           </div>
 
           <div className="overflow-hidden rounded-xl2 border border-surface/70 bg-surface/70 shadow-card backdrop-blur-sm">
             {sources.length === 0 ? (
               <p className="px-5 py-8 text-center text-[13px] text-ink-300">
-                还没有挂载源，回到书架点「挂载本地目录」。
-              </p>
+                {t('settings.sources.empty')}</p>
             ) : (
               sources.map((source, index) => {
                 const count = books.filter((book) => book.sourceId === source.id).length
@@ -1010,13 +978,13 @@ export function SettingsView(): JSX.Element {
                             <div className="flex items-center justify-between gap-2 text-[10.5px] tabular-nums">
                               <span className={paused ? 'font-medium text-amber-600' : 'text-accent'}>
                                 {paused
-                                  ? '已暂停，已识别的书可以直接看'
+                                  ? t('settings.sources.paused')
                                   : total > 0
-                                    ? `正在扫描 · 第 ${scanned} 本`
-                                    : '正在读取目录'}
+                                    ? t('settings.sources.scanning', { count: scanned })
+                                    : t('scan.phase.reading')}
                               </span>
                               <span className="shrink-0 text-ink-300">
-                                {total > 0 ? `${scanned} / ${total}` : `已识别 ${count}`}
+                                {total > 0 ? `${scanned} / ${total}` : t('settings.sources.recognized', { count: count })}
                               </span>
                             </div>
                             <div className="h-1 overflow-hidden rounded-full bg-ink-100">
@@ -1039,9 +1007,13 @@ export function SettingsView(): JSX.Element {
                           </div>
                         ) : (
                           <p className="mt-0.5 text-[10.5px] text-ink-300">
-                            {count} 本 · 上次扫描 {formatRelative(source.lastScanAt)}
-                            {source.createdAt ? ` · 挂载于 ${formatDate(source.createdAt)}` : ''}
-                          </p>
+                            {t('settings.sources.stat', {
+                              count,
+                              lastScanAt: formatRelative(source.lastScanAt),
+                              createdAt: source.createdAt
+                                ? t('settings.sources.mounted-suffix', { createdAt: formatDate(source.createdAt) })
+                                : ''
+                            })}</p>
                         )}
                       </div>
                       <div className="flex shrink-0 items-center gap-1">
@@ -1059,7 +1031,7 @@ export function SettingsView(): JSX.Element {
                                 : 'text-ink-500 hover:bg-paper-100 hover:text-ink-900'
                             )}
                           >
-                            {paused ? '继续' : '暂停'}
+                            {paused ? t('common.continue') : t('common.pause')}
                           </button>
                         ) : null}
                         {source.kind !== 'local' ? (
@@ -1074,7 +1046,7 @@ export function SettingsView(): JSX.Element {
                               size={12}
                               className={cn(testingSourceId === source.id && 'animate-pulse')}
                             />
-                            {testingSourceId === source.id ? '测试中' : '测试连接'}
+                            {testingSourceId === source.id ? t('settings.sources.testing') : t('settings.sources.test')}
                           </button>
                         ) : null}
                         <button
@@ -1084,19 +1056,18 @@ export function SettingsView(): JSX.Element {
                           className="flex h-7 items-center gap-1 rounded-full px-2.5 text-[11.5px] text-ink-500 transition-colors hover:bg-paper-100 hover:text-ink-900 disabled:opacity-40"
                         >
                           <RefreshIcon size={12} className={cn(active && 'animate-spin')} />
-                          {active ? '扫描中' : '扫描'}
+                          {active ? t('shelf.scan.scanning') : t('settings.sources.scan')}
                         </button>
                         {source.kind !== 'local' ? (
                           <button
                             type="button"
                             data-testid={`source-edit-${source.id}`}
                             onClick={() => setEditing(source)}
-                            title="修改地址 / 路径"
+                            title={t('settings.sources.edit-hint')}
                             className="flex h-7 items-center gap-1 rounded-full px-2.5 text-[11.5px] text-ink-500 transition-colors hover:bg-paper-100 hover:text-ink-900"
                           >
                             <PencilIcon size={12} />
-                            编辑
-                          </button>
+                            {t('common.edit')}</button>
                         ) : null}
                         <button
                           type="button"
@@ -1104,8 +1075,7 @@ export function SettingsView(): JSX.Element {
                           className="flex h-7 items-center gap-1 rounded-full px-2.5 text-[11.5px] text-ink-500 transition-colors hover:bg-rose-soft hover:text-rose-deep"
                         >
                           <TrashIcon size={12} />
-                          移除
-                        </button>
+                          {t('common.remove')}</button>
                       </div>
                     </div>
                   </BlurFade>
@@ -1114,9 +1084,7 @@ export function SettingsView(): JSX.Element {
             )}
           </div>
           <p className="px-1 text-[11px] leading-relaxed text-ink-300">
-            移除源只会断开挂载与索引，不会删除磁盘上的任何文件。扫描在后台进行，可随时暂停；
-            暂停后已识别的书能直接阅读，远程封面会边扫边缓存到本地。
-          </p>
+            {t('settings.sources.desc')}</p>
         </section>
       </div>
     )
@@ -1133,12 +1101,12 @@ export function SettingsView(): JSX.Element {
         <LogSection />
 
         <section className="space-y-2">
-          <GroupHeading>关于</GroupHeading>
+          <GroupHeading>{t('settings.about.title')}</GroupHeading>
           <SettingCard>
             <div className="flex items-center justify-between gap-3">
               <div className="min-w-0">
-                <p className="text-[14px] font-semibold tracking-tight text-ink-900">棱光 · 阅读</p>
-                <p className="mt-0.5 text-[11.5px] text-ink-300">版本 {APP_VERSION} · 桌面端 S0</p>
+                <p className="text-[14px] font-semibold tracking-tight text-ink-900">{t('app.title')}</p>
+                <p className="mt-0.5 text-[11.5px] text-ink-300">{t('settings.about.version', { APP_VERSION: APP_VERSION })}</p>
               </div>
               <span className="shrink-0 rounded-full bg-accent-soft px-2.5 py-1 text-[10.5px] font-medium text-accent-deep">
                 Electron
@@ -1148,23 +1116,19 @@ export function SettingsView(): JSX.Element {
             <ul className="mt-3 space-y-2 text-[12px] leading-relaxed text-ink-500">
               <li className="flex items-center gap-2">
                 <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400" />
-                S0 桌面端：本地目录挂载、漫画 / PDF / EPUB / TXT 阅读、封面缓存、数据位置迁移
-              </li>
+                {t('settings.about.s0')}</li>
               <li className="flex items-center gap-2 text-ink-300">
                 <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-300" />
-                S1 Android：规划中，复用同一套 @reader/core 契约
-              </li>
+                {t('settings.about.s1')}</li>
               <li className="flex items-center gap-2 text-ink-300">
                 <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-300" />
-                S2 iOS：规划中
-              </li>
+                {t('settings.about.s2')}</li>
             </ul>
           </SettingCard>
         </section>
 
         <p className="text-center text-[10.5px] leading-relaxed text-ink-300">
-          渲染进程不接触文件系统，所有读写经由主进程代理。
-        </p>
+          {t('settings.about.security')}</p>
       </div>
     )
   }
@@ -1200,9 +1164,8 @@ export function SettingsView(): JSX.Element {
               className="flex h-8 items-center gap-1 rounded-full border border-ink-100 bg-surface/70 pl-2 pr-3 text-[12.5px] font-medium text-ink-500 transition-colors hover:text-ink-900"
             >
               <ChevronLeftIcon size={14} />
-              书架
-            </button>
-            <h1 className="text-[22px] font-semibold tracking-tight text-ink-900">设置</h1>
+              {t('shelf.title')}</button>
+            <h1 className="text-[22px] font-semibold tracking-tight text-ink-900">{t('common.settings')}</h1>
           </div>
           <button
             type="button"
@@ -1211,8 +1174,7 @@ export function SettingsView(): JSX.Element {
             className="flex h-8 items-center gap-1.5 rounded-full border border-ink-100 bg-surface/70 px-3 text-[12.5px] text-ink-500 transition-colors hover:text-ink-900 disabled:cursor-not-allowed disabled:opacity-50"
           >
             <RefreshIcon size={13} className={cn(scanning && 'animate-spin')} />
-            全部重新扫描
-          </button>
+            {t('settings.sources.rescan-all')}</button>
         </div>
 
         <div className={cn(narrow ? 'mt-5 flex min-w-0 flex-col' : 'mt-6 flex min-h-0 flex-1 gap-6')}>
@@ -1252,26 +1214,23 @@ export function SettingsView(): JSX.Element {
               onClick={(event) => event.stopPropagation()}
               className="w-full max-w-[360px] rounded-xl3 border border-surface/70 bg-surface/95 p-5 shadow-lift backdrop-blur-xl"
             >
-              <h3 className="text-[16px] font-semibold tracking-tight text-ink-900">移除这个源？</h3>
+              <h3 className="text-[16px] font-semibold tracking-tight text-ink-900">{t('settings.sources.remove-title')}</h3>
               <p className="mt-2 text-[12.5px] leading-relaxed text-ink-500">
-                「{pending.label}」的书目索引会从书架移除，磁盘文件保持原样。
-                之后可以重新挂载同一目录。
-              </p>
+                {t('settings.sources.remove-desc', { label: pending.label })}</p>
               <div className="mt-5 flex justify-end gap-2">
                 <button
                   type="button"
                   onClick={() => setPending(null)}
                   className="h-9 rounded-full px-4 text-[12.5px] font-medium text-ink-500 transition-colors hover:bg-paper-100 hover:text-ink-900"
                 >
-                  取消
-                </button>
+                  {t('common.cancel')}</button>
                 <ShimmerButton
                   tone="dark"
                   size="sm"
                   onClick={() => void confirmRemove()}
                   disabled={removing}
                 >
-                  {removing ? '移除中…' : '确认移除'}
+                  {removing ? t('settings.sources.removing') : t('settings.sources.confirm-remove')}
                 </ShimmerButton>
               </div>
             </motion.div>

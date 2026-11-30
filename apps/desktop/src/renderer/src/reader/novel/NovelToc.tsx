@@ -4,6 +4,7 @@ import { useVirtualizer } from '@tanstack/react-virtual'
 import type { NovelChapterMeta } from '@reader/core'
 import { cn } from '@/lib/cn'
 import type { NovelTokens } from './novelTheme'
+import { t } from '@/lib/i18n'
 
 const EASE = [0.22, 1, 0.36, 1] as const
 const VIRTUAL_THRESHOLD = 200
@@ -155,16 +156,15 @@ export function NovelTocDrawer({
             className="absolute right-0 top-0 z-50 flex h-full w-[320px] flex-col border-l shadow-lift"
             style={{ background: tokens.bg, borderColor: tokens.line, color: tokens.text }}
             data-testid="novel-toc-drawer"
-            aria-label="目录"
+            aria-label={t('reader.panel.toc')}
           >
             <div
               className="flex h-14 shrink-0 items-center justify-between border-b px-4"
               style={{ borderColor: tokens.line }}
             >
-              <p className="text-[13px] font-semibold tracking-tight">目录</p>
+              <p className="text-[13px] font-semibold tracking-tight">{t('reader.panel.toc')}</p>
               <span className="text-[11px] tabular-nums" style={{ color: tokens.sub }}>
-                {chapters.length} 章
-              </span>
+                {t('novel.chapter-count', { count: chapters.length })}</span>
             </div>
             <TocList
               chapters={chapters}

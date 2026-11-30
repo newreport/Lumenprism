@@ -55,6 +55,7 @@ import type {
 } from '@reader/core'
 import { LOCALES } from '../../shared/i18n/types'
 import type { Locale } from '../../shared/i18n/types'
+import { applyLocale } from '../../shared/i18n/runtime'
 import { AppSqlite, shouldMirrorDebugJson } from './sqliteStore'
 
 const SETTINGS_FILE = 'settings.json'
@@ -451,6 +452,12 @@ export class SettingsStore {
     this.db = new AppSqlite(dataDir)
     this.mirrorDebugJson = shouldMirrorDebugJson(dataDir)
     this.load()
+    /*
+     * 主进程也要说用户的语言：系统对话框（选目录 / 选文件）的标题、
+     * IPC 抛给渲染层的错误 message 都由主进程生成。
+     * 放在 load() 之后：这时 locale 已经按 REQ-08.6 检测并落盘。
+     */
+    applyLocale(this.state.locale)
   }
 
   private load(): void {
@@ -522,6 +529,9 @@ export class SettingsStore {
   /** 局部更新；写盘防抖 150ms，退出前 flush 强制落盘。 */
   patch(patch: Partial<AppSettings>): AppSettings {
     this.state = sanitizeSettings({ ...this.state, ...patch })
+    // 语言是**同步**生效的：主进程下一句错误 message 就该是新语言，
+    // 不能等 150ms 防抖落盘之后（那时用户可能已经看到旧语言的 toast 了）。
+    applyLocale(this.state.locale)
     if (this.saveTimer !== null) clearTimeout(this.saveTimer)
     this.saveTimer = setTimeout(() => {
       this.saveTimer = null

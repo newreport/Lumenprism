@@ -2,6 +2,7 @@ import { useCallback } from 'react'
 import { useAppStore } from '@/store/appStore'
 import { cn } from '@/lib/cn'
 import { StarIcon } from './icons'
+import { t } from '@/lib/i18n'
 
 interface FavoriteButtonProps {
   bookId: string
@@ -45,8 +46,8 @@ export function FavoriteButton({
       data-testid={testId}
       data-favorite={favorite ? 'true' : 'false'}
       aria-pressed={favorite}
-      aria-label={favorite ? '取消收藏' : '收藏'}
-      title={favorite ? '取消收藏' : '收藏'}
+      aria-label={favorite ? t('book.unfavorite') : t('book.favorite')}
+      title={favorite ? t('book.unfavorite') : t('book.favorite')}
       onClick={toggle}
       className={cn(
         'flex shrink-0 items-center justify-center rounded-full transition-all duration-200 active:scale-90',

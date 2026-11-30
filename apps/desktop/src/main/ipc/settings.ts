@@ -5,7 +5,7 @@
  * `settings:set` 的白名单见 store/settingsPatch.ts。
  */
 
-import { dialog } from 'electron'
+import { BrowserWindow, dialog } from 'electron'
 import { promises as fsp } from 'node:fs'
 import * as path from 'node:path'
 import type { AppSettingsPayload, CacheInfo, CacheMoveResult } from '../../shared/ipc'
@@ -13,6 +13,7 @@ import { IPC } from '../../shared/ipc'
 import { cacheSize } from '../store/cacheRoot'
 import { pickSettingsPatch } from '../store/settingsPatch'
 import { messageOf, requireString, type IpcContext, type IpcHandle } from './shared'
+import { t } from '../../shared/i18n'
 
 /* 设置白名单是纯函数、不依赖 Electron，放在 store/settingsPatch.ts（验证脚本在纯 node
  * 下能直接 import 断言）。这里原样再导出，调用方的 import 路径不用改。 */
@@ -43,14 +44,19 @@ export function registerSettingsHandlers(context: IpcContext, ipc: IpcHandle): v
 
   handle(IPC.settingsGet, (): AppSettingsPayload => settings.get())
 
-  handle(IPC.settingsSet, (patchArg): AppSettingsPayload => settings.patch(pickSettingsPatch(patchArg)))
+  handle(IPC.settingsSet, (patchArg): AppSettingsPayload => {
+    const next = settings.patch(pickSettingsPatch(patchArg))
+    // 主进程的语言已经在 patch 里同步了；窗口标题（任务栏 / 辅助工具会读）也跟着换
+    for (const window of BrowserWindow.getAllWindows()) window.setTitle(t('app.title'))
+    return next
+  })
 
   handle(IPC.cacheInfo, async (): Promise<CacheInfo> => cacheInfoOf(cacheRoot))
 
   handle(IPC.cacheChoose, async () => {
     const result = await dialog.showOpenDialog({
-      title: '选择缓存目录',
-      buttonLabel: '使用此目录',
+      title: t('dialog.choose-cache-dir'),
+      buttonLabel: t('dialog.use-this-folder'),
       properties: ['openDirectory', 'createDirectory'],
     })
     if (result.canceled) return null

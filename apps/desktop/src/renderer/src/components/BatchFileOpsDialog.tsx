@@ -6,6 +6,7 @@ import { useAppStore } from '@/store/appStore'
 import { cn } from '@/lib/cn'
 import { formatBytes } from '@/lib/format'
 import { MoveIcon, TrashIcon } from './icons'
+import { t } from '@/lib/i18n'
 
 export type BatchFileOpsMode = 'delete' | 'move'
 
@@ -51,7 +52,7 @@ export function BatchFileOpsDialog({
   const sameSource = sourceIds.length === 1
   const sourceId = sourceIds[0] ?? ''
   const sourceLabel =
-    sources.find((source) => source.id === sourceId)?.label ?? (sourceId === '' ? '未知挂载源' : sourceId)
+    sources.find((source) => source.id === sourceId)?.label ?? (sourceId === '' ? t('batch.unknown-source') : sourceId)
   const totalBytes = useMemo(
     () => books.reduce((sum, book) => sum + (Number.isFinite(book.sizeBytes) ? book.sizeBytes : 0), 0),
     [books]
@@ -102,14 +103,14 @@ export function BatchFileOpsDialog({
       onSettled(failedIds)
       if (result.failed.length > 0) {
         setFailures(result.failed)
-        setSummary(`已删除 ${result.deletedIds.length} 本，${result.failed.length} 本失败`)
+        setSummary(t('batch.deleted-summary', { deletedIdCount: result.deletedIds.length, failedCount: result.failed.length }))
         pushToast(
-          `已删除 ${result.deletedIds.length} 本，${result.failed.length} 本失败（详见弹窗）`,
+          t('batch.deleted-toast', { deletedIdCount: result.deletedIds.length, failedCount: result.failed.length }),
           'error'
         )
         return
       }
-      pushToast(`已删除 ${result.deletedIds.length} 本`, 'success')
+      pushToast(t('batch.deleted', { count: result.deletedIds.length }), 'success')
       onClose()
     } finally {
       setBusy(false)
@@ -127,17 +128,17 @@ export function BatchFileOpsDialog({
       if (result.failed.length > 0) {
         setFailures(result.failed)
         setSummary(
-          `已移动 ${result.moved.length} 本，${result.failed.length} 本失败` +
-            (result.skipped > 0 ? `，${result.skipped} 本已在目标目录` : '')
+          t('batch.moved-summary', { movedCount: result.moved.length, failedCount: result.failed.length }) +
+            (result.skipped > 0 ? t('batch.moved-skipped', { skipped: result.skipped }) : '')
         )
         pushToast(
-          `已移动 ${result.moved.length} 本，${result.failed.length} 本失败（详见弹窗）`,
+          t('batch.moved-toast', { movedCount: result.moved.length, failedCount: result.failed.length }),
           'error'
         )
         return
       }
-      const suffix = result.skipped > 0 ? `，${result.skipped} 本已在目标目录` : ''
-      pushToast(`已移动 ${result.moved.length} 本到「${result.destination}」${suffix}`, 'success')
+      const suffix = result.skipped > 0 ? t('batch.moved-skipped', { skipped: result.skipped }) : ''
+      pushToast(t('batch.moved-to', { movedCount: result.moved.length, destination: result.destination, suffix: suffix }), 'success')
       onClose()
     } finally {
       setBusy(false)
@@ -171,12 +172,17 @@ export function BatchFileOpsDialog({
           </span>
           <div className="min-w-0 flex-1">
             <h2 className="text-[15px] font-semibold tracking-tight text-ink-900">
-              {isDelete ? `批量删除 ${books.length} 本` : `批量移动 ${books.length} 本`}
+              {isDelete ? t('batch.delete-title', { count: books.length }) : t('batch.move-title', { count: books.length })}
             </h2>
             <p className="mt-0.5 truncate text-[11.5px] text-ink-300">
-              {books.length} 本 · {formatBytes(totalBytes)} ·
-              {sourceIds.length === 1 ? ` ${sourceLabel}` : ` ${sourceIds.length} 个挂载源`}
-            </p>
+              {t('batch.stat', {
+                bookCount: books.length,
+                totalBytes: formatBytes(totalBytes),
+                sourceIdCount:
+                  sourceIds.length === 1
+                    ? ` ${sourceLabel}`
+                    : t('batch.source-count', { count: sourceIds.length })
+              })}</p>
           </div>
         </div>
 
@@ -184,17 +190,16 @@ export function BatchFileOpsDialog({
           <>
             <div className="mt-4 rounded-xl border border-rose/25 bg-rose-soft px-3.5 py-3">
               <p className="text-[12.5px] leading-relaxed text-rose-deep">
-                这会<strong className="font-semibold">删除磁盘上的原文件</strong>，不是只从书架移除。
-                {sourceIds.length > 1 ? ` 本批跨 ${sourceIds.length} 个挂载源，会逐本删除。` : ''}
-              </p>
+                {t('delete.lead')}<strong className="font-semibold">{t('delete.original-file')}</strong>
+                {t('batch.delete-tail')}
+                {sourceIds.length > 1 ? t('batch.delete-cross-source', { count: sourceIds.length }) : ''}</p>
               <p className="mt-1.5 text-[11px] leading-relaxed text-rose-deep">
                 {previewTitles(books)}
               </p>
             </div>
             <label className="mt-3 block">
               <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-300">
-                输入或按 2 以确认
-              </span>
+                {t('batch.delete-confirm-hint')}</span>
               <input
                 ref={confirmRef}
                 data-testid="batch-delete-confirm-input"
@@ -223,13 +228,10 @@ export function BatchFileOpsDialog({
                 data-testid="batch-move-cross-source"
                 className="mt-4 rounded-xl border border-amber/35 bg-amber-soft px-3.5 py-3 text-[12px] leading-relaxed text-amber-deep"
               >
-                选中了 {sourceIds.length} 个挂载源的书。批量移动只能在同一个挂载点内完成，
-                请先只勾选同一源的书。
-              </div>
+                {t('batch.cross-source-warning', { count: sourceIds.length })}</div>
             ) : null}
             <p className="mt-4 text-[11px] font-semibold uppercase tracking-wider text-ink-300">
-              目标目录（{directories.length} 个可选）
-            </p>
+              {t('move.target-dir', { count: directories.length })}</p>
             <div className="lp-hide-scrollbar mt-1.5 max-h-[220px] min-h-0 overflow-y-auto rounded-xl border border-ink-900/[0.06] bg-surface/60 p-1">
               {directories.map((dir, index) => (
                 <button
@@ -246,15 +248,13 @@ export function BatchFileOpsDialog({
                 >
                   <MoveIcon size={12} className="shrink-0 text-ink-300" />
                   <span className="min-w-0 flex-1 truncate text-[12.5px]">
-                    {dir === '' ? '挂载根目录' : dir}
+                    {dir === '' ? t('book.move.mount-root') : dir}
                   </span>
                 </button>
               ))}
             </div>
             <p className="mt-1.5 text-[11px] leading-relaxed text-ink-400">
-              只能在同一挂载点内移动；目标已有同名文件时该本会失败，不会覆盖。
-              {alreadyThere > 0 ? ` 其中 ${alreadyThere} 本已在目标目录，会跳过。` : ''}
-            </p>
+              {t('batch.move-hint-with-skipped', { already: alreadyThere > 0 ? t('batch.already-there', { alreadyThere: alreadyThere }) : '' })}</p>
           </>
         ) : null}
 
@@ -282,7 +282,7 @@ export function BatchFileOpsDialog({
             disabled={busy}
             className="flex h-9 items-center rounded-full border border-ink-100 px-4 text-[13px] text-ink-500 transition-colors hover:text-ink-900 disabled:opacity-50"
           >
-            {failures.length > 0 ? '关闭' : '取消'}
+            {failures.length > 0 ? t('common.close') : t('common.cancel')}
           </button>
           <button
             type="button"
@@ -296,7 +296,7 @@ export function BatchFileOpsDialog({
             )}
             style={isDelete ? undefined : { background: '#101014' }}
           >
-            {busy ? '处理中…' : isDelete ? `删除 ${books.length} 本` : `移动 ${books.length} 本`}
+            {busy ? t('common.processing') : isDelete ? t('batch.delete-action', { count: books.length }) : t('batch.move-action', { count: books.length })}
           </button>
         </div>
       </div>
@@ -313,7 +313,7 @@ function directoryOf(relPath: string): string {
 
 /** 删除确认前的书名预览：最多 3 本，剩下的用数量带过。 */
 function previewTitles(books: BookItem[]): string {
-  if (books.length === 0) return '没有选中任何书'
+  if (books.length === 0) return t('batch.no-selection')
   const shown = books.slice(0, 3).map((book) => `「${book.title}」`).join('、')
-  return books.length > 3 ? `${shown} 等 ${books.length} 本` : shown
+  return books.length > 3 ? t('batch.preview-titles', { shown: shown, bookCount: books.length }) : shown
 }

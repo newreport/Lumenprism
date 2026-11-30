@@ -9,6 +9,7 @@ import type { PluginConfigValue, PluginDetail, PluginInvokeResult } from '../../
 import type { AppState } from '../appStore'
 import type { EnhanceState } from '../types'
 import { errorText } from '../types'
+import { t } from '../../../../shared/i18n'
 
 export interface EnhanceSlice {
   /**
@@ -179,7 +180,7 @@ export const createEnhanceSlice: StateCreator<AppState, [], [], EnhanceSlice> = 
       // 用宿主返回值重建镜像：宿主会夹紧数值，本地乐观更新会让滑杆「弹回去」。
       await get().hydrateEnhance()
     } catch (error) {
-      get().pushToast(errorText(error, '保存增强参数失败'), 'error')
+      get().pushToast(errorText(error, t('enhance.toast.save-failed')), 'error')
     }
   }
 })

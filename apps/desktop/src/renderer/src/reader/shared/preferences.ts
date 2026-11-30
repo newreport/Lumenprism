@@ -9,6 +9,7 @@
 import type { NovelDirection, PageTurnAnimation } from '@reader/core'
 import { clampNovelFontSize, NOVEL_FONT_MAX, NOVEL_FONT_MIN } from '@reader/core'
 import type { NovelTextAlign, NovelVerticalAlign } from '../novel/novelTheme'
+import { t } from '../../../../shared/i18n'
 
 export type ComicSpread = 'single' | 'double'
 export type NovelFlow = 'scroll' | 'paged'
@@ -46,9 +47,9 @@ export const COMIC_WIDTH_MODE_OPTIONS: ReadonlyArray<{
   label: string
   max: number | null
 }> = [
-  { key: 'fit', label: '完整', max: 720 },
-  { key: 'wide', label: '适中', max: 900 },
-  { key: 'full', label: '满屏', max: null }
+  { key: 'fit', get label() { return t('reader.option.fit') }, max: 720 },
+  { key: 'wide', get label() { return t('reader.option.wide') }, max: 900 },
+  { key: 'full', get label() { return t('reader.option.full') }, max: null }
 ]
 
 const COMIC_FIRST_SINGLE_KEY = 'lumenprism.comic.firstPageSingle'
@@ -82,27 +83,27 @@ export const NOVEL_FONT_FAMILY_OPTIONS: ReadonlyArray<{
 }> = [
   {
     key: 'system',
-    label: '原始',
+    get label() { return t('reader.font.system') },
     stack: '"Inter", "PingFang SC", "Hiragino Sans GB", system-ui, -apple-system, sans-serif'
   },
   {
     key: 'square',
-    label: '方体',
+    get label() { return t('reader.font.square') },
     stack: '"PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif'
   },
   {
     key: 'song',
-    label: '宋体',
+    get label() { return t('reader.font.song') },
     stack: '"Songti SC", "Noto Serif CJK SC", "Source Han Serif SC", "SimSun", serif'
   },
   {
     key: 'kai',
-    label: '楷体',
+    get label() { return t('reader.font.kai') },
     stack: '"Kaiti SC", "STKaiti", "KaiTi", "KaiTi_GB2312", serif'
   },
   {
     key: 'round',
-    label: '圆体',
+    get label() { return t('reader.font.round') },
     stack: '"Yuanti SC", "Hiragino Maru Gothic ProN", "Quicksand", "PingFang SC", sans-serif'
   }
 ]
@@ -115,9 +116,9 @@ export const NOVEL_LINE_SPACING_OPTIONS: ReadonlyArray<{
   label: string
   ratio: number
 }> = [
-  { key: 'tight', label: '紧凑', ratio: 1.62 },
-  { key: 'normal', label: '标准', ratio: 1.9 },
-  { key: 'loose', label: '宽松', ratio: 2.12 }
+  { key: 'tight', get label() { return t('reader.spacing.tight') }, ratio: 1.62 },
+  { key: 'normal', get label() { return t('common.standard') }, ratio: 1.9 },
+  { key: 'loose', get label() { return t('reader.spacing.loose') }, ratio: 2.12 }
 ]
 
 export type NovelPageMargin = 'narrow' | 'normal' | 'wide'
@@ -133,9 +134,9 @@ export const NOVEL_PAGE_MARGIN_OPTIONS: ReadonlyArray<{
   pad: number
   scrollMax: number
 }> = [
-  { key: 'narrow', label: '窄', pad: 16, scrollMax: 664 },
-  { key: 'normal', label: '标准', pad: 24, scrollMax: 680 },
-  { key: 'wide', label: '宽', pad: 40, scrollMax: 712 }
+  { key: 'narrow', get label() { return t('reader.margin.narrow') }, pad: 16, scrollMax: 664 },
+  { key: 'normal', get label() { return t('common.standard') }, pad: 24, scrollMax: 680 },
+  { key: 'wide', get label() { return t('reader.margin.wide') }, pad: 40, scrollMax: 712 }
 ]
 
 export type NovelSpread = 'single' | 'double'

@@ -1,6 +1,7 @@
 import { BlurFade } from './magic/BlurFade'
 import { ShimmerButton } from './magic/ShimmerButton'
 import { PlusIcon } from './icons'
+import { t } from '@/lib/i18n'
 
 interface EmptyStateProps {
   onMount(): void
@@ -67,23 +68,21 @@ export function EmptyState({ onMount, mounting }: EmptyStateProps): JSX.Element 
         <ShelfIllustration />
       </BlurFade>
       <BlurFade delay={0.08} y={10}>
-        <h2 className="mt-2 text-[22px] font-semibold tracking-tight text-ink-900">书架还是空的</h2>
+        <h2 className="mt-2 text-[22px] font-semibold tracking-tight text-ink-900">{t('shelf.empty.title')}</h2>
       </BlurFade>
       <BlurFade delay={0.14} y={10}>
         <p className="mt-2 max-w-[300px] text-center text-[13px] leading-relaxed text-ink-500">
-          挂载一个本地目录，棱光会扫描漫画压缩包、图片文件夹与 PDF，
-          <br />
-          自动分好类再交给你确认。
-        </p>
+          {t('shelf.empty.lead-mount')}<br />
+          {t('shelf.empty.lead-confirm')}</p>
       </BlurFade>
       <BlurFade delay={0.2} y={10}>
         <ShimmerButton className="mt-6" onClick={onMount} disabled={mounting}>
           <PlusIcon size={15} />
-          {mounting ? '正在挂载…' : '挂载本地目录'}
+          {mounting ? t('shelf.empty.mounting') : t('shelf.empty.mount-local')}
         </ShimmerButton>
       </BlurFade>
       <BlurFade delay={0.26}>
-        <p className="mt-3 text-[11px] text-ink-300">支持 ZIP / CBZ / PDF / 图片文件夹 · 只读挂载</p>
+        <p className="mt-3 text-[11px] text-ink-300">{t('shelf.empty.supported')}</p>
       </BlurFade>
     </div>
   )

@@ -55,6 +55,7 @@ import {
 } from './shared/preferences'
 import type { ReaderHandle } from './shared/types'
 import { useElementWidth, readableError } from './shared/hooks'
+import { t } from '@/lib/i18n'
 
 /*
  * ── 缩放为什么用「整数百分比」而不是「倍率」 ──────────────────────────
@@ -91,9 +92,9 @@ const WHEEL_ZOOM_PERCENT_STEP = 10
 
 /** PDF 侧栏三个页签（顶栏分段按钮与侧栏共用一份定义） */
 const PDF_PANEL_OPTIONS: ReadonlyArray<{ key: PdfPanelTab; label: string; testId: string }> = [
-  { key: 'outline', label: '目录', testId: 'pdf-panel-toggle-outline' },
-  { key: 'grid', label: '缩略图', testId: 'pdf-panel-toggle-grid' },
-  { key: 'bookmarks', label: '书签', testId: 'pdf-panel-toggle-bookmarks' }
+  { key: 'outline', get label() { return t('reader.panel.toc') }, testId: 'pdf-panel-toggle-outline' },
+  { key: 'grid', get label() { return t('reader.panel.thumbnails') }, testId: 'pdf-panel-toggle-grid' },
+  { key: 'bookmarks', get label() { return t('reader.panel.bookmarks') }, testId: 'pdf-panel-toggle-bookmarks' }
 ]
 
 /** 拖动灵敏度：水平 4px = 1%，向右变大（REQ-10.2） */
@@ -142,18 +143,16 @@ function UnsupportedPanel({ onBack }: { onBack(): void }): JSX.Element {
         <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-paper-100 text-ink-500">
           <InfoIcon size={22} />
         </div>
-        <h2 className="mt-3 text-[16px] font-semibold text-ink-900">暂时读不了这本</h2>
+        <h2 className="mt-3 text-[16px] font-semibold text-ink-900">{t('reader.error.title')}</h2>
         <p className="mt-1.5 text-[12.5px] leading-relaxed text-ink-500">
-          当前格式还没有对应的渲染内核。可以在书架上右键改判，或者换一本漫画 / PDF 试试。
-        </p>
+          {t('reader.error.no-kernel')}</p>
         <button
           type="button"
           onClick={onBack}
           className="mt-4 inline-flex h-9 items-center gap-1.5 rounded-full bg-ink-900 px-4 text-[13px] font-medium text-white transition-colors hover:bg-ink-700"
         >
           <ChevronLeftIcon size={14} />
-          返回书架
-        </button>
+          {t('reader.back-to-shelf')}</button>
       </div>
     </div>
   )
@@ -642,12 +641,12 @@ function ReaderShell({
         (added) => {
           const label = pageLabelOf(pdfLabelsRef.current, pageIndex)
           const toast = useAppStore.getState().pushToast
-          if (added === true) toast(`已加书签：第 ${label} 页`, 'success')
-          else if (added === false) toast(`已移除第 ${label} 页的书签`, 'info')
-          else toast(`书签已满（每本最多 ${BOOKMARKS_PER_BOOK_MAX} 个）`, 'error')
+          if (added === true) toast(t('reader.bookmark.added', { label: label }), 'success')
+          else if (added === false) toast(t('reader.bookmark.removed', { label: label }), 'info')
+          else toast(t('reader.bookmark.full', { BOOKMARKS_PER_BOOK_MAX: BOOKMARKS_PER_BOOK_MAX }), 'error')
         },
         (error: unknown) => {
-          useAppStore.getState().pushToast(readableError(error, '书签保存失败'), 'error')
+          useAppStore.getState().pushToast(readableError(error, t('reader.bookmark.save-failed')), 'error')
         }
       )
       bumpChrome()
@@ -1105,8 +1104,7 @@ function ReaderShell({
           className="flex h-9 items-center gap-1.5 rounded-full border border-white/15 bg-white/10 pl-2.5 pr-3.5 text-[12.5px] font-medium text-white/85 backdrop-blur-xl transition-colors hover:bg-white/20 hover:text-white"
         >
           <ChevronLeftIcon size={14} />
-          书架
-        </button>
+          {t('shelf.title')}</button>
         {/* 收藏星标紧贴返回键：读到一半想收起来，不必退回书架右键 */}
         <FavoriteButton bookId={book.id} tone="light" testId="reader-favorite" />
         <div className="min-w-0 flex-1 text-center">
@@ -1123,7 +1121,7 @@ function ReaderShell({
           <>
             <div
               role="tablist"
-              aria-label="PDF 导航"
+              aria-label={t('pdf.nav')}
               data-testid="pdf-panel-toggle"
               data-active={pdfPanel ?? ''}
               className="flex h-9 shrink-0 items-center gap-0.5 rounded-full border border-white/10 bg-white/10 p-1 backdrop-blur-xl"
@@ -1168,8 +1166,8 @@ function ReaderShell({
             <button
               type="button"
               aria-pressed={pageBookmarks.has(pageIndex)}
-              aria-label={pageBookmarks.has(pageIndex) ? '移除当前页书签' : '为当前页加书签'}
-              title={pageBookmarks.has(pageIndex) ? '移除当前页书签（B）' : '为当前页加书签（B）'}
+              aria-label={pageBookmarks.has(pageIndex) ? t('reader.bookmark.remove-current') : t('reader.bookmark.add-current')}
+              title={pageBookmarks.has(pageIndex) ? t('reader.bookmark.remove-current-hint') : t('reader.bookmark.add-current-hint')}
               data-testid="reader-bookmark-current"
               data-bookmarked={pageBookmarks.has(pageIndex) ? 'true' : 'false'}
               onClick={() => toggleBookmarkAt(pageIndex)}
@@ -1192,15 +1190,15 @@ function ReaderShell({
         {open.kind === 'comic' ? (
           <div
             role="radiogroup"
-            aria-label="漫画阅读方向"
+            aria-label={t('reader.comic.direction')}
             data-testid="comic-direction-inline"
             className="flex h-9 shrink-0 items-center gap-1 rounded-full border border-white/10 bg-white/10 p-1 backdrop-blur-xl"
           >
             {(
               [
-                { key: 'ttb', label: '上下滚动', hint: '上下滚动（纵向无缝滚动，默认）' },
-                { key: 'ltr', label: '从左向右', hint: '整页横向翻动：← 上一页、→ 下一页' },
-                { key: 'rtl', label: '从右向左', hint: '日式翻法：→ 上一页、← 下一页' }
+                { key: 'ttb', label: t('reader.comic.direction-ttb'), hint: t('reader.comic.direction-ttb-hint') },
+                { key: 'ltr', label: t('reader.comic.direction-ltr'), hint: t('reader.comic.direction-ltr-hint') },
+                { key: 'rtl', label: t('reader.comic.direction-rtl'), hint: t('reader.comic.direction-rtl-hint') }
               ] as const
             ).map((option) => (
               <button
@@ -1233,15 +1231,15 @@ function ReaderShell({
         {open.kind === 'comic' && semantics.horizontal ? (
           <div
             role="radiogroup"
-            aria-label="单页或双页"
+            aria-label={t('reader.comic.spread')}
             data-testid="comic-page-mode"
             data-page-mode={comicSpread}
             className="flex h-9 shrink-0 items-center gap-0.5 rounded-full border border-white/10 bg-white/10 p-1 backdrop-blur-xl"
           >
             {(
               [
-                { key: 'single', label: '单页' },
-                { key: 'double', label: '双页' }
+                { key: 'single', label: t('reader.comic.single') },
+                { key: 'double', label: t('reader.comic.double') }
               ] as const
             ).map((option) => (
               <button
@@ -1273,10 +1271,10 @@ function ReaderShell({
             data-narrow={doubleActive ? 'false' : 'true'}
             className="flex h-9 shrink-0 items-center gap-2 rounded-full border border-white/10 bg-white/10 px-3 backdrop-blur-xl"
           >
-            <span className="whitespace-nowrap text-[10.5px] text-white/55">中缝</span>
+            <span className="whitespace-nowrap text-[10.5px] text-white/55">{t('reader.comic.gutter')}</span>
             <input
               type="range"
-              aria-label="双页中缝间距"
+              aria-label={t('reader.comic.gutter-aria')}
               min={-40}
               max={40}
               step={1}
@@ -1298,8 +1296,7 @@ function ReaderShell({
             data-testid="comic-spread-narrow-hint"
             className="shrink-0 whitespace-nowrap text-[10.5px] text-white/45"
           >
-            窗口过窄，暂按单页
-          </span>
+            {t('reader.comic.narrow-single')}</span>
         ) : null}
         {open.kind === 'comic' && semantics.horizontal && comicSpread === 'double' ? (
           <button
@@ -1320,8 +1317,7 @@ function ReaderShell({
                 : 'border-white/10 bg-white/10 text-white/60 hover:text-white'
             )}
           >
-            首页单排
-          </button>
+            {t('reader.comic.first-single')}</button>
         ) : null}
         {open.kind === 'comic' && !semantics.horizontal && open.format !== 'pdf' ? (
           <div
@@ -1329,10 +1325,10 @@ function ReaderShell({
             data-gap={comicPageGap}
             className="flex h-9 shrink-0 items-center gap-2 rounded-full border border-white/10 bg-white/10 px-3 backdrop-blur-xl"
           >
-            <span className="whitespace-nowrap text-[10.5px] text-white/55">页间距</span>
+            <span className="whitespace-nowrap text-[10.5px] text-white/55">{t('reader.comic.gap')}</span>
             <input
               type="range"
-              aria-label="上下滚动页间距"
+              aria-label={t('reader.comic.gap-aria')}
               min={-40}
               max={40}
               step={1}
@@ -1356,7 +1352,7 @@ function ReaderShell({
         {open.kind === 'comic' && !semantics.horizontal && open.format !== 'pdf' ? (
           <div
             role="radiogroup"
-            aria-label="纵向阅读宽度"
+            aria-label={t('reader.comic.width')}
             data-testid="comic-width-mode"
             data-width-mode={comicWidthMode}
             className="flex h-9 shrink-0 items-center gap-0.5 rounded-full border border-white/10 bg-white/10 p-1 backdrop-blur-xl"
@@ -1426,15 +1422,14 @@ function ReaderShell({
             )}
           >
             <GearIcon size={12} />
-            阅读设置
-          </button>
+            {t('reader.settings')}</button>
         ) : null}
         {/* 全屏（快捷键 F；Esc 逐层退出）—— 所有阅读类型通用 */}
         <button
           type="button"
           aria-pressed={fullScreen}
-          aria-label={fullScreen ? '退出全屏' : '全屏'}
-          title={fullScreen ? '退出全屏（Esc）' : '全屏（F）'}
+          aria-label={fullScreen ? t('reader.fullscreen.exit') : t('reader.fullscreen.enter')}
+          title={fullScreen ? t('reader.fullscreen.exit-hint') : t('reader.fullscreen.enter-hint')}
           data-testid="reader-fullscreen-toggle"
           data-fullscreen={fullScreen ? 'true' : 'false'}
           onClick={toggleFullScreen}
@@ -1484,7 +1479,7 @@ function ReaderShell({
         <div className="mx-auto flex h-[52px] w-full max-w-[1180px] items-center gap-3 rounded-2xl border border-white/10 bg-black/45 px-3 shadow-[0_10px_34px_rgba(0,0,0,0.38)] backdrop-blur-2xl">
           <div
             className="flex shrink-0 flex-col items-center justify-center leading-none"
-            title={`第 ${pageIndex + 1} 页 / 共 ${pageCount} 页`}
+            title={t('reader.page-progress', { pageIndex: pageIndex + 1, pageCount: pageCount })}
           >
             <span className="text-[13px] font-semibold tabular-nums text-white/90">
               {pageIndex + 1}
@@ -1498,7 +1493,7 @@ function ReaderShell({
           <div
             ref={barRef}
             role="slider"
-            aria-label="阅读进度"
+            aria-label={t('reader.progress')}
             aria-valuemin={1}
             aria-valuemax={pageCount}
             aria-valuenow={pageIndex + 1}
@@ -1559,13 +1554,13 @@ function ReaderShell({
             role="slider"
             data-testid="zoom-slider"
             data-zoom={zoomPercent}
-            aria-label="缩放"
+            aria-label={t('reader.zoom')}
             aria-valuemin={ZOOM_MIN_PERCENT}
             aria-valuemax={ZOOM_MAX_PERCENT}
             aria-valuenow={zoomPercent}
             aria-valuetext={`${zoomPercent}%`}
             tabIndex={0}
-            title="单击输入百分比 · 双击恢复 100% · 滚轮 / ← → 微调"
+            title={t('reader.zoom.hint')}
             onKeyDown={(event) => {
               if (event.key === 'ArrowLeft' || event.key === 'ArrowDown') {
                 event.preventDefault()
@@ -1601,7 +1596,7 @@ function ReaderShell({
             <button
               type="button"
               data-testid="reader-zoom-decrease"
-              aria-label="缩小"
+              aria-label={t('reader.zoom.out')}
               onClick={() => {
                 applyZoomPercent(zoomPercentRef.current - ZOOM_BUTTON_STEP)
                 persistZoomNow()
@@ -1619,7 +1614,7 @@ function ReaderShell({
                 data-testid="zoom-input"
                 type="text"
                 inputMode="numeric"
-                aria-label="缩放百分比"
+                aria-label={t('reader.zoom.percent')}
                 value={zoomDraft}
                 onChange={(event) => setZoomDraft(event.target.value)}
                 onBlur={commitZoomDraft}
@@ -1667,7 +1662,7 @@ function ReaderShell({
             <button
               type="button"
               data-testid="reader-zoom-increase"
-              aria-label="放大"
+              aria-label={t('reader.zoom.in')}
               onClick={() => {
                 applyZoomPercent(zoomPercentRef.current + ZOOM_BUTTON_STEP)
                 persistZoomNow()
@@ -1692,12 +1687,12 @@ function ReaderShell({
       >
         <p className="rounded-full bg-black/40 px-3 py-1 text-[10.5px] leading-none text-white/50 backdrop-blur-sm">
           {open.format === 'pdf'
-            ? '上下滚动 · 点击中间显示或隐藏工具条 · B 加 / 移书签 · Esc 返回'
+            ? t('reader.hint.ttb')
             : semantics.reversed
-            ? '点击左 / 右两侧翻页（从右向左） · 点击中间显示或隐藏工具条 · Esc 返回'
+            ? t('reader.hint.rtl')
             : semantics.horizontal
-              ? '点击左侧 / 右侧翻页（从左向右） · 点击中间显示或隐藏工具条 · Esc 返回'
-              : '上下滚动 · 点击中间显示或隐藏工具条 · Esc 返回'}
+              ? t('reader.hint.ltr')
+              : t('reader.hint.ttb-short')}
         </p>
       </div>
 

@@ -9,6 +9,7 @@ import type { ReaderCommonProps, ReaderHandle } from './shared/types'
 import type { OutlineNode, PageBookmark } from '@reader/core'
 import { resolvePdfLabels, resolvePdfOutline } from './pdf/pdfOutline'
 import { PdfSidePanelHost, type PdfPanelTab } from './pdf/PdfSidePanel'
+import { t } from '@/lib/i18n'
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = workerUrl
 
@@ -61,7 +62,7 @@ function PdfPage({
       canvas.width = Math.floor(viewport.width)
       canvas.height = Math.floor(viewport.height)
       const context = canvas.getContext('2d')
-      if (!context) throw new Error('无法创建画布上下文')
+      if (!context) throw new Error(t('pdf.no-canvas'))
       context.clearRect(0, 0, canvas.width, canvas.height)
 
       const renderTask = page.render({ canvasContext: context, viewport })
@@ -73,7 +74,7 @@ function PdfPage({
 
     void render().catch((error: unknown) => {
       if (cancelled) return
-      setMessage(readableError(error, '页面渲染失败'))
+      setMessage(readableError(error, t('pdf.render-failed')))
       setStatus('error')
     })
 
@@ -95,7 +96,7 @@ function PdfPage({
       <div className="relative h-full" style={{ width: Math.round(width * zoom) }}>
         {status === 'error' ? (
           <div className="flex h-full w-full items-center justify-center rounded-md bg-white/[0.05] px-6 text-center text-[12px] text-white/50">
-            {message || '页面渲染失败'}
+            {message || t('pdf.render-failed')}
           </div>
         ) : null}
         <canvas
@@ -185,7 +186,7 @@ export const PdfReader = forwardRef<ReaderHandle, PdfReaderProps>(function PdfRe
           setOutlineLoading(false)
         })()
       } catch (cause) {
-        if (!cancelled) setError(readableError(cause, 'PDF 打开失败'))
+        if (!cancelled) setError(readableError(cause, t('pdf.open-failed')))
       }
     }
 
@@ -321,13 +322,13 @@ export const PdfReader = forwardRef<ReaderHandle, PdfReaderProps>(function PdfRe
       >
         {error ? (
           <div className="flex h-full flex-col items-center justify-center gap-2 px-8 text-center">
-            <p className="text-[13px] text-white/70">PDF 打开失败</p>
+            <p className="text-[13px] text-white/70">{t('pdf.open-failed')}</p>
             <p className="max-w-[420px] text-[11px] leading-relaxed text-white/35">{error}</p>
           </div>
         ) : !doc ? (
           <div className="flex h-full flex-col items-center justify-center gap-3">
             <span className="h-6 w-6 animate-spin rounded-full border-2 border-white/20 border-t-white/70" />
-            <p className="text-[12px] text-white/40">正在解析 PDF…</p>
+            <p className="text-[12px] text-white/40">{t('pdf.parsing')}</p>
           </div>
         ) : (
           <div className="relative w-full" style={{ height: layout.totalSize }}>

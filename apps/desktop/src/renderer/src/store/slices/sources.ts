@@ -10,6 +10,7 @@ import type { RemoteMountConfig, RemoteProbeResult, SourceRecord } from '@reader
 import type { AppState } from '../appStore'
 import { errorText } from '../types'
 import { hasActiveScan } from './scan'
+import { t } from '../../../../shared/i18n'
 
 export interface SourcesSlice {
   sources: SourceRecord[]
@@ -41,11 +42,11 @@ export const createSourcesSlice: StateCreator<AppState, [], [], SourcesSlice> = 
         ? get().sources.map((item) => (item.id === source.id ? source : item))
         : [...get().sources, source]
       set({ sources, currentSourceId: source.id, view: 'shelf' })
-      get().pushToast(`已挂载「${source.label}」，开始扫描`, 'success')
+      get().pushToast(t('sources.toast.mounted', { label: source.label }), 'success')
       // 扫描在后台跑：挂载对话框/书架的响应不能被整库扫描拖住
       void get().scanSource(source.id)
     } catch (error) {
-      get().pushToast(errorText(error, '挂载目录失败'), 'error')
+      get().pushToast(errorText(error, t('sources.toast.mount-failed')), 'error')
     }
   },
 
@@ -57,13 +58,13 @@ export const createSourcesSlice: StateCreator<AppState, [], [], SourcesSlice> = 
         ? get().sources.map((item) => (item.id === source.id ? source : item))
         : [...get().sources, source]
       set({ sources, currentSourceId: source.id, view: 'shelf' })
-      get().pushToast(`已连接「${source.label}」，后台开始扫描`, 'success')
+      get().pushToast(t('sources.toast.connected', { label: source.label }), 'success')
       // ★ 这里绝不能 await 扫描：100GB 的共享要扫几十分钟，
       //   await 会把对话框一直卡在「连接中」，用户以为挂载失败。
       //   进度走 scanProgress 事件，在挂载源列表里看，可暂停。
       void get().scanSource(source.id)
     } catch (error) {
-      get().pushToast(errorText(error, '连接远程目录失败'), 'error')
+      get().pushToast(errorText(error, t('sources.toast.connect-failed')), 'error')
       // 对话框要靠这个 error 留在原地显示原因；不能吞掉。
       throw error
     }
@@ -83,7 +84,7 @@ export const createSourcesSlice: StateCreator<AppState, [], [], SourcesSlice> = 
     set({
       sources: get().sources.map((item) => (item.id === source.id ? source : item)),
     })
-    get().pushToast(`已更新「${source.label}」，正在重新扫描`, 'success')
+    get().pushToast(t('sources.toast.updated', { label: source.label }), 'success')
     // 主进程已自动开始重扫，这里不再触发第二轮；进度靠 onScanProgress
     return source
   },
@@ -106,9 +107,9 @@ export const createSourcesSlice: StateCreator<AppState, [], [], SourcesSlice> = 
         currentSourceId:
           current === sourceId || current === null ? (sources[0]?.id ?? null) : current
       })
-      get().pushToast('已移除该源，本地文件未被删除', 'info')
+      get().pushToast(t('sources.toast.removed'), 'info')
     } catch (error) {
-      get().pushToast(errorText(error, '移除源失败'), 'error')
+      get().pushToast(errorText(error, t('sources.toast.remove-failed')), 'error')
     }
   }
 })

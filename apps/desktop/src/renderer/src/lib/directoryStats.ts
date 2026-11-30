@@ -22,6 +22,7 @@
  */
 
 import type { BookItem } from '@reader/core'
+import { t } from '../../../shared/i18n'
 
 /** 目录口径的一条统计：书数 + 总字节 */
 export interface DirectoryStat {
@@ -186,7 +187,7 @@ export function firstLevelEntries(
   if (rootStat.count > 0) {
     entries.push({
       path: '',
-      name: '根目录直接放着的书',
+      name: t('shelf.group.root-books'),
       count: rootStat.count,
       bytes: rootStat.bytes
     })

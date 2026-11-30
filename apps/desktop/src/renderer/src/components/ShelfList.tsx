@@ -19,6 +19,7 @@
 import type { BookItem } from '@reader/core'
 import { cn } from '@/lib/cn'
 import { coverGradient, coverInitial, formatBytes } from '@/lib/format'
+import { t } from '@/lib/i18n'
 
 interface ShelfListRowProps {
   book: BookItem
@@ -41,7 +42,7 @@ const EMPTY = '—'
  * @returns 形如 `128 页 · 4.7 GB · 某某 著`
  */
 function metaLineOf(book: BookItem): string {
-  const pages = book.pageCount === null ? EMPTY : `${book.pageCount} 页`
+  const pages = book.pageCount === null ? EMPTY : t('common.pages', { count: book.pageCount })
   const size = formatBytes(book.sizeBytes)
   const author = book.author ?? EMPTY
   return `${pages} · ${size} · ${author}`
@@ -61,7 +62,7 @@ export function ShelfListRow({
   onMenu
 }: ShelfListRowProps): JSX.Element {
   const gradient = coverGradient(book.title)
-  const pages = book.pageCount === null ? EMPTY : `${book.pageCount} 页`
+  const pages = book.pageCount === null ? EMPTY : t('common.pages', { count: book.pageCount })
   const size = formatBytes(book.sizeBytes)
   const author = book.author ?? EMPTY
 
@@ -83,10 +84,10 @@ export function ShelfListRow({
       title={compact ? `${book.title} · ${metaLineOf(book)}` : undefined}
       aria-label={
         selectMode
-          ? `${selected ? '取消选择' : '选择'} ${book.title}`
+          ? `${selected ? t('shelf.select.deselect') : t('shelf.select.select')} ${book.title}`
           : book.kind === 'unsupported'
-            ? `无法识别 ${book.title}`
-            : `打开 ${book.title}`
+            ? t('shelf.card.unrecognized-title', { title: book.title })
+            : t('shelf.card.open-title', { title: book.title })
       }
       onClick={() => onOpen(book)}
       onKeyDown={(event) => {

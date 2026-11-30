@@ -24,6 +24,7 @@ import {
   RefreshIcon,
   SparkIcon
 } from '@/components/icons'
+import { t } from '@/lib/i18n'
 
 /** `order` 缺省时排到最后（声明顺序在它之前）。 */
 const ORDER_LAST = Number.MAX_SAFE_INTEGER
@@ -62,28 +63,28 @@ function pickText(
  * 权限说明是给用户做信任决策用的，不能由被审计方撰写。
  */
 const PERMISSION_LABELS: Record<PluginPermission, string> = {
-  'library.read': '读取书架与书籍信息',
-  'library.write': '修改书架：改判、标签、阅读进度',
-  'hash.read': '计算文件哈希，用于识别同一本书',
-  'fs.read:self': '读取插件自己的目录',
-  'fs.write:self': '写入插件自己的目录',
-  'image.decode': '解码图片数据',
-  'image.encode': '编码图片数据（例如生成增强后的图）',
-  'net.fetch': '发起网络请求',
-  'worker.spawn': '启动后台线程'
+  get ['library.read']() { return t('plugins.permission.library-read') },
+  get ['library.write']() { return t('plugins.permission.library-write') },
+  get ['hash.read']() { return t('plugins.permission.hash') },
+  get ['fs.read:self']() { return t('plugins.permission.fs-read') },
+  get ['fs.write:self']() { return t('plugins.permission.fs-write') },
+  get ['image.decode']() { return t('plugins.permission.image-decode') },
+  get ['image.encode']() { return t('plugins.permission.image-encode') },
+  get ['net.fetch']() { return t('plugins.permission.net') },
+  get ['worker.spawn']() { return t('plugins.permission.worker') }
 }
 
 /** 状态徽标的三态配色。红/绿只表示「能不能用」，不表示操作结果。 */
 const STATUS_META: Record<PluginStatus, { label: string; className: string }> = {
-  active: { label: '已启用', className: 'bg-green-soft text-green-deep' },
-  disabled: { label: '已停用', className: 'bg-paper-100 text-ink-500' },
-  failed: { label: '加载失败', className: 'bg-rose-soft text-rose-deep' }
+  active: { get label() { return t('common.enabled') }, className: 'bg-green-soft text-green-deep' },
+  disabled: { get label() { return t('common.disabled') }, className: 'bg-paper-100 text-ink-500' },
+  failed: { get label() { return t('plugins.status.failed') }, className: 'bg-rose-soft text-rose-deep' }
 }
 
 /** 权限状态文案：已授权 / 待确认 / 已拒绝（待确认 ≠ 已拒绝，见 PluginPermissionState）。 */
 function permissionStateLabel(state: PluginPermissionState): string {
-  if (state.granted) return '已授权'
-  return state.pending ? '待确认' : '已拒绝'
+  if (state.granted) return t('plugins.trust.granted')
+  return state.pending ? t('plugins.trust.pending') : t('plugins.trust.denied')
 }
 
 /** 设置项当前值的 DOM 串（`data-plugin-value`，GUI 冒烟靠它断言落盘值）。 */
@@ -139,7 +140,7 @@ function groupSettings(detail: PluginDetail): RenderGroup[] {
   if (leftovers.length > 0) {
     out.push({
       id: '_general',
-      title: { 'zh-Hans': '常规', en: 'General' },
+      title: { 'zh-Hans': t('plugins.permission.group-general'), en: 'General' },
       items: leftovers
     })
   }
@@ -450,7 +451,7 @@ export function PluginSettingsSection(): JSX.Element {
         previous !== null && !list.some((item) => item.id === previous) ? null : previous
       )
     } catch (error) {
-      setListError(readableError(error, '读取插件列表失败'))
+      setListError(readableError(error, t('plugins.toast.load-failed')))
       setItems(null)
     } finally {
       setLoading(false)
@@ -479,7 +480,7 @@ export function PluginSettingsSection(): JSX.Element {
         if (detail !== null) applyDetail(detail)
         return detail
       } catch (error) {
-        pushToast(readableError(error, '读取插件详情失败'), 'error')
+        pushToast(readableError(error, t('plugins.toast.detail-failed')), 'error')
         return null
       }
     },
@@ -505,7 +506,7 @@ export function PluginSettingsSection(): JSX.Element {
         // 增强镜像要跟着变：阅读器可能正开着，改了启用状态必须立刻生效
         await hydrateEnhance()
       } catch (error) {
-        pushToast(readableError(error, enabled ? '启用插件失败' : '停用插件失败'), 'error')
+        pushToast(readableError(error, enabled ? t('plugins.toast.enable-failed') : t('plugins.toast.disable-failed')), 'error')
       } finally {
         setBusyId(null)
         setTrustId(null)
@@ -526,7 +527,7 @@ export function PluginSettingsSection(): JSX.Element {
       if (next) {
         const detail = details[item.id] ?? (await loadDetail(item.id))
         if (detail === null) {
-          pushToast('读不到这个插件的详情，暂时无法启用', 'error')
+          pushToast(t('plugins.toast.detail-unavailable'), 'error')
           return
         }
         if (!detail.trustAcknowledged) {
@@ -547,7 +548,7 @@ export function PluginSettingsSection(): JSX.Element {
         const detail = await window.reader.plugins.acknowledgeTrust(id)
         if (detail !== null) applyDetail(detail)
       } catch (error) {
-        pushToast(readableError(error, '记录信任确认失败'), 'error')
+        pushToast(readableError(error, t('plugins.toast.trust-failed')), 'error')
         setBusyId(null)
         return
       }
@@ -566,7 +567,7 @@ export function PluginSettingsSection(): JSX.Element {
         // 插件栏里改的增强参数，阅读器那边必须能立刻看到
         await hydrateEnhance()
       } catch (error) {
-        pushToast(readableError(error, '保存插件设置失败'), 'error')
+        pushToast(readableError(error, t('plugins.toast.settings-save-failed')), 'error')
       } finally {
         setBusyId(null)
       }
@@ -586,7 +587,7 @@ export function PluginSettingsSection(): JSX.Element {
         if (detail !== null) applyDetail(detail)
         await hydrateEnhance()
       } catch (error) {
-        pushToast(readableError(error, decision === 'allow' ? '授权失败' : '撤销授权失败'), 'error')
+        pushToast(readableError(error, decision === 'allow' ? t('plugins.toast.authorize-failed') : t('plugins.toast.revoke-failed')), 'error')
       } finally {
         setBusyId(null)
       }
@@ -607,9 +608,9 @@ export function PluginSettingsSection(): JSX.Element {
         previous !== null && !list.some((item) => item.id === previous) ? null : previous
       )
       await hydrateEnhance()
-      pushToast('插件已重新加载', 'success')
+      pushToast(t('plugins.toast.reloaded'), 'success')
     } catch (error) {
-      setListError(readableError(error, '重新加载插件失败'))
+      setListError(readableError(error, t('plugins.toast.reload-failed')))
     } finally {
       setLoading(false)
     }
@@ -635,9 +636,9 @@ export function PluginSettingsSection(): JSX.Element {
         // 窗口弹出来本身就是反馈，再 toast 一次是噪音
         return
       }
-      pushToast(`没能自动打开文件管理器，请手动前往：${result.path}`, 'info')
+      pushToast(t('plugins.toast.open-dir-manual', { path: result.path }), 'info')
     } catch (error) {
-      pushToast(readableError(error, '打开插件目录失败'), 'error')
+      pushToast(readableError(error, t('plugins.toast.open-dir-failed')), 'error')
     }
   }, [pushToast])
 
@@ -652,7 +653,7 @@ export function PluginSettingsSection(): JSX.Element {
 
   /** 一组插件（漫画 / 小说）。空组保留标题 + 一行说明 —— 那是产品要求的「两栏」。 */
   const renderGroup = (type: PluginType, groupItems: PluginListItem[]): JSX.Element => {
-    const emptyText = type === 'comic' ? '还没有安装漫画插件' : '还没有安装小说插件'
+    const emptyText = type === 'comic' ? t('plugins.empty.comic') : t('plugins.empty.novel')
     return (
       <section
         data-testid="plugin-group"
@@ -661,9 +662,9 @@ export function PluginSettingsSection(): JSX.Element {
       >
         <div className="flex items-baseline justify-between px-1">
           <h2 className="text-[11px] font-semibold uppercase tracking-[0.12em] text-ink-300">
-            {type === 'comic' ? '漫画插件' : '小说插件'}
+            {type === 'comic' ? t('plugins.section.comic') : t('plugins.section.novel')}
           </h2>
-          <span className="text-[11px] text-ink-300">{groupItems.length} 个</span>
+          <span className="text-[11px] text-ink-300">{t('plugins.count', { count: groupItems.length })}</span>
         </div>
 
         {groupItems.length === 0 ? (
@@ -743,7 +744,7 @@ export function PluginSettingsSection(): JSX.Element {
                       type="button"
                       role="switch"
                       aria-checked={item.status === 'active'}
-                      aria-label={`${item.status === 'active' ? '停用' : '启用'}${name}`}
+                      aria-label={`${item.status === 'active' ? t('plugins.disable') : t('plugins.enable')}${name}`}
                       data-testid="plugin-enable"
                       data-plugin-id={item.id}
                       disabled={busy}
@@ -775,8 +776,7 @@ export function PluginSettingsSection(): JSX.Element {
                         <span className="mt-[2px] shrink-0">
                           <InfoIcon size={12} />
                         </span>
-                        本插件可以读写你的书库与插件目录；请只安装可信来源的插件。
-                      </p>
+                        {t('plugins.trust.desc')}</p>
                       <div className="mt-2 flex flex-wrap items-center gap-2">
                         <button
                           type="button"
@@ -784,24 +784,21 @@ export function PluginSettingsSection(): JSX.Element {
                           disabled={busy}
                           className="h-7 rounded-full bg-ink-900 px-3 text-[11.5px] font-medium text-paper-100 transition-opacity hover:opacity-90 disabled:opacity-40"
                         >
-                          本次允许
-                        </button>
+                          {t('plugins.trust.allow-once')}</button>
                         <button
                           type="button"
                           onClick={() => void handleTrust(item.id)}
                           disabled={busy}
                           className="h-7 rounded-full px-3 text-[11.5px] font-medium text-ink-500 transition-colors hover:bg-paper-100 hover:text-ink-900 disabled:opacity-40"
                         >
-                          不再提示并启用
-                        </button>
+                          {t('plugins.trust.allow-always')}</button>
                         <button
                           type="button"
                           onClick={() => setTrustId(null)}
                           disabled={busy}
                           className="h-7 rounded-full px-3 text-[11.5px] text-ink-300 transition-colors hover:text-ink-900 disabled:opacity-40"
                         >
-                          取消
-                        </button>
+                          {t('common.cancel')}</button>
                       </div>
                     </div>
                   ) : null}
@@ -813,7 +810,7 @@ export function PluginSettingsSection(): JSX.Element {
                       className="border-t border-ink-100/70 bg-surface/40 px-4 py-4"
                     >
                       {detail === null ? (
-                        <p className="text-[12px] text-ink-300">正在读取插件详情…</p>
+                        <p className="text-[12px] text-ink-300">{t('plugins.detail-loading')}</p>
                       ) : (
                         <PluginDetailBody
                           detail={detail}
@@ -839,7 +836,7 @@ export function PluginSettingsSection(): JSX.Element {
   return (
     <div data-testid="plugin-settings-section" className="flex flex-col gap-4">
       <div className="flex items-center justify-between gap-3">
-        <p className="text-[13.5px] font-semibold tracking-tight text-ink-900">已安装插件</p>
+        <p className="text-[13.5px] font-semibold tracking-tight text-ink-900">{t('plugins.installed-title')}</p>
         <div className="flex items-center gap-1">
           <button
             type="button"
@@ -848,28 +845,26 @@ export function PluginSettingsSection(): JSX.Element {
             className="flex h-7 items-center gap-1 rounded-full px-2.5 text-[11.5px] text-ink-500 transition-colors hover:bg-paper-100 hover:text-ink-900 disabled:opacity-40"
           >
             <RefreshIcon size={12} className={cn(loading && 'animate-spin')} />
-            重新加载
-          </button>
+            {t('plugins.reload')}</button>
           <button
             type="button"
             onClick={handleOpenDir}
             className="flex h-7 items-center gap-1 rounded-full px-2.5 text-[11.5px] text-ink-500 transition-colors hover:bg-paper-100 hover:text-ink-900"
           >
             <FolderIcon size={12} />
-            打开插件目录
-          </button>
+            {t('plugins.open-dir')}</button>
         </div>
       </div>
 
       {loading && items === null ? (
         <div className="flex items-center gap-2 rounded-xl2 border border-surface/70 bg-surface/70 px-4 py-5 shadow-card backdrop-blur-sm">
           <SparkIcon size={14} className="text-ink-300" />
-          <p className="text-[12.5px] text-ink-300">正在加载插件…</p>
+          <p className="text-[12.5px] text-ink-300">{t('plugins.loading')}</p>
         </div>
       ) : listError !== null ? (
         // 不白屏：说清哪一步失败，并给一个当场可点的重试
         <div className="rounded-xl2 border border-surface/70 bg-surface/70 px-4 py-5 shadow-card backdrop-blur-sm">
-          <p className="text-[12.5px] font-medium text-rose-deep">插件列表读不出来</p>
+          <p className="text-[12.5px] font-medium text-rose-deep">{t('plugins.list-failed')}</p>
           <p className="mt-1 break-words text-[11.5px] leading-relaxed text-ink-500">
             {listError}
           </p>
@@ -878,8 +873,7 @@ export function PluginSettingsSection(): JSX.Element {
             onClick={() => void fetchList()}
             className="mt-3 h-7 rounded-full bg-ink-900 px-3 text-[11.5px] font-medium text-paper-100 transition-opacity hover:opacity-90"
           >
-            重试
-          </button>
+            {t('common.retry')}</button>
         </div>
       ) : (
         // 两栏：用户要求的「漫画插件 / 小说插件」的产品形态，窄屏自动堆叠
@@ -915,7 +909,7 @@ function PluginDetailBody({
   return (
     <div className="space-y-4">
       {groups.length === 0 ? (
-        <p className="text-[12px] text-ink-300">这个插件没有可调的设置。</p>
+        <p className="text-[12px] text-ink-300">{t('plugins.no-settings')}</p>
       ) : (
         groups.map((group) => (
           <section key={group.id} className="space-y-2">
@@ -945,10 +939,9 @@ function PluginDetailBody({
 
       <section className="space-y-2">
         <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-ink-300">
-          权限
-        </p>
+          {t('plugins.permissions')}</p>
         {detail.permissions.length === 0 ? (
-          <p className="text-[12px] text-ink-300">这个插件没有申请任何权限。</p>
+          <p className="text-[12px] text-ink-300">{t('plugins.no-permissions')}</p>
         ) : (
           <div className="overflow-hidden rounded-xl border border-surface/70 bg-surface/70">
             {detail.permissions.map((permission, index) => (
@@ -987,8 +980,7 @@ function PluginDetailBody({
                     onClick={() => onGrant(permission.name, 'deny')}
                     className="h-6 shrink-0 rounded-full px-2 text-[11px] text-ink-500 transition-colors hover:bg-rose-soft hover:text-rose-deep disabled:opacity-40"
                   >
-                    撤销
-                  </button>
+                    {t('plugins.revoke')}</button>
                 ) : permission.pending ? (
                   <button
                     type="button"
@@ -996,8 +988,7 @@ function PluginDetailBody({
                     onClick={() => onGrant(permission.name, 'allow')}
                     className="h-6 shrink-0 rounded-full px-2 text-[11px] text-ink-500 transition-colors hover:bg-paper-100 hover:text-ink-900 disabled:opacity-40"
                   >
-                    允许
-                  </button>
+                    {t('plugins.allow')}</button>
                 ) : null}
               </div>
             ))}
@@ -1007,14 +998,13 @@ function PluginDetailBody({
 
       <section className="space-y-2">
         <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-ink-300">
-          最近日志
-        </p>
+          {t('plugins.recent-logs')}</p>
         <div
           data-testid="plugin-log"
           className="max-h-[180px] overflow-y-auto rounded-xl border border-surface/70 bg-surface/70 px-3.5 py-2.5"
         >
           {logs.length === 0 ? (
-            <p className="text-[11.5px] text-ink-300">暂无日志</p>
+            <p className="text-[11.5px] text-ink-300">{t('plugins.no-logs')}</p>
           ) : (
             <ul className="space-y-1">
               {logs.map((entry, index) => (

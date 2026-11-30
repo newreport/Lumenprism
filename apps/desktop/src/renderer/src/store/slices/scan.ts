@@ -12,6 +12,7 @@ import type { StoreApi } from 'zustand'
 import type { ScanProgress } from '@reader/core'
 import type { AppState } from '../appStore'
 import { errorText } from '../types'
+import { t } from '../../../../shared/i18n'
 
 export interface ScanSlice {
   scanning: boolean
@@ -98,7 +99,7 @@ export function ensureScanSubscription(set: Set, get: Get): void {
       void get().refreshBooks()
       scheduleScanClear(set)
     } else if (progress.phase === 'failed') {
-      get().pushToast('扫描中断，请检查源目录是否可读', 'error')
+      get().pushToast(t('scan.toast.interrupted'), 'error')
       scheduleScanClear(set)
     } else if (now - lastLiveRefreshAt >= SCAN_LIVE_REFRESH_MS && progress.scanned > 0) {
       /*
@@ -136,12 +137,12 @@ export const createScanSlice: StateCreator<AppState, [], [], ScanSlice> = (set, 
         get().pushToast(`${result.warnings[0]}`, 'info')
       } else {
         get().pushToast(
-          `扫描完成：漫画 ${result.comic} · 小说 ${result.novel} · 待确认 ${result.pending}`,
+          t('scan.toast.finished', { comic: result.comic, novel: result.novel, pending: result.pending }),
           'success'
         )
       }
     } catch (error) {
-      get().pushToast(errorText(error, '扫描失败'), 'error')
+      get().pushToast(errorText(error, t('scan.toast.failed')), 'error')
     } finally {
       set((state) => ({ scanning: hasActiveScan(state.scanBySource, state.pausedSources) }))
     }
@@ -160,9 +161,9 @@ export const createScanSlice: StateCreator<AppState, [], [], ScanSlice> = (set, 
       })
       // 暂停前最后一批可能刚落库：刷新一次，让用户马上能挑书看
       await get().refreshBooks()
-      get().pushToast('已暂停扫描，已识别书目可以直接阅读', 'info')
+      get().pushToast(t('scan.toast.paused'), 'info')
     } catch (error) {
-      get().pushToast(errorText(error, '暂停扫描失败'), 'error')
+      get().pushToast(errorText(error, t('scan.toast.pause-failed')), 'error')
     }
   },
 
@@ -176,9 +177,9 @@ export const createScanSlice: StateCreator<AppState, [], [], ScanSlice> = (set, 
           scanning: hasActiveScan(state.scanBySource, pausedSources)
         }
       })
-      get().pushToast('已继续扫描', 'success')
+      get().pushToast(t('scan.toast.resumed'), 'success')
     } catch (error) {
-      get().pushToast(errorText(error, '继续扫描失败'), 'error')
+      get().pushToast(errorText(error, t('scan.toast.resume-failed')), 'error')
     }
   },
 
@@ -188,9 +189,9 @@ export const createScanSlice: StateCreator<AppState, [], [], ScanSlice> = (set, 
       const results = await window.reader.library.rescanAll()
       await get().refreshBooks()
       const pending = results.reduce((sum, item) => sum + item.pending, 0)
-      get().pushToast(`全部源已重新扫描，待确认 ${pending} 本`, 'success')
+      get().pushToast(t('scan.toast.rescanned', { pending: pending }), 'success')
     } catch (error) {
-      get().pushToast(errorText(error, '重新扫描失败'), 'error')
+      get().pushToast(errorText(error, t('scan.toast.rescan-failed')), 'error')
     } finally {
       set((state) => ({ scanning: hasActiveScan(state.scanBySource, state.pausedSources) }))
     }

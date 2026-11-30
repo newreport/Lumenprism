@@ -8,6 +8,7 @@ import type { BookItem } from '@reader/core'
 import type { AppState } from '../appStore'
 import { errorText } from '../types'
 import type { ReadingSession, ViewMode } from '../types'
+import { t } from '../../../../shared/i18n'
 
 export interface SessionSlice {
   session: ReadingSession | null
@@ -100,13 +101,13 @@ export const createSessionSlice: StateCreator<AppState, [], [], SessionSlice> = 
       return true
     }
     if (book.kind !== 'comic' && book.format !== 'pdf') {
-      get().pushToast('这本书暂时没有对应的渲染内核，可改判为漫画或小说', 'error')
+      get().pushToast(t('reader.toast.no-kernel'), 'error')
       return false
     }
     // 改判过的条目格式仍是 unknown：主进程必然解析失败，这里就地提示，少一次报错日志
     if (book.format === 'unknown') {
       get().pushToast(
-        `「${book.title}」的内容无法解析，可能是损坏文件或并非漫画格式；可检查文件完整性后重新扫描`,
+        t('reader.toast.parse-failed', { title: book.title }),
         'error'
       )
       return false
@@ -114,13 +115,13 @@ export const createSessionSlice: StateCreator<AppState, [], [], SessionSlice> = 
     try {
       const open = await window.reader.pages.open(book.id)
       if (open.kind === 'unsupported') {
-        get().pushToast('这本书被判定为不支持的内容，可在书架上右键改判', 'error')
+        get().pushToast(t('reader.toast.unsupported'), 'error')
         return false
       }
       set({ session: { book, open, queue, queueIndex, landing }, view: 'reader' })
       return true
     } catch (error) {
-      get().pushToast(errorText(error, '打开失败'), 'error')
+      get().pushToast(errorText(error, t('reader.toast.open-failed')), 'error')
       return false
     }
   },

@@ -1,3 +1,4 @@
+import { t } from '../../../shared/i18n'
 /**
  * 渲染进程 → 运行日志的桥。
  *
@@ -51,7 +52,7 @@ export function installRuntimeLogBridge(): () => void {
     }
     sent += 1
     let text = args.map(render).join(' ')
-    if (text.length > MAX_CHARS) text = `${text.slice(0, MAX_CHARS)}…（已截断）`
+    if (text.length > MAX_CHARS) text = t('logs.truncated-suffix', { slice: text.slice(0, MAX_CHARS) })
     api.logs.write(level, `[renderer] ${text}`)
   }
 
@@ -67,10 +68,10 @@ export function installRuntimeLogBridge(): () => void {
   }
 
   const onError = (event: ErrorEvent): void => {
-    send('error', [`未捕获异常：${event.message}（${event.filename}:${event.lineno}）`])
+    send('error', [t('logs.uncaught', { message: event.message, filename: event.filename, lineno: event.lineno })])
   }
   const onRejection = (event: PromiseRejectionEvent): void => {
-    send('error', [`未处理的 Promise 拒绝：${render(event.reason)}`])
+    send('error', [t('logs.unhandled-rejection', { reason: render(event.reason) })])
   }
   window.addEventListener('error', onError)
   window.addEventListener('unhandledrejection', onRejection)

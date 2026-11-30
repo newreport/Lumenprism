@@ -33,6 +33,7 @@ import {
   type NovelPageMargin,
   type NovelSpread
 } from '../shared/preferences'
+import { t } from '@/lib/i18n'
 
 /**
  * 小说阅读器的「外壳」三件套：顶栏、翻页浮条、设置面板。
@@ -46,9 +47,9 @@ import {
 const EASE = [0.22, 1, 0.36, 1] as const
 
 const THEME_OPTIONS: ReadonlyArray<{ key: NovelTheme; label: string }> = [
-  { key: 'light', label: '浅色' },
-  { key: 'sepia', label: '米黄' },
-  { key: 'dark', label: '深色' }
+  { key: 'light', get label() { return t('theme.light') } },
+  { key: 'sepia', get label() { return t('theme.sepia') } },
+  { key: 'dark', get label() { return t('theme.dark') } }
 ]
 
 export interface NovelTopBarProps {
@@ -91,8 +92,7 @@ export function NovelTopBar(props: NovelTopBarProps): JSX.Element {
         style={{ background: tokens.control, color: tokens.text }}
       >
         <ChevronLeftIcon size={14} />
-        书架
-      </button>
+        {t('shelf.title')}</button>
 
       <FavoriteButton
         bookId={bookId}
@@ -105,8 +105,8 @@ export function NovelTopBar(props: NovelTopBarProps): JSX.Element {
       <button
         type="button"
         data-testid="novel-toc-title"
-        aria-label="打开目录"
-        title="点击书名打开目录"
+        aria-label={t('novel.open-toc')}
+        title={t('novel.toc-title-hint')}
         onClick={onOpenToc}
         disabled={totalChapters === 0}
         className="min-w-0 flex-1 px-1 text-left transition-opacity hover:opacity-75 disabled:cursor-default disabled:hover:opacity-100"
@@ -118,11 +118,11 @@ export function NovelTopBar(props: NovelTopBarProps): JSX.Element {
         <p className="mt-0.5 truncate text-[10.5px] tabular-nums" style={{ color: tokens.sub }}>
           {totalChapters > 0
             ? flow === 'paged'
-              ? `第 ${pagedPage + 1} / ${pagedPages} 页 · 第 ${currentIndex + 1} / ${totalChapters} 章`
-              : `第 ${currentIndex + 1} / ${totalChapters} 章 · ${percent}%`
+              ? t('novel.progress-paged', { pagedPage: pagedPage + 1, pagedPages: pagedPages, currentIndex: currentIndex + 1, totalChapters: totalChapters })
+              : t('novel.progress-chapter', { currentIndex: currentIndex + 1, totalChapters: totalChapters, percent: percent })
             : opening
-              ? '正在打开…'
-              : '没有章节'}
+              ? t('novel.opening')
+              : t('novel.no-chapters')}
         </p>
       </button>
 
@@ -146,11 +146,11 @@ export function NovelTopBar(props: NovelTopBarProps): JSX.Element {
         className="flex h-8 shrink-0 items-center rounded-full p-0.5"
         style={{ background: tokens.control }}
         role="group"
-        aria-label="阅读方式"
+        aria-label={t('novel.reading-mode')}
       >
         {([
-          { key: 'scroll', label: '上下滚动' },
-          { key: 'paged', label: '左右翻页' }
+          { key: 'scroll', label: t('reader.comic.direction-ttb') },
+          { key: 'paged', label: t('novel.mode.paged') }
         ] as const).map((item) => (
           <button
             key={item.key}
@@ -158,7 +158,7 @@ export function NovelTopBar(props: NovelTopBarProps): JSX.Element {
             data-testid={`novel-flow-${item.key}`}
             aria-pressed={flow === item.key}
             disabled={flowLocked}
-            title={flowLocked ? '竖排只有按列翻页一种阅读方式，切回横排后可再选' : undefined}
+            title={flowLocked ? t('novel.vertical-mode-locked') : undefined}
             onClick={() => onApplyFlow(item.key)}
             className="h-7 rounded-full px-2.5 text-[11px] font-medium transition-colors disabled:cursor-not-allowed"
             data-locked={flowLocked ? 'true' : undefined}
@@ -175,7 +175,7 @@ export function NovelTopBar(props: NovelTopBarProps): JSX.Element {
 
       <button
         type="button"
-        aria-label="阅读设置"
+        aria-label={t('reader.settings')}
         aria-expanded={settingsOpen}
         data-testid="novel-settings-toggle"
         onClick={onToggleSettings}
@@ -223,7 +223,7 @@ export function NovelPagedBar(props: NovelPagedBarProps): JSX.Element {
       >
         <button
           type="button"
-          aria-label="上一页"
+          aria-label={t('reader.prev-page')}
           onClick={onPrev}
           className="flex h-9 w-9 items-center justify-center rounded-xl transition-colors hover:opacity-80"
           style={{ color: tokens.text }}
@@ -231,11 +231,10 @@ export function NovelPagedBar(props: NovelPagedBarProps): JSX.Element {
           <ChevronLeftIcon size={16} />
         </button>
         <span className="min-w-[92px] text-center text-[11px] tabular-nums" style={{ color: tokens.sub }}>
-          {page + 1} / {pages} 页 · 第 {chapterIndex + 1} 章
-        </span>
+          {t('novel.progress-page-chapter', { page: page + 1, pages: pages, chapterIndex: chapterIndex + 1 })}</span>
         <button
           type="button"
-          aria-label="下一页"
+          aria-label={t('reader.next-page')}
           onClick={onNext}
           className="flex h-9 w-9 items-center justify-center rounded-xl transition-colors hover:opacity-80"
           style={{ color: tokens.text }}
@@ -294,11 +293,9 @@ export function NovelTtsMenu(props: NovelTtsMenuProps): JSX.Element {
           className="flex h-9 w-full items-center rounded-lg px-2.5 text-left text-[12px] font-medium transition-colors hover:opacity-80"
           style={{ background: tokens.control }}
         >
-          从此处开始朗读
-        </button>
+          {t('novel.tts.start-here')}</button>
         <p className="px-2.5 pt-1.5 text-[10px]" style={{ color: tokens.sub }}>
-          第 {menu.chapterIndex + 1} 章 · 第 {menu.blockIndex + 1} 段
-        </p>
+          {t('novel.tts.position', { chapterIndex: menu.chapterIndex + 1, blockIndex: menu.blockIndex + 1 })}</p>
       </div>
     </>
   )
@@ -389,8 +386,7 @@ export function NovelSettingsPanel(props: NovelSettingsPanelProps): JSX.Element 
           >
             <div className="flex items-baseline justify-between">
               <p className="text-[10.5px] font-semibold uppercase tracking-[0.12em]" style={{ color: tokens.sub }}>
-                字号
-              </p>
+                {t('novel.font-size')}</p>
               <span
                 className="text-[10.5px] tabular-nums"
                 data-testid="novel-font-value"
@@ -409,7 +405,7 @@ export function NovelSettingsPanel(props: NovelSettingsPanelProps): JSX.Element 
                   <button
                     key={size}
                     type="button"
-                    aria-label={`字号 ${size}`}
+                    aria-label={t('novel.font-size-value', { count: size })}
                     aria-pressed={active}
                     title={`${size}px`}
                     onClick={() => onApplyFontSize(size)}
@@ -440,7 +436,7 @@ export function NovelSettingsPanel(props: NovelSettingsPanelProps): JSX.Element 
                 data-testid="novel-font-input"
                 type="text"
                 inputMode="numeric"
-                aria-label={`小说字号（${NOVEL_FONT_MIN}–${NOVEL_FONT_MAX}）`}
+                aria-label={t('novel.font-size-aria', { NOVEL_FONT_MIN: NOVEL_FONT_MIN, NOVEL_FONT_MAX: NOVEL_FONT_MAX })}
                 value={fontDraft ?? String(fontSize)}
                 onChange={(event) => onFontDraft(event.target.value)}
                 onBlur={onCommitFontDraft}
@@ -472,12 +468,11 @@ export function NovelSettingsPanel(props: NovelSettingsPanelProps): JSX.Element 
             </div>
 
             <p className="mt-4 text-[10.5px] font-semibold uppercase tracking-[0.12em]" style={{ color: tokens.sub }}>
-              字体
-            </p>
+              {t('novel.font')}</p>
             <div
               className="mt-2 grid grid-cols-5 gap-1"
               role="radiogroup"
-              aria-label="正文字体"
+              aria-label={t('novel.font.aria')}
               data-testid="novel-font-family"
               data-font-family={layout.fontFamily}
             >
@@ -508,17 +503,15 @@ export function NovelSettingsPanel(props: NovelSettingsPanelProps): JSX.Element 
 
             <div className="mt-3 flex items-center justify-between">
               <p className="text-[10.5px] font-semibold uppercase tracking-[0.12em]" style={{ color: tokens.sub }}>
-                行距
-              </p>
+                {t('novel.line-spacing')}</p>
               <p className="text-[10.5px] font-semibold uppercase tracking-[0.12em]" style={{ color: tokens.sub }}>
-                页边距
-              </p>
+                {t('novel.page-margin')}</p>
             </div>
             <div className="mt-2 flex items-center gap-1.5">
               <div
                 className="flex flex-1 items-center gap-1"
                 role="radiogroup"
-                aria-label="行距"
+                aria-label={t('novel.line-spacing')}
                 data-testid="novel-line-spacing"
                 data-line-spacing={layout.lineSpacing}
               >
@@ -548,7 +541,7 @@ export function NovelSettingsPanel(props: NovelSettingsPanelProps): JSX.Element 
               <div
                 className="flex flex-1 items-center gap-1"
                 role="radiogroup"
-                aria-label="页边距"
+                aria-label={t('novel.page-margin')}
                 data-testid="novel-page-margin"
                 data-page-margin={layout.pageMargin}
               >
@@ -578,23 +571,22 @@ export function NovelSettingsPanel(props: NovelSettingsPanelProps): JSX.Element 
 
             <div className="mt-3 flex items-center justify-between">
               <p className="text-[10.5px] font-semibold uppercase tracking-[0.12em]" style={{ color: tokens.sub }}>
-                分页
-              </p>
+                {t('novel.pagination')}</p>
               <span className="text-[10px]" style={{ color: tokens.sub }}>
-                {direction === 'vrtl' ? '竖排按列翻页，不分单双页' : doubleActive ? '双页已生效' : layout.spread === 'double' ? '窗口过窄，暂按单页' : '按窗口宽度'}
+                {direction === 'vrtl' ? t('novel.pagination.vertical-hint') : doubleActive ? t('novel.pagination.double') : layout.spread === 'double' ? t('reader.comic.narrow-single') : t('novel.pagination.fit')}
               </span>
             </div>
             <div
               className="mt-2 flex items-center gap-1.5"
               role="radiogroup"
-              aria-label="单页或双页"
+              aria-label={t('reader.comic.spread')}
               data-testid="novel-spread"
               data-spread={layout.spread}
               data-double-active={doubleActive ? 'true' : 'false'}
             >
               {([
-                { key: 'single', label: '单页' },
-                { key: 'double', label: '双页' }
+                { key: 'single', label: t('reader.comic.single') },
+                { key: 'double', label: t('reader.comic.double') }
               ] as const).map((option) => {
                 const active = layout.spread === option.key
                 return (
@@ -625,9 +617,8 @@ export function NovelSettingsPanel(props: NovelSettingsPanelProps): JSX.Element 
               名字取得一样会被误传参数，而且传错了两边都不报错（REQ-06.10）。
             */}
             <p className="mt-4 text-[10.5px] font-semibold uppercase tracking-[0.12em]" style={{ color: tokens.sub }}>
-              排版方向
-            </p>
-            <div className="mt-2 flex items-center gap-1.5" role="radiogroup" aria-label="排版方向" data-testid="novel-direction">
+              {t('novel.direction')}</p>
+            <div className="mt-2 flex items-center gap-1.5" role="radiogroup" aria-label={t('novel.direction')} data-testid="novel-direction">
               {NOVEL_DIRECTION_OPTIONS.map((option) => {
                 const active = direction === option.key
                 return (
@@ -656,9 +647,8 @@ export function NovelSettingsPanel(props: NovelSettingsPanelProps): JSX.Element 
 
             {/* 版式：用户要求「居中、垂直这些」都放进阅读菜单，而不是顶栏常驻 */}
             <p className="mt-4 text-[10.5px] font-semibold uppercase tracking-[0.12em]" style={{ color: tokens.sub }}>
-              版式
-            </p>
-            <div className="mt-2 flex items-center gap-1.5" role="radiogroup" aria-label="正文对齐" data-testid="novel-text-align">
+              {t('novel.layout')}</p>
+            <div className="mt-2 flex items-center gap-1.5" role="radiogroup" aria-label={t('novel.align')} data-testid="novel-text-align">
               {NOVEL_ALIGN_OPTIONS.map((option) => {
                 const active = textAlign === option.key
                 return (
@@ -682,7 +672,7 @@ export function NovelSettingsPanel(props: NovelSettingsPanelProps): JSX.Element 
                 )
               })}
             </div>
-            <div className="mt-1.5 flex items-center gap-1.5" role="radiogroup" aria-label="垂直位置" data-testid="novel-vertical-align">
+            <div className="mt-1.5 flex items-center gap-1.5" role="radiogroup" aria-label={t('novel.valign')} data-testid="novel-vertical-align">
               {NOVEL_VERTICAL_OPTIONS.map((option) => {
                 const active = verticalAlign === option.key
                 return (
@@ -708,8 +698,7 @@ export function NovelSettingsPanel(props: NovelSettingsPanelProps): JSX.Element 
             </div>
 
             <p className="mt-4 text-[10.5px] font-semibold uppercase tracking-[0.12em]" style={{ color: tokens.sub }}>
-              主题
-            </p>
+              {t('novel.theme')}</p>
             <div className="mt-2 flex items-center gap-2">
               {THEME_OPTIONS.map((option) => {
                 const optionTokens = NOVEL_TOKENS[option.key]
@@ -734,8 +723,7 @@ export function NovelSettingsPanel(props: NovelSettingsPanelProps): JSX.Element 
                         color: optionTokens.text
                       }}
                     >
-                      文
-                    </span>
+                      {t('novel.glyph-text')}</span>
                     {option.label}
                   </button>
                 )
@@ -744,19 +732,18 @@ export function NovelSettingsPanel(props: NovelSettingsPanelProps): JSX.Element 
 
             <div className="mt-4 border-t pt-3" style={{ borderColor: tokens.line }}>
               <p className="text-[10.5px] font-semibold uppercase tracking-[0.12em]" style={{ color: tokens.sub }}>
-                翻页动画
-              </p>
+                {t('reader.animation.title')}</p>
               <div
                 className="mt-2 flex items-center gap-1.5"
                 role="radiogroup"
-                aria-label="小说翻页动画"
+                aria-label={t('novel.animation-title')}
                 data-testid="page-turn-animation"
                 data-page-turn-animation={pageTurn}
               >
                 {PAGE_TURN_ANIMATIONS.map((key) => {
                   const active = pageTurn === key
                   const label =
-                    key === 'none' ? '无动画' : key === 'slide' ? '滑动' : key === 'simulate' ? '仿真' : '淡入'
+                    key === 'none' ? t('reader.animation.none') : key === 'slide' ? t('reader.animation.slide') : key === 'simulate' ? t('reader.animation.curl') : t('reader.animation.fade')
                   return (
                     <button
                       key={key}
@@ -792,8 +779,7 @@ export function NovelSettingsPanel(props: NovelSettingsPanelProps): JSX.Element 
               >
                 <div className="flex items-center justify-between">
                   <p className="text-[10.5px] font-semibold uppercase tracking-[0.12em]" style={{ color: tokens.sub }}>
-                    朗读
-                  </p>
+                    {t('novel.tts')}</p>
                   <span className="text-[10px]" style={{ color: tokens.sub }}>
                     {tts.engineLabel}
                   </span>
@@ -818,14 +804,13 @@ export function NovelSettingsPanel(props: NovelSettingsPanelProps): JSX.Element 
                     />
                   </button>
                   <p className="text-[11px]" style={{ color: tokens.text }}>
-                    {tts.speaking ? '正在朗读 · 点一下暂停' : '从本章开头朗读'}
+                    {tts.speaking ? t('novel.tts.pause') : t('novel.tts.from-chapter')}
                   </p>
                 </div>
 
                 <div className="mt-3 flex items-center justify-between">
                   <span className="text-[10.5px]" style={{ color: tokens.sub }}>
-                    语速 {tts.rate.toFixed(1)}×
-                  </span>
+                    {t('novel.tts.speed', { toFixed: tts.rate.toFixed(1) })}</span>
                   <button
                     type="button"
                     data-testid="novel-tts-highlight"
@@ -837,13 +822,12 @@ export function NovelSettingsPanel(props: NovelSettingsPanelProps): JSX.Element 
                       color: tts.highlight ? '#5b6cf9' : tokens.sub
                     }}
                   >
-                    逐字标记 {tts.highlight ? '开' : '关'}
-                  </button>
+                    {t('novel.tts.highlight', { highlight: tts.highlight ? t('common.on') : t('common.off') })}</button>
                 </div>
                 <input
                   type="range"
                   data-testid="novel-tts-rate"
-                  aria-label="朗读语速"
+                  aria-label={t('novel.tts.speed-aria')}
                   min={0.5}
                   max={2}
                   step={0.1}
@@ -854,11 +838,10 @@ export function NovelSettingsPanel(props: NovelSettingsPanelProps): JSX.Element 
                 />
 
                 <p className="mt-2 text-[10.5px]" style={{ color: tokens.sub }}>
-                  音色
-                </p>
+                  {t('novel.tts.voice')}</p>
                 <select
                   data-testid="novel-tts-voice"
-                  aria-label="朗读音色"
+                  aria-label={t('novel.tts.voice-aria')}
                   value={
                     tts.voices.some((voice) => voice.voiceURI === tts.voiceUri)
                       ? tts.voiceUri
@@ -875,9 +858,7 @@ export function NovelSettingsPanel(props: NovelSettingsPanelProps): JSX.Element 
                   ))}
                 </select>
                 <p className="mt-1.5 text-[10px] leading-relaxed" style={{ color: tokens.sub }}>
-                  高亮跟着当前读到的字走；读到当前屏末尾自动翻到下一页。
-                  当前只用系统离线语音，GPU/核显推理需要额外模型包，未启用前不会冒充 GPU。
-                </p>
+                  {t('novel.tts.desc')}</p>
               </div>
             ) : null}
           </motion.div>

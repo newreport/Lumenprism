@@ -17,6 +17,7 @@ import {
   CollectionIcon
 } from './icons'
 import { RemoteMountDialog } from './RemoteMountDialog'
+import { t } from '@/lib/i18n'
 
 function SourceIcon({ kind }: { kind: SourceRecord['kind'] }): JSX.Element {
   if (kind === 'smb') return <NetworkIcon size={15} />
@@ -71,8 +72,8 @@ export function SourceSidebar(): JSX.Element {
           type="button"
           onClick={() => setCollapsed(false)}
           disabled={narrow}
-          title={narrow ? '窗口太窄，侧栏保持收起' : '展开侧栏'}
-          aria-label="展开侧栏"
+          title={narrow ? t('sidebar.too-narrow') : t('sidebar.expand')}
+          aria-label={t('sidebar.expand')}
           className="lp-pressable flex h-9 w-9 items-center justify-center rounded-xl text-ink-500 transition-colors hover:bg-ink-900/[0.04] hover:text-ink-700 disabled:cursor-not-allowed disabled:opacity-40"
         >
           <ChevronRightIcon size={15} />
@@ -100,8 +101,8 @@ export function SourceSidebar(): JSX.Element {
           <button
             type="button"
             onClick={() => void mountLocal()}
-            title="挂载目录"
-            aria-label="挂载目录"
+            title={t('sidebar.mount-folder')}
+            aria-label={t('sidebar.mount-folder')}
             className="lp-pressable flex h-9 w-9 items-center justify-center rounded-xl border border-dashed border-ink-200 text-ink-400 transition-colors hover:border-accent/50 hover:text-accent"
           >
             <PlusIcon size={13} />
@@ -111,8 +112,8 @@ export function SourceSidebar(): JSX.Element {
         <button
           type="button"
           onClick={() => setView('settings')}
-          title="设置"
-          aria-label="设置"
+          title={t('common.settings')}
+          aria-label={t('common.settings')}
           className="lp-pressable flex h-9 w-9 items-center justify-center rounded-xl text-ink-500 transition-colors hover:bg-ink-900/[0.04] hover:text-ink-700"
         >
           <GearIcon size={15} />
@@ -125,8 +126,7 @@ export function SourceSidebar(): JSX.Element {
     <aside className="lp-frosted flex w-[232px] shrink-0 flex-col border-r border-ink-900/[0.06]">
       <div className="flex items-center justify-between px-4 pb-1 pt-5">
         <span className="text-[11px] font-semibold uppercase tracking-[0.1em] text-ink-400">
-          资料库
-        </span>
+          {t('sidebar.library')}</span>
         <div className="flex items-center gap-1">
           <span className="rounded-full bg-ink-900/[0.05] px-1.5 py-[1px] text-[10px] font-medium tabular-nums text-ink-500">
             {sources.length}
@@ -134,8 +134,8 @@ export function SourceSidebar(): JSX.Element {
           <button
             type="button"
             onClick={() => setCollapsed(true)}
-            title="收起侧栏"
-            aria-label="收起侧栏"
+            title={t('sidebar.collapse')}
+            aria-label={t('sidebar.collapse')}
             className="lp-pressable flex h-6 w-6 items-center justify-center rounded-lg text-ink-400 transition-colors hover:bg-ink-900/[0.04] hover:text-ink-700"
           >
             <ChevronLeftIcon size={13} />
@@ -179,7 +179,7 @@ export function SourceSidebar(): JSX.Element {
                         active ? 'text-accent/70' : 'text-ink-400'
                       )}
                     >
-                      {count > 0 ? `${count} 本` : '空目录'}
+                      {count > 0 ? t('common.books', { count: count }) : t('sidebar.empty-folder')}
                     </span>
                   </span>
                 </button>
@@ -195,13 +195,12 @@ export function SourceSidebar(): JSX.Element {
             className="lp-pressable flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-dashed border-ink-200 bg-surface/50 py-1.5 text-[12px] font-medium text-ink-500 transition-colors hover:border-accent/50 hover:text-accent"
           >
             <PlusIcon size={12} />
-            本地目录
-          </button>
+            {t('sidebar.local-folder')}</button>
           <button
             type="button"
             onClick={() => setRemoteOpen(true)}
-            title="挂载 SMB / FTP / WebDAV"
-            aria-label="挂载 SMB / FTP / WebDAV"
+            title={t('sidebar.mount-remote')}
+            aria-label={t('sidebar.mount-remote')}
             className="lp-pressable flex items-center justify-center rounded-lg border border-dashed border-ink-200 bg-surface/50 px-2.5 py-1.5 text-[12px] font-medium text-ink-500 transition-colors hover:border-accent/50 hover:text-accent"
           >
             <NetworkIcon size={12} />
@@ -222,7 +221,7 @@ export function SourceSidebar(): JSX.Element {
           <button
             type="button"
             onClick={() => setPanel(panel === 'tags' ? 'none' : 'tags')}
-            title="打开标签面板"
+            title={t('sidebar.open-tags')}
             aria-pressed={panel === 'tags'}
             className={cn(
               'lp-pressable flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left transition-colors',
@@ -232,14 +231,14 @@ export function SourceSidebar(): JSX.Element {
             )}
           >
             <TagIcon size={14} />
-            <span className="flex-1 text-[12px] font-medium">标签</span>
+            <span className="flex-1 text-[12px] font-medium">{t('common.tag')}</span>
             <span className="text-[10.5px] tabular-nums text-ink-400">{tags.length}</span>
           </button>
 
           <button
             type="button"
             onClick={() => setPanel(panel === 'collections' ? 'none' : 'collections')}
-            title="打开合集面板"
+            title={t('sidebar.open-collections')}
             aria-pressed={panel === 'collections'}
             className={cn(
               'lp-pressable flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left transition-colors',
@@ -249,16 +248,14 @@ export function SourceSidebar(): JSX.Element {
             )}
           >
             <CollectionIcon size={14} />
-            <span className="flex-1 text-[12px] font-medium">合集</span>
+            <span className="flex-1 text-[12px] font-medium">{t('common.collection')}</span>
             <span className="text-[10.5px] tabular-nums text-ink-400">{collections.length}</span>
           </button>
         </div>
 
         <p className="mt-5 px-2 text-[11px] leading-relaxed text-ink-400">
-          删除与改名会直接操作磁盘文件，
-          <br />
-          远程源同样支持。
-        </p>
+          {t('sidebar.note-delete-prefix')}<br />
+          {t('sidebar.note-delete-suffix')}</p>
       </div>
 
       <div className="px-2.5 pb-3 pt-2">
@@ -270,8 +267,7 @@ export function SourceSidebar(): JSX.Element {
           <span className="flex h-6 w-6 items-center justify-center rounded-md bg-ink-900/[0.05]">
             <GearIcon size={14} />
           </span>
-          设置
-          <ChevronRightIcon size={12} className="ml-auto text-ink-300" />
+          {t('common.settings')}<ChevronRightIcon size={12} className="ml-auto text-ink-300" />
         </button>
       </div>
 

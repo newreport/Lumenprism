@@ -6,6 +6,7 @@ import { coverGradient, coverInitial, formatBytes, formatFormat, formatPermille 
 import { coverSrcWithDisplay } from '@/lib/coverDisplay'
 import { MagicCard } from './magic/MagicCard'
 import { BrokenFileIcon } from './icons'
+import { t } from '@/lib/i18n'
 
 interface BookCardProps {
   book: BookItem
@@ -298,10 +299,10 @@ export function BookCard({
       tabIndex={0}
       aria-label={
         selectMode
-          ? `${selected ? '取消选择' : '选择'} ${book.title}`
+          ? `${selected ? t('shelf.select.deselect') : t('shelf.select.select')} ${book.title}`
           : unsupported
-            ? `无法识别 ${book.title}`
-            : `打开 ${book.title}`
+            ? t('shelf.card.unrecognized-title', { title: book.title })
+            : t('shelf.card.open-title', { title: book.title })
       }
       className={cn(
         // iOS 风格卡片：白底、圆角 18px、极轻阴影，hover 时只做 2px 上浮 + 阴影加深
@@ -371,7 +372,7 @@ export function BookCard({
              */
             <span
               data-testid="book-favorite-mark"
-              title="已收藏"
+              title={t('book.badge.favorited')}
               className="pointer-events-none absolute left-1.5 top-1.5 z-20 flex h-[22px] w-[22px] items-center justify-center rounded-full bg-amber-DEFAULT text-white shadow-[0_1px_3px_rgba(0,0,0,0.25)] ring-2 ring-surface/90"
             >
               <svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true">
@@ -387,7 +388,7 @@ export function BookCard({
               <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-surface/70 text-ink-400">
                 <BrokenFileIcon size={17} />
               </span>
-              <span className="text-[11px] font-medium leading-tight text-ink-500">无法识别</span>
+              <span className="text-[11px] font-medium leading-tight text-ink-500">{t('book.badge.unrecognized')}</span>
             </div>
           ) : showCover ? (
             <img
@@ -438,7 +439,7 @@ export function BookCard({
           {book.needsConfirm && !unsupported ? (
             <span
               className="pointer-events-auto absolute right-1.5 top-1.5 h-2.5 w-2.5 rounded-full bg-amber-400 ring-2 ring-surface/90"
-              title="自动识别存疑，右键可改判"
+              title={t('book.badge.needs-confirm-hint')}
             />
           ) : null}
 
@@ -469,7 +470,7 @@ export function BookCard({
                 {book.title}
               </p>
               <p className="mt-1 flex items-center gap-1 text-[11px] leading-none text-ink-400">
-                <span className="shrink-0">{unsupported ? '无法识别' : formatKindLabel(book.kind)}</span>
+                <span className="shrink-0">{unsupported ? t('book.badge.unrecognized') : formatKindLabel(book.kind)}</span>
                 {!unsupported && book.status !== null && book.status !== undefined ? (
                   <>
                     <span className="text-ink-200">·</span>
@@ -479,20 +480,20 @@ export function BookCard({
                 {unsupported ? (
                   <>
                     <span className="text-ink-200">·</span>
-                    <span className="shrink-0">待改判</span>
+                    <span className="shrink-0">{t('book.badge.needs-confirm')}</span>
                   </>
                 ) : (
                   <>
                     {book.pageCount !== null && book.pageCount > 0 ? (
                       <>
                         <span className="text-ink-200">·</span>
-                        <span className="shrink-0 tabular-nums" title={`共 ${book.pageCount} 页`}>
+                        <span className="shrink-0 tabular-nums" title={t('book.page-count', { count: book.pageCount })}>
                           {book.pageCount}P
                         </span>
                       </>
                     ) : null}
                     <span className="text-ink-200">·</span>
-                    <span className="shrink-0 tabular-nums" title="文件大小">
+                    <span className="shrink-0 tabular-nums" title={t('book.file-size')}>
                       {formatBytes(book.sizeBytes)}
                     </span>
                   </>
@@ -536,7 +537,7 @@ export function BookCard({
 }
 
 function formatKindLabel(kind: BookItem['kind']): string {
-  if (kind === 'comic') return '漫画'
-  if (kind === 'novel') return '小说'
-  return '无法识别'
+  if (kind === 'comic') return t('common.comic')
+  if (kind === 'novel') return t('common.novel')
+  return t('book.badge.unrecognized')
 }

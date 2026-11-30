@@ -5,6 +5,7 @@ import { useAppStore } from '@/store/appStore'
 import { cn } from '@/lib/cn'
 import { formatBytes, formatFormat, truncateMiddle } from '@/lib/format'
 import { MoveIcon, PencilIcon, TrashIcon } from './icons'
+import { t } from '@/lib/i18n'
 
 export type FileOpsMode = 'rename' | 'move' | 'delete'
 
@@ -108,7 +109,7 @@ export function FileOpsDialog({ book, mode, onClose }: FileOpsDialogProps): JSX.
           </span>
           <div className="min-w-0 flex-1">
             <h2 className="text-[15px] font-semibold tracking-tight text-ink-900">
-              {mode === 'rename' ? '重命名' : mode === 'move' ? '移动到其他目录' : '删除这本书'}
+              {mode === 'rename' ? t('common.rename') : mode === 'move' ? t('move.title') : t('delete.title')}
             </h2>
             <p className="mt-0.5 truncate text-[11.5px] text-ink-300" title={book.relPath}>
               {formatFormat(book.format)} · {formatBytes(book.sizeBytes)} · {truncateMiddle(book.relPath, 46)}
@@ -119,7 +120,7 @@ export function FileOpsDialog({ book, mode, onClose }: FileOpsDialogProps): JSX.
         {mode === 'rename' ? (
           <>
             <label className="mt-4 block">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-300">新名字</span>
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-300">{t('rename.new-name')}</span>
               <input
                 ref={nameRef}
                 value={name}
@@ -127,21 +128,19 @@ export function FileOpsDialog({ book, mode, onClose }: FileOpsDialogProps): JSX.
                 onKeyDown={(event) => {
                   if (event.key === 'Enter' && confirmable) void run()
                 }}
-                placeholder="只改这一层的文件名"
+                placeholder={t('rename.hint')}
                 className="mt-1.5 h-9 w-full rounded-xl border border-ink-100 bg-surface px-3 text-[13px] text-ink-900 placeholder:text-ink-300 focus:border-accent/40 focus:shadow-[0_0_0_4px_rgb(var(--accent)_/_0.08)]"
               />
             </label>
             <p className="mt-1.5 text-[11px] leading-relaxed text-ink-400">
-              只能改同一层里的文件名，不能包含斜杠。改名后阅读进度、标签、作者都会跟着走。
-            </p>
+              {t('rename.desc')}</p>
           </>
         ) : null}
 
         {mode === 'move' ? (
           <>
             <p className="mt-4 text-[11px] font-semibold uppercase tracking-wider text-ink-300">
-              目标目录（{directories.length} 个可选）
-            </p>
+              {t('move.target-dir', { count: directories.length })}</p>
             <div className="lp-hide-scrollbar mt-1.5 max-h-[220px] min-h-0 overflow-y-auto rounded-xl border border-ink-900/[0.06] bg-surface/60 p-1">
               {directories.map((dir) => (
                 <button
@@ -157,14 +156,13 @@ export function FileOpsDialog({ book, mode, onClose }: FileOpsDialogProps): JSX.
                 >
                   <MoveIcon size={12} className="shrink-0 text-ink-300" />
                   <span className="min-w-0 flex-1 truncate text-[12.5px]">
-                    {dir === '' ? '挂载根目录' : dir}
+                    {dir === '' ? t('book.move.mount-root') : dir}
                   </span>
                 </button>
               ))}
             </div>
             <p className="mt-1.5 text-[11px] leading-relaxed text-ink-400">
-              只能在当前挂载点内移动。跨挂载源请用「导出」而不是移动。
-            </p>
+              {t('move.desc')}</p>
           </>
         ) : null}
 
@@ -172,16 +170,14 @@ export function FileOpsDialog({ book, mode, onClose }: FileOpsDialogProps): JSX.
           <>
             <div className="mt-4 rounded-xl border border-rose/25 bg-rose-soft px-3.5 py-3">
               <p className="text-[12.5px] leading-relaxed text-rose-deep">
-                这会<strong className="font-semibold">删除磁盘上的原文件</strong>，不是只从书架移除。删掉之后需要重新下载才能恢复。
-              </p>
+                {t('delete.lead')}<strong className="font-semibold">{t('delete.original-file')}</strong>{t('delete.tail')}</p>
               <p className="mt-1.5 truncate text-[11px] text-rose-deep" title={book.relPath}>
                 {book.relPath}
               </p>
             </div>
             <label className="mt-3 block">
               <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-300">
-                输入 1 以确认
-              </span>
+                {t('delete.confirm-hint')}</span>
               <input
                 value={confirmText}
                 onChange={(event) => setConfirmText(event.target.value)}
@@ -203,8 +199,7 @@ export function FileOpsDialog({ book, mode, onClose }: FileOpsDialogProps): JSX.
             onClick={onClose}
             className="flex h-9 items-center rounded-full border border-ink-100 px-4 text-[13px] text-ink-500 transition-colors hover:text-ink-900"
           >
-            取消
-          </button>
+            {t('common.cancel')}</button>
           <button
             type="button"
             onClick={() => void run()}
@@ -216,7 +211,7 @@ export function FileOpsDialog({ book, mode, onClose }: FileOpsDialogProps): JSX.
             )}
             style={mode === 'delete' ? undefined : { background: '#101014' }}
           >
-            {busy ? '处理中…' : mode === 'rename' ? '重命名' : mode === 'move' ? '移动' : '删除'}
+            {busy ? t('common.processing') : mode === 'rename' ? t('common.rename') : mode === 'move' ? t('common.move') : t('common.delete')}
           </button>
         </div>
       </div>

@@ -5,14 +5,15 @@ import { useAppStore } from '@/store/appStore'
 import { formatBytes, truncateMiddle } from '@/lib/format'
 import { ShimmerButton } from './magic/ShimmerButton'
 import { CheckIcon, FolderIcon, InfoIcon, RefreshIcon, TrashIcon } from './icons'
+import { t } from '@/lib/i18n'
 
 const EASE = [0.22, 1, 0.36, 1] as const
 
 /** 缓存目录来源 → 徽标文案。 */
 const SOURCE_LABEL: Record<CacheInfo['source'], string> = {
-  env: '环境变量指定',
-  settings: '自定义位置',
-  default: '默认位置'
+  get env() { return t('cache.origin.env') },
+  get settings() { return t('cache.origin.custom') },
+  get default() { return t('cache.origin.default') }
 }
 
 /**
@@ -41,7 +42,7 @@ export function CacheSection(): JSX.Element {
       setInfo(next)
     } catch (error) {
       if (!mounted.current) return
-      pushToast(error instanceof Error ? error.message : '读取缓存信息失败', 'error')
+      pushToast(error instanceof Error ? error.message : t('cache.toast.read-failed'), 'error')
     } finally {
       if (mounted.current) setLoading(false)
     }
@@ -65,12 +66,12 @@ export function CacheSection(): JSX.Element {
       setPendingMove(result)
       await refresh()
       if (result.ok) {
-        pushToast(`缓存已搬到新位置（${result.copiedFiles} 个文件）`, 'success')
+        pushToast(t('cache.toast.moved', { copiedFiles: result.copiedFiles }), 'success')
       } else {
-        pushToast(`缓存已切换，但有警告：${result.warnings[0] ?? '部分文件可能没搬完'}`, 'info')
+        pushToast(t('cache.toast.moved-warning', { warnings: result.warnings[0] ?? t('cache.toast.partial-move') }), 'info')
       }
     } catch (error) {
-      if (mounted.current) pushToast(error instanceof Error ? error.message : '搬迁缓存失败', 'error')
+      if (mounted.current) pushToast(error instanceof Error ? error.message : t('cache.toast.move-failed'), 'error')
     } finally {
       if (mounted.current) setBusy(null)
     }
@@ -82,10 +83,10 @@ export function CacheSection(): JSX.Element {
       await window.reader.cache.clear()
       if (!mounted.current) return
       await refresh()
-      pushToast('缓存已清空，封面会在下次进书架时重新生成', 'success')
+      pushToast(t('cache.toast.cleared'), 'success')
       setConfirmClear(false)
     } catch (error) {
-      if (mounted.current) pushToast(error instanceof Error ? error.message : '清理缓存失败', 'error')
+      if (mounted.current) pushToast(error instanceof Error ? error.message : t('cache.toast.clear-failed'), 'error')
     } finally {
       if (mounted.current) setBusy(null)
     }
@@ -95,8 +96,7 @@ export function CacheSection(): JSX.Element {
     return (
       <section className="mt-8">
         <h2 className="px-1 text-[11px] font-semibold uppercase tracking-[0.12em] text-ink-300">
-          缓存
-        </h2>
+          {t('cache.title')}</h2>
         <div className="mt-2 animate-pulse rounded-xl2 border border-surface/70 bg-surface/70 p-5 shadow-card">
           <div className="h-3 w-20 rounded-full bg-paper-200" />
           <div className="mt-3 h-6 w-full rounded-lg bg-paper-100" />
@@ -109,15 +109,15 @@ export function CacheSection(): JSX.Element {
   return (
     <section className="mt-8">
       <div className="flex items-baseline justify-between px-1">
-        <h2 className="text-[11px] font-semibold uppercase tracking-[0.12em] text-ink-300">缓存</h2>
+        <h2 className="text-[11px] font-semibold uppercase tracking-[0.12em] text-ink-300">{t('cache.title')}</h2>
         <span className="text-[11px] text-ink-300">
-          {info !== null ? `${info.fileCount} 个文件 · ${formatBytes(info.totalBytes)}` : ''}
+          {info !== null ? t('cache.stat', { fileCount: info.fileCount, totalBytes: formatBytes(info.totalBytes) }) : ''}
         </span>
       </div>
 
       <div className="mt-2 rounded-xl2 border border-surface/70 bg-surface/70 p-5 shadow-card backdrop-blur-sm">
         {info === null ? (
-          <p className="text-[12.5px] text-ink-400">缓存信息读取失败。</p>
+          <p className="text-[12.5px] text-ink-400">{t('cache.read-failed')}</p>
         ) : (
           <>
             <div className="flex items-start gap-3">
@@ -126,7 +126,7 @@ export function CacheSection(): JSX.Element {
               </span>
               <div className="min-w-0 flex-1">
                 <p className="flex items-center gap-2 text-[13.5px] font-medium text-ink-900">
-                  <span className="truncate">缓存目录</span>
+                  <span className="truncate">{t('cache.dir')}</span>
                   <span className="shrink-0 rounded-full bg-paper-100 px-1.5 py-[1px] text-[10px] font-normal text-ink-500">
                     {SOURCE_LABEL[info.source]}
                   </span>
@@ -134,20 +134,18 @@ export function CacheSection(): JSX.Element {
                 <button
                   type="button"
                   onClick={() => void window.reader.system.openFolder(info.cacheDir).catch(() => undefined)}
-                  title={`在文件管理器中打开 ${info.cacheDir}`}
+                  title={t('cache.open-in-explorer', { cacheDir: info.cacheDir })}
                   className="mt-1 flex w-full items-center gap-2 break-all rounded-lg bg-paper-100/70 px-2.5 py-1.5 text-left font-mono text-[11px] leading-relaxed text-ink-700 transition-colors hover:bg-paper-100"
                 >
                   <FolderIcon size={12} className="shrink-0 text-ink-400" />
                   <span className="min-w-0 flex-1">{truncateMiddle(info.cacheDir, 72)}</span>
-                  <span className="shrink-0 text-[10.5px] text-ink-300">打开</span>
+                  <span className="shrink-0 text-[10.5px] text-ink-300">{t('common.open')}</span>
                 </button>
                 <div className="mt-2 grid grid-cols-2 gap-2 text-[11px] text-ink-400">
                   <p className="truncate" title={info.coversDir}>
-                    封面：{truncateMiddle(info.coversDir, 26)}
-                  </p>
+                    {t('cache.covers-dir', { coversDir: truncateMiddle(info.coversDir, 26) })}</p>
                   <p className="truncate" title={info.remoteDir}>
-                    远程首页：{truncateMiddle(info.remoteDir, 22)}
-                  </p>
+                    {t('cache.remote-dir', { remoteDir: truncateMiddle(info.remoteDir, 22) })}</p>
                 </div>
               </div>
             </div>
@@ -167,7 +165,7 @@ export function CacheSection(): JSX.Element {
                 className="flex h-8 items-center gap-1.5 rounded-full border border-ink-900/[0.06] bg-surface/80 px-3 text-[12px] font-medium text-ink-700 transition-colors hover:bg-paper-100 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <FolderIcon size={13} />
-                {busy === 'move' ? '搬迁中…' : '更换位置'}
+                {busy === 'move' ? t('cache.moving') : t('cache.change-location')}
               </button>
 
               <button
@@ -177,15 +175,14 @@ export function CacheSection(): JSX.Element {
                 className="flex h-8 items-center gap-1.5 rounded-full border border-ink-900/[0.06] bg-surface/80 px-3 text-[12px] font-medium text-ink-500 transition-colors hover:bg-rose-soft hover:text-rose-deep disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <TrashIcon size={13} />
-                清理缓存
-              </button>
+                {t('cache.clear')}</button>
 
               <button
                 type="button"
                 onClick={() => void refresh()}
                 disabled={busy !== null}
-                title="刷新占用"
-                aria-label="刷新缓存占用"
+                title={t('cache.refresh-usage')}
+                aria-label={t('cache.refresh-usage-aria')}
                 className="flex h-8 w-8 items-center justify-center rounded-full border border-ink-900/[0.06] bg-surface/80 text-ink-400 transition-colors hover:bg-paper-100 hover:text-ink-700 disabled:opacity-50"
               >
                 <RefreshIcon size={13} />
@@ -193,9 +190,7 @@ export function CacheSection(): JSX.Element {
             </div>
 
             <p className="mt-3 text-[11px] leading-relaxed text-ink-300">
-              缓存可以随时重建：封面与远程首页图删了，下次进书架会重新抽一遍。
-              书库数据（书目、标签、合集、进度）不受影响。
-            </p>
+              {t('cache.desc')}</p>
           </>
         )}
       </div>
@@ -219,22 +214,18 @@ export function CacheSection(): JSX.Element {
               onClick={(event) => event.stopPropagation()}
               className="w-full max-w-[360px] rounded-xl3 border border-surface/70 bg-surface/95 p-5 shadow-lift backdrop-blur-xl"
             >
-              <h3 className="text-[16px] font-semibold tracking-tight text-ink-900">清空缓存？</h3>
+              <h3 className="text-[16px] font-semibold tracking-tight text-ink-900">{t('cache.clear-title')}</h3>
               <p className="mt-2 text-[12.5px] leading-relaxed text-ink-500">
-                封面缩略图与远程源首页图会被删掉，腾出约{' '}
-                {info !== null ? formatBytes(info.totalBytes) : '0 B'}。书库数据完全不受影响，
-                下次进书架会重新生成封面。
-              </p>
+                {t('cache.clear-desc', { totalBytes: info !== null ? formatBytes(info.totalBytes) : '0 B' })}</p>
               <div className="mt-5 flex justify-end gap-2">
                 <button
                   type="button"
                   onClick={() => setConfirmClear(false)}
                   className="h-9 rounded-full px-4 text-[12.5px] font-medium text-ink-500 transition-colors hover:bg-paper-100 hover:text-ink-900"
                 >
-                  取消
-                </button>
+                  {t('common.cancel')}</button>
                 <ShimmerButton tone="dark" size="sm" onClick={() => void handleClear()} disabled={busy !== null}>
-                  {busy === 'clear' ? '清理中…' : '确认清理'}
+                  {busy === 'clear' ? t('cache.clearing') : t('cache.confirm-clear')}
                 </ShimmerButton>
               </div>
             </motion.div>
@@ -267,12 +258,10 @@ export function CacheSection(): JSX.Element {
                 ) : (
                   <InfoIcon size={16} className="text-amber-500" />
                 )}
-                缓存已搬到新位置
+                {t('cache.moved-title-plain')}
               </h3>
               <p className="mt-2 text-[12.5px] leading-relaxed text-ink-500">
-                复制了 {pendingMove.copiedFiles} 个文件（{formatBytes(pendingMove.copiedBytes)}）。
-                旧目录里的副本还在，确认新位置没问题后可以手动删掉。
-              </p>
+                {t('cache.moved-desc', { copiedFiles: pendingMove.copiedFiles, copiedBytes: formatBytes(pendingMove.copiedBytes) })}</p>
               {pendingMove.warnings.length > 0 ? (
                 <ul className="mt-2 space-y-1 text-[11.5px] leading-relaxed text-amber-DEFAULT">
                   {pendingMove.warnings.map((warning, index) => (
@@ -282,8 +271,7 @@ export function CacheSection(): JSX.Element {
               ) : null}
               <div className="mt-5 flex justify-end">
                 <ShimmerButton tone="dark" size="sm" onClick={() => setPendingMove(null)}>
-                  知道了
-                </ShimmerButton>
+                  {t('common.got-it')}</ShimmerButton>
               </div>
             </motion.div>
           </motion.div>

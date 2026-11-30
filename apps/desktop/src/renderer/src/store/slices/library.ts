@@ -13,6 +13,7 @@ import type { AppState } from '../appStore'
 import { errorText } from '../types'
 import { ensureScanSubscription } from './scan'
 import { migrateLegacyNovelPrefs, settingsIntoStore } from './preferences'
+import { t } from '../../../../shared/i18n'
 
 export interface LibrarySlice {
   booted: boolean
@@ -54,12 +55,12 @@ function applyKind(book: BookItem, kind: BookKind): BookItem {
     overridden: true,
     needsConfirm: false,
     confidence: 1,
-    evidence: [...book.evidence, '用户手动改判']
+    evidence: [...book.evidence, '用户手动改判'] // i18n:locked 落库证据短语，展示时由 evidence 反查表翻译
   }
 }
 
 function kindLabel(kind: BookKind): string {
-  return kind === 'comic' ? '漫画' : kind === 'novel' ? '小说' : '不支持'
+  return kind === 'comic' ? t('common.comic') : kind === 'novel' ? t('common.novel') : t('format.kind-unsupported')
 }
 
 /** 把更新后的书同步进 books 与（若正开着）session。 */
@@ -103,7 +104,7 @@ export const createLibrarySlice: StateCreator<AppState, [], [], LibrarySlice> = 
         currentSourceId: stillExists ? current : (sources[0]?.id ?? null)
       })
     } catch (error) {
-      get().pushToast(errorText(error, '读取资料库失败'), 'error')
+      get().pushToast(errorText(error, t('book.toast.load-failed')), 'error')
     } finally {
       set({ loading: false, booted: true })
     }
@@ -115,7 +116,7 @@ export const createLibrarySlice: StateCreator<AppState, [], [], LibrarySlice> = 
       // REQ-20：书库刷新（扫描 / 重扫 / 换源）后重掷文件夹卡的随机封面
       set({ books, coverRerollEpoch: get().coverRerollEpoch + 1 })
     } catch (error) {
-      get().pushToast(errorText(error, '刷新书架失败'), 'error')
+      get().pushToast(errorText(error, t('book.toast.refresh-failed')), 'error')
     }
   },
 
@@ -132,9 +133,9 @@ export const createLibrarySlice: StateCreator<AppState, [], [], LibrarySlice> = 
         const next = books.find((item) => item.id === bookId) ?? session.book
         set({ session: { ...session, book: next } })
       }
-      get().pushToast(`已标记为${kindLabel(kind)}`, 'success')
+      get().pushToast(t('book.toast.classified', { kind: kindLabel(kind) }), 'success')
     } catch (error) {
-      get().pushToast(errorText(error, '改判失败'), 'error')
+      get().pushToast(errorText(error, t('book.toast.classify-failed')), 'error')
     }
   },
 
@@ -150,9 +151,9 @@ export const createLibrarySlice: StateCreator<AppState, [], [], LibrarySlice> = 
         const next = byId.get(session.book.id)
         if (next !== undefined) set({ session: { ...session, book: next } })
       }
-      get().pushToast(`已把 ${updated.length} 本标记为${kindLabel(kind)}`, 'success')
+      get().pushToast(t('book.toast.classified-many', { updatedCount: updated.length, kind: kindLabel(kind) }), 'success')
     } catch (error) {
-      get().pushToast(errorText(error, '批量改判失败'), 'error')
+      get().pushToast(errorText(error, t('book.toast.classify-many-failed')), 'error')
     }
   },
 
@@ -161,9 +162,9 @@ export const createLibrarySlice: StateCreator<AppState, [], [], LibrarySlice> = 
       const updated = await window.reader.library.clearKind(bookId)
       if (updated === null) return
       syncBook(set, get, updated)
-      get().pushToast('已恢复自动判定', 'success')
+      get().pushToast(t('book.toast.auto-restored'), 'success')
     } catch (error) {
-      get().pushToast(errorText(error, '恢复失败'), 'error')
+      get().pushToast(errorText(error, t('book.toast.restore-failed')), 'error')
     }
   },
 
@@ -173,7 +174,7 @@ export const createLibrarySlice: StateCreator<AppState, [], [], LibrarySlice> = 
       if (updated !== null) syncBook(set, get, updated)
       return updated
     } catch (error) {
-      get().pushToast(errorText(error, '保存信息失败'), 'error')
+      get().pushToast(errorText(error, t('book.toast.meta-save-failed')), 'error')
       return null
     }
   },
@@ -190,9 +191,9 @@ export const createLibrarySlice: StateCreator<AppState, [], [], LibrarySlice> = 
       // 合集里的成员引用也要清
       const collections = await window.reader.collections.list()
       set({ collections })
-      get().pushToast(`已删除「${book?.title ?? '这本书'}」`, 'success')
+      get().pushToast(t('book.toast.deleted', { title: book?.title ?? t('book.this-book') }), 'success')
     } catch (error) {
-      get().pushToast(errorText(error, '删除失败'), 'error')
+      get().pushToast(errorText(error, t('book.toast.delete-failed')), 'error')
     }
   },
 
@@ -218,7 +219,7 @@ export const createLibrarySlice: StateCreator<AppState, [], [], LibrarySlice> = 
         failed: ids.map((bookId) => ({
           bookId,
           title: get().books.find((item) => item.id === bookId)?.title ?? bookId,
-          message: errorText(error, '批量删除失败')
+          message: errorText(error, t('book.toast.delete-many-failed'))
         }))
       }
     }
@@ -231,9 +232,9 @@ export const createLibrarySlice: StateCreator<AppState, [], [], LibrarySlice> = 
         set({ books: get().books.map((item) => (item.id === bookId ? updated : item)) })
       }
       await get().refreshBooks()
-      get().pushToast(`已重命名为「${newName}」`, 'success')
+      get().pushToast(t('book.toast.renamed', { newName: newName }), 'success')
     } catch (error) {
-      get().pushToast(errorText(error, '重命名失败'), 'error')
+      get().pushToast(errorText(error, t('book.toast.rename-failed')), 'error')
     }
   },
 
@@ -244,10 +245,10 @@ export const createLibrarySlice: StateCreator<AppState, [], [], LibrarySlice> = 
         set({ books: get().books.map((item) => (item.id === bookId ? updated : item)) })
       }
       await get().refreshBooks()
-      const label = destRelPath === '' ? '挂载根目录' : destRelPath
-      get().pushToast(`已移动到「${label}」`, 'success')
+      const label = destRelPath === '' ? t('book.move.mount-root') : destRelPath
+      get().pushToast(t('book.toast.moved', { label: label }), 'success')
     } catch (error) {
-      get().pushToast(errorText(error, '移动失败'), 'error')
+      get().pushToast(errorText(error, t('book.toast.move-failed')), 'error')
     }
   },
 
@@ -266,7 +267,7 @@ export const createLibrarySlice: StateCreator<AppState, [], [], LibrarySlice> = 
       }
       return result
     } catch (error) {
-      const message = errorText(error, '批量移动失败')
+      const message = errorText(error, t('book.toast.move-many-failed'))
       return {
         moved: [],
         skipped: 0,
@@ -285,9 +286,9 @@ export const createLibrarySlice: StateCreator<AppState, [], [], LibrarySlice> = 
       const updated = await window.reader.library.setFavorite(bookId, favorite)
       if (updated === null) return
       syncBook(set, get, updated)
-      get().pushToast(favorite ? '已收藏' : '已取消收藏', 'success')
+      get().pushToast(favorite ? t('book.toast.favorited') : t('book.toast.unfavorited'), 'success')
     } catch (error) {
-      get().pushToast(errorText(error, '收藏操作失败'), 'error')
+      get().pushToast(errorText(error, t('book.toast.favorite-failed')), 'error')
     }
   },
 
@@ -302,9 +303,9 @@ export const createLibrarySlice: StateCreator<AppState, [], [], LibrarySlice> = 
       const session = get().session
       const next = session ? byId.get(session.book.id) : undefined
       if (session && next !== undefined) set({ session: { ...session, book: next } })
-      get().pushToast(favorite ? `已收藏 ${updated.length} 本` : `已取消收藏 ${updated.length} 本`, 'success')
+      get().pushToast(favorite ? t('book.toast.favorited-many', { count: updated.length }) : t('book.toast.unfavorited-many', { count: updated.length }), 'success')
     } catch (error) {
-      get().pushToast(errorText(error, '批量收藏失败'), 'error')
+      get().pushToast(errorText(error, t('book.toast.favorite-many-failed')), 'error')
     }
   },
 
@@ -313,10 +314,10 @@ export const createLibrarySlice: StateCreator<AppState, [], [], LibrarySlice> = 
       const updated = await window.reader.covers.pickCustom(bookId)
       if (updated === null) return false
       syncBook(set, get, updated)
-      get().pushToast('已设置自定义封面', 'success')
+      get().pushToast(t('book.toast.cover-set'), 'success')
       return true
     } catch (error) {
-      get().pushToast(errorText(error, '设置封面失败'), 'error')
+      get().pushToast(errorText(error, t('book.toast.cover-set-failed')), 'error')
       return false
     }
   },
@@ -326,9 +327,9 @@ export const createLibrarySlice: StateCreator<AppState, [], [], LibrarySlice> = 
       const updated = await window.reader.covers.resetCustom(bookId)
       if (updated === null) return
       syncBook(set, get, updated)
-      get().pushToast('已恢复原封面', 'success')
+      get().pushToast(t('book.toast.cover-reset'), 'success')
     } catch (error) {
-      get().pushToast(errorText(error, '恢复封面失败'), 'error')
+      get().pushToast(errorText(error, t('book.toast.cover-reset-failed')), 'error')
     }
   }
 })

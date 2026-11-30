@@ -17,6 +17,7 @@ import {
 } from '@/lib/groupCollapse'
 import { useMediaQuery, useNarrowViewport } from '@/lib/useViewport'
 import { useAppStore } from '@/store/appStore'
+import { t } from '@/lib/i18n'
 
 /**
  * 列表行的收起断点（REQ-02.5）。
@@ -278,7 +279,7 @@ function SectionHeader({
         type="button"
         aria-expanded={!collapsed}
         onClick={onToggle}
-        title={collapsed ? '展开这一组' : '收起这一组'}
+        title={collapsed ? t('shelf.group.expand') : t('shelf.group.collapse')}
         className="lp-pressable flex items-baseline gap-2 rounded px-1 py-0.5 text-left transition-colors hover:bg-ink-900/[0.03]"
       >
         <ChevronRightIcon
@@ -291,14 +292,12 @@ function SectionHeader({
         <h2 className="text-[15px] font-semibold tracking-tight text-ink-700">{title}</h2>
         {/* REQ-03.2：数量与大小一起显示，四态（展开/折叠 × 各视图）都一样 */}
         <span className="text-[11px] tabular-nums text-ink-400">
-          {count} 本 · {formatBytes(bytes)}
-        </span>
+          {t('shelf.folder.stat', { count: count, bytes: formatBytes(bytes) })}</span>
         {collapsed ? (
-          <span className="text-[10.5px] text-ink-300">已折叠 · 点击展开</span>
+          <span className="text-[10.5px] text-ink-300">{t('shelf.group.collapsed-hint')}</span>
         ) : rendered < count ? (
           <span data-testid="group-rendered" className="text-[10.5px] tabular-nums text-ink-300">
-            已显示 {rendered} / 共 {count}
-          </span>
+            {t('shelf.group.rendered', { rendered: rendered, count: count })}</span>
         ) : null}
       </button>
 
@@ -310,8 +309,8 @@ function SectionHeader({
         data-full={full ? 'true' : 'false'}
         aria-pressed={full}
         onClick={onToggleFull}
-        title={full ? '收起为默认显示' : '展开这一组全部'}
-        aria-label={full ? `收起 ${title} 的完整列表` : `展开 ${title} 的完整列表`}
+        title={full ? t('shelf.group.collapse-default') : t('shelf.group.expand-all')}
+        aria-label={full ? t('shelf.group.collapse-title', { title: title }) : t('shelf.group.expand-title', { title: title })}
         className="lp-pressable flex h-5 w-5 shrink-0 items-center justify-center rounded text-ink-300 transition-colors hover:bg-ink-900/[0.04] hover:text-ink-700"
       >
         {full ? <MinusIcon size={11} /> : <PlusIcon size={11} />}
@@ -330,8 +329,8 @@ function SectionHeader({
           data-testid="group-drill"
           data-dir={groupKey}
           onClick={onDrill}
-          title={`进入 ${title}`}
-          aria-label={`进入目录 ${title}`}
+          title={t('shelf.group.enter', { title: title })}
+          aria-label={t('shelf.group.enter-dir', { title: title })}
           className="lp-pressable flex h-5 w-5 shrink-0 items-center justify-center rounded text-ink-300 transition-colors hover:bg-ink-900/[0.04] hover:text-ink-700"
         >
           <ChevronRightIcon size={12} />
@@ -424,10 +423,10 @@ export function ShelfGrid({
         )}
       >
         {pausedHere
-          ? '扫描已暂停 · 已识别的书可以直接看'
+          ? t('shelf.scan.paused-hint')
           : scanTotal > 0
-            ? `正在扫描这个挂载源 · 已识别 ${scanScanned} / ${scanTotal} 本 · 当前第 ${scanScanned} 本`
-            : '正在扫描这个挂载源 · 读取目录中'}
+            ? t('shelf.scan.progress', { scanScanned: scanScanned, scanTotal: scanTotal, scanScanned2: scanScanned })
+            : t('shelf.scan.reading')}
       </span>
       {hereScan?.currentPath ? (
         <span
@@ -447,7 +446,7 @@ export function ShelfGrid({
             : 'text-ink-500 hover:bg-paper-100 hover:text-ink-900'
         )}
       >
-        {pausedHere ? '继续扫描' : '暂停扫描'}
+        {pausedHere ? t('scan.resume') : t('scan.pause')}
       </button>
     </div>
   ) : null
@@ -604,14 +603,13 @@ export function ShelfGrid({
           <span className="flex h-11 w-11 items-center justify-center rounded-full bg-paper-200/70 text-ink-400">
             <SearchIcon size={18} />
           </span>
-          <p className="mt-3 text-[14px] font-semibold text-ink-700">没有匹配「{query}」的书</p>
+          <p className="mt-3 text-[14px] font-semibold text-ink-700">{t('shelf.empty.search', { query: query })}</p>
           <button
             type="button"
             onClick={onClearQuery}
             className="mt-1.5 text-[12px] text-accent transition-opacity hover:opacity-70"
           >
-            清除搜索条件
-          </button>
+            {t('shelf.search.clear-filters')}</button>
         </div>
       )
     }
@@ -622,20 +620,20 @@ export function ShelfGrid({
           {emptyTitle ??
             (scanningHere
               ? pausedHere
-                ? '扫描已暂停'
-                : '正在扫描这个挂载源'
+                ? t('scan.phase.paused')
+                : t('shelf.scan.scanning-source')
               : totalCount > 0
-                ? '这个源里还没有已识别的书'
-                : '这个源还没有内容')}
+                ? t('shelf.scan.no-books-yet')
+                : t('shelf.scan.empty-source'))}
         </p>
         <p className="mt-1 text-[12px] text-ink-400">
           {scanningHere
             ? scanTotal > 0
-              ? `已识别 ${scanScanned} / ${scanTotal} 本 · 当前第 ${scanScanned} 本，书本会边扫边出现在这里`
-              : '目录很大时需要一点时间；可随时暂停，先读已识别的书'
+              ? t('shelf.scan.progress-desc', { scanScanned: scanScanned, scanTotal: scanTotal, scanScanned2: scanScanned })
+              : t('shelf.scan.slow-hint')
             : emptyTitle
-              ? '换个分类，或点右上角「重新扫描」再试一次'
-              : '点右上角「重新扫描」再试一次'}
+              ? t('shelf.scan.try-other-kind')
+              : t('shelf.scan.try-rescan')}
         </p>
       </div>
     )

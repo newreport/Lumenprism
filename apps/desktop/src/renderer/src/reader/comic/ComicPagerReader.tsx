@@ -32,6 +32,7 @@ import { useComicPageSource, type PageEntry } from './comicPageSource'
 import { playSimulatedTurn } from '../shared/pageTurnFx'
 import type { ReaderCommonProps, ReaderHandle } from '../shared/types'
 import { useAppStore } from '@/store/appStore'
+import { t } from '@/lib/i18n'
 
 /**
  * 越界提示带的厚度（px）。
@@ -120,7 +121,7 @@ function PagerPage({
           })
         },
         (error: unknown) => {
-          if (!cancelled) setFailed(readableError(error, '图片加载失败'))
+          if (!cancelled) setFailed(readableError(error, t('image.load-failed')))
         }
       )
     })
@@ -134,7 +135,7 @@ function PagerPage({
   if (failed) {
     return (
       <div className="flex w-full max-w-[420px] flex-col items-center justify-center gap-2 rounded-2xl border border-white/10 bg-white/[0.04] px-6 py-10 text-center">
-        <p className="text-[13px] text-white/60">第 {(pages[0] ?? 0) + 1} 页加载失败</p>
+        <p className="text-[13px] text-white/60">{t('image.page-load-failed', { count: (pages[0] ?? 0) + 1 })}</p>
         <p className="max-w-[360px] truncate text-[11px] text-white/30">{failed}</p>
         <button
           type="button"
@@ -144,8 +145,7 @@ function PagerPage({
           }}
           className="mt-1 rounded-full border border-white/15 px-3 py-1 text-[12px] text-white/70 transition-colors hover:border-white/30 hover:text-white"
         >
-          重试
-        </button>
+          {t('common.retry')}</button>
       </div>
     )
   }
@@ -208,7 +208,7 @@ function PagerPage({
           >
             <img
               src={entry.url}
-              alt={`第 ${page + 1} 页`}
+              alt={t('image.page-number', { page: page + 1 })}
               draggable={false}
               decoding="async"
               className="lp-page-image max-h-full max-w-full select-none object-contain"
@@ -966,7 +966,7 @@ export const ComicPagerReader = forwardRef<ReaderHandle, ComicPagerReaderProps>(
             style={style}
           >
             <span className="whitespace-nowrap text-[10.5px] tracking-[0.18em] text-white/25">
-              {isNext ? '继续翻页 · 下一本' : '继续翻页 · 上一本'}
+              {isNext ? t('reader.continue-next') : t('reader.continue-prev')}
             </span>
           </div>
         )

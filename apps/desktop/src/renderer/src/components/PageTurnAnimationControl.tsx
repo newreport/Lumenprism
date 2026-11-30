@@ -14,19 +14,20 @@
 import { useAppStore } from '@/store/appStore'
 import { PAGE_TURN_ANIMATIONS, type PageTurnAnimation } from '@reader/core'
 import { cn } from '@/lib/cn'
+import { t } from '@/lib/i18n'
 
 const LABELS: Record<PageTurnAnimation, string> = {
-  none: '无动画',
-  slide: '滑动',
-  fade: '淡入',
-  simulate: '仿真'
+  get none() { return t('reader.animation.none') },
+  get slide() { return t('reader.animation.slide') },
+  get fade() { return t('reader.animation.fade') },
+  get simulate() { return t('reader.animation.curl') }
 }
 
 const HINTS: Record<PageTurnAnimation, string> = {
-  none: '直接切到下一页，最省性能',
-  slide: '整页横向滑动，下一页从翻页方向进入',
-  fade: '旧页淡出、新页淡入，不做横向位移',
-  simulate: '滑动时带 3D 透视和纸面明暗，模拟翻纸'
+  get none() { return t('reader.animation.none-hint') },
+  get slide() { return t('reader.animation.slide-hint') },
+  get fade() { return t('reader.animation.fade-hint') },
+  get simulate() { return t('reader.animation.curl-hint') }
 }
 
 interface PageTurnAnimationControlProps {
@@ -67,13 +68,12 @@ export function PageTurnAnimationControl({
           className={cn('font-semibold', compact ? 'text-[12.5px]' : 'text-[13.5px]')}
           style={dark ? { color: '#f2f2f4' } : undefined}
         >
-          翻页动画
-        </p>
+          {t('reader.animation.title')}</p>
         <span
           className="text-[10.5px]"
           style={dark ? { color: 'rgba(255,255,255,0.45)' } : undefined}
         >
-          {horizontal ? '仅左右翻页生效' : '上下滚动不使用'}
+          {horizontal ? t('reader.animation.horizontal-only') : t('reader.animation.ttb-none')}
         </span>
       </div>
       {!compact ? (
@@ -81,12 +81,11 @@ export function PageTurnAnimationControl({
           className="mt-1 text-[11.5px] leading-relaxed"
           style={dark ? { color: 'rgba(255,255,255,0.55)' } : undefined}
         >
-          左右翻页时生效，滑动方向会跟着翻页方向自动反转；上下滚动不套动画。
-        </p>
+          {t('reader.animation.desc')}</p>
       ) : null}
       <div
         role="radiogroup"
-        aria-label="翻页动画"
+        aria-label={t('reader.animation.title')}
         className="mt-3 flex flex-wrap gap-2"
       >
         {PAGE_TURN_ANIMATIONS.map((item) => (

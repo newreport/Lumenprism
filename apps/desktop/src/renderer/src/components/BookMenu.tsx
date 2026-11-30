@@ -17,6 +17,7 @@ import {
   TrashIcon
 } from './icons'
 import type { FileOpsMode } from './FileOpsDialog'
+import { t } from '@/lib/i18n'
 
 interface BookMenuProps {
   book: BookItem
@@ -30,9 +31,9 @@ interface BookMenuProps {
 }
 
 const OPTIONS: ReadonlyArray<{ kind: BookKind; label: string; hint: string }> = [
-  { kind: 'comic', label: '标记为漫画', hint: '按图片流阅读' },
-  { kind: 'novel', label: '标记为小说', hint: '按文字流阅读' },
-  { kind: 'unsupported', label: '标记为不支持', hint: '不在书架打开' }
+  { kind: 'comic', get label() { return t('book.menu.mark-comic') }, get hint() { return t('book.menu.mark-comic-hint') } },
+  { kind: 'novel', get label() { return t('book.menu.mark-novel') }, get hint() { return t('book.menu.mark-novel-hint') } },
+  { kind: 'unsupported', get label() { return t('book.menu.mark-unsupported') }, get hint() { return t('book.menu.mark-unsupported-hint') } }
 ]
 
 const MENU_WIDTH = 208
@@ -65,9 +66,9 @@ export function BookMenu({ book, x, y, onClose, onEditInfo, onFileOps }: BookMen
   async function copyTitle(): Promise<void> {
     try {
       await navigator.clipboard.writeText(book.title)
-      pushToast('已复制书名', 'success')
+      pushToast(t('book.menu.copied-title'), 'success')
     } catch {
-      pushToast('复制书名失败', 'error')
+      pushToast(t('book.menu.copy-failed'), 'error')
     }
   }
 
@@ -95,15 +96,14 @@ export function BookMenu({ book, x, y, onClose, onEditInfo, onFileOps }: BookMen
         ref={ref}
         data-testid="book-menu"
         role="menu"
-        aria-label={`${book.title} 的操作菜单`}
+        aria-label={t('book.menu.aria', { title: book.title })}
         className="absolute w-[208px] rounded-2xl border border-surface/70 bg-surface/90 p-1.5 shadow-lift backdrop-blur-xl"
         style={{ left: pos.left, top: pos.top }}
         onPointerDown={(event) => event.stopPropagation()}
       >
         <div className="px-2.5 pb-1.5 pt-1">
           <p className="truncate text-[11px] font-semibold uppercase tracking-wider text-ink-300">
-            识别有误？
-          </p>
+            {t('book.menu.classify-wrong')}</p>
           <p className="mt-0.5 truncate text-[12px] text-ink-500" title={book.relPath}>
             {book.title}
           </p>
@@ -131,10 +131,10 @@ export function BookMenu({ book, x, y, onClose, onEditInfo, onFileOps }: BookMen
           </span>
           <span className="min-w-0 flex-1">
             <span className="block truncate text-[13px] font-medium leading-tight">
-              {favorite ? '取消收藏' : '收藏'}
+              {favorite ? t('book.unfavorite') : t('book.favorite')}
             </span>
             <span className="block truncate text-[11px] leading-tight text-ink-300">
-              {favorite ? '从「收藏」视图里移出' : '收进「收藏」，一眼找到常读的'}
+              {favorite ? t('book.menu.unfavorite-hint') : t('book.menu.favorite-hint')}
             </span>
           </span>
         </button>
@@ -151,10 +151,9 @@ export function BookMenu({ book, x, y, onClose, onEditInfo, onFileOps }: BookMen
             <CopyIcon size={14} />
           </span>
           <span className="min-w-0 flex-1">
-            <span className="block truncate text-[13px] font-medium leading-tight">复制书名</span>
+            <span className="block truncate text-[13px] font-medium leading-tight">{t('book.menu.copy-title')}</span>
             <span className="block truncate text-[11px] leading-tight text-ink-300">
-              把这本的名字放进剪贴板
-            </span>
+              {t('book.menu.copy-title-hint')}</span>
           </span>
         </button>
         <div className="pt-1">
@@ -212,10 +211,9 @@ export function BookMenu({ book, x, y, onClose, onEditInfo, onFileOps }: BookMen
                 <RefreshIcon size={14} />
               </span>
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-[13px] font-medium leading-tight">恢复自动判定</span>
+                <span className="block truncate text-[13px] font-medium leading-tight">{t('book.menu.restore-auto')}</span>
                 <span className="block truncate text-[11px] leading-tight text-ink-300">
-                  撤销手动改判，按识别结果重来
-                </span>
+                  {t('book.menu.restore-auto-hint')}</span>
               </span>
             </button>
           </>
@@ -234,10 +232,9 @@ export function BookMenu({ book, x, y, onClose, onEditInfo, onFileOps }: BookMen
             <EditIcon size={14} />
           </span>
           <span className="min-w-0 flex-1">
-            <span className="block truncate text-[13px] font-medium leading-tight">编辑信息</span>
+            <span className="block truncate text-[13px] font-medium leading-tight">{t('book.menu.edit-info')}</span>
             <span className="block truncate text-[11px] leading-tight text-ink-300">
-              标签 / 作者 / 系列 / 卷号
-            </span>
+              {t('book.menu.edit-info-hint')}</span>
           </span>
         </button>
 
@@ -258,11 +255,10 @@ export function BookMenu({ book, x, y, onClose, onEditInfo, onFileOps }: BookMen
               </span>
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-[13px] font-medium leading-tight">
-                  {coverCustom !== null ? '换一张封面…' : '自定义封面…'}
+                  {coverCustom !== null ? t('book.menu.change-cover') : t('book.menu.custom-cover')}
                 </span>
                 <span className="block truncate text-[11px] leading-tight text-ink-300">
-                  选一张本地图片，原封面保留不删
-                </span>
+                  {t('book.menu.custom-cover-hint')}</span>
               </span>
             </button>
             {coverCustom !== null ? (
@@ -279,10 +275,9 @@ export function BookMenu({ book, x, y, onClose, onEditInfo, onFileOps }: BookMen
                   <RefreshIcon size={14} />
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[13px] font-medium leading-tight">恢复原封面</span>
+                  <span className="block truncate text-[13px] font-medium leading-tight">{t('book.menu.reset-cover')}</span>
                   <span className="block truncate text-[11px] leading-tight text-ink-300">
-                    回到扫描时抽出来的那一页
-                  </span>
+                    {t('book.menu.reset-cover-hint')}</span>
                 </span>
               </button>
             ) : null}
@@ -292,8 +287,7 @@ export function BookMenu({ book, x, y, onClose, onEditInfo, onFileOps }: BookMen
         {/* ── 文件操作：直接动磁盘 ───────────────────────────────────── */}
         <div className="my-1 h-px bg-ink-100/80" />
         <p className="px-2.5 pb-1 pt-0.5 text-[11px] font-semibold uppercase tracking-wider text-ink-300">
-          文件
-        </p>
+          {t('book.menu.section-file')}</p>
         <button
           type="button"
           data-menu-action="rename"
@@ -307,10 +301,9 @@ export function BookMenu({ book, x, y, onClose, onEditInfo, onFileOps }: BookMen
             <PencilIcon size={14} />
           </span>
           <span className="min-w-0 flex-1">
-            <span className="block truncate text-[13px] font-medium leading-tight">重命名</span>
+            <span className="block truncate text-[13px] font-medium leading-tight">{t('common.rename')}</span>
             <span className="block truncate text-[11px] leading-tight text-ink-300">
-              同一层内改名，进度与标签保留
-            </span>
+              {t('book.menu.rename-hint')}</span>
           </span>
         </button>
         <button
@@ -326,10 +319,9 @@ export function BookMenu({ book, x, y, onClose, onEditInfo, onFileOps }: BookMen
             <MoveIcon size={14} />
           </span>
           <span className="min-w-0 flex-1">
-            <span className="block truncate text-[13px] font-medium leading-tight">移动到…</span>
+            <span className="block truncate text-[13px] font-medium leading-tight">{t('book.menu.move')}</span>
             <span className="block truncate text-[11px] leading-tight text-ink-300">
-              同一挂载点内换目录
-            </span>
+              {t('book.menu.move-hint')}</span>
           </span>
         </button>
         <button
@@ -345,10 +337,9 @@ export function BookMenu({ book, x, y, onClose, onEditInfo, onFileOps }: BookMen
             <TrashIcon size={14} />
           </span>
           <span className="min-w-0 flex-1">
-            <span className="block truncate text-[13px] font-medium leading-tight">删除文件</span>
+            <span className="block truncate text-[13px] font-medium leading-tight">{t('book.menu.delete-file')}</span>
             <span className="block truncate text-[11px] leading-tight text-rose-deep/70">
-              连磁盘上的原文件一起删
-            </span>
+              {t('book.menu.delete-file-hint')}</span>
           </span>
         </button>
       </div>

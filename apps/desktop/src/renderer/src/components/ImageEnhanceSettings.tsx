@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useAppStore } from '@/store/appStore'
 import { cn } from '@/lib/cn'
 import { readableError } from '@/reader/shared/hooks'
+import { t } from '@/lib/i18n'
 
 interface EnhanceCompare {
   originalUrl: string
@@ -28,7 +29,7 @@ async function createSamplePage(): Promise<{ data: Uint8Array; mediaType: string
   canvas.width = 480
   canvas.height = 680
   const context = canvas.getContext('2d')
-  if (context === null) throw new Error('无法创建示例画布')
+  if (context === null) throw new Error(t('enhance.sample-canvas-failed'))
   context.fillStyle = '#ffffff'
   context.fillRect(0, 0, canvas.width, canvas.height)
   const gradient = context.createLinearGradient(0, 0, canvas.width, canvas.height)
@@ -38,9 +39,9 @@ async function createSamplePage(): Promise<{ data: Uint8Array; mediaType: string
   context.fillRect(36, 36, 408, 180)
   context.fillStyle = '#0f172a'
   context.font = '600 28px system-ui, sans-serif'
-  context.fillText('waifu2x 对照示例', 56, 110)
+  context.fillText(t('enhance.sample-title'), 56, 110)
   context.font = '14px system-ui, sans-serif'
-  context.fillText('细线 / 文字 / 渐变：放大后应更锐利', 56, 146)
+  context.fillText(t('enhance.sample-desc'), 56, 146)
   context.strokeStyle = '#111827'
   context.lineWidth = 1
   for (let y = 250; y < 640; y += 6) {
@@ -55,7 +56,7 @@ async function createSamplePage(): Promise<{ data: Uint8Array; mediaType: string
     context.fillText('The quick brown fox jumps over the lazy dog. 0123456789', 44, 280 + line * 34)
   }
   const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'))
-  if (blob === null) throw new Error('示例图导出失败')
+  if (blob === null) throw new Error(t('enhance.sample-export-failed'))
   return { data: new Uint8Array(await blob.arrayBuffer()), mediaType: 'image/png' }
 }
 
@@ -113,7 +114,7 @@ export function ImageEnhanceSettings({
         },
         (error: unknown) => {
           if (cancelled) return
-          setStatusError(readableError(error, '无法读取增强插件状态'))
+          setStatusError(readableError(error, t('enhance.state-read-failed')))
         }
       )
       .finally(() => {
@@ -165,7 +166,7 @@ export function ImageEnhanceSettings({
               ? await window.reader.pages.getPage(previewBookId, previewPageIndex)
               : null
           const source = page ?? (await createSamplePage())
-          const sourceLabel = page === null ? '示例图' : '当前页'
+          const sourceLabel = page === null ? t('enhance.source-sample') : t('enhance.source-current')
           const data = new Uint8Array(source.data)
           const originalUrl = URL.createObjectURL(
             new Blob([data], { type: source.mediaType || 'image/jpeg' })
@@ -199,7 +200,7 @@ export function ImageEnhanceSettings({
           }
           if (typeof result?.url !== 'string' || result.url.length === 0) {
             setCompare(null)
-            setCompareError('插件返回没有图像地址')
+            setCompareError(t('enhance.no-image-url'))
             return
           }
           const elapsedMs = Math.round(performance.now() - startedAt)
@@ -225,7 +226,7 @@ export function ImageEnhanceSettings({
             enhancedUrl: result.url,
             originalSize,
             enhancedSize,
-            backend: result.backend === 'ai' ? 'AI' : '算法',
+            backend: result.backend === 'ai' ? 'AI' : t('enhance.backend.algorithm'),
             cached: result.cached === true,
             degraded: result.degraded === true,
             elapsedMs,
@@ -234,7 +235,7 @@ export function ImageEnhanceSettings({
         } catch (error) {
           if (!cancelled) {
             setCompare(null)
-            setCompareError(readableError(error, '无法生成对照图'))
+            setCompareError(readableError(error, t('enhance.compare-failed')))
           }
         } finally {
           if (!cancelled) setComparing(false)
@@ -270,19 +271,19 @@ export function ImageEnhanceSettings({
 
   const backendText =
     unavailable
-      ? '增强不可用'
+      ? t('enhance.unavailable')
       : enhance.backend === 'ai' && enhance.aiReady
-        ? 'AI 增强'
-        : '算法增强'
+        ? t('enhance.mode.ai')
+        : t('enhance.mode.algorithm')
   const backendHint = unavailable
     ? statusError
     : probing
-      ? '正在检测后端…'
+      ? t('enhance.detecting')
       : enhance.backend === 'ai' && enhance.aiReady
         ? // `status.backend === 'ai'` 只表示「模型就位」，当前版本实际仍走算法路径
           // （宿主对 backend:'ai' 会明确抛「尚未启用」）。所以小字不能写成「已启用」。
-          '已检测到模型（当前仍走算法路径）'
-        : '双三次放大 + 降噪锐化'
+          t('enhance.model-detected')
+        : t('enhance.bicubic')
 
   return (
     <section
@@ -292,31 +293,29 @@ export function ImageEnhanceSettings({
     >
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-[13.5px] font-semibold tracking-tight text-ink-900">图像增强</p>
-          <p className="mt-0.5 text-[11px] leading-relaxed text-ink-300">由插件 waifu2x 提供</p>
+          <p className="text-[13.5px] font-semibold tracking-tight text-ink-900">{t('enhance.title')}</p>
+          <p className="mt-0.5 text-[11px] leading-relaxed text-ink-300">{t('enhance.provider')}</p>
         </div>
       </div>
 
       {!enhance.active ? (
         // 未安装 / 未启用：只留一句话，不放一堆点了没反应的控件
         <p className="mt-3 text-[12px] leading-relaxed text-ink-500">
-          未安装或未启用 waifu2x 插件，可在 设置 → 插件 中启用。
-        </p>
+          {t('enhance.not-installed')}</p>
       ) : (
         <div className="mt-3 space-y-4">
           {/* 总开关 */}
           <div className="flex items-center justify-between gap-3">
             <div className="min-w-0">
-              <p className="text-[12.5px] font-medium text-ink-900">启用图像增强</p>
+              <p className="text-[12.5px] font-medium text-ink-900">{t('enhance.enable')}</p>
               <p className="mt-0.5 text-[11px] leading-relaxed text-ink-300">
-                关闭时阅读器显示原图，不改动任何文件
-              </p>
+                {t('enhance.enable-hint')}</p>
             </div>
             <button
               type="button"
               role="switch"
               aria-checked={enhance.enabled}
-              aria-label="启用图像增强"
+              aria-label={t('enhance.enable')}
               data-testid="enhance-enabled"
               disabled={controlsDisabled}
               onClick={() => void setEnhance({ enabled: !enhance.enabled })}
@@ -338,16 +337,16 @@ export function ImageEnhanceSettings({
 
           {/* 增强模式（scale 是 select：落盘是字符串 '1' / '2'，store 里是数字） */}
           <div>
-            <p className="text-[12.5px] font-medium text-ink-900">增强模式</p>
+            <p className="text-[12.5px] font-medium text-ink-900">{t('enhance.mode')}</p>
             <div
               role="radiogroup"
-              aria-label="增强模式"
+              aria-label={t('enhance.mode')}
               className="mt-2 flex flex-wrap gap-2"
             >
               {(
                 [
-                  { value: 1 as const, testId: 'enhance-scale-1', label: '1x（只降噪锐化）' },
-                  { value: 2 as const, testId: 'enhance-scale-2', label: '2x（放大一倍）' }
+                  { value: 1 as const, testId: 'enhance-scale-1', label: t('enhance.scale-1x') },
+                  { value: 2 as const, testId: 'enhance-scale-2', label: t('enhance.scale-2x') }
                 ] as const
               ).map((option) => (
                 <button
@@ -377,23 +376,22 @@ export function ImageEnhanceSettings({
               会以为开关没生效。
             */}
             <p className="mt-2 text-[10.5px] leading-relaxed text-ink-300">
-              超大页面会自动按 1x 处理
-            </p>
+              {t('enhance.large-page-hint')}</p>
           </div>
 
           {/* 降噪强度（denoise 0–2） */}
           <div>
-            <p className="text-[12.5px] font-medium text-ink-900">降噪强度</p>
+            <p className="text-[12.5px] font-medium text-ink-900">{t('enhance.denoise')}</p>
             <div
               role="radiogroup"
-              aria-label="降噪强度"
+              aria-label={t('enhance.denoise')}
               className="mt-2 flex flex-wrap gap-2"
             >
               {(
                 [
-                  { value: 0 as const, label: '0 · 关闭' },
-                  { value: 1 as const, label: '1 · 标准' },
-                  { value: 2 as const, label: '2 · 强力' }
+                  { value: 0 as const, label: t('enhance.denoise-off') },
+                  { value: 1 as const, label: t('enhance.denoise-standard') },
+                  { value: 2 as const, label: t('enhance.denoise-strong') }
                 ] as const
               ).map((option) => (
                 <button
@@ -450,9 +448,8 @@ export function ImageEnhanceSettings({
           <div data-testid="enhance-compare" className="border-t border-ink-100/70 pt-3">
               <div className="flex items-center justify-between gap-2">
                 <p className="text-[12.5px] font-medium text-ink-900">
-                  效果对照
-                  <span className="ml-1.5 text-[10.5px] font-normal text-ink-300">
-                    {previewBookId !== undefined && previewPageIndex !== undefined ? '当前页' : '示例图'}
+                  {t('enhance.compare')}<span className="ml-1.5 text-[10.5px] font-normal text-ink-300">
+                    {previewBookId !== undefined && previewPageIndex !== undefined ? t('enhance.source-current') : t('enhance.source-sample')}
                   </span>
                 </p>
                 <button
@@ -462,26 +459,24 @@ export function ImageEnhanceSettings({
                   onClick={() => setCompareNonce((value) => value + 1)}
                   className="rounded-full border border-ink-100 bg-surface/70 px-2.5 py-1 text-[10.5px] font-medium text-ink-500 transition-colors hover:border-ink-300 hover:text-ink-700 disabled:opacity-40"
                 >
-                  {comparing ? '处理中…' : '重新对照'}
+                  {comparing ? t('common.processing') : t('enhance.compare-again')}
                 </button>
               </div>
               {!enhance.enabled ? (
                 <p className="mt-1.5 text-[11px] leading-relaxed text-ink-300">
-                  开启上方开关后，这里会用当前页（没有当前页时用示例图）生成原图 / 增强的并排对照。
-                </p>
+                  {t('enhance.compare-desc')}</p>
               ) : compareError !== null ? (
                 <p
                   data-testid="enhance-compare-error"
                   className="mt-1.5 break-words rounded-lg bg-rose-soft px-2.5 py-2 text-[11px] leading-relaxed text-rose-deep"
                 >
-                  对照失败：{compareError}
-                </p>
+                  {t('enhance.compare-error', { compareError: compareError })}</p>
               ) : (
                 <>
                   <div className="mt-2 grid grid-cols-2 gap-2">
                     {[
-                      { key: 'original', label: '原图', url: compare?.originalUrl, size: compare?.originalSize },
-                      { key: 'enhanced', label: '增强后', url: compare?.enhancedUrl, size: compare?.enhancedSize }
+                      { key: 'original', label: t('enhance.original'), url: compare?.originalUrl, size: compare?.originalSize },
+                      { key: 'enhanced', label: t('enhance.enhanced'), url: compare?.enhancedUrl, size: compare?.enhancedSize }
                     ].map((item) => (
                       <div key={item.key} className="min-w-0">
                         <div className="flex h-[132px] items-center justify-center overflow-hidden rounded-lg bg-paper-100">
@@ -494,7 +489,7 @@ export function ImageEnhanceSettings({
                             />
                           ) : (
                             <span className="text-[10.5px] text-ink-300">
-                              {comparing ? '生成中…' : '暂无'}
+                              {comparing ? t('enhance.generating') : t('enhance.none')}
                             </span>
                           )}
                         </div>
@@ -510,19 +505,20 @@ export function ImageEnhanceSettings({
                       data-testid="enhance-compare-meta"
                       className="mt-2 text-[10.5px] leading-relaxed text-ink-400"
                     >
-                      {compare.backend} · {compare.elapsedMs} ms
-                      {compare.cached ? ' · 命中缓存' : ''}
-                      {compare.degraded ? ' · 已按 1x 处理' : ''}
-                      {' · '}左为原图，右为插件实际输出
-                    </p>
+                      {t('enhance.compare-meta', {
+                        backend: compare.backend,
+                        elapsedMs: compare.elapsedMs,
+                        cached: compare.cached ? t('enhance.meta-cached') : '',
+                        degraded: compare.degraded ? t('enhance.meta-degraded') : '',
+                        value: ' · '
+                      })}</p>
                   ) : null}
                 </>
               )}
             </div>
 
           <p className="text-[10.5px] leading-relaxed text-ink-300">
-            增强结果由插件缓存，重复翻页不会重复计算；失败时自动回落原图。
-          </p>
+            {t('enhance.footer')}</p>
         </div>
       )}
     </section>

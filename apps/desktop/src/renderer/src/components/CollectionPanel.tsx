@@ -5,6 +5,7 @@ import type { BookItem, Collection, CollectionRule } from '@reader/core'
 import { compareNames } from '@reader/core'
 import { ChevronRightIcon, HierarchyIcon, PlusIcon, SparkIcon, SubtreeIcon, TrashIcon } from './icons'
 import { ConfirmDialog } from './ConfirmDialog'
+import { t, useT } from '@/lib/i18n'
 
 interface CollectionPanelProps {
   onClose(): void
@@ -14,10 +15,10 @@ interface CollectionPanelProps {
 type RuleKind = NonNullable<CollectionRule>['kind']
 
 const RULE_LABELS: Record<RuleKind, string> = {
-  kind: '按类型',
-  tag: '按标签',
-  source: '按来源',
-  series: '按系列',
+  get kind() { return t('collections.rule.kind') },
+  get tag() { return t('collections.rule.tag') },
+  get source() { return t('collections.rule.source') },
+  get series() { return t('collections.rule.series') },
 }
 
 /**
@@ -102,6 +103,8 @@ function buildRule(kind: RuleKind, value: string): CollectionRule {
 }
 
 export function CollectionPanel({ onClose }: CollectionPanelProps): JSX.Element {
+  // 规则选项是 useMemo 缓存出来的文案，必须跟着语言变化重建
+  const t = useT()
   const collections = useAppStore((state) => state.collections)
   const books = useAppStore((state) => state.books)
   const sources = useAppStore((state) => state.sources)
@@ -172,8 +175,8 @@ export function CollectionPanel({ onClose }: CollectionPanelProps): JSX.Element 
     switch (ruleKind) {
       case 'kind':
         return [
-          { value: 'comic', label: '全部漫画' },
-          { value: 'novel', label: '全部小说' }
+          { value: 'comic', label: t('collections.rule.all-comics') },
+          { value: 'novel', label: t('collections.rule.all-novels') }
         ]
       case 'source':
         return sources.map((source) => ({ value: source.id, label: source.label }))
@@ -186,7 +189,7 @@ export function CollectionPanel({ onClose }: CollectionPanelProps): JSX.Element 
       default:
         return []
     }
-  }, [books, ruleKind, sources, tags])
+  }, [books, ruleKind, sources, tags, t])
 
   const toggle = useCallback((bookId: string) => {
     setSelected((current) => {
@@ -227,18 +230,18 @@ export function CollectionPanel({ onClose }: CollectionPanelProps): JSX.Element 
 
   const ruleLabelOf = useCallback(
     (rule: CollectionRule | null): string => {
-      if (rule === null) return '手动挑选'
+      if (rule === null) return t('collections.rule.manual')
       switch (rule.kind) {
         case 'kind':
-          return rule.value === 'comic' ? '全部漫画' : rule.value === 'novel' ? '全部小说' : rule.value
+          return rule.value === 'comic' ? t('collections.rule.all-comics') : rule.value === 'novel' ? t('collections.rule.all-novels') : rule.value
         case 'source':
-          return sources.find((source) => source.id === rule.value)?.label ?? '未知来源'
+          return sources.find((source) => source.id === rule.value)?.label ?? t('collections.rule.unknown-source')
         case 'tag':
-          return tags.find((tag) => tag.id === rule.value)?.name ?? '未知标签'
+          return tags.find((tag) => tag.id === rule.value)?.name ?? t('collections.rule.unknown-tag')
         case 'series':
           return rule.value
         default:
-          return '自动'
+          return t('common.auto')
       }
     },
     [sources, tags]
@@ -247,11 +250,11 @@ export function CollectionPanel({ onClose }: CollectionPanelProps): JSX.Element 
   return (
     <div className="flex h-full w-[320px] shrink-0 flex-col border-l border-ink-900/[0.06] bg-surface/70">
       <div className="flex items-center justify-between px-4 pb-2 pt-5">
-        <h2 className="text-[15px] font-semibold tracking-tight text-ink-700">合集</h2>
+        <h2 className="text-[15px] font-semibold tracking-tight text-ink-700">{t('common.collection')}</h2>
         <button
           type="button"
           onClick={onClose}
-          aria-label="关闭合集面板"
+          aria-label={t('collections.close-panel')}
           className="lp-pressable flex h-7 w-7 items-center justify-center rounded-lg text-ink-400 transition-colors hover:bg-ink-900/[0.04] hover:text-ink-700"
         >
           <ChevronRightIcon size={14} />
@@ -259,16 +262,15 @@ export function CollectionPanel({ onClose }: CollectionPanelProps): JSX.Element 
       </div>
 
       <p className="px-4 text-[11px] leading-relaxed text-ink-400">
-        合集可以混搭漫画与小说，也可以跨挂载源。
-      </p>
+        {t('collections.subtitle')}</p>
 
       {/* ── 新建 ────────────────────────────────────────────────────── */}
       <div className="mt-3 px-3">
         <div className="flex rounded-lg bg-ink-900/[0.04] p-[2px]">
           {(
             [
-              { key: 'manual' as const, label: '手动挑选' },
-              { key: 'auto' as const, label: '自动收集' }
+              { key: 'manual' as const, label: t('collections.rule.manual') },
+              { key: 'auto' as const, label: t('collections.mode.auto') }
             ]
           ).map((item) => (
             <button
@@ -288,19 +290,19 @@ export function CollectionPanel({ onClose }: CollectionPanelProps): JSX.Element 
         <input
           value={name}
           onChange={(event) => setName(event.target.value)}
-          placeholder="合集名称"
+          placeholder={t('collections.name')}
           className="mt-2.5 h-8 w-full rounded-md border border-ink-900/[0.08] bg-surface px-2 text-[12px] text-ink-700 placeholder:text-ink-300 focus:border-accent/50 focus:shadow-[0_0_0_3px_rgb(var(--accent)_/_0.12)]"
         />
 
         {/* 上级合集：默认顶层；选了就成为它的子合集（书架里在父合集下缩进一层） */}
         <label className="mt-2 block">
-          <span className="mb-1 block text-[10.5px] font-medium uppercase tracking-wider text-ink-300">上级合集</span>
+          <span className="mb-1 block text-[10.5px] font-medium uppercase tracking-wider text-ink-300">{t('collections.parent')}</span>
           <select
             value={createParentId ?? ''}
             onChange={(event) => setCreateParentId(event.target.value === '' ? null : event.target.value)}
             className="h-8 w-full rounded-md border border-ink-900/[0.08] bg-surface px-1.5 text-[12px] text-ink-700"
           >
-            <option value="">顶层（不挂靠）</option>
+            <option value="">{t('collections.parent-none')}</option>
             {parentCandidates.map((item) => (
               <option key={item.id} value={item.id}>
                 {`${'　'.repeat(item.depth)}${item.depth > 0 ? '└ ' : ''}${item.label}`}
@@ -341,11 +343,10 @@ export function CollectionPanel({ onClose }: CollectionPanelProps): JSX.Element 
           </div>
         ) : (
           <div className="mt-2 flex items-center justify-between text-[11px] text-ink-400">
-            <span>已选 {selected.size} 本</span>
+            <span>{t('collections.selected-count', { count: selected.size })}</span>
             {selected.size > 0 ? (
               <button type="button" onClick={() => setSelected(new Set())} className="text-accent hover:opacity-70">
-                清空
-              </button>
+                {t('common.clear')}</button>
             ) : null}
           </div>
         )}
@@ -357,15 +358,14 @@ export function CollectionPanel({ onClose }: CollectionPanelProps): JSX.Element 
           className="lp-pressable mt-2 flex w-full items-center justify-center gap-1.5 rounded-lg bg-accent py-2 text-[12px] font-semibold text-accent-contrast shadow-card transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
         >
           <PlusIcon size={12} />
-          创建合集
-        </button>
+          {t('collections.create')}</button>
       </div>
 
       {/* 手动选书：可滚动的候选列表 */}
       {mode === 'manual' ? (
         <div className="lp-hide-scrollbar mt-3 max-h-[240px] min-h-0 overflow-y-auto rounded-lg border border-ink-900/[0.06] bg-surface/60 px-1">
           {candidates.length === 0 ? (
-            <p className="px-2 py-6 text-center text-[11px] text-ink-400">这个库里还没有可读的书</p>
+            <p className="px-2 py-6 text-center text-[11px] text-ink-400">{t('collections.empty-library')}</p>
           ) : (
             candidates.map((book) => (
               <BookPickRow
@@ -383,10 +383,8 @@ export function CollectionPanel({ onClose }: CollectionPanelProps): JSX.Element 
       <div className="lp-hide-scrollbar mt-4 min-h-0 flex-1 overflow-y-auto px-2">
         {collections.length === 0 ? (
           <p className="px-2 py-8 text-center text-[12px] text-ink-400">
-            还没有合集。
-            <br />
-            手动挑几本，或用规则自动收集。
-          </p>
+            {t('collections.empty-title')}<br />
+            {t('collections.empty-hint')}</p>
         ) : (
           tree.map(({ collection, depth }) => (
             <div key={collection.id} data-collection-id={collection.id} data-collection-depth={depth}>
@@ -405,8 +403,8 @@ export function CollectionPanel({ onClose }: CollectionPanelProps): JSX.Element 
                 <button
                   type="button"
                   onClick={() => setMovingId(movingId === collection.id ? null : collection.id)}
-                  title="移到其它合集下"
-                  aria-label={`移动 ${collection.name}`}
+                  title={t('collections.move-under')}
+                  aria-label={t('collections.move-name', { name: collection.name })}
                   aria-expanded={movingId === collection.id}
                   className="flex h-5 w-5 items-center justify-center rounded text-ink-300 opacity-0 transition-opacity hover:bg-ink-900/[0.06] hover:text-ink-700 focus-visible:opacity-100 group-hover:opacity-100"
                 >
@@ -415,8 +413,8 @@ export function CollectionPanel({ onClose }: CollectionPanelProps): JSX.Element 
                 <button
                   type="button"
                   onClick={() => handleDelete(collection)}
-                  title="删除合集"
-                  aria-label={`删除 ${collection.name}`}
+                  title={t('collections.delete')}
+                  aria-label={t('collections.delete-name', { name: collection.name })}
                   className="flex h-5 w-5 items-center justify-center rounded text-ink-300 opacity-0 transition-opacity hover:bg-ink-900/[0.06] hover:text-rose focus-visible:opacity-100 group-hover:opacity-100"
                 >
                   <TrashIcon size={12} />
@@ -424,8 +422,7 @@ export function CollectionPanel({ onClose }: CollectionPanelProps): JSX.Element 
               </div>
               <p className="-mt-1 mb-1 flex items-center gap-1 text-[11px] text-ink-400" style={{ paddingLeft: 8 + depth * 16 }}>
                 {collection.rule !== null ? <SparkIcon size={10} /> : null}
-                {ruleLabelOf(collection.rule)} · {collection.bookIds.length} 本
-              </p>
+                {t('collections.rule-summary', { rule: ruleLabelOf(collection.rule), bookIdCount: collection.bookIds.length })}</p>
 
               {/* 移动目标：顶层 + 可挂靠的合集；自己与后代不出现，从源头杜绝成环 */}
               {movingId === collection.id ? (
@@ -440,8 +437,7 @@ export function CollectionPanel({ onClose }: CollectionPanelProps): JSX.Element 
                     disabled={collection.parentId === null}
                     className="rounded-full border border-ink-900/[0.06] bg-surface px-2 py-0.5 text-[11px] text-ink-700 transition-colors hover:bg-paper-100 disabled:opacity-40"
                   >
-                    顶层
-                  </button>
+                    {t('collections.top-level')}</button>
                   {moveTargetsOf(collection).map((target) => (
                     <button
                       key={target.id}
@@ -469,15 +465,14 @@ export function CollectionPanel({ onClose }: CollectionPanelProps): JSX.Element 
           }}
           className="lp-pressable w-full rounded-lg bg-accent-soft py-2 text-[12px] font-semibold text-accent-deep transition-opacity hover:opacity-80"
         >
-          按合集浏览书架
-        </button>
+          {t('collections.browse-aria')}</button>
       </div>
 
       {pendingDelete !== null ? (
         <ConfirmDialog
-          title="删除合集"
-          message={`确定删除「${pendingDelete.name}」？书本身不会被删除。`}
-          confirmLabel="删除合集"
+          title={t('collections.delete')}
+          message={t('collections.delete-confirm', { name: pendingDelete.name })}
+          confirmLabel={t('collections.delete')}
           danger
           testId="delete-collection-dialog"
           onConfirm={confirmDelete}
@@ -508,7 +503,7 @@ function BookPickRow({
       <span className="min-w-0 flex-1 truncate text-[12px] text-ink-700" title={book.title}>
         {book.title}
       </span>
-      <span className="shrink-0 text-[10px] text-ink-400">{book.kind === 'comic' ? '漫' : '小'}</span>
+      <span className="shrink-0 text-[10px] text-ink-400">{book.kind === 'comic' ? t('collections.glyph-comic') : t('collections.glyph-novel')}</span>
     </label>
   )
 }

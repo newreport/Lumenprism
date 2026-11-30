@@ -29,7 +29,7 @@ import type {
 } from '@reader/core'
 import { parseRemoteAddress, remoteDisplayName } from '@reader/core'
 import { IPC } from '../shared/ipc'
-import { detectLocaleFrom } from '../shared/i18n'
+import { detectLocaleFrom, t } from '../shared/i18n'
 import { createLocalProvider } from './providers/localProvider'
 import { LibraryStore, sourceIdFor } from './store/libraryStore'
 import { SettingsStore } from './store/settingsStore'
@@ -359,7 +359,7 @@ function createMainWindow(): BrowserWindow {
     frame: false,
     show: false,
     backgroundColor: '#faf9f7',
-    title: '棱光 · 阅读',
+    title: t('app.title'),
     autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, '../preload/index.js'),

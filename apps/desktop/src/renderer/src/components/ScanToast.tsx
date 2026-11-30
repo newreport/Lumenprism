@@ -3,13 +3,14 @@ import { useAppStore } from '@/store/appStore'
 import { cn } from '@/lib/cn'
 import { truncateMiddle } from '@/lib/format'
 import type { ScanPhase } from '@reader/core'
+import { t } from '@/lib/i18n'
 
 const PHASE_LABEL: Record<ScanPhase, string> = {
-  listing: '正在读取目录',
-  probing: '正在识别内容',
-  indexing: '正在建立索引',
-  done: '扫描完成',
-  failed: '扫描中断'
+  get listing() { return t('scan.phase.reading') },
+  get probing() { return t('scan.phase.classifying') },
+  get indexing() { return t('scan.phase.indexing') },
+  get done() { return t('scan.phase.completed') },
+  get failed() { return t('scan.phase.interrupted') }
 }
 
 const EASE = [0.22, 1, 0.36, 1] as const
@@ -70,11 +71,11 @@ export function ScanToast(): JSX.Element {
             </span>
             <div className="min-w-0 flex-1">
               <p className="text-[13px] font-medium leading-tight text-ink-900">
-                {paused && running ? '扫描已暂停' : PHASE_LABEL[phase]}
+                {paused && running ? t('scan.phase.paused') : PHASE_LABEL[phase]}
               </p>
               <p className="mt-0.5 text-[11px] tabular-nums leading-tight text-ink-300">
-                {total > 0 ? `已扫描 ${scanned} / ${total}` : `已扫描 ${scanned}`}
-                {progress?.counts ? ` · 待确认 ${progress.counts.pending}` : ''}
+                {total > 0 ? t('scan.progress', { scanned: scanned, total: total }) : t('scan.progress-no-total', { count: scanned })}
+                {progress?.counts ? t('scan.pending-suffix', { pending: progress.counts.pending }) : ''}
               </p>
             </div>
             <span className="text-[11px] font-medium tabular-nums text-ink-500">{percent}%</span>
@@ -110,7 +111,7 @@ export function ScanToast(): JSX.Element {
                   : 'bg-paper-100 text-ink-500 hover:bg-paper-200 hover:text-ink-900'
               )}
             >
-              {paused ? '继续扫描' : '暂停扫描（可先读已识别的书）'}
+              {paused ? t('scan.resume') : t('scan.pause-hint')}
             </button>
           ) : null}
         </motion.div>

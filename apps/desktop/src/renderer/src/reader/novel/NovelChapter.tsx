@@ -1,6 +1,7 @@
 import { memo, useEffect, useState, type CSSProperties } from 'react'
 import type { NovelBlock, NovelDirection, NovelRun } from '@reader/core'
 import { novelDirectionStyle, type NovelTokens } from './novelTheme'
+import { t, useLocale } from '@/lib/i18n'
 
 const MONO_FONT = "'SFMono-Regular', 'Cascadia Mono', 'Consolas', 'Menlo', monospace"
 
@@ -84,14 +85,12 @@ function NovelImage({
         style={{ background: tokens.quoteBg, color: tokens.sub }}
         role="note"
       >
-        图片加载失败
-        <button
+        {t('image.load-failed')}<button
           type="button"
           onClick={() => setAttempt((value) => value + 1)}
           className="ml-2 underline decoration-dotted underline-offset-2 transition-opacity hover:opacity-70"
         >
-          重试
-        </button>
+          {t('common.retry')}</button>
       </div>
     )
   }
@@ -108,7 +107,7 @@ function NovelImage({
   return (
     <img
       src={url}
-      alt={alt || '插图'}
+      alt={alt || t('novel.illustration')}
       draggable={false}
       className="mx-auto block max-w-full select-none rounded-[6px]"
       onError={() => setFailed(true)}
@@ -279,6 +278,8 @@ export const NovelChapterBody = memo(function NovelChapterBody({
   /** 排版方向：只有 rtl 会改变正文的行内轴；ltr / vertical 不加任何样式 */
   direction: NovelDirection
 }): JSX.Element {
+  // 本组件是 memo：不订阅语言的话，切语言后正文里的「插图」等固定文案会停在旧语言
+  useLocale()
   return (
     <div
       data-testid="novel-chapter-body"

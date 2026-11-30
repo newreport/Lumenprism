@@ -8,6 +8,7 @@ import {
   WindowMinimizeIcon,
   WindowRestoreIcon
 } from './icons'
+import { t } from '@/lib/i18n'
 
 const CHROME_BTN =
   'lp-no-drag flex w-[46px] items-center justify-center text-ink-500 transition-colors duration-150 hover:bg-ink-100/70 hover:text-ink-900'
@@ -55,22 +56,20 @@ export function TitleBar(): JSX.Element {
             view === 'reader' ? 'text-white/90' : 'text-ink-900'
           )}
         >
-          棱光 · 阅读
-        </span>
+          {t('app.title')}</span>
         <span
           className={cn(
             'ml-1 hidden rounded-full px-2 py-[2px] text-[10px] font-medium sm:inline',
             view === 'reader' ? 'bg-white/10 text-white/60' : 'bg-paper-100 text-ink-500'
           )}
         >
-          S0 预览
-        </span>
+          {t('app.preview-badge')}</span>
       </div>
 
       <div className="flex h-full items-stretch">
         <button
           type="button"
-          aria-label="最小化"
+          aria-label={t('window.minimize')}
           className={CHROME_BTN}
           onClick={() => invoke('minimize')}
         >
@@ -78,7 +77,7 @@ export function TitleBar(): JSX.Element {
         </button>
         <button
           type="button"
-          aria-label={maximized ? '还原窗口' : '最大化'}
+          aria-label={maximized ? t('window.restore') : t('window.maximize')}
           className={CHROME_BTN}
           onClick={() => invoke('toggleMaximize')}
         >
@@ -86,7 +85,7 @@ export function TitleBar(): JSX.Element {
         </button>
         <button
           type="button"
-          aria-label="关闭"
+          aria-label={t('common.close')}
           className={cn(
             'lp-no-drag flex w-[46px] items-center justify-center text-ink-500 transition-colors duration-150',
             'hover:bg-[#e5484d] hover:text-white'

@@ -9,12 +9,18 @@ import type { IpcContext, IpcHandle } from './shared'
 import { extensionForMediaType, requireBytes, requireIndex, requireString } from './shared'
 import { IPC } from '../../shared/ipc'
 import { BOOKMARK_TITLE_MAX } from '@reader/core'
+import { t } from '../../shared/i18n'
 
 const MAX_COVER_BYTES = 12 * 1024 * 1024
 
 /** 系统图片选择器允许的格式；与 coverService 的 COVER_EXTENSIONS 对齐（去掉 jxl，系统对话框基本不认） */
 const CUSTOM_COVER_FILTERS = [
-  { name: '图片', extensions: ['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp', 'avif'] }
+  {
+    get name() {
+      return t('dialog.image-filter')
+    },
+    extensions: ['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp', 'avif']
+  }
 ]
 
 /** 读一个本地图片文件为字节；超过上限返回 null。 */
@@ -139,8 +145,8 @@ export function registerReadingHandlers(context: IpcContext, ipc: IpcHandle): vo
     if (book === null) throw new Error('书库中找不到这本书，请重新扫描')
 
     const picked = await dialog.showOpenDialog({
-      title: '选择封面图片',
-      buttonLabel: '设为封面',
+      title: t('dialog.choose-cover'),
+      buttonLabel: t('dialog.set-as-cover'),
       properties: ['openFile'],
       filters: CUSTOM_COVER_FILTERS
     })

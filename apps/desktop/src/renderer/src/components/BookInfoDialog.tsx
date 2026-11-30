@@ -5,6 +5,7 @@ import { cn } from '@/lib/cn'
 import { formatBytes, formatFormat } from '@/lib/format'
 import { buildTagPaths, buildTagTree, type TagTreeNode } from '@/lib/tagTree'
 import { CheckIcon, PlusIcon, SubtreeIcon, TagIcon } from './icons'
+import { t } from '@/lib/i18n'
 
 interface BookInfoDialogProps {
   book: BookItem
@@ -211,7 +212,7 @@ export function BookInfoDialog({ book, onClose }: BookInfoDialogProps): JSX.Elem
           trimmedIndex.length === 0 ? null : Math.max(0, Math.trunc(Number(trimmedIndex)))
       })
       if (updated !== null) {
-        pushToast('已保存书目信息，重扫不会覆盖', 'success')
+        pushToast(t('book.info.saved'), 'success')
         onClose()
       }
     } finally {
@@ -269,8 +270,7 @@ export function BookInfoDialog({ book, onClose }: BookInfoDialogProps): JSX.Elem
         {/* ── 多级标签（多选）─────────────────────────────────────── */}
         <p className="mt-4 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-ink-300">
           <TagIcon size={12} />
-          标签（可多选）
-        </p>
+          {t('book.info.tags')}</p>
 
         {tagIds.length > 0 ? (
           <div className="mt-2 flex flex-wrap gap-1.5">
@@ -283,7 +283,7 @@ export function BookInfoDialog({ book, onClose }: BookInfoDialogProps): JSX.Elem
                 {tagPaths.get(id) ?? id}
                 <button
                   type="button"
-                  aria-label={`删除标签 ${tagPaths.get(id) ?? id}`}
+                  aria-label={t('book.info.remove-tag', { get: tagPaths.get(id) ?? id })}
                   onClick={() => toggleTagId(id)}
                   className="flex h-4 w-4 items-center justify-center rounded-full transition-colors hover:bg-accent/15"
                 >
@@ -303,8 +303,7 @@ export function BookInfoDialog({ book, onClose }: BookInfoDialogProps): JSX.Elem
 
         {allTags.length === 0 ? (
           <p className="mt-2 rounded-lg bg-paper-100/70 px-3 py-3 text-center text-[11.5px] leading-relaxed text-ink-400">
-            还没有任何标签。在下面输入名字可以立刻建一个。
-          </p>
+            {t('book.info.no-tags')}</p>
         ) : (
           <div className="lp-hide-scrollbar mt-2 max-h-[168px] min-h-0 overflow-y-auto rounded-xl border border-ink-900/[0.06] bg-surface/60 p-1">
             {renderTree(tree)}
@@ -319,7 +318,7 @@ export function BookInfoDialog({ book, onClose }: BookInfoDialogProps): JSX.Elem
             onKeyDown={(event) => {
               if (event.key === 'Enter') void handleCreateTag()
             }}
-            placeholder="新建标签并挂上"
+            placeholder={t('book.info.create-tag')}
             className="h-8 min-w-0 flex-1 rounded-lg border border-ink-100 bg-surface px-2.5 text-[12.5px] text-ink-900 placeholder:text-ink-300 focus:border-accent/40 focus:shadow-[0_0_0_4px_rgb(var(--accent)_/_0.08)]"
           />
           {allTags.length > 0 ? (
@@ -328,10 +327,10 @@ export function BookInfoDialog({ book, onClose }: BookInfoDialogProps): JSX.Elem
               onChange={(event) =>
                 setNewTagParent(event.target.value === '' ? null : event.target.value)
               }
-              title="新标签挂在谁下面"
+              title={t('book.info.new-tag-parent')}
               className="h-8 max-w-[112px] shrink-0 rounded-lg border border-ink-100 bg-surface px-1.5 text-[11.5px] text-ink-700"
             >
-              <option value="">顶级</option>
+              <option value="">{t('book.info.top-level')}</option>
               {allTags.map((tag) => (
                 <option key={tag.id} value={tag.id}>
                   {tagPaths.get(tag.id) ?? tag.name}
@@ -343,8 +342,8 @@ export function BookInfoDialog({ book, onClose }: BookInfoDialogProps): JSX.Elem
             type="button"
             onClick={() => void handleCreateTag()}
             disabled={newTagName.trim().length === 0}
-            title="新建并挂上"
-            aria-label="新建并挂上"
+            title={t('book.info.create-and-attach')}
+            aria-label={t('book.info.create-and-attach')}
             className="lp-pressable flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-accent text-accent-contrast transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
           >
             <PlusIcon size={13} />
@@ -357,8 +356,7 @@ export function BookInfoDialog({ book, onClose }: BookInfoDialogProps): JSX.Elem
             className="mt-1.5 flex items-center gap-1 text-[11px] text-accent hover:opacity-70"
           >
             <SubtreeIcon size={11} />
-            挂在「{tagPaths.get(newTagParent) ?? ''}」下 · 点此改成顶级
-          </button>
+            {t('book.info.parent-hint', { get: tagPaths.get(newTagParent) ?? '' })}</button>
         ) : null}
 
         {/* ── 早期版本的扁平标签（兼容区）─────────────────────────── */}
@@ -366,8 +364,7 @@ export function BookInfoDialog({ book, onClose }: BookInfoDialogProps): JSX.Elem
           <summary className="cursor-pointer list-none text-[11.5px] font-medium text-ink-500">
             <span className="inline-flex items-center gap-1.5">
               <CheckIcon size={11} className="text-ink-300" />
-              自定义文字标签（{tags.length}）
-            </span>
+              {t('book.info.custom-tags', { count: tags.length })}</span>
           </summary>
           <div className="mt-2">
             {tags.length > 0 ? (
@@ -380,7 +377,7 @@ export function BookInfoDialog({ book, onClose }: BookInfoDialogProps): JSX.Elem
                     {tag}
                     <button
                       type="button"
-                      aria-label={`删除标签 ${tag}`}
+                      aria-label={t('book.info.remove-custom-tag', { tag: tag })}
                       onClick={() => removeTag(tag)}
                       className="flex h-4 w-4 items-center justify-center rounded-full transition-colors hover:bg-ink-900/[0.06]"
                     >
@@ -408,7 +405,7 @@ export function BookInfoDialog({ book, onClose }: BookInfoDialogProps): JSX.Elem
                 }
               }}
               onBlur={commitDraft}
-              placeholder="输入标签后回车添加（可用逗号分隔，最多 12 个）"
+              placeholder={t('book.info.tag-input-hint')}
               className="mt-2 h-9 w-full rounded-xl border border-ink-100 bg-surface px-3 text-[13px] text-ink-900 placeholder:text-ink-300 focus:border-accent/40 focus:shadow-[0_0_0_4px_rgb(var(--accent)_/_0.08)]"
             />
             {suggestions.length > 0 ? (
@@ -438,35 +435,32 @@ export function BookInfoDialog({ book, onClose }: BookInfoDialogProps): JSX.Elem
         <div className="mt-4 grid grid-cols-2 gap-3">
           <label className="block">
             <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-300">
-              作者
-            </span>
+              {t('common.author')}</span>
             <input
               value={author}
               onChange={(event) => setAuthor(event.target.value)}
-              placeholder="可留空"
+              placeholder={t('book.info.optional')}
               className="mt-1.5 h-9 w-full rounded-xl border border-ink-100 bg-surface px-3 text-[13px] text-ink-900 placeholder:text-ink-300 focus:border-accent/40 focus:shadow-[0_0_0_4px_rgb(var(--accent)_/_0.08)]"
             />
           </label>
           <label className="block">
             <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-300">
-              系列 / 合集
-            </span>
+              {t('book.info.series')}</span>
             <input
               value={series}
               onChange={(event) => setSeries(event.target.value)}
-              placeholder={live.series ?? '可留空'}
+              placeholder={live.series ?? t('book.info.optional')}
               className="mt-1.5 h-9 w-full rounded-xl border border-ink-100 bg-surface px-3 text-[13px] text-ink-900 placeholder:text-ink-300 focus:border-accent/40 focus:shadow-[0_0_0_4px_rgb(var(--accent)_/_0.08)]"
             />
           </label>
         </div>
         <label className="mt-3 block">
           <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-300">
-            卷号（系列内排序用）
-          </span>
+            {t('book.info.volume')}</span>
           <input
             value={seriesIndex}
             onChange={(event) => setSeriesIndex(event.target.value.replace(/[^0-9]/g, ''))}
-            placeholder="未知"
+            placeholder={t('common.unknown')}
             inputMode="numeric"
             className="mt-1.5 h-9 w-full rounded-xl border border-ink-100 bg-surface px-3 text-[13px] tabular-nums text-ink-900 placeholder:text-ink-300 focus:border-accent/40 focus:shadow-[0_0_0_4px_rgb(var(--accent)_/_0.08)]"
           />
@@ -478,8 +472,7 @@ export function BookInfoDialog({ book, onClose }: BookInfoDialogProps): JSX.Elem
             onClick={onClose}
             className="flex h-9 items-center rounded-full border border-ink-100 px-4 text-[13px] text-ink-500 transition-colors hover:text-ink-900"
           >
-            取消
-          </button>
+            {t('common.cancel')}</button>
           <button
             type="button"
             onClick={() => void handleSave()}
@@ -490,7 +483,7 @@ export function BookInfoDialog({ book, onClose }: BookInfoDialogProps): JSX.Elem
             )}
             style={{ background: '#101014' }}
           >
-            {saving ? '保存中…' : '保存'}
+            {saving ? t('book.info.saving') : t('common.save')}
           </button>
         </div>
       </div>

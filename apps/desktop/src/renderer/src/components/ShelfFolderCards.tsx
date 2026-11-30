@@ -30,6 +30,7 @@ import { coverSrcWithDisplay } from '@/lib/coverDisplay'
 import { cn } from '@/lib/cn'
 import { useNarrowViewport } from '@/lib/useViewport'
 import { ChevronRightIcon, FolderIcon } from './icons'
+import { t } from '@/lib/i18n'
 
 interface ShelfFolderCardsProps {
   /** 直接子目录 + 根目录桶（由 `firstLevelEntries` 产出，已排好序） */
@@ -165,7 +166,7 @@ function FolderStat({ entry, className }: FolderStatProps): JSX.Element {
   return (
     <span className={cn('flex items-baseline gap-1 text-[11px] tabular-nums text-ink-400', className)}>
       <span data-testid="folder-count">{entry.count}</span>
-      <span>本 ·</span>
+      <span>{t('shelf.folder.count-suffix')}</span>
       <span data-testid="folder-size">{formatBytes(entry.bytes)}</span>
     </span>
   )
@@ -538,8 +539,7 @@ export function ShelfBreadcrumb({
             data-dir=""
             className="rounded px-1 py-0.5 font-medium text-ink-700"
           >
-            根目录
-          </span>
+            {t('common.root')}</span>
         </span>
       ) : null}
 
@@ -551,8 +551,7 @@ export function ShelfBreadcrumb({
         data-bytes={stat.bytes}
         className="ml-2 tabular-nums text-ink-400"
       >
-        {stat.count} 本 · {formatBytes(stat.bytes)}
-      </span>
+        {t('shelf.folder.stat', { count: stat.count, bytes: formatBytes(stat.bytes) })}</span>
     </div>
   )
 }

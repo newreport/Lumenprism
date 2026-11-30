@@ -9,6 +9,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
 import { cn } from '@/lib/cn'
+import { t } from '@/lib/i18n'
 
 const MAX_CONCURRENT_RENDERS = 3
 const THUMB_DPR_MAX = 2
@@ -78,7 +79,7 @@ export function PdfThumbnail({
         canvas.style.width = `${Math.round(base.width * scale)}px`
         canvas.style.height = `${Math.round(base.height * scale)}px`
         const context = canvas.getContext('2d')
-        if (context === null) throw new Error('无法创建画布上下文')
+        if (context === null) throw new Error(t('pdf.no-canvas'))
         const renderTask = page.render({ canvasContext: context, viewport })
         task = renderTask
         await renderTask.promise
@@ -109,7 +110,7 @@ export function PdfThumbnail({
       data-page={index}
       data-current={current ? 'true' : 'false'}
       data-status={status}
-      aria-label={`第 ${index + 1} 页`}
+      aria-label={t('pdf.page-number', { index: index + 1 })}
       onClick={onClick}
       className={cn(
         'flex items-center justify-center overflow-hidden rounded-md bg-white shadow-sm transition-shadow',
@@ -118,7 +119,7 @@ export function PdfThumbnail({
       style={{ width: maxWidth, height: maxHeight }}
     >
       {status === 'error' ? (
-        <span className="text-[9px] text-black/35">无法预览</span>
+        <span className="text-[9px] text-black/35">{t('pdf.no-preview')}</span>
       ) : (
         <canvas
           ref={canvasRef}

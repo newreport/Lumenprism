@@ -143,7 +143,7 @@ const pager = read('apps/desktop/src/renderer/src/reader/comic/ComicPagerReader.
 
 check('E1 点击分区走 tapZoneAction（不再写死 1/3）', /const action = tapZoneAction\(ratio, semantics\.rightStep\)/.test(readerView) && !/ratio < 1 \/ 3/.test(readerView) && !/ratio > 2 \/ 3/.test(readerView))
 check('E2 双页传给翻页器的是 doubleActive（含窄窗口判定）', /doublePage=\{doubleActive\}/.test(readerView) && /const doubleActive = comicSpread === 'double' && doublePageFits\(contentWidth\)/.test(readerView))
-check('E3 窄窗口时中缝 / 首页单排禁用并给出提示', /disabled=\{!doubleActive\}/.test(readerView) && readerView.includes('窗口过窄，暂按单页'))
+check('E3 窄窗口时中缝 / 首页单排禁用并给出提示', /disabled=\{!doubleActive\}/.test(readerView) && readerView.includes("t('reader.comic.narrow-single')"))
 check('E4 F 键切全屏，输入框里不触发', /event\.key === 'f' \|\| event\.key === 'F'/.test(readerView) && /if \(event\.target instanceof HTMLInputElement\) return[\s\S]*?event\.key === 'f'/.test(readerView))
 check('E5 Esc 逐层退出：全屏时先退全屏再退阅读器', /if \(fullScreenRef\.current\) \{[\s\S]*?return\s*\}\s*exit\(\)/.test(readerView))
 check('E6 全屏状态跟随主进程广播（F11 / 系统手势也能同步）', /api\.onFullScreenChange\(setFullScreen\)/.test(readerView))

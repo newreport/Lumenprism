@@ -20,6 +20,7 @@ import { useElementWidth, useZoomAnchor, readableError } from '../shared/hooks'
 import { useComicPageSource, type PageEntry } from './comicPageSource'
 import { FALLBACK_ASPECT, type ReaderCommonProps, type ReaderHandle } from '../shared/types'
 import { COMIC_WIDTH_MODE_OPTIONS, type ComicWidthMode } from '../shared/preferences'
+import { t } from '@/lib/i18n'
 
 const PREFETCH_RADIUS = 3
 /** 上下页间距默认值；设置页 / 顶栏的滑杆会把它变成 -40–40 的任意整数。 */
@@ -79,7 +80,7 @@ function ComicPage({
         if (!cancelled) setEntry(result)
       })
       .catch((error: unknown) => {
-        if (!cancelled) setFailed(readableError(error, '图片加载失败'))
+        if (!cancelled) setFailed(readableError(error, t('image.load-failed')))
       })
     return () => {
       cancelled = true
@@ -97,7 +98,7 @@ function ComicPage({
   if (failed) {
     return (
       <div className="mx-auto flex w-full max-w-[900px] flex-col items-center justify-center gap-2 rounded-2xl border border-white/10 bg-white/[0.04] px-6 py-16 text-center">
-        <p className="text-[13px] text-white/60">第 {index + 1} 页加载失败</p>
+        <p className="text-[13px] text-white/60">{t('image.page-load-failed-index', { index: index + 1 })}</p>
         <p className="max-w-[360px] truncate text-[11px] text-white/30">{failed}</p>
         <button
           type="button"
@@ -107,8 +108,7 @@ function ComicPage({
           }}
           className="mt-1 rounded-full border border-white/15 px-3 py-1 text-[12px] text-white/70 transition-colors hover:border-white/30 hover:text-white"
         >
-          重试
-        </button>
+          {t('common.retry')}</button>
       </div>
     )
   }
@@ -126,12 +126,12 @@ function ComicPage({
     <div className="flex justify-center" style={{ height: Math.round(baseHeight * zoom) }}>
       <img
         src={entry.url}
-        alt={`第 ${index + 1} 页`}
+        alt={t('image.page-number-index', { index: index + 1 })}
         draggable={false}
         loading="eager"
         decoding="async"
         onLoad={() => setLoaded(true)}
-        onError={() => setFailed('图片解码失败')}
+        onError={() => setFailed(t('image.decode-failed'))}
         className={cn(
           'lp-page-image block select-none transition-opacity duration-300',
           loaded ? 'opacity-100' : 'opacity-0'
@@ -168,7 +168,7 @@ function Sentinel({
       style={{ height }}
     >
       <span className="text-[10.5px] tracking-[0.18em] text-white/25">
-        {kind === 'end' ? '继续下拉 · 下一本' : '继续上拉 · 上一本'}
+        {kind === 'end' ? t('comic.continue-down') : t('comic.continue-up')}
       </span>
     </div>
   )

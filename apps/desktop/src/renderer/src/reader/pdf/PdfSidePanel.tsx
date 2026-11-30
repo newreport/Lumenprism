@@ -20,13 +20,14 @@ import { cn } from '@/lib/cn'
 import { BookmarkIcon, XIcon } from '@/components/icons'
 import { useElementWidth } from '../shared/hooks'
 import { PdfThumbnail } from './PdfThumbnail'
+import { t } from '@/lib/i18n'
 
 export type PdfPanelTab = 'outline' | 'grid' | 'bookmarks'
 
 export const PDF_PANEL_TABS: ReadonlyArray<{ key: PdfPanelTab; label: string; testId: string }> = [
-  { key: 'outline', label: '目录', testId: 'pdf-panel-tab-outline' },
-  { key: 'grid', label: '缩略图', testId: 'pdf-panel-tab-grid' },
-  { key: 'bookmarks', label: '书签', testId: 'pdf-panel-tab-bookmarks' }
+  { key: 'outline', get label() { return t('reader.panel.toc') }, testId: 'pdf-panel-tab-outline' },
+  { key: 'grid', get label() { return t('reader.panel.thumbnails') }, testId: 'pdf-panel-tab-grid' },
+  { key: 'bookmarks', get label() { return t('reader.panel.bookmarks') }, testId: 'pdf-panel-tab-bookmarks' }
 ]
 
 /* ───────────────────────── 缩略图网格 ───────────────────────── */
@@ -168,7 +169,7 @@ export function PdfSidePanel({
     >
       <div
         role="tablist"
-        aria-label="PDF 导航"
+        aria-label={t('pdf.nav')}
         className="flex h-11 shrink-0 items-center gap-0.5 border-b border-white/10 px-2"
       >
         {PDF_PANEL_TABS.map((option) => (
@@ -197,8 +198,8 @@ export function PdfSidePanel({
         ))}
         <button
           type="button"
-          aria-label="收起面板"
-          title="收起（Esc）"
+          aria-label={t('reader.panel.collapse')}
+          title={t('reader.panel.collapse-hint')}
           data-testid="pdf-panel-close"
           onClick={onClose}
           className="ml-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-white/55 transition-colors hover:bg-white/10 hover:text-white"
@@ -209,15 +210,14 @@ export function PdfSidePanel({
 
       {tab === 'outline' ? (
         outlineLoading ? (
-          <p className="px-4 py-6 text-[12px] text-white/45">正在解析目录…</p>
+          <p className="px-4 py-6 text-[12px] text-white/45">{t('pdf.toc-parsing')}</p>
         ) : rows.length === 0 ? (
           <p data-testid="pdf-outline-empty" className="px-4 py-6 text-[12px] leading-relaxed text-white/45">
-            这份 PDF 没有书签目录。可以改用「缩略图」翻找，或把常看的页加进书签。
-          </p>
+            {t('pdf.no-toc')}</p>
         ) : (
           <ul
             role="tree"
-            aria-label="PDF 目录"
+            aria-label={t('pdf.toc-title')}
             data-testid="pdf-outline-list"
             className="lp-hide-scrollbar flex-1 overflow-y-auto py-2 [contain:strict]"
           >
@@ -250,7 +250,7 @@ export function PdfSidePanel({
                       selectable && !active && 'text-white/70 hover:bg-white/10 hover:text-white'
                     )}
                   >
-                    {row.title.length > 0 ? row.title : '（无标题）'}
+                    {row.title.length > 0 ? row.title : t('pdf.untitled')}
                     {row.pageIndex !== null ? (
                       <span className="ml-2 text-[10.5px] tabular-nums text-white/35">
                         {pageLabelOf(labels, row.pageIndex)}
@@ -282,18 +282,17 @@ export function PdfSidePanel({
               )}
             >
               <BookmarkIcon size={12} filled={currentBookmarked} />
-              {currentBookmarked ? `移除第 ${currentLabel} 页的书签` : `把第 ${currentLabel} 页加进书签`}
+              {currentBookmarked ? t('pdf.bookmark.remove', { currentLabel: currentLabel }) : t('pdf.bookmark.add', { currentLabel: currentLabel })}
             </button>
-            <p className="mt-2 text-[10.5px] text-white/35">快捷键 B：在当前页加 / 移书签</p>
+            <p className="mt-2 text-[10.5px] text-white/35">{t('pdf.bookmark.shortcut')}</p>
           </div>
           {!bookmarksLoaded ? (
-            <p className="px-4 py-6 text-[12px] text-white/45">正在读取…</p>
+            <p className="px-4 py-6 text-[12px] text-white/45">{t('pdf.reading')}</p>
           ) : bookmarks.length === 0 ? (
             <p data-testid="pdf-bookmark-empty" className="px-4 py-6 text-[12px] leading-relaxed text-white/45">
-              还没有书签。读到想常回来的页，按 B 或点上面的按钮。
-            </p>
+              {t('pdf.no-bookmarks')}</p>
           ) : (
-            <ul aria-label="书签" data-testid="pdf-bookmark-list" className="lp-hide-scrollbar flex-1 overflow-y-auto py-2">
+            <ul aria-label={t('reader.panel.bookmarks')} data-testid="pdf-bookmark-list" className="lp-hide-scrollbar flex-1 overflow-y-auto py-2">
               {bookmarks.map((mark) => {
                 const active = mark.pageIndex === current
                 return (
@@ -309,12 +308,12 @@ export function PdfSidePanel({
                         active ? 'bg-white/15 font-medium text-white' : 'text-white/75 hover:bg-white/10 hover:text-white'
                       )}
                     >
-                      <span className="tabular-nums text-white/40">第 {pageLabelOf(labels, mark.pageIndex)} 页</span>
+                      <span className="tabular-nums text-white/40">{t('pdf.bookmark.page', { pageIndex: pageLabelOf(labels, mark.pageIndex) })}</span>
                       {mark.title.length > 0 ? <span className="ml-2">{mark.title}</span> : null}
                     </button>
                     <button
                       type="button"
-                      aria-label={`移除第 ${pageLabelOf(labels, mark.pageIndex)} 页的书签`}
+                      aria-label={t('pdf.bookmark.remove-index', { pageIndex: pageLabelOf(labels, mark.pageIndex) })}
                       data-testid="pdf-bookmark-remove"
                       onClick={() => onToggleBookmark(mark.pageIndex)}
                       className="absolute right-2 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-full text-white/40 opacity-0 transition-opacity hover:bg-white/15 hover:text-white group-hover:opacity-100 focus-visible:opacity-100"

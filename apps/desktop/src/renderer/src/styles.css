@@ -173,6 +173,41 @@ body {
   }
 }
 
+/*
+ * ── 语言相关的排版微调（i18n）──
+ *
+ * 为什么要有这一层：日语没有空格分词，西文字体里的汉字字形（半角、旧字形）和
+ * 日文字体差别很大；中文用户看「直」「骨」「今」这些字在日文字体里是另一个写法。
+ * 所以按 `<html lang>` 换字体栈，而不是全局堆一串字体 —— 后者会让中文用户
+ * 在日文字体命中时看到「日式汉字」。
+ *
+ * 字号不在这里调（那是用户偏好，走 novelFontSize）；这里只管字族与断词。
+ */
+html[lang='ja'] body {
+  font-family: -apple-system, BlinkMacSystemFont, 'Hiragino Kaku Gothic ProN', 'Hiragino Sans',
+    'Yu Gothic UI', 'Yu Gothic', 'Meiryo', 'Noto Sans JP', 'Segoe UI', system-ui, sans-serif;
+}
+
+html[lang='zh-Hant'] body {
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI Variable Text',
+    'Segoe UI', 'PingFang TC', 'Microsoft JhengHei', 'Noto Sans TC', system-ui, sans-serif;
+}
+
+/* 日语正文（小说阅读器）用明朝体：竖排 / 长段落时更像纸书。
+   选择器挂在阅读器根节点的 `data-lp-reader-kind` 上 —— 那是对外契约属性，
+   比另起一个 class 更稳定；`font-family` 只在容器上兜底，
+   用户选的衬线 / 无衬线仍由内联样式覆盖（内联优先于这里）。 */
+html[lang='ja'] [data-lp-reader-kind='novel'] {
+  font-family: 'Hiragino Mincho ProN', 'Yu Mincho', 'Noto Serif JP', 'Yu Gothic', serif;
+}
+
+/* 语言无关的断词兜底：中文 / 日文没有空格，`break-word` 让长串也能换行 */
+html[lang='zh-Hans'] body,
+html[lang='zh-Hant'] body,
+html[lang='ja'] body {
+  overflow-wrap: break-word;
+}
+
 /* 自绘标题栏拖拽区 */
 .lp-drag {
   -webkit-app-region: drag;

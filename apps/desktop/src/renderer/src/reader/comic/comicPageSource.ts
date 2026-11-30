@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useAppStore } from '@/store/appStore'
 import type { PluginErrorCode } from '../../../../shared/pluginApi'
 import { FALLBACK_ASPECT } from '../shared/types'
+import { t } from '../../../../shared/i18n'
 
 /** 一页图片的加载结果。 */
 export interface PageEntry {
@@ -117,7 +118,7 @@ function enqueueEnhance<T>(task: () => Promise<T>): Promise<T> {
 function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     const timer = window.setTimeout(() => {
-      reject(new Error(`图像增强超时（${Math.round(ms / 1000)} 秒）`))
+      reject(new Error(t('enhance.timeout', { round: Math.round(ms / 1000) })))
     }, ms)
     promise.then(
       (value) => {
@@ -226,8 +227,8 @@ async function enhancePage(
     }
     const parsed = readEnhanceResult(response.result)
     if (parsed === null) {
-      warnOnce(bookId, '增强结果缺少 url')
-      return { ok: false, code: 'invalid', error: '增强结果缺少 url' }
+      warnOnce(bookId, t('enhance.missing-url'))
+      return { ok: false, code: 'invalid', error: t('enhance.missing-url') }
     }
     return { ok: true, value: parsed }
   } catch (error) {
