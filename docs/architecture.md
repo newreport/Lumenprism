@@ -24,7 +24,7 @@
 
 ## 2. 目录与职责
 
-### packages/core/src（纯内核，43 个文件）
+### packages/core/src（纯内核，50 个文件）
 
 | 目录 | 职责 |
 | --- | --- |
@@ -36,32 +36,40 @@
 | `novel/` | EPUB（OPF / NCX，含 `.kepub.epub`）/ TXT / Markdown（块级渲染 + 标题切章）/ 文本 ZIP / PalmDOC，编码探测、切章、HTML→块 |
 | `mobi/` | PalmDOC 解码、记录表、图片、EXTH；`novel/mobiNovel.ts`（BOOKMOBI）与 `novel/palmDocNovel.ts`（TEXtREAd）分别接小说链路 |
 | `image/enhance.ts` | waifu2x 算法后端（降噪 / 放大） |
-| `util/` | 自动阅读节奏、自然排序、进度换算、方向、阅读上下限、书架布局与排序、目录名正则、远程地址 |
+| `util/` | 自动阅读节奏、自然排序、进度换算、阅读上下限、书架布局与排序、目录名正则、远程地址 |
+| `util/readerDirection.ts` | 手势与翻页方向的纯规则：点击分区（30/40/30）、跟手拖拽门槛、甩动速度（窗口取平均）、窄窗口单页、边缘判定（静置 / 用户主动操作才算「离开过边缘」） |
+| `util/flowLayout.ts` | 长文档跳页后的逐帧落位校正（未渲染页只有估算高度，第一落点会偏） |
+| `bookmarks.ts` | PDF 页书签的规范形 / 去重 / 上限 / 印刷页码标签 |
+| `importer.ts` | 拖拽导入的纯规则：能收的扩展名、重名让路、结果话术、「在不在书库里」 |
+| `theme.ts` | 10 套主题色 + 明暗 / 纯黑 / 跟随系统的 token 定义 |
 | `viewer/viewerKernel.ts` | 页序列状态机：预加载窗口、缩放、进度 |
 
-### apps/desktop/src/main（Electron 主进程，35 个文件）
+### apps/desktop/src/main（Electron 主进程，47 个文件）
 
 | 模块 | 职责 |
 | --- | --- |
 | `index.ts` | 生命周期、窗口、`lpcover://` 协议、依赖装配（唯一知道所有服务怎么拼的地方） |
-| `ipc.ts` | `ReaderApi` → `ipcMain` handler 映射；参数最后一道校验；异常转可读中文 |
+| `ipc/` | `ReaderApi` → `ipcMain` handler，按域分文件：`sources`（**远程段冻结**）/ `library` / `settings` / `reading` / `data` / `window` / `ingest`；参数最后一道校验在 `shared.ts`；异常转可读中文 |
+| `ipc/ingest.ts` | 拖拽导入 + 运行日志（新加的「与外部世界的杂务」放这里，不碰冻结的 `sources.ts`） |
 | `store/libraryStore.ts` | 书库业务规则（增删改、进度、覆盖表、schema 版本） |
 | `store/sqliteStore.ts` | SQLite 持久层：行 ↔ 内存对象映射、ABI 选择、WAL |
 | `store/settingsStore.ts` | 偏好读写与清洗（枚举白名单、数值夹紧） |
 | `store/dataRoot.ts` / `cacheRoot.ts` | 数据根 / 缓存根的解析、指针写入、便携判定 |
 | `store/credentialStore.ts` | 远程凭据，走系统安全存储，不落明文 |
 | `store/migrateStore.ts` | 数据目录搬迁（复制 → 校验 → 切指针） |
+| `store/runtimeLog.ts` | 运行日志：主进程 console 接到 `<userData>/logs/main.log`，2MB 轮转，内存留最近 500 行；渲染进程的报错经 `log:write` 汇入同一文件 |
 | `library/scanner.ts` | 增量扫描编排、暂停 / 放弃、判定版本、0 字节占位防护 |
 | `library/readerService.ts` | 打开书 → `PageSource` 会话、按页取图 |
 | `library/novelService.ts` | 小说会话：章列表、章正文、图片资源 |
 | `library/fileOps.ts` | 文件级操作：删除 / 改名 / 移动（含批量） |
+| `library/importer.ts` | 拖拽导入：拷进本地书库目录并重扫（同名同大小跳过、同名不同大小让路、不覆盖带进度的旧文件） |
 | `library/sourceRegistry.ts` | 挂载源在 store / provider 缓存 / 凭据之间的注册与注销 |
 | `covers/` | 封面缩略图（WebP 离屏转码）、远程第一页缓存 |
 | `providers/localProvider.ts` | 本地目录 Provider |
 | `providers/remoteFactory.ts` + `providers/remote/` | SMB / FTP / WebDAV Provider（**当前冻结，不改**） |
 | `plugins/` | 清单校验、沙箱、安装 / 卸载、权限、宿主 API、waifu2x 限额 |
 
-### apps/desktop/src/renderer（React，57 个文件）
+### apps/desktop/src/renderer（React，81 个文件）
 
 | 目录 | 职责 |
 | --- | --- |
@@ -76,9 +84,13 @@
 | `reader/novel/novelTheme.ts` / `useNovelTts.ts` | 主题 token 与排版选项、朗读控制器 |
 | `reader/comic/ComicScrollReader.tsx` | 漫画纵向连续（`ttb`，唯一支持自动阅读的形态） |
 | `reader/comic/ComicPagerReader.tsx` | 漫画横向翻页（`ltr` / `rtl`，含双页与仿真卷页） |
-| `reader/PdfReader.tsx` | PDF 按页渲染 |
+| `reader/PdfReader.tsx` | PDF 按页渲染（虚拟列表 + 跳页落位校正）；目录 / 缩略图 / 书签三页签侧栏挂在这里 |
+| `reader/pdf/` | 侧栏视图（`PdfSidePanel`）、pdf.js 目录解析（`pdfOutline`）、按需渲染的缩略图（`PdfThumbnail`）、按书持久化的页书签（`usePageBookmarks`） |
 | `reader/comic/comicPageSource.ts` | 页 URL 解码、缓存世代、增强结果接入 |
 | `reader/shared/autoRead.tsx` / `useContinuousReading.tsx` / `pageTurnFx.ts` | 自动阅读、连读边界提示、翻页动画实现 |
+| `components/DropImportZone.tsx` | 拖拽导入蒙层：挂在应用根上（阅读器里也生效），松手走 `library.importPaths` |
+| `components/LogSection.tsx` | 设置页「运行日志」段：看尾部 / 导出 / 清空 / 只看警告 |
+| `lib/runtimeLogBridge.ts` | 界面 console.error / warn / 未捕获异常 → 主进程日志（限流 40 条/秒） |
 | `lib/` | 纯前端小工具：格式化、分组折叠、标签树、视图尺寸、封面展示、远程表单 |
 | `shared/`（`apps/desktop/src/shared`） | `ipc.ts` 通道契约、`i18n/` 文案、`pluginApi/` 插件面向 UI 的类型 |
 
@@ -88,7 +100,7 @@
 renderer 组件
   └─ window.reader.xxx(...)            （preload 暴露的唯一入口，contextIsolation 开启）
       └─ ipcRenderer.invoke(IPC.channel)
-          └─ main/ipc.ts handler      （参数校验 → 调服务）
+          └─ main/ipc/<域>.ts handler（参数校验 → 调服务）
               └─ LibraryStore / Scanner / ReaderService / NovelService / CoverService
                   └─ FileSystemProvider（本地 or 远程）
                       └─ RangeReader（ZIP 只读需要的字节区间）
@@ -105,6 +117,8 @@ renderer 组件
 | 书库 / 标签 / 合集 / 进度 | `<数据目录>/lumenprism.db` | **SQLite 是生产唯一真值**，业务规则仍在 `LibraryStore`，`sqliteStore` 只做映射 |
 | 设置偏好 | `<数据目录>/lumenprism.db`（app_meta） | 清洗在 `settingsStore.sanitizeSettings`，IPC 白名单漏字段 = 改了不生效 |
 | 封面 / 远程页缓存 | `<缓存根>/covers`、`<缓存根>/remote` | 可再生；可独立迁到别的盘 |
+| 页书签 | `<数据目录>/lumenprism.db`（`page_bookmarks` 表） | 按书、按页唯一，500 条/本；删书 / 移出书库级联清理 |
+| 运行日志 | `<userData>/logs/main.log`（轮转留一代 `main.1.log`） | 排障用；设置页可导出；不随数据目录迁移 |
 | 数据根指针 | `<程序目录>/bootstrap.json` | 只存 `dataDir`；迁移只改指针，不删旧目录 |
 
 数据根解析优先级：`LUMENPRISM_DATA_DIR` → 程序目录 `bootstrap.json` → `%APPDATA%/@lumenprism/desktop/bootstrap.json` → 程序目录 `data/`。
@@ -124,14 +138,20 @@ JSON 快照（`library.json` / `progress.json` / `settings.json`）现在只在�
 | 插件 | 目录名 === `plugin.json` 的 `id`；源码必须是 IIFE；九项权限；路径穿越判定先解码再判；AI 未启用时不得拿算法结果冒充 AI |
 | 远程挂载 | 实际路径固定 `\\host\share\path`；共享名不进共享内路径；URL 规范化后再交给客户端。**这块当前冻结，不动** |
 | 数据 | 改数据根只改指针，不删旧目录 |
+| 漫画点击分区 | 左右各 30% 翻页、中间 40% 叫出工具条（`tapZoneAction`）；rtl 由 `rightStep` 镜像。增强面板 / PDF 侧栏开着时，点画面只收面板、不顺手翻页 |
+| 漫画拖拽 | 位移 ≥ 视口 30% 或甩动（≥24px 且 ≥0.45 px/ms）才算翻页，否则弹回（`dragTurnStep`）；速度按 100ms 窗口取平均并跳过开头静止段（`flickVelocity`）；松手后紧跟的 click 必须吞掉，解除时机是下一次 pointerdown |
+| 边缘判定 | 只有「位置静置 ≥320ms」或「1000ms 内有用户主动操作」才算离开过边缘（`edgeAwayCounts`）——首次定位的逐步落位不算，打开在末页的书不会自己跳书 |
+| 竖排 | `writing-mode: vertical-rl`，页界按段落对齐（`verticalPageOffsets`），**页界不加页边** |
+| 拖拽导入 | 是「拷」不是「移」；同名同大小跳过、同名不同大小让路；全程 `preventDefault`（Electron 默认会导航到被拖进来的文件） |
 
 ## 6. 验证
 
 | 层次 | 手段 |
 | --- | --- |
 | 类型 | `npm run typecheck`（core + desktop + tools；tools 现在**全部**纳入，无排除项） |
-| 内核与业务 | `tools/verify-*.ts`：`verify:core` / `scan` / `store` / `v5` / `v6` / `fileops` / `reading` / `direction` / `natural` / `shelf-scale` / `folder-covers` / `plugins` / `i18n` / `autoread` / `formats` |
+| 内核与业务 | `tools/verify-*.ts`：`verify:core` / `mount` / `scan` / `store` / `v5` / `v6` / `fileops` / `reading` / `direction` / `natural` / `shelf-scale` / `folder-covers` / `plugins` / `i18n` / `autoread` / `formats` / `theme` / `vertical` / `gestures` / `shelf` / `pdf` / `ingest` |
 | 端到端 | `tools/qa-harness6.cjs`（`qa6:small` / `qa6:large`）驱动真实主进程，沙箱 `.tmp/qa6-*`，绝不碰正式 `data/` |
+| 专项端到端 | `qa:vertical`（竖排逐页审计 16 条）/ `qa:gestures`（真鼠标点击分区、拖拽、窄窗口、全屏，26 条）/ `qa:pdf`（自带 14 页多级目录 PDF 生成器，38 条）/ `qa:ingest`（导入走 IPC、蒙层用合成 DragEvent，35 条）。都先 `npm run qa6:prepare`，收尾自己清夹具 |
 | 真实样本 | 依赖外部书库的断言只从环境变量取路径（`LUMEN_VERIFY_LIBRARY` / `LUMEN_MOBI_SAMPLE_*` / `LUMEN_QA_LIBRARY`），不设就 SKIP，源码里不写死本机路径 |
 
 默认**只跑改动对应的增量**；改 core 数据模型、扫描器、存储迁移、跨模块重构或发版前才逐条跑全量（复合 `npm run verify` 会被安全策略拦，必须逐条）。
@@ -140,8 +160,9 @@ JSON 快照（`library.json` / `progress.json` / `settings.json`）现在只在�
 
 1. `renderer/reader/novel/NovelReader.tsx`（≈2.0k 行）：视图层（顶栏 / 设置面板 / 翻页条 / 朗读菜单）已抽到 `NovelReaderChrome.tsx`，剩下的滚动、分页、接章、边缘判定、TTS 接线仍在同一组件里，下一步按 hook 拆。
 2. `store/appStore.ts`（≈1.4k 行）：书库、偏好、增强、toast 混在一个 store，可按 slice 拆。
-3. `main/ipc.ts`（≈1.1k 行）：handler 全在一个函数里，可按域拆文件（受远程冻结影响，暂不动 `sources` 段）。
-4. 封面第一页缓存的预热逻辑寄生在 `ipc.ts` 内，适合下沉为独立服务。
+3. 纵向虚拟列表（`ComicScrollReader`）按估算行高落位：打开在较后页时，上方页没解码，落点偏前（实测进度第 7 页落在第 2 页附近）。修法是落位后逐帧校正（PDF 已用 `flowLayout` 这么做），漫画侧还没接。
+4. PDF 目录只保留层级缩进，不做折叠；缩略图网格每次打开重新渲染。
+5. `RemoteMountDialog.tsx` 因远程冻结仍用旧的浅色写死样式（`verify:theme` 对它豁免）。
 
 ## 8. 参考项目与取舍
 

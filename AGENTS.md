@@ -36,7 +36,9 @@ Windows 优先的本地漫画 / 电子书阅读器（Electron 39 + React 18 + Ty
 | `npm run qa6:small` / `qa6:large` | 端到端冒烟，沙箱 `.tmp/qa6-*` |
 | `npm run qa:exe` | 打包产物能不能真的启动（CDP 断言） |
 
-`verify:*` 清单：`core` / `store` / `scan` / `v5` / `v6` / `fileops` / `mount` / `reading` / `direction` / `natural` / `shelf-scale` / `folder-covers` / `plugins` / `i18n` / `autoread` / `mobi` / `formats`。
+`verify:*` 清单：`core` / `store` / `scan` / `v5` / `v6` / `fileops` / `mount` / `reading` / `direction` / `natural` / `shelf-scale` / `folder-covers` / `plugins` / `i18n` / `autoread` / `mobi` / `formats` / `theme` / `vertical` / `gestures` / `shelf` / `pdf` / `ingest`。
+
+端到端专项（都先 `npm run qa6:prepare`，跑在 `.tmp/qa6-*` 沙箱）：`npm run qa:vertical`、`qa:gestures`、`qa:pdf`、`qa:ingest`。
 
 > 复合的 `npm run verify` 会被安全策略拦截，**永远逐条跑**。
 > 依赖真实书库的断言只从环境变量取样本（`LUMEN_VERIFY_LIBRARY` / `LUMEN_MOBI_SAMPLE_1|2` / `LUMEN_QA_LIBRARY`），不设就 SKIP；源码里不允许出现本机路径。
