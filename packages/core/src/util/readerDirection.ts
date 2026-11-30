@@ -182,15 +182,22 @@ export const DRAG_FLICK_MIN_PX = 24
 /** 位移超过这个值才算「拖」而不是「点」：小于它的抖动仍然按点击处理。 */
 export const DRAG_SLOP_PX = 4
 /** 甩动速度按这么长的时间窗口取平均（ms）：只看相邻两帧会被采样抖动放大。 */
-export const DRAG_VELOCITY_WINDOW_MS = 60
+export const DRAG_VELOCITY_WINDOW_MS = 100
 
 /**
  * 由最近一串横向采样算松手前的速度（px / ms，向右为正）。
  *
  * 为什么不按相邻两帧算：指针事件的到达时间并不均匀，两帧挤进同一毫秒（触控采样合并、
  * 机器卡顿后补发）时 dt 趋近 0，速度瞬间虚高到每毫秒好几像素，一次 40px 的轻拖就被
- * 判成「甩动」而翻页。按窗口取平均 —— 取窗口内最早的一帧到最新一帧的位移 / 时间 ——
- * 个别挤在一起的帧只会被摊薄，不会放大。
+ * 判成「甩动」而翻页。所以按窗口取平均：取窗口内起点到最新一帧的位移 / 时间。
+ *
+ * 起点怎么取（两条都有实测依据）：
+ *   1. 窗口内最早的一帧 —— 但要把窗口开头「停着不动」的那一段跳过去，只留它最后一帧。
+ *      「按住 300ms 再甩 20px」如果不跳过静止段，20px 会被摊成 0.2 px/ms，明明是甩动却
+ *      判成没甩；跳过后是 1.0 px/ms。
+ *   2. 一次甩动短于窗口、移动帧又被合并成了一帧（两步 8ms 的移动进同一个 rAF）时，
+ *      窗口里只剩「按下那一帧 + 终点」，起点自然就是按下那一帧 —— 这正是要的：
+ *      按下 → 松手的净位移 / 净时间。
  *
  * @param samples 按时间升序的 `[timeStamp, clientX]`；至少一帧，空数组按 0 处理
  */
@@ -198,16 +205,28 @@ export function flickVelocity(samples: readonly (readonly [number, number])[]): 
   const now = samples[samples.length - 1]
   if (now === undefined) return 0
   // 从最新一帧往回走，停在窗口内最早的那一帧
-  let base = now
+  let first = samples.length - 1
   for (let index = samples.length - 1; index >= 0; index -= 1) {
     const sample = samples[index]
     if (sample === undefined) continue
     if (now[0] - sample[0] > DRAG_VELOCITY_WINDOW_MS) break
-    base = sample
+    first = index
   }
-  const dt = now[0] - base[0]
+  const start = samples[first]
+  if (start === undefined) return 0
+  // 跳过窗口开头的静止段：停在「和窗口第一帧同位置」的最后一帧上
+  let base = first
+  for (let index = first + 1; index < samples.length; index += 1) {
+    const sample = samples[index]
+    if (sample === undefined) continue
+    if (sample[1] !== start[1]) break
+    base = index
+  }
+  const baseSample = samples[base]
+  if (baseSample === undefined) return 0
+  const dt = now[0] - baseSample[0]
   if (dt <= 0) return 0
-  return (now[1] - base[1]) / dt
+  return (now[1] - baseSample[1]) / dt
 }
 
 /**

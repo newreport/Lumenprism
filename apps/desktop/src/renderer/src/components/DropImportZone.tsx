@@ -210,7 +210,7 @@ export function DropImportZone(): JSX.Element {
             transition={{ duration: 0.22, ease: EASE }}
             className="pointer-events-none fixed inset-x-0 bottom-8 z-[90] flex justify-center"
           >
-            <div className="flex items-center gap-2.5 rounded-full border border-white/10 bg-ink-900/85 px-4 py-2 text-[12px] text-white/85 shadow-lift backdrop-blur-xl">
+            <div className="flex items-center gap-2.5 rounded-full border border-surface/70 bg-surface/95 px-4 py-2 text-[12px] text-ink-700 shadow-lift backdrop-blur-xl">
               <ImportIcon size={14} className="animate-pulse" />
               正在导入并扫描，完成后书架会自动刷新…
             </div>

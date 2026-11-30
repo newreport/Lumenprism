@@ -100,6 +100,13 @@ check('B12 真甩动（40px / 40ms）仍是 1.55 px/ms', Math.abs(flickVelocity(
 const long = Array.from({ length: 31 }, (_, i): [number, number] => [i * 10, i < 10 ? -i * 15 : -135 - (i - 10)])
 // 窗口内最早一帧是 t = 240（x = -149），最新一帧 t = 300（x = -155）：(-155 + 149) / 60 = -0.1
 check('B13 长拖只取松手前窗口内的平均速度（前段再快也不算）', Math.abs(flickVelocity(long) + 0.1) < 1e-9, flickVelocity(long).toFixed(3))
+// 实测过的坑（qa:gestures B5 偶发）：两步 8ms 的移动被合成一帧，窗口里只有「按下那一帧 + 终点」
+const coalesced: Array<[number, number]> = [[0, 640], [54, 540], [63, 540]]
+check('B15 移动帧被合并成一时，起点落在按下那一帧：100px / 63ms 仍是甩动', Math.abs(flickVelocity(coalesced) + 100 / 63) < 1e-9 && dragTurnStep(-100, W, flickVelocity(coalesced), ltr) === 1, flickVelocity(coalesced).toFixed(3))
+// 按住 300ms 再甩 30px：窗口开头的静止段要跳过，否则 30px 被摊成 0.3 px/ms 判成没甩
+const held: Array<[number, number]> = [[0, 0], [50, 0], [100, 0], [150, 0], [200, 0], [250, 0], [300, 0], [310, -15], [320, -30]]
+check('B16 按住不动再甩：跳过静止段，按最后 20ms 算出 1.5 px/ms', Math.abs(flickVelocity(held) + 1.5) < 1e-9 && dragTurnStep(-30, W, flickVelocity(held), ltr) === 1, flickVelocity(held).toFixed(3))
+check('B17 窗口内完全没动 → 0', flickVelocity([[0, 100], [50, 100], [100, 100]]) === 0)
 check('B9 视口宽为 0 / 负数不崩', dragTurnStep(-50, 0, 0, ltr) === 1 && dragTurnStep(-1, -10, 0, ltr) === 0)
 
 // ── C 窄窗口单页 ────────────────────────────────────────────────────────────

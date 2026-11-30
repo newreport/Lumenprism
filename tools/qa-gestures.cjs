@@ -277,19 +277,19 @@ app.whenReady().then(async () => {
   const wideReady = await waitFor(wc, `document.querySelector('[data-lp-comic-pager]')?.querySelectorAll('[data-spread="true"]').length > 0`, 6000)
   const wide = wideReady ? await wc.executeJavaScript(`document.querySelector('[data-lp-comic-pager]').querySelectorAll('[data-spread="true"]').length`) : 0
   check('C1 宽窗口下双页生效', wide > 0, wide)
-  win.setSize(600, 800)
-  // Windows 下窗口若处于最大化 / 模态循环，setSize 会被静默忽略：先确认真的变小了，没变就换 setBounds 再试
+  /*
+   * 窗口缩放不是「调了就一定生效」：Windows 对最小化的窗口会静默忽略 setSize
+   * （实测过一次：测试窗口被桌面上的别的动作最小化了，后面 C 组全部假失败）。
+   * 所以先确认它没被最小化，再调尺寸，没变就换 setBounds 重试。
+   */
   {
-    let tries = 0
-    while (win.getBounds().width !== 600 && tries < 10) {
-      tries += 1
-      win.setBounds({ width: 600, height: 800 }, false)
-      await sleep(200)
+    if (win.isMinimized()) {
+      console.log('INFO C 组：测试窗口处于最小化状态（外部动作），先还原')
+      win.restore()
+      win.show()
+      await sleep(400)
     }
-    if (tries > 0) console.log(`INFO C 组：setSize 没生效，重试 ${tries} 次；maximized=${win.isMaximized()} resizable=${win.isResizable()} minimized=${win.isMinimized()} bounds=${JSON.stringify(win.getBounds())}`)
-  }
-  // Windows 下窗口若处于最大化 / 模态循环，setSize 会被静默忽略：先确认真的变小了，没变就换 setBounds 再试
-  {
+    win.setSize(600, 800)
     let tries = 0
     while (win.getBounds().width !== 600 && tries < 10) {
       tries += 1
