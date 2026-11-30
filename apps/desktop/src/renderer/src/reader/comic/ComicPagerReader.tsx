@@ -9,6 +9,8 @@ import {
 } from 'react'
 import {
   DRAG_SLOP_PX,
+  DRAG_VELOCITY_WINDOW_MS,
+  flickVelocity,
   dragTurnStep,
   edgeAwayCounts,
   edgeState,
@@ -335,9 +337,10 @@ export const ComicPagerReader = forwardRef<ReaderHandle, ComicPagerReaderProps>(
       startX: number
       startScroll: number
       base: number
-      lastX: number
+      /** 松手前最后一次采样的时间：判断「松手前停顿过」（停顿过就不算甩动） */
       lastT: number
-      velocity: number
+      /** 最近一串 `[timeStamp, clientX]`，松手时按窗口取平均速度（见 core 的 `flickVelocity`） */
+      samples: Array<[number, number]>
       moved: boolean
     } | null>(null)
     /** 拖拽进行中：滚动事件只做页号回算，不做边缘判定（哨兵带里停久了会触发换书） */
@@ -864,14 +867,16 @@ export const ComicPagerReader = forwardRef<ReaderHandle, ComicPagerReaderProps>(
 
     const onDragPointerDown = useCallback((event: React.PointerEvent<HTMLDivElement>) => {
       if (!event.isPrimary || event.button !== 0) return
+      // 每次点击都从 pointerdown 开始：上一轮拖拽没等到那次 click（被系统吞了等），
+      // 到这里该解除了，免得把这次真正的点击给吞掉
+      swallowClickRef.current = false
       dragRef.current = {
         pointerId: event.pointerId,
         startX: event.clientX,
         startScroll: event.currentTarget.scrollLeft,
         base: currentRef.current,
-        lastX: event.clientX,
         lastT: event.timeStamp,
-        velocity: 0,
+        samples: [[event.timeStamp, event.clientX]],
         moved: false
       }
     }, [])
@@ -896,10 +901,11 @@ export const ComicPagerReader = forwardRef<ReaderHandle, ComicPagerReaderProps>(
           noteIntent()
           event.currentTarget.dataset.lpComicDragging = 'true'
         }
-        // 速度 = 最近两次采样的位移 / 时间，指数平滑一下，免得单次抖动被当成甩动
-        const dt = event.timeStamp - drag.lastT
-        if (dt > 0) drag.velocity = drag.velocity * 0.7 + ((event.clientX - drag.lastX) / dt) * 0.3
-        drag.lastX = event.clientX
+        // 速度留到松手时按窗口取平均（flickVelocity）；这里只记账，丢掉窗口外的旧采样
+        drag.samples.push([event.timeStamp, event.clientX])
+        while (drag.samples.length > 1 && event.timeStamp - (drag.samples[0]?.[0] ?? event.timeStamp) > DRAG_VELOCITY_WINDOW_MS * 2) {
+          drag.samples.shift()
+        }
         drag.lastT = event.timeStamp
         event.currentTarget.scrollLeft = drag.startScroll - dx
       },
@@ -917,16 +923,16 @@ export const ComicPagerReader = forwardRef<ReaderHandle, ComicPagerReaderProps>(
         draggingRef.current = false
         // 松手前停顿过（80ms 没有新采样）不算甩动，只看位移；取消事件一律弹回
         const idleFor = event.timeStamp - drag.lastT
-        const velocity = idleFor > 80 ? 0 : drag.velocity
+        // 松手这一下本身也是一帧采样
+        drag.samples.push([event.timeStamp, event.clientX])
+        const velocity = idleFor > 80 ? 0 : flickVelocity(drag.samples)
         const step = cancelled
           ? 0
           : dragTurnStep(event.clientX - drag.startX, node.clientWidth, velocity, direction === 'rtl' ? -1 : 1)
+        // 松手后浏览器紧接着派发的 click 不是点击，不能再翻一页：交给 onClickCapture 吞掉。
+        // 解除时机放在下一次 pointerdown（点击必然以它开头），不靠定时器 ——
+        // 真机输入下 click 与 setTimeout(0) 的先后顺序并不保证。
         swallowClickRef.current = true
-        // 保险：正常情况下 click 紧跟着 pointerup 派发；万一没有（比如被系统吞了），
-        // 下一拍自动解除，免得把之后第一次真正的点击给吞了
-        window.setTimeout(() => {
-          swallowClickRef.current = false
-        }, 0)
         if (step === 0) {
           goTo(pagesOfView(drag.base)[0] ?? 0)
           return

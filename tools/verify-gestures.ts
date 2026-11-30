@@ -20,6 +20,7 @@ import {
   DRAG_COMMIT_RATIO,
   DRAG_FLICK_MIN_PX,
   DRAG_SLOP_PX,
+  DRAG_VELOCITY_WINDOW_MS,
   EDGE_INTENT_WINDOW_MS,
   EDGE_SETTLE_MS,
   TAP_EDGE_RATIO,
@@ -27,6 +28,7 @@ import {
   doublePageFits,
   dragTurnStep,
   edgeAwayCounts,
+  flickVelocity,
   tapZoneAction
 } from '@reader/core'
 import { IPC } from '../apps/desktop/src/shared/ipc'
@@ -84,6 +86,20 @@ check('B5 甩动但位移太小 → 不算（手抖）', dragTurnStep(-DRAG_FLIC
 check('B6 位移与速度反向（往回拉了一半）以位移为准', dragTurnStep(-(threshold + 1), W, 0.9, ltr) === 1)
 check('B7 位移恰为 0 且速度为 0 → 0', dragTurnStep(0, W, 0, ltr) === 0)
 check('B8 视口再窄门槛也不低于拖拽判定阈值（1px 视口）', dragTurnStep(-(DRAG_SLOP_PX + 1), 1, 0, ltr) === 1 && dragTurnStep(-(DRAG_SLOP_PX - 1), 1, 0, ltr) === 0)
+
+/* ── 甩动速度按窗口取平均：采样抖动不会把轻拖放大成甩动 ───────────────────── */
+// 一次 40px 的轻拖（每 16ms 走 5px），其中第 2、3 帧被挤进同一毫秒（触控合并采样 / 卡顿后补发）
+const jittery: Array<[number, number]> = [[0, 0], [16, -5], [16, -10], [32, -15], [48, -20], [64, -25], [80, -30], [96, -35], [112, -40]]
+check('B9 没有采样 → 0', flickVelocity([]) === 0 && flickVelocity([[5, 3]]) === 0)
+check('B10 同一毫秒的两帧不会把速度放大（dt = 0 → 0）', flickVelocity([[10, 0], [10, -8]]) === 0)
+check('B11 带挤帧的 40px 轻拖：按窗口平均后仍低于甩动门槛', Math.abs(flickVelocity(jittery)) < 0.45, flickVelocity(jittery).toFixed(3))
+check('B11b 所以上面的轻拖不会翻页', dragTurnStep(-40, W, flickVelocity(jittery), ltr) === 0)
+const flick: Array<[number, number]> = [[0, 0], [10, -20], [20, -40], [30, -55], [40, -62]]
+check('B12 真甩动（40px / 40ms）仍是 1.55 px/ms', Math.abs(flickVelocity(flick) + 1.55) < 1e-9, flickVelocity(flick).toFixed(3))
+// 拖了 300ms：前段每 10ms 走 15px（1.5 px/ms，够甩），后段每 10ms 只走 1px；只看松手前 60ms 的窗口
+const long = Array.from({ length: 31 }, (_, i): [number, number] => [i * 10, i < 10 ? -i * 15 : -135 - (i - 10)])
+// 窗口内最早一帧是 t = 240（x = -149），最新一帧 t = 300（x = -155）：(-155 + 149) / 60 = -0.1
+check('B13 长拖只取松手前窗口内的平均速度（前段再快也不算）', Math.abs(flickVelocity(long) + 0.1) < 1e-9, flickVelocity(long).toFixed(3))
 check('B9 视口宽为 0 / 负数不崩', dragTurnStep(-50, 0, 0, ltr) === 1 && dragTurnStep(-1, -10, 0, ltr) === 0)
 
 // ── C 窄窗口单页 ────────────────────────────────────────────────────────────
@@ -126,6 +142,12 @@ check('E5 Esc 逐层退出：全屏时先退全屏再退阅读器', /if \(fullSc
 check('E6 全屏状态跟随主进程广播（F11 / 系统手势也能同步）', /api\.onFullScreenChange\(setFullScreen\)/.test(readerView))
 check('E7 翻页器挂了 pointer down/move/up/cancel 四件套', /onPointerDown=\{onDragPointerDown\}/.test(pager) && /onPointerMove=\{onDragPointerMove\}/.test(pager) && /onPointerUp=\{\(event\) => endDrag\(event, false\)\}/.test(pager) && /onPointerCancel=\{\(event\) => endDrag\(event, true\)\}/.test(pager))
 check('E8 松手后吞掉紧跟的 click（拖拽不当点击分区）', /onClickCapture=\{\(event\) => \{[\s\S]*?swallowClickRef\.current = false[\s\S]*?stopPropagation\(\)/.test(pager))
+check(
+  'E8b 吞点击的解除时机是下一次 pointerdown，不是定时器（真机输入下 click 与 setTimeout(0) 先后不保证）',
+  /const onDragPointerDown = useCallback\(\(event: React\.PointerEvent<HTMLDivElement>\) => \{[\s\S]*?swallowClickRef\.current = false[\s\S]*?dragRef\.current = \{/.test(pager) &&
+    !/setTimeout\(\(\) => \{\s*swallowClickRef\.current = false/.test(pager)
+)
+check('E8c 松手速度按窗口取平均（flickVelocity），不再按相邻两帧算', /flickVelocity\(drag\.samples\)/.test(pager) && !/drag\.velocity/.test(pager))
 check('E9 拖拽期间不做边缘判定（压在哨兵带上不会误换书）', /if \(!draggingRef\.current\) evaluateEdges\(\)/.test(pager))
 check('E10 松手按 dragTurnStep 判翻页，且以拖拽起点为基准页', /dragTurnStep\(event\.clientX - drag\.startX, node\.clientWidth, velocity,/.test(pager) && /turnFrom\(drag\.base, step\)/.test(pager))
 check('E11 翻页器 touch-action: none（触控拖拽也走同一手势）', /touchAction: 'none'/.test(pager))

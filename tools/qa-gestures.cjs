@@ -212,6 +212,20 @@ app.whenReady().then(async () => {
   const p0 = await pageOf(wc)
   check('起点落在第 0 页', p0 === 0, p0)
 
+  // 事件取证（只在失败时打印）：每个指针 / 点击事件相对内容容器与翻页器的落点，以及页号何时变
+  await wc.executeJavaScript(`(() => {
+    window.__ev = []
+    const page = () => document.querySelector('[data-lp-reader-kind="comic"]')?.getAttribute('data-lp-reader-page') ?? null
+    const rec = (e) => {
+      const c = document.querySelector('[data-lp-reader-content]')?.getBoundingClientRect()
+      const p = document.querySelector('[data-lp-comic-pager]')?.getBoundingClientRect()
+      window.__ev.push([Math.round(e.timeStamp), e.type, Math.round(e.clientX), Math.round(e.clientY), e.target?.tagName ?? null,
+        c ? Math.round(c.left) + '/' + Math.round(c.width) : null, p ? Math.round(p.left) + '/' + Math.round(p.width) : null, page()])
+    }
+    for (const t of ['pointerdown', 'pointerup', 'click', 'wheel']) document.addEventListener(t, rec, true)
+    let last = page()
+    new MutationObserver(() => { const now = page(); if (now !== last) { window.__ev.push([Math.round(performance.now()), 'PAGE', last, now]); last = now } }).observe(document.querySelector('[data-lp-reader-kind="comic"]'), { attributes: true, attributeFilter: ['data-lp-reader-page'] })
+  })()`)
   /* ---------- A 点击分区 ---------- */
   await click(wc, Math.round(box.left + box.width * 0.95), cy)
   const afterRight = await waitPage(wc, (p) => p === p0 + 1)
@@ -238,11 +252,13 @@ app.whenReady().then(async () => {
   const afterDrag = await waitPage(wc, (p) => p === p0 + 1)
   check('B1 向左拖过门槛 → 下一页', afterDrag === p0 + 1, afterDrag)
   await sleep(PAGE_SETTLE)
-  check('B2 松手后紧跟的 click 被吞掉（没有连翻两页）', (await pageOf(wc)) === p0 + 1)
+  const afterClick = await pageOf(wc)
+  check('B2 松手后紧跟的 click 被吞掉（没有连翻两页）', afterClick === p0 + 1, afterClick)
 
   await drag(wc, cx, cy, -40, 8)
   await sleep(PAGE_SETTLE)
-  check('B3 向左轻拖 40px（没过门槛）→ 弹回原页', (await pageOf(wc)) === p0 + 1)
+  const afterLight = await pageOf(wc)
+  check('B3 向左轻拖 40px（没过门槛）→ 弹回原页', afterLight === p0 + 1, afterLight)
 
   await drag(wc, cx, cy, threshold + 120, 14)
   const afterDragBack = await waitPage(wc, (p) => p === p0)
@@ -254,27 +270,59 @@ app.whenReady().then(async () => {
   const afterFlick = await waitPage(wc, (p) => p === p0 + 1)
   check('B5 快速甩动 100px → 也算翻页', afterFlick === p0 + 1, afterFlick)
   await sleep(PAGE_SETTLE)
+  if (results.includes(false)) console.log('INFO 事件取证（A / B）', await wc.executeJavaScript(`window.__ev ? JSON.stringify(window.__ev) : 'n/a'`))
 
   /* ---------- C 窄窗口双页 ---------- */
   await wc.executeJavaScript(`document.querySelector('[data-testid="comic-page-mode-double"]')?.click()`)
-  await sleep(900)
-  const wide = await wc.executeJavaScript(`document.querySelector('[data-lp-comic-pager]').querySelectorAll('[data-spread="true"]').length`)
+  const wideReady = await waitFor(wc, `document.querySelector('[data-lp-comic-pager]')?.querySelectorAll('[data-spread="true"]').length > 0`, 6000)
+  const wide = wideReady ? await wc.executeJavaScript(`document.querySelector('[data-lp-comic-pager]').querySelectorAll('[data-spread="true"]').length`) : 0
   check('C1 宽窗口下双页生效', wide > 0, wide)
   win.setSize(600, 800)
-  await sleep(1200)
-  const narrow = await wc.executeJavaScript(`(() => ({
-    spreads: document.querySelector('[data-lp-comic-pager]').querySelectorAll('[data-spread="true"]').length,
-    hint: document.querySelector('[data-testid="comic-spread-narrow-hint"]') !== null,
-    gapDisabled: document.querySelector('[data-testid="comic-spread-gap"] input')?.disabled ?? null,
-    singleDisabled: document.querySelector('[data-testid="comic-first-page-single"]')?.disabled ?? null
-  }))()`)
-  check('C2 窄窗口（600px）双页收成单页', narrow.spreads === 0, narrow)
-  check('C3 窄窗口给出「窗口过窄，暂按单页」提示', narrow.hint === true)
-  check('C4 窄窗口下中缝 / 首页单排被禁用', narrow.gapDisabled === true && narrow.singleDisabled === true, narrow)
+  // Windows 下窗口若处于最大化 / 模态循环，setSize 会被静默忽略：先确认真的变小了，没变就换 setBounds 再试
+  {
+    let tries = 0
+    while (win.getBounds().width !== 600 && tries < 10) {
+      tries += 1
+      win.setBounds({ width: 600, height: 800 }, false)
+      await sleep(200)
+    }
+    if (tries > 0) console.log(`INFO C 组：setSize 没生效，重试 ${tries} 次；maximized=${win.isMaximized()} resizable=${win.isResizable()} minimized=${win.isMinimized()} bounds=${JSON.stringify(win.getBounds())}`)
+  }
+  // Windows 下窗口若处于最大化 / 模态循环，setSize 会被静默忽略：先确认真的变小了，没变就换 setBounds 再试
+  {
+    let tries = 0
+    while (win.getBounds().width !== 600 && tries < 10) {
+      tries += 1
+      win.setBounds({ width: 600, height: 800 }, false)
+      await sleep(200)
+    }
+    if (tries > 0) console.log(`INFO C 组：setSize 没生效，重试 ${tries} 次；maximized=${win.isMaximized()} resizable=${win.isResizable()} minimized=${win.isMinimized()} bounds=${JSON.stringify(win.getBounds())}`)
+  }
+  // 窗口尺寸变了 → ResizeObserver → 重排 → 侧栏控件禁用，是一条异步链：轮询等它到位，不靠固定睡眠
+  const narrow = await waitFor(
+    wc,
+    `(() => { const s = document.querySelector('[data-lp-comic-pager]')?.querySelectorAll('[data-spread="true"]').length ?? -1; if (s !== 0) return false; return { spreads: s, hint: document.querySelector('[data-testid="comic-spread-narrow-hint"]') !== null, gapDisabled: document.querySelector('[data-testid="comic-spread-gap"] input')?.disabled ?? null, singleDisabled: document.querySelector('[data-testid="comic-first-page-single"]')?.disabled ?? null } })()`,
+    6000
+  )
+  if (narrow === null) {
+    const bounds = win.getBounds()
+    console.log(
+      'INFO C 组超时时的尺寸：',
+      JSON.stringify({
+        window: [bounds.width, bounds.height],
+        innerWidth: await wc.executeJavaScript('window.innerWidth'),
+        contentWidth: await wc.executeJavaScript(`document.querySelector('[data-lp-comic-pager]')?.clientWidth ?? null`),
+        spreads: await wc.executeJavaScript(`document.querySelector('[data-lp-comic-pager]')?.querySelectorAll('[data-spread="true"]').length ?? null`)
+      })
+    )
+  }
+  const narrowState = narrow ?? { spreads: -1, hint: false, gapDisabled: null, singleDisabled: null }
+  check('C2 窄窗口（600px）双页收成单页', narrowState.spreads === 0, narrowState)
+  check('C3 窄窗口给出「窗口过窄，暂按单页」提示', narrowState.hint === true)
+  check('C4 窄窗口下中缝 / 首页单排被禁用', narrowState.gapDisabled === true && narrowState.singleDisabled === true, narrowState)
   win.setSize(1280, 800)
-  await sleep(1200)
-  const wideAgain = await wc.executeJavaScript(`document.querySelector('[data-lp-comic-pager]').querySelectorAll('[data-spread="true"]').length`)
-  check('C5 拉宽后双页恢复', wideAgain > 0, wideAgain)
+  const wideAgain = await waitFor(wc, `document.querySelector('[data-lp-comic-pager]')?.querySelectorAll('[data-spread="true"]').length > 0`, 6000)
+  check('C5 拉宽后双页恢复', wideAgain === true, wideAgain)
 
   /* ---------- D 全屏 ---------- */
   await wc.executeJavaScript(`document.querySelector('[data-testid="reader-fullscreen-toggle"]')?.click()`)

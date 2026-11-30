@@ -181,6 +181,34 @@ export const DRAG_FLICK_VELOCITY = 0.45
 export const DRAG_FLICK_MIN_PX = 24
 /** 位移超过这个值才算「拖」而不是「点」：小于它的抖动仍然按点击处理。 */
 export const DRAG_SLOP_PX = 4
+/** 甩动速度按这么长的时间窗口取平均（ms）：只看相邻两帧会被采样抖动放大。 */
+export const DRAG_VELOCITY_WINDOW_MS = 60
+
+/**
+ * 由最近一串横向采样算松手前的速度（px / ms，向右为正）。
+ *
+ * 为什么不按相邻两帧算：指针事件的到达时间并不均匀，两帧挤进同一毫秒（触控采样合并、
+ * 机器卡顿后补发）时 dt 趋近 0，速度瞬间虚高到每毫秒好几像素，一次 40px 的轻拖就被
+ * 判成「甩动」而翻页。按窗口取平均 —— 取窗口内最早的一帧到最新一帧的位移 / 时间 ——
+ * 个别挤在一起的帧只会被摊薄，不会放大。
+ *
+ * @param samples 按时间升序的 `[timeStamp, clientX]`；至少一帧，空数组按 0 处理
+ */
+export function flickVelocity(samples: readonly (readonly [number, number])[]): number {
+  const now = samples[samples.length - 1]
+  if (now === undefined) return 0
+  // 从最新一帧往回走，停在窗口内最早的那一帧
+  let base = now
+  for (let index = samples.length - 1; index >= 0; index -= 1) {
+    const sample = samples[index]
+    if (sample === undefined) continue
+    if (now[0] - sample[0] > DRAG_VELOCITY_WINDOW_MS) break
+    base = sample
+  }
+  const dt = now[0] - base[0]
+  if (dt <= 0) return 0
+  return (now[1] - base[1]) / dt
+}
 
 /**
  * 跟手拖拽松手后的页号增量。
