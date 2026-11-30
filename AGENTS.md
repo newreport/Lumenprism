@@ -31,6 +31,7 @@ Windows 优先的本地漫画 / 电子书阅读器（Electron 39 + React 18 + Ty
 | `npm run build` | 产出 `out/main` / `out/preload` / `out/renderer` |
 | `npm run dist:dir` | 免安装目录包 → `dist/win-unpacked/Lumenprism.exe`（内部会 build） |
 | `npm run dist` | NSIS 安装包 + 便携单文件 |
+| `npm run dist:stock` | 兼容构建 → `dist-stock/win-unpacked/Lumenprism.exe`（不改写 Electron 二进制，杀软误报时用，代价见 [docs/BUILD.md](docs/BUILD.md)） |
 | `npm run typecheck` | core + desktop + **tools**（三个 tsconfig 全查，tools 无排除项） |
 | `npm run verify:<name>` | 内核 / 业务断言，一条一条跑（见下） |
 | `npm run qa6:small` / `qa6:large` | 端到端冒烟，沙箱 `.tmp/qa6-*` |
@@ -56,6 +57,7 @@ renderer（React，只管视图） → window.reader（preload，唯一入口）
 - 渲染层不碰 `fs` / `net` / 路径拼接，一切走 `window.reader`。
 - 新增 IPC 通道四处一起改：`shared/ipc.ts` 常量与类型 → preload → main handler → renderer 调用点。
 - 新增设置项五处一起改：`AppSettingsPayload` → `ipc.ts` 白名单 → `settingsStore` 清洗 → `appStore` 初值与 `load()` → 设置页控件。漏一处就是「改了不生效，还没报错」。
+- 新增 UI 文案不在组件里写死：走 `apps/desktop/src/shared/i18n` 的词条，四份语言包一起补，再跑 `npm run verify:i18n`。不随语言变化的字符串在行尾标 `// i18n:locked`。
 - 跨层只传可序列化的数据，不传函数、类实例、DOM、大 Buffer。
 - 重对象（大数组、解码结果、定时器、DOM 引用）不要塞进会被深度遍历的状态。
 
@@ -76,6 +78,7 @@ renderer（React，只管视图） → window.reader（preload，唯一入口）
 - **默认增量**：`npm run typecheck` + 改动对应的 `verify:*`。只在改 core 模型、扫描器、存储迁移、跨模块重构或发版前跑全量。
 - UI 自动化必须用隔离沙箱；窗口尽量后台跑，不要在主桌面反复闪屏。
 - 每轮改动都要 `npm run dist:dir` 并给出 `dist\win-unpacked\Lumenprism.exe`；打包前先 `taskkill /F /IM Lumenprism.exe`（否则 `*.dat` 被锁，EBUSY）。
+- 用户能看见的改动同步写进 [CHANGELOG.md](CHANGELOG.md)；要发版时按 [docs/RELEASE.md](docs/RELEASE.md) 的清单走（两处版本号一致、lock 同步、先跑 `qa:exe`）。
 - 未获要求不 push、不发 Release。
 
 ## 7. 隐私与提交

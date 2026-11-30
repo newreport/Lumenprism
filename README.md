@@ -8,6 +8,7 @@
 - 全部文档索引：**[docs/README.md](docs/README.md)**。
 - 书库存在哪、怎么迁移：见 **[docs/STORAGE.md](docs/STORAGE.md)**。**生产库是 SQLite**（`lumenprism.db`）；JSON 快照只在调试镜像时落盘。
 - 启动、打包与数据位置：见 **[docs/BUILD.md](docs/BUILD.md)**（双击 `启动.bat` / `打包.bat`，产物在 `dist\`）。
+- 每个版本改了什么：见 **[CHANGELOG.md](CHANGELOG.md)**；版本号怎么定、Release 怎么发：见 **[docs/RELEASE.md](docs/RELEASE.md)**。
 
 ## 版本介绍
 
@@ -25,7 +26,10 @@ v0.1.0 已覆盖：
 - **小说**：EPUB / KEPUB（`.kepub.epub`）/ TXT / Markdown（`.md`、`.mdown`、`.mkd`，按标题切章并渲染标题、列表、引用、代码块）/ 文本 ZIP / MOBI / AZW / AZW3 / 纯 PalmDOC（`.prc`、`.pdb`）；目录、主题、字号、无极滚动、按页翻页、自动阅读、右键从正文朗读。
 - **书库**：增量扫描、自动分类与人工改判、四种视图、多级标签、合集、七档排序、阅读进度回写。
 - **来源**：本地目录 + SMB / FTP / WebDAV，远程封面缓存，密码走系统安全存储。
-- **数据**：JSON 快照 + 自动迁移，数据目录与缓存目录均可独立迁移。
+- **数据**：SQLite（`lumenprism.db`）为生产真值 + 六步自动迁移，数据目录与缓存目录均可独立迁移；JSON 快照退为调试镜像。
+- **多语言**：English / 简体中文 / 繁體中文 / 日本語 四语覆盖书架、阅读器、设置、弹窗与提示，
+  设置页内即时切换、无需重启；首启按系统语言选择，手动选择后不再被覆盖。
+  （远程挂载弹窗因功能冻结暂未纳入；主进程错误 message 仍是中文，见 `docs/architecture.md` §7。）
 - **发布包**：Windows x64，NSIS 安装包 + Portable 单文件。
 
 正式发布包放在 **[GitHub Releases](https://github.com/newreport/Lumenprism/releases/latest)**（私有仓库，需登录有权限的 GitHub 账号后下载）。
@@ -94,7 +98,7 @@ docs/                     现状文档 + 批次文档 + 格式参考
 npm install          # 首次
 npm run dev          # 开发模式（electron-vite，热更新）
 npm run build        # 产出 out/main、out/preload、out/renderer
-npm run typecheck    # core + desktop 双端类型检查
+npm run typecheck    # core + desktop + tools 类型检查
 ```
 
 不想敲命令：双击仓库根的 **`启动.bat`**（有打包产物就直接开 exe，没有就自动装依赖 + 构建 + 开发模式启动）。
@@ -106,6 +110,7 @@ npm run typecheck    # core + desktop 双端类型检查
 | 启动 | 双击 `启动.bat`，或 `npm run dev`，或直接双击打包后的 exe |
 | 打 Windows 包 | 双击 `打包.bat`，或 `npm run dist`（NSIS 安装包 + 便携单文件） |
 | 只出免安装目录 | `npm run dist:dir` → `dist\win-unpacked\Lumenprism.exe` |
+| 杀软误报时 | `npm run dist:stock` → `dist-stock\win-unpacked\Lumenprism.exe`（兼容构建：不改写 Electron 二进制，代价与用法见 [docs/BUILD.md](docs/BUILD.md)） |
 
 产物都在 `dist/`：`win-unpacked\Lumenprism.exe`、`Lumenprism-<version>-setup.exe`、
 `Lumenprism-<version>-portable.exe`。
@@ -151,6 +156,7 @@ python tools/gen-fixtures.py
 | **拖拽导入**：把文件 / 文件夹拖到窗口任何位置松手即导入（拷进书库、原件不动；同一本拖两次不长副本；同名不同文件另起名字不盖旧的） | ✅ |
 | **运行日志**：启动 / 扫描 / 导入 / 报错落到文件，界面上的未捕获异常也汇进去；设置页可看尾部、导出、清空 | ✅ |
 | **应用主题系统**：浅色 / 深色 / 纯黑 / 跟随系统 + 10 套主题色，漫画暖色滤镜 | ✅ |
+| **多语言**：English / 简体中文 / 繁體中文 / 日本語，设置页即时切换、首启跟随系统语言 | ✅ |
 | **收藏与格式筛选**：书架「收藏」视图、按格式（cbz / pdf / epub…）筛选、自定义封面 | ✅ |
 | **漫画手势**：左右各 30% 点击翻页、中间叫工具条；按住跟手拖拽，过门槛或甩动才翻页；窗口 <768 自动收成单页；F 全屏 | ✅ |
 | **小说真·竖排**：字从上到下、列从右到左，按段落对齐翻页 | ✅ |
@@ -173,6 +179,7 @@ env -u ELECTRON_RUN_AS_NODE npx electron tools/qa-harness.cjs   # 打开漫画�
 - `tools/verify-store.ts`：验证数据根解析、schema 迁移与指针切换（只在系统临时目录里跑，不碰真实书库）。
 - `tools/verify-scan-v3.ts`：真实书库扫描核对（分组数、页数、大小、作者、EPUB 漫画翻页、标签不被重扫冲掉）。样本路径只从 `LUMEN_VERIFY_LIBRARY`（指向含 `benzi` / `mh` / `xs` 的书库根）取，不设就 SKIP。
 - `tools/verify-v5.ts`：文件操作（重命名/移动/删除 + 属性搬运 + 扩展名保留）、**书架排序方向**（七个口径各正反断言一次）、远程 Provider 契约、缓存根解析、远程首图缓存。
+- `tools/verify-i18n.ts`：四语（en / zh-Hans / zh-Hant / ja）key 集合全等、源码 `t('…')` 引用的 key 全存在、渲染层无硬编码中文、繁中与日文是独立翻译、`Intl` 格式化随语言变化（50 项）。
 - `tools/qa-harness.cjs` / `qa-harness2.cjs` / `qa-harness4.cjs`：复用真实主进程，用 `webContents` 驱动点击与滚动的端到端验收，截图输出到 `.tmp/`。
 - `tools/qa-harness5.cjs`：v5 新能力的 UI 验收 —— 四种视图模式、多级标签树、合集、文件操作、排序方向、侧栏折叠、420px 窄屏、缓存目录。跑在 `.tmp/qa5-src` 沙箱副本上，**不会碰真实书库**。
 - `tools/qa5-prepare.ts`：给上面那个冒烟造沙箱（复制 fixtures → `.tmp/qa5-src`，建独立数据根）。
@@ -186,6 +193,7 @@ env -u ELECTRON_RUN_AS_NODE npx electron tools/qa-harness.cjs   # 打开漫画�
 ```bash
 npm run verify:core && npm run verify:store && npm run verify:scan    # 内核 / 存储 / 扫描
 npm run verify:v5 && npm run verify:v6 && npm run verify:reading       # 文件操作 / 排序 / 阅读链路
+npm run verify:i18n                                                    # 四语词条与格式化
 npm run typecheck                                                      # core + desktop + tools
 ```
 

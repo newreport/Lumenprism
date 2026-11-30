@@ -33,6 +33,7 @@ npm install            # 首次
 npm run build          # electron-vite：出 out/main、out/preload、out/renderer
 npm run dist           # build + electron-builder（nsis 安装包 + portable 单文件）
 npm run dist:dir       # 只出免安装目录（不需要 NSIS，最快，适合自测）
+npm run dist:stock     # 兼容构建：不改写 Electron 二进制（杀软误报时用，见下文）
 ```
 
 Windows 上更省事的方式是双击仓库根的 `打包.bat`（等价于 `npm install` → `npm run build` → `npm run dist`）。
@@ -44,6 +45,7 @@ Windows 上更省事的方式是双击仓库根的 `打包.bat`（等价于 `npm
 | 免安装目录 | `dist\win-unpacked\Lumenprism.exe` | exe 180 MB / 整目录 272 MB |
 | NSIS 安装包 | `dist\Lumenprism-0.1.0-setup.exe` | 84 MB |
 | 便携单文件 | `dist\Lumenprism-0.1.0-portable.exe` | 77 MB |
+| 兼容构建目录 | `dist-stock\win-unpacked\Lumenprism.exe` | 与官方 `electron.exe` 字节一致（仅 `dist:stock` 产出） |
 | 构建中间产物 | `apps/desktop/out/{main,preload,renderer}` | `out/main/index.js` 约 170 KB |
 
 文件名模板：`${productName}-${version}-setup.exe` / `-portable.exe`，版本号取自 `apps/desktop/package.json`。
@@ -53,14 +55,17 @@ Windows 上更省事的方式是双击仓库根的 `打包.bat`（等价于 `npm
 - `productName` / `executableName` 用 ASCII `Lumenprism` —— exe 文件名带中文会在 cmd、快捷方式、
   CI 路径里各处翻车；中文只出现在窗口标题、快捷方式名（`棱光阅读`）和安装界面里。
 - `files` 只显式收 `out/**/*` 与 `package.json`；但 electron-builder 会按 `package.json` 的
-  `dependencies` **自动**再带上生产依赖，所以 asar 里实际还有
-  `node_modules/@reader/core/src/**`（20 个 `.ts` + `package.json` + tsconfig，共 22 个文件 109,508 B）
-  与 `fflate`（796,742 B），合计约 0.91 MB（0.86 MiB），asar 因此从 2.80 MiB 涨到 3.67 MiB。
-  这部分是**冗余产物**：`@reader/core` 与 `fflate` 都已被
-  electron-vite 内联进 `out/main/index.js`（打包产物里只剩 `require("electron")` 与 `node:*`），
-  运行时不需要它们。冗余无害，刻意不做排除，保持配置最简 —— 下一阶段接 SMB/WebDAV/FTP 会引入
-  运行时依赖（`ssh2`、`basic-ftp` 之类），整体排除 `node_modules/**` 会造成「开发版正常、打包版崩」的
-  隐性故障，代价远大于这 0.86 MiB。
+  `dependencies` **自动**再带上生产依赖。asar 里仍有 `@reader/core` 与 `fflate` 的冗余副本
+  （它们已被 electron-vite 内联进 `out/main/index.js`），这是刻意保留的：整体排除
+  `node_modules/**` 会让「开发版正常、打包版崩」变成隐性故障，代价远大于这点体积。
+- 反过来，**安装期专用**的文件必须显式排除（见 `files` 里的 `!` 规则）：
+  - `better-sqlite3` 的 `src/`、`deps/`（含 `sqlite3.c`、`download.sh`）、gyp 与对象文件；
+    运行期只需要 `lib/`、`package.json` 和 `build/Release/better_sqlite3.node`。
+  - `prebuild-install` 及其下载/解包依赖（`tar-fs`、`node-fetch`、`rc` 等）。它们只在
+    `npm install` 时用，运行期从不 `require`；留在成品里既占体积，也容易被杀软按
+    「下载器 / dropper」启发式误判。
+  改完 `files` 后务必 `npm run dist:dir` 再确认 `resources/app.asar.unpacked` 里只剩
+  `better-sqlite3` 的 `lib/` + `.node`。
 - renderer 侧 pdfjs 的 worker 是构建产物（`out/renderer/assets/pdf.worker.*.mjs`），
   被 `out/**/*` 覆盖，无需 `asarUnpack`。
 - `devDependencies.electron` 写的是**精确版本**（`39.8.10`，不是 `^39.8.10`）：
@@ -77,8 +82,62 @@ Windows 上更省事的方式是双击仓库根的 `打包.bat`（等价于 `npm
   - `enableNodeOptionsEnvironmentVariable: false` —— `NODE_OPTIONS` 会被注入主进程，
     等于给任意代码执行留了口子。
   - `enableNodeCliInspectArguments: false` —— 禁止 `--inspect` 附加调试。
-- 现在没有应用图标（`build/` 为空），打出来是 Electron 默认图标；放一张
-  `build/icon.ico`（256×256 起）即可自动生效。
+- 应用图标在 `build/icon.ico`（256×256 起，含 16–256 多档），`win.icon` 指着它；
+  `build/icon.png` 作为运行时窗口 / 任务栏图标随 `extraResources` 进
+  `resources/icon.png`，兼容构建（跳过 PE 资源编辑）也能显示正确图标。
+
+### 杀软误报与「兼容构建」
+
+electron-builder 打出来的 exe 是**未签名**的 Electron 外壳。部分国产杀软（火绒 / 360 等）
+的启发式会把「被改写过的 Electron 二进制」或「带下载器的安装目录」误判成病毒
+（常见报法：`Virus/W64.Expiro`、`Trojan:Win32/Wacatac`）。项目提供两层应对：
+
+1. **默认构建**：尽量保持干净 —— 装图标与版本信息、剥掉安装期源码/下载器；
+   二进制仍会写入 fuses 与 asar 完整性资源。
+2. **兼容构建**：`apps/desktop/electron-builder.stock.yml`。
+   - `signAndEditExecutable: false` + `electronFuses: null` + `disableAsarIntegrity: true`
+   - `electronDist` 直接复用 `node_modules/electron/dist`，不重新下载
+   - 产物 `dist-stock\win-unpacked\Lumenprism.exe` 与官方 `electron.exe`
+     **SHA-256 完全一致**（可用 `Get-FileHash` 对比），静态启发式看到的是原版 Electron。
+   - 代价：失去 `runAsNode: false` 等二进制级开关，exe 属性里的产品名/图标退回 Electron；
+     窗口与任务栏图标由 `resources/icon.png` 在运行时补上，应用名由
+     `app.setName('Lumenprism')` 固定。
+
+```powershell
+# 兼容构建（AV 误报时用这一个）
+cd apps\desktop
+..\..\node_modules\.bin\electron-builder.cmd --config electron-builder.stock.yml --dir
+# 产物：dist-stock\win-unpacked\Lumenprism.exe
+```
+
+**根治办法是代码签名**。electron-builder 原生读环境变量
+`CSC_LINK`（pfx 路径或 base64）与 `CSC_KEY_PASSWORD`；有证书后
+`npm run dist:dir` 会自动签名，SmartScreen 与「未知发布者」提示也会消失。
+没有证书时，给最终用户的最短路径是：杀软弹窗里选「信任 / 恢复并加入白名单」，
+或把整个 `win-unpacked` 目录加入排除项 —— 这两步必须由用户自己完成，安装脚本
+不会也不应该去改系统的安全设置。
+
+### 低完整性构建环境（「打不开 / 像被杀毒拦截」的另一个真凶）
+
+比杀软误报更隐蔽的一种情况：**构建环境本身是 Low IL（低完整性）**，electron-builder
+写出的 exe 会继承 `Mandatory Label\Low Mandatory Level`。Windows 的 Exploit
+Protection / Code Integrity Guard 打开「阻止低完整性映像」时，双击 exe 会**直接被
+系统拦下**，事件日志里能看到：
+
+```
+Microsoft-Windows-Security-Mitigations/KernelMode  Id 6
+Process '...\Lumenprism.exe' was blocked from loading the low-integrity binary ...
+```
+
+这不是病毒，也不是 Defender 的检出；Defender 服务甚至可能是关闭的。
+
+- 自检：`icacls dist\win-unpacked\Lumenprism.exe` 看最后一行是不是
+  `Mandatory Label\Low Mandatory Level`。
+- 修复：`node tools/fix-artifact-integrity.mjs dist/win-unpacked`（脚本内部就是
+  `icacls <dir> /setintegritylevel (OI)(CI)Medium /T`）。
+- `npm run dist` / `dist:dir` / `dist:stock` 已经内置这一步，放在打包与写指针之后。
+- 普通 Medium IL 的开发机上这一步是幂等的空操作；没有 SeRelabel 权限时会打
+  warn 但**不阻断打包**——那种机器通常本来就不需要改。
 
 ### 下载慢 / 下载失败
 
@@ -166,10 +225,13 @@ PowerShell 里对应 `$env:ELECTRON_MIRROR="https://npmmirror.com/mirrors/electr
 ```bash
 npm run typecheck
 npm run build
-npm run verify     # verify-core + verify-store + verify-scan + verify-v5（121 项）
+npm run verify:core && npm run verify:store && npm run verify:scan    # 逐条跑，别用复合的 verify
 npm run dist       # 出三个 Windows 产物
-npm run qa:exe     # 打包产物能不能真的启动（11 项）
+npm run qa:exe     # 打包产物能不能真的启动（12 项）
 ```
+
+`verify:*` 一共 23 条（清单与各自覆盖范围见 [architecture.md §6](architecture.md) 与根 README）。
+复合的 `npm run verify` 会被安全策略拦截，必须一条一条跑；`verify:i18n` 在改了任何 UI 文案时必跑。
 
 `verify-store.ts` 覆盖数据根解析（含默认 / 指针 / 回退）、schema v1→v2、六步迁移与指针切换，
 只在系统临时目录里跑，不碰真实书库。

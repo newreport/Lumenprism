@@ -13,6 +13,8 @@
 | [../README.md](../README.md) | 项目是什么、能读到什么、怎么跑、怎么打包 |
 | [architecture.md](architecture.md) | **分层、模块职责、请求链路、存储、不可破坏的契约、技术债** |
 | [BUILD.md](BUILD.md) | 构建链、打包产物、数据目录与环境变量、常见坑 |
+| [RELEASE.md](RELEASE.md) | 版本号规则、GitHub Actions 自动发布、发布前检查清单、回滚 |
+| [../CHANGELOG.md](../CHANGELOG.md) | 每个版本新增 / 修复了什么 |
 
 ## 参考
 
@@ -37,3 +39,4 @@
 1. 改了分层、存储、IPC 契约、插件规则 —— 同一次提交里更新 `architecture.md`。
 2. 批次文档只追加「结论 / 回滚 / 遗留」，不回头改历史判断。
 3. 文档里不写本机路径、真实 IP、真实书名：示例统一 `D:\library`、`192.168.1.x`、`books`。
+4. 发布前把用户能看见的改动写进 `CHANGELOG.md`，并按 [RELEASE.md](RELEASE.md) 走清单。

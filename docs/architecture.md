@@ -69,7 +69,7 @@
 | `providers/remoteFactory.ts` + `providers/remote/` | SMB / FTP / WebDAV Provider（**当前冻结，不改**） |
 | `plugins/` | 清单校验、沙箱、安装 / 卸载、权限、宿主 API、waifu2x 限额 |
 
-### apps/desktop/src/renderer（React，81 个文件）
+### apps/desktop/src/renderer（React，82 个文件）
 
 | 目录 | 职责 |
 | --- | --- |
@@ -144,6 +144,30 @@ JSON 快照（`library.json` / `progress.json` / `settings.json`）现在只在�
 | 竖排 | `writing-mode: vertical-rl`，页界按段落对齐（`verticalPageOffsets`），**页界不加页边** |
 | 拖拽导入 | 是「拷」不是「移」；同名同大小跳过、同名不同大小让路；全程 `preventDefault`（Electron 默认会导航到被拖进来的文件） |
 
+### 5.1 i18n（四语：英 / 简中 / 繁中 / 日）
+
+- **分层**：`apps/desktop/src/shared/i18n/`
+  `types.ts`（`Locale` / `LOCALES` / `LOCALE_LABELS`）→ `translate.ts`（纯函数：回退链 / 插值 / 复数）
+  → `runtime.ts`（当前语言 + `t()` + 订阅 + `applyLocale`）→ `format.ts`（`Intl` 日期 / 数字 / 体积 / 相对时间）
+  → `locales/{en,zh-Hans,zh-Hant,ja}.json`（四份语言包，key 集合必须全等）。
+- **取词**：根组件 `App` 用 `useLocale()` 订阅运行时（当前组件树没有 `React.memo`，一次 `setLocale` 即整树重渲染），
+  普通组件直接 `t()`；需要独立订阅的子树（设置栏 / 语言选择器）用 `useT()`。
+  非组件（store / lib / 主进程）用 `t()`。
+  `t()` 返回**永远非空**：缺词条回退 当前语言 → `en` → `zh-Hans` → key 本身。
+- **覆盖**：1018 条词条、四语 key 集合全等（源码引用 899 条，其余为允许预置的条目），
+  渲染层（书架、阅读器、设置、弹窗、toast）已零硬编码中文；
+  主进程传给渲染层的**错误 message 仍是中文**（REQ-08.10 的 P1 债务，见 §7）。
+- **复数**：`key#one` / `key#other`（按 `Intl.PluralRules` 选），中文 / 日文只写基础键即可。
+- **落库文案不翻译**（`evidence` 等）：保持中文原文，换语言后旧数据不会漂成两种语言；
+  刻意不随语言变化的字符串在源码里行尾标 `// i18n:locked`，`verify:i18n` 据此豁免。
+- **语言持久化**：`settings.json` / SQLite `app_meta` 的 `locale`；首启按系统语言检测（REQ-08.6），
+  用户手选后不再被覆盖。主进程与渲染层各持一份运行时实例，共享同一套语言包，
+  `SettingsStore` 在 `load()` / `patch()` 时同步主进程语言。
+- **排版**：`applyLocale()` 写 `<html lang>`，`styles.css` 按 `html[lang='ja']` 换字体栈（日文字形与中文字形不同）。
+- **闸门**：`npm run verify:i18n` —— 四份 key 集合全等、源码 `t('…')` 的 key 全存在、渲染层字符串字面量无中文、
+  繁中与简中差异率 > 30% 且无简体独有字、日语含假名条目 > 20%、`settings.locale` 白名单与回退、
+  `Intl` 格式化随语言变化。**新增 UI 文案必须走词条**，否则这条闸门会红。
+
 ## 6. 验证
 
 | 层次 | 手段 |
@@ -162,7 +186,8 @@ JSON 快照（`library.json` / `progress.json` / `settings.json`）现在只在�
 2. `store/appStore.ts`（≈1.4k 行）：书库、偏好、增强、toast 混在一个 store，可按 slice 拆。
 3. 纵向虚拟列表（`ComicScrollReader`）按估算行高落位：打开在较后页时，上方页没解码，落点偏前（实测进度第 7 页落在第 2 页附近）。修法是落位后逐帧校正（PDF 已用 `flowLayout` 这么做），漫画侧还没接。
 4. PDF 目录只保留层级缩进，不做折叠；缩略图网格每次打开重新渲染。
-5. `RemoteMountDialog.tsx` 因远程冻结仍用旧的浅色写死样式（`verify:theme` 对它豁免）。
+5. `RemoteMountDialog.tsx` 因远程冻结仍用旧的浅色写死样式（`verify:theme` 对它豁免）；它的文案也仍是中文（`verify:i18n` 对它豁免）。远程解冻时一并做 i18n。
+6. **主进程错误消息仍是中文**（REQ-08.10 / P1）：渲染层的 `errorText()` 会把 IPC reject 的 message 原样弹 toast，因此英文 / 日文界面下，文件操作、挂载、导入等失败提示会露出中文。正确做法是主进程返回「错误码 + 参数」由渲染层 `t()`，或主进程改用同一套 `t()`；两种都要给 `tools/verify-*.ts` 补断言后再动。
 
 ## 8. 参考项目与取舍
 
