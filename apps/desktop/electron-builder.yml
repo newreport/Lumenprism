@@ -20,6 +20,43 @@ directories:
 files:
   - out/**/*
   - package.json
+  # ── 安装包瘦身 / 杀软误报治理 ─────────────────────────────────────────
+  # better-sqlite3 运行期只需要 lib/、package.json 和编译好的 .node；
+  # src/、deps/（含 sqlite3.c 与 download.sh）、gyp、对象文件都属于「源码包」，
+  # 既占体积，也容易被杀软按「可编译/可下载的可执行载荷」误判。
+  - "!node_modules/better-sqlite3/{src,deps}/**"
+  - "!node_modules/better-sqlite3/binding.gyp"
+  - "!node_modules/better-sqlite3/build/{obj,deps}/**"
+  - "!node_modules/better-sqlite3/build/{Makefile,config.gypi,binding.Makefile,*.target.mk}"
+  - "!node_modules/better-sqlite3/{README.md,package-lock.json}"
+  # prebuild-install 只在 npm install 阶段用，运行期从不 require。
+  # 它带着下载器 / 解包器（node-fetch、tar-fs、rc…），在成品里既无用又容易被
+  # 启发式判成 dropper —— 连同它独占的依赖一起排除。
+  - "!node_modules/prebuild-install/**"
+  - "!node_modules/node-abi/**"
+  - "!node_modules/tar-fs/**"
+  - "!node_modules/tar-stream/**"
+  - "!node_modules/chownr/**"
+  - "!node_modules/mkdirp-classic/**"
+  - "!node_modules/github-from-package/**"
+  - "!node_modules/detect-libc/**"
+  - "!node_modules/expand-template/**"
+  - "!node_modules/napi-build-utils/**"
+  - "!node_modules/fs-constants/**"
+  - "!node_modules/simple-get/**"
+  - "!node_modules/decompress-response/**"
+  - "!node_modules/mimic-response/**"
+  - "!node_modules/simple-concat/**"
+  - "!node_modules/tunnel-agent/**"
+  - "!node_modules/rc/**"
+  - "!node_modules/deep-extend/**"
+  - "!node_modules/ini/**"
+  - "!node_modules/strip-json-comments/**"
+  - "!node_modules/bl/**"
+  - "!node_modules/pump/**"
+  - "!node_modules/end-of-stream/**"
+  - "!node_modules/once/**"
+  - "!node_modules/wrappy/**"
 # 原生 .node 不能留在 asar 里：Electron 只能从磁盘 dlopen，asar 内路径会失败
 asarUnpack:
   - node_modules/better-sqlite3/build/Release/*.node
@@ -27,6 +64,9 @@ asarUnpack:
 extraResources:
   - from: resources/plugins
     to: plugins
+  # 运行时窗口 / 任务栏图标（兼容构建会跳过 PE 资源编辑，exe 图标补不上）
+  - from: ../../build/icon.png
+    to: icon.png
 asar: true
 # ── Electron Fuses（二进制级开关）────────────────────────────────────────
 # runAsNode: false —— 关掉 ELECTRON_RUN_AS_NODE 后门。
@@ -47,6 +87,7 @@ electronFuses:
   # 禁止 --inspect 类调试参数，避免被附加调试。
   enableNodeCliInspectArguments: false
 win:
+  icon: ../../build/icon.ico
   target:
     - target: nsis
       arch: [x64]

@@ -7,6 +7,16 @@
 
 import { app, BrowserWindow, Menu, nativeImage, net, protocol, screen, shell } from 'electron'
 import * as fs from 'node:fs'
+
+/*
+ * 应用名必须在任何 `app.getPath('userData')` 之前定死。
+ *
+ * 标准构建靠 electron-builder 写进 exe 的 PE 资源提供 productName；而「兼容构建」
+ * 为了保持与官方 electron.exe 字节一致，跳过了 PE 资源编辑。不显式 setName 的话，
+ * 兼容构建的 userData 会退到 package.json 的 `name`（`@lumenprism/desktop`，
+ * 带斜杠），窗口状态和缓存目录会跑到一个意料之外的路径。
+ */
+app.setName('Lumenprism')
 import { promises as fsp } from 'node:fs'
 import * as path from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -323,10 +333,24 @@ function seedBuiltinPlugins(pluginsRoot: string): void {
 
 // ── 主窗口 ──────────────────────────────────────────────────────────────
 
+/**
+ * 窗口 / 任务栏图标。
+ *
+ * 安装包里的 exe 图标由 electron-builder 写入 PE 资源；但「兼容构建」为了绕过
+ * 杀软对修改过的 Electron 二进制的误报，会跳过 PE 资源编辑 —— 那种情况下
+ * exe 图标仍是 Electron 默认图标，这里用运行时图标把窗口和任务栏补上。
+ */
+function appIconPath(): string {
+  return app.isPackaged
+    ? path.join(process.resourcesPath, 'icon.png')
+    : path.join(app.getAppPath(), '../../build/icon.png')
+}
+
 function createMainWindow(): BrowserWindow {
   const state = loadWindowState()
 
   const window = new BrowserWindow({
+    icon: appIconPath(),
     width: state.width,
     height: state.height,
     ...(isVisibleOnSomeDisplay(state) ? { x: state.x, y: state.y } : {}),

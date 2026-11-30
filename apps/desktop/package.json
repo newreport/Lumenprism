@@ -9,6 +9,7 @@
     "preview": "electron-vite preview",
     "dist": "electron-builder --config electron-builder.yml --win --x64",
     "dist:dir": "electron-builder --config electron-builder.yml --dir",
+    "dist:stock": "electron-builder --config electron-builder.stock.yml --dir",
     "typecheck": "tsc -p tsconfig.node.json --noEmit && tsc -p tsconfig.web.json --noEmit"
   },
   "dependencies": {

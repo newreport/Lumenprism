@@ -1,0 +1,30 @@
+# 「兼容模式」打包配置：给被杀软误报的环境用。
+#
+# 与主配置的差别只有两点：
+#  1. signAndEditExecutable: false —— 不改写 Electron 的 PE 资源 / 不注入 asar 完整性，
+#     产出的 exe 与官方 electron.exe 字节一致（可用 Get-FileHash 对比）。
+#  2. electronFuses: null —— 不翻转二进制里的 fuses 位。
+#
+# 为什么：部分国产杀软（火绒 / 360）的「感染型病毒」启发式会把**被改写过的
+# Electron 二进制**误判成 Expiro 一类文件感染。保留原始 Electron 字节可以绕开
+# 这类静态启发式；代价是失去 runAsNode/--inspect 的二进制级关闭，exe 图标与
+# 版本信息也退回 Electron 的（运行时窗口图标由 resources/icon.png 补上）。
+#
+# 用法：
+#   npx electron-builder --config electron-builder.stock.yml --dir
+extends: ./electron-builder.yml
+
+# 不重新下载 Electron：直接复用本地 node_modules 里的官方二进制（离线可构建，
+# 也保证 exe 与 electron.exe 是同一份字节）
+electronDist: ../../node_modules/electron/dist
+
+directories:
+  output: ../../dist-stock
+
+electronFuses: null
+# 不往 exe 里注入 asar 完整性资源 —— 否则还是会改写 PE 字节
+disableAsarIntegrity: true
+
+win:
+  signAndEditExecutable: false
+  icon: null
