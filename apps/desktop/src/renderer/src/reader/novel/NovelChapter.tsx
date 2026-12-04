@@ -1,20 +1,71 @@
-import { memo, useEffect, useState, type CSSProperties } from 'react'
-import type { NovelBlock, NovelDirection, NovelRun } from '@reader/core'
+import { Fragment, memo, useEffect, useState, type CSSProperties } from 'react'
+import type { Annotation, NovelBlock, NovelDirection, NovelRun } from '@reader/core'
+import { bionicSegments, detectCodeLanguage, novelBlockSpans, sliceTextByAnnotations, tokenizeCode, type CodeTokenKind } from '@reader/core'
 import { novelDirectionStyle, type NovelTokens } from './novelTheme'
 import { t, useLocale } from '@/lib/i18n'
 
 const MONO_FONT = "'SFMono-Regular', 'Cascadia Mono', 'Consolas', 'Menlo', monospace"
 
+/** 语法着色只改颜色，不改字距 / 换行 / 方向；代码块仍由外层强制从左到右。 */
+const CODE_COLORS: Record<CodeTokenKind, string> = {
+  plain: 'inherit',
+  comment: '#7c8a99',
+  string: '#b45309',
+  keyword: '#7c3aed',
+  number: '#0f766e',
+  literal: '#0e7490',
+  tag: '#be123c',
+  attr: '#a16207',
+  property: '#1d4ed8',
+  variable: '#9333ea',
+  operator: '#64748b',
+  punctuation: '#64748b'
+}
+
+function HighlightedCode({ text, info }: { text: string; info: string | undefined }): JSX.Element {
+  const language = detectCodeLanguage(info)
+  const tokens = tokenizeCode(text, language)
+  return (
+    <>
+      {tokens.map((token, index) => (
+        <span key={index} style={token.kind === 'plain' ? undefined : { color: CODE_COLORS[token.kind] }}>
+          {token.text}
+        </span>
+      ))}
+    </>
+  )
+}
+
+/** B8：仿生阅读。只把西文词前缀包进 <b>，中文、标点与 URL 原样保留。 */
+function BionicText({ text, enabled }: { text: string; enabled: boolean }): JSX.Element {
+  if (!enabled) return <>{text}</>
+  return (
+    <>
+      {bionicSegments(text).map((part, index) =>
+        part.bold ? <b key={index}>{part.text}</b> : <span key={index}>{part.text}</span>
+      )}
+    </>
+  )
+}
+
 /** 把 EPUB 里保留下来的行内样式落到 span 上；没有 runs 时退回纯文本。 */
-function RunText({ block, style }: { block: NovelBlock; style?: CSSProperties }): JSX.Element {
+function RunText({
+  block,
+  style,
+  bionic = false
+}: {
+  block: NovelBlock
+  style?: CSSProperties
+  bionic?: boolean
+}): JSX.Element {
   if (block.runs === undefined || block.runs.length === 0) {
-    return <>{block.text}</>
+    return <BionicText text={block.text} enabled={bionic} />
   }
   return (
     <>
       {block.runs.map((run, index) => (
         <span key={index} style={runStyle(run, style)}>
-          {run.text}
+          <BionicText text={run.text} enabled={bionic} />
         </span>
       ))}
     </>
@@ -32,6 +83,112 @@ function runStyle(run: NovelRun, base?: CSSProperties): CSSProperties {
     fontFamily: run.fontFamily ?? base?.fontFamily,
     fontSize: run.fontSize ?? base?.fontSize
   }
+}
+
+const ANNOTATION_BG: Record<Annotation['color'], string> = {
+  yellow: 'rgba(250, 204, 21, 0.36)',
+  green: 'rgba(74, 222, 128, 0.30)',
+  blue: 'rgba(96, 165, 250, 0.32)',
+  pink: 'rgba(244, 114, 182, 0.28)',
+  purple: 'rgba(167, 139, 250, 0.32)'
+}
+
+const ANNOTATION_LINE: Record<Annotation['color'], string> = {
+  yellow: '#d97706',
+  green: '#16a34a',
+  blue: '#2563eb',
+  pink: '#db2777',
+  purple: '#7c3aed'
+}
+
+/** 把一段文字按声明的 runs 切出来；没有 runs 直接返回整段。 */
+function textSlicesFromRuns(
+  block: NovelBlock,
+  start: number,
+  end: number
+): Array<{ text: string; run: NovelRun | null }> {
+  if (start >= end) return []
+  if (block.runs === undefined || block.runs.length === 0) {
+    return [{ text: block.text.slice(start, end), run: null }]
+  }
+  const out: Array<{ text: string; run: NovelRun | null }> = []
+  let offset = 0
+  for (const run of block.runs) {
+    const runStart = offset
+    const runEnd = offset + run.text.length
+    offset = runEnd
+    const localStart = Math.max(start, runStart)
+    const localEnd = Math.min(end, runEnd)
+    if (localEnd <= localStart) continue
+    out.push({
+      text: run.text.slice(localStart - runStart, localEnd - runStart),
+      run
+    })
+  }
+  return out
+}
+
+function AnnotatedText({
+  block,
+  blockStart,
+  annotations,
+  style,
+  bionic = false,
+  onAnnotationClick
+}: {
+  block: NovelBlock
+  blockStart: number
+  annotations: readonly Annotation[]
+  style?: CSSProperties
+  bionic?: boolean
+  onAnnotationClick?: (id: string) => void
+}): JSX.Element {
+  const segments = sliceTextByAnnotations(block.text, blockStart, annotations)
+  if (!annotations.some((item) => item.deletedAt === null)) {
+    return <RunText block={block} style={style} bionic={bionic} />
+  }
+  let cursor = 0
+  return (
+    <>
+      {segments.map((segment, index) => {
+        const from = cursor
+        const to = cursor + segment.text.length
+        cursor = to
+        const slices = textSlicesFromRuns(block, from, to)
+        const active = segment.annotationIds.length > 0
+          ? annotations.find((item) => item.id === segment.annotationIds[segment.annotationIds.length - 1])
+          : undefined
+        const content = slices.map((slice, sliceIndex) => (
+          <span key={sliceIndex} style={runStyle(slice.run ?? ({} as NovelRun), style)}>
+            <BionicText text={slice.text} enabled={bionic} />
+          </span>
+        ))
+        if (active === undefined || active.deletedAt !== null) {
+          return <span key={index}>{content}</span>
+        }
+        return (
+          <mark
+            key={index}
+            data-annotation-id={active.id}
+            title={active.quote}
+            onClick={() => onAnnotationClick?.(active.id)}
+            style={{
+              background: ANNOTATION_BG[active.color],
+              color: 'inherit',
+              padding: 0,
+              borderRadius: 2,
+              textDecoration: active.kind === 'underline' ? 'underline' : undefined,
+              textDecorationColor: ANNOTATION_LINE[active.color],
+              textDecorationThickness: '2px',
+              cursor: 'pointer'
+            }}
+          >
+            {content}
+          </mark>
+        )
+      })}
+    </>
+  )
 }
 
 /** 章节内嵌图片：按资源名取字节 → Blob URL，卸载时释放。 */
@@ -118,15 +275,23 @@ function NovelImage({
 function BlockView({
   block,
   index,
+  blockStart,
   bookId,
   tokens,
-  fontSize
+  fontSize,
+  bionic,
+  annotations,
+  onAnnotationClick
 }: {
   block: NovelBlock
   index: number
+  blockStart: number
   bookId: string
   tokens: NovelTokens
   fontSize: number
+  bionic: boolean
+  annotations: readonly Annotation[]
+  onAnnotationClick?: (id: string) => void
 }): JSX.Element | null {
   switch (block.type) {
     case 'paragraph':
@@ -142,7 +307,13 @@ function BlockView({
             wordBreak: 'break-word'
           }}
         >
-          <RunText block={block} />
+          <AnnotatedText
+            block={block}
+            blockStart={blockStart}
+            annotations={annotations}
+            bionic={bionic}
+            onAnnotationClick={onAnnotationClick}
+          />
         </p>
       )
 
@@ -164,7 +335,12 @@ function BlockView({
             textIndent: 0
           }}
         >
-          <RunText block={block} />
+          <AnnotatedText
+            block={block}
+            blockStart={blockStart}
+            annotations={annotations}
+            onAnnotationClick={onAnnotationClick}
+          />
         </p>
       )
     }
@@ -190,7 +366,14 @@ function BlockView({
             whiteSpace: 'pre-wrap'
           }}
         >
-          <RunText block={block} style={{ color: tokens.sub }} />
+          <AnnotatedText
+            block={block}
+            blockStart={blockStart}
+            annotations={annotations}
+            style={{ color: tokens.sub }}
+            bionic={bionic}
+            onAnnotationClick={onAnnotationClick}
+          />
         </blockquote>
       )
 
@@ -224,7 +407,23 @@ function BlockView({
               textAlign: 'left'
             }}
           >
-            <RunText block={block} style={{ color: tokens.text }} />
+            {annotations.some(
+              (annotation) =>
+                annotation.startOffset !== null &&
+                annotation.endOffset !== null &&
+                annotation.endOffset > blockStart &&
+                annotation.startOffset < blockStart + block.text.length
+            ) ? (
+              <AnnotatedText
+                block={block}
+                blockStart={blockStart}
+                annotations={annotations}
+                style={{ color: tokens.text }}
+                onAnnotationClick={onAnnotationClick}
+              />
+            ) : (
+              <HighlightedCode text={block.text} info={block.language} />
+            )}
           </pre>
         </div>
       )
@@ -260,14 +459,23 @@ function BlockView({
 
 export const NovelChapterBody = memo(function NovelChapterBody({
   bookId,
+  chapterIndex,
   blocks,
   tokens,
   fontSize,
   fontFamily,
   lineHeight,
-  direction
+  direction,
+  annotations = [],
+  bionic = false,
+  focusMode = false,
+  focusActiveBlock = null,
+  focusActiveChapter = null,
+  onAnnotationClick
 }: {
   bookId: string
+  /** 当前章节号；滚动模式用来判断焦点段落在哪一章 */
+  chapterIndex: number
   blocks: NovelBlock[]
   tokens: NovelTokens
   fontSize: number
@@ -277,13 +485,29 @@ export const NovelChapterBody = memo(function NovelChapterBody({
   lineHeight?: number
   /** 排版方向：只有 rtl 会改变正文的行内轴；ltr / vertical 不加任何样式 */
   direction: NovelDirection
+  /** 本章标注：按章节扁平字符偏移渲染；不传就是无标注的普通正文 */
+  annotations?: readonly Annotation[]
+  /** B8：仿生阅读 */
+  bionic?: boolean
+  /** B8：段落聚焦；鼠标所在段保持清晰，其余段淡化 */
+  focusMode?: boolean
+  /** 全局焦点段（可为空）；由阅读器统一持有，滚动时跨章只亮一段 */
+  focusActiveBlock?: number | null
+  focusActiveChapter?: number | null
+  onAnnotationClick?: (id: string) => void
 }): JSX.Element {
   // 本组件是 memo：不订阅语言的话，切语言后正文里的「插图」等固定文案会停在旧语言
   useLocale()
+  const spans = novelBlockSpans(blocks)
+  const hasFocus = focusMode && focusActiveBlock !== null
+  const chapterFocused = hasFocus && focusActiveChapter === chapterIndex
+
   return (
     <div
       data-testid="novel-chapter-body"
       data-novel-direction={direction}
+      data-novel-focus-mode={focusMode ? 'true' : 'false'}
+      data-novel-focus-active={chapterFocused ? focusActiveBlock : ''}
       style={{
         fontSize: `${fontSize}px`,
         lineHeight: lineHeight ?? 1.9,
@@ -297,16 +521,38 @@ export const NovelChapterBody = memo(function NovelChapterBody({
         ...novelDirectionStyle(direction)
       }}
     >
-      {blocks.map((block, index) => (
-        <BlockView
-          key={index}
-          block={block}
-          index={index}
-          bookId={bookId}
-          tokens={tokens}
-          fontSize={fontSize}
-        />
-      ))}
+      {blocks.map((block, index) => {
+        const body = (
+          <BlockView
+            block={block}
+            index={index}
+            blockStart={spans[index]?.start ?? 0}
+            bookId={bookId}
+            tokens={tokens}
+            fontSize={fontSize}
+            bionic={bionic}
+            annotations={annotations}
+            onAnnotationClick={onAnnotationClick}
+          />
+        )
+        if (!focusMode) {
+          return <Fragment key={index}>{body}</Fragment>
+        }
+        const dimmed = hasFocus && !(chapterFocused && focusActiveBlock === index)
+        return (
+          <div
+            key={index}
+            data-novel-focus-block={index}
+            data-novel-focus-dimmed={dimmed ? 'true' : 'false'}
+            style={{
+              opacity: dimmed ? 0.3 : 1,
+              transition: 'opacity 140ms ease-out'
+            }}
+          >
+            {body}
+          </div>
+        )
+      })}
     </div>
   )
 })

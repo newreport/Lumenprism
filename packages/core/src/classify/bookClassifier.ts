@@ -9,6 +9,7 @@
 import type { BookFormat, Classification } from '../types'
 import type { RangeReader } from '../provider'
 import { extractZipEntry, isImageName, isTextName, readZipDirectory } from '../archive/zipDirectory'
+import { readTarDirectory, tarImageEntries } from '../archive/tarDirectory'
 import { extensionOf } from '../internal/media'
 import { readMobiHeader, readMobiSections } from '../mobi/header'
 import { isHuffCompression } from '../mobi/header'
@@ -17,6 +18,9 @@ import { MOBI_COMPRESSION_HUFF_CDIC } from '../mobi/types'
 import { readPalmDocHeader, readPalmDocSections, readPalmDocText } from '../mobi/palmDocContainer'
 import { decodeMobiText, parseMobiImageRefs, readMobiText, sniffMobiKind } from '../mobi/text'
 import { readEpubPackage, sampleEpubSpinePages } from '../novel/epubPackage'
+import { probeUmd } from '../novel/umd'
+import { decodeText } from '../novel/encoding'
+import { readComicInfoMetadata } from './comicInfo'
 
 export interface ClassifyInput {
   name: string
@@ -32,18 +36,45 @@ export interface ClassifyInput {
   folderOtherCount?: number
 }
 
-type Magic = 'zip' | 'pdf' | 'rar' | 'gzip' | 'image' | 'mobi' | 'palmdoc' | 'none'
+type Magic =
+  | 'zip'
+  | 'pdf'
+  | 'rar'
+  | '7z'
+  | 'gzip'
+  | 'image'
+  | 'mobi'
+  | 'palmdoc'
+  | 'tar'
+  | 'djvu'
+  | 'chm'
+  | 'umd'
+  | 'rtf'
+  | 'mhtml'
+  | 'ole'
+  | 'none'
 
-const CONTAINER_EXTENSIONS = new Set(['cbz', 'cbr', 'zip', 'rar', '7z'])
-const TEXT_EXTENSIONS = new Set(['txt', 'md', 'markdown', 'mdown', 'mkd', 'text'])
+const CONTAINER_EXTENSIONS = new Set(['cbz', 'cbr', 'zip', 'rar', '7z', 'docx'])
+const TEXT_EXTENSIONS = new Set([
+  'txt',
+  'md',
+  'markdown',
+  'mdown',
+  'mkd',
+  'text',
+  'html',
+  'htm',
+  'xhtml',
+  'fb2'
+])
 const IMAGE_EXTENSIONS = new Set(['jpg', 'jpeg', 'jpe', 'jfif', 'png', 'webp', 'gif', 'avif', 'bmp', 'jxl'])
 const EPUB_MIMETYPE = 'application/epub+zip'
 const CONFLICT_PENALTY = 0.15
 /**
- * 首屏抽样字节数。必须 ≥ 68：MOBI 的 ident（BOOKMOBI）在 offset 60，
- * 只看前 16 字节会把改了扩展名的 mobi 当成未知二进制。
+ * 首屏抽样字节数。必须 ≥ 68：MOBI 的 ident（BOOKMOBI）在 offset 60；
+ * B11 的 TAR 还需读到 offset 257 的 ustar 魔数，因此下限改为 512。
  */
-const HEAD_SNIFF_BYTES = 78
+const HEAD_SNIFF_BYTES = 512
 const MOBI_IDENT_OFFSET = 60
 const PDF_HEAD_SAMPLE = 256 * 1024
 const PDF_TAIL_SAMPLE = 64 * 1024
@@ -91,6 +122,16 @@ function sniffMagic(head: Uint8Array): Magic {
   ) {
     return 'rar'
   }
+  if (
+    bytesAt(head, 0) === 0x37 &&
+    bytesAt(head, 1) === 0x7a &&
+    bytesAt(head, 2) === 0xbc &&
+    bytesAt(head, 3) === 0xaf &&
+    bytesAt(head, 4) === 0x27 &&
+    bytesAt(head, 5) === 0x1c
+  ) {
+    return '7z'
+  }
   if (bytesAt(head, 0) === 0x1f && bytesAt(head, 1) === 0x8b) return 'gzip'
   if (bytesAt(head, 0) === 0x89 && startsWithAscii(head.subarray(1), 'PNG')) return 'image'
   if (bytesAt(head, 0) === 0xff && bytesAt(head, 1) === 0xd8 && bytesAt(head, 2) === 0xff) return 'image'
@@ -105,6 +146,39 @@ function sniffMagic(head: Uint8Array): Magic {
     if (ident === 'BOOKMOBI') return 'mobi'
     // 纯 PalmDOC（老式 .prc / .pdb）：type+creator 是 TEXtREAd，没有 MOBI 头
     if (ident === 'TEXtREAd') return 'palmdoc'
+  }
+  // TAR 的 ustar 魔数在 offset 257；CBT 就是「装图片的 TAR」
+  if (head.length >= 262 && asciiOf(head.subarray(257, 262)) === 'ustar') return 'tar'
+  // DjVu：AT&TFORM + DJVU / DJVM
+  if (startsWithAscii(head, 'AT&TFORM')) {
+    const form = asciiOf(head.subarray(12, 16))
+    if (form === 'DJVU' || form === 'DJVM' || form === 'DJVI') return 'djvu'
+  }
+  if (startsWithAscii(head, 'ITSF')) return 'chm'
+  if (bytesAt(head, 0) === 0x89 && bytesAt(head, 1) === 0x9b && bytesAt(head, 2) === 0x9a && bytesAt(head, 3) === 0xde) {
+    return 'umd'
+  }
+  if (startsWithAscii(head, '{\\rtf')) return 'rtf'
+  // MHTML 没有统一魔数，只认最常见的 MIME 头；不把普通 HTML 误判成 MHTML
+  if (
+    startsWithAscii(head, 'MIME-Version:') ||
+    startsWithAscii(head, 'Content-Type: multipart/related') ||
+    startsWithAscii(head, 'From:')
+  ) {
+    return 'mhtml'
+  }
+  // OLE 复合文档：旧版 PPT / DOC / XLS 共用，只有扩展名 .ppt 才走旧版 PPT
+  if (
+    bytesAt(head, 0) === 0xd0 &&
+    bytesAt(head, 1) === 0xcf &&
+    bytesAt(head, 2) === 0x11 &&
+    bytesAt(head, 3) === 0xe0 &&
+    bytesAt(head, 4) === 0xa1 &&
+    bytesAt(head, 5) === 0xb1 &&
+    bytesAt(head, 6) === 0x1a &&
+    bytesAt(head, 7) === 0xe1
+  ) {
+    return 'ole'
   }
   return 'none'
 }
@@ -202,6 +276,44 @@ async function classifyZip(
   }
   evidence.push(`ZIP 中央目录内 ${imageCount} 张图片 / ${textCount} 个文本文件`)
 
+  // PPTX 也是 ZIP：先认 `ppt/presentation.xml`，否则会被当成图片/文本混合包。
+  const pptxPresentation = entries.find(
+    (entry) => entry.name.replace(/\\/g, '/').toLowerCase() === 'ppt/presentation.xml'
+  )
+  if (pptxPresentation !== undefined) {
+    evidence.push('包含 ppt/presentation.xml（PPTX 结构），按幻灯片页提取文字与图片')
+    return {
+      kind: 'novel',
+      format: 'pptx',
+      confidence: clampConfidence(0.94 - penalty),
+      evidence,
+      pageCount: null,
+      title: null,
+      author: null,
+      series: null,
+      seriesIndex: null
+    }
+  }
+
+  // DOCX 也是 ZIP；先认 `word/document.xml`，否则会被当成「纯文本压缩包」。
+  const docxDocument = entries.find(
+    (entry) => entry.name.replace(/\\/g, '/').toLowerCase() === 'word/document.xml'
+  )
+  if (docxDocument !== undefined) {
+    evidence.push('包含 word/document.xml（DOCX 结构）')
+    return {
+      kind: 'novel',
+      format: 'docx',
+      confidence: clampConfidence(0.94 - penalty),
+      evidence,
+      pageCount: null,
+      title: null,
+      author: null,
+      series: null,
+      seriesIndex: null
+    }
+  }
+
   let epubDeclared = false
   if (mimetypeEntryName !== null) {
     const mimetypeEntry = entries.find((entry) => entry.name === mimetypeEntryName)
@@ -222,12 +334,25 @@ async function classifyZip(
 
   if (imageCount >= 3 && imageCount >= textCount * 3) {
     evidence.push(`图片占据绝对多数（${imageCount} 图 / ${textCount} 文本），按漫画逐页阅读`)
+    const comicInfo = await readComicInfoMetadata(entries, input.range)
+    if (comicInfo !== null) {
+      const parts: string[] = []
+      if (comicInfo.series !== null) {
+        parts.push(comicInfo.seriesIndex !== null ? `${comicInfo.series} #${comicInfo.seriesIndex}` : comicInfo.series)
+      }
+      if (comicInfo.author !== null) parts.push(comicInfo.author)
+      evidence.push(`ComicInfo.xml 元数据${parts.length > 0 ? `：${parts.join(' / ')}` : ''}`)
+    }
     return {
       kind: 'comic',
       format: extension === 'cbz' ? 'cbz' : 'zip',
       confidence: clampConfidence(0.8 + Math.min(0.15, imageCount / 2000) - penalty),
       evidence,
       pageCount: imageCount,
+      title: comicInfo?.title ?? null,
+      author: comicInfo?.author ?? null,
+      series: comicInfo?.series ?? null,
+      seriesIndex: comicInfo?.seriesIndex ?? null,
     }
   }
 
@@ -275,7 +400,12 @@ async function classifyEpub(
   const spineCount = pkg?.spine.length ?? 0
   const imageCount = pkg?.imageCount ?? 0
   const xhtmlCount = pkg?.xhtmlCount ?? 0
-  const author = pkg?.author ?? null
+  const meta = pkg === null
+    ? { title: null, author: null, series: null, seriesIndex: null }
+    : { title: pkg.title, author: pkg.author, series: pkg.series, seriesIndex: pkg.seriesIndex }
+  if (meta.series !== null) {
+    evidence.push(`OPF 系列：${meta.series}${meta.seriesIndex !== null ? ` #${meta.seriesIndex}` : ''}`)
+  }
 
   if (pkg !== null && spineCount > 0) {
     evidence.push(`spine ${spineCount} 页 / 容器内 ${imageCount} 张图片 / ${xhtmlCount} 个 XHTML`)
@@ -305,7 +435,7 @@ async function classifyEpub(
         confidence: clampConfidence(0.95 - penalty),
         evidence,
         pageCount: spineCount > 0 ? spineCount : null,
-        author,
+        ...meta,
       }
     }
     if (sample.sampled > 0) {
@@ -320,7 +450,7 @@ async function classifyEpub(
       confidence: clampConfidence(sample.sampled > 0 ? 0.9 - penalty : 0.75 - penalty),
       evidence,
       pageCount: spineCount > 0 ? spineCount : imageCount,
-      author,
+      ...meta,
     }
   }
 
@@ -331,7 +461,7 @@ async function classifyEpub(
     confidence: clampConfidence(0.95 - penalty),
     evidence,
     pageCount: spineCount > 0 ? spineCount : null,
-    author,
+    ...meta,
   }
 }
 
@@ -357,6 +487,173 @@ async function classifyPdf(
 
 function unsupported(format: BookFormat, confidence: number, evidence: string[]): Classification {
   return { kind: 'unsupported', format, confidence: clampConfidence(confidence), evidence, pageCount: null }
+}
+
+function stripXmlTags(value: string): string {
+  return value
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&amp;/g, '&')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+async function classifyFb2(input: ClassifyInput, evidence: string[], penalty: number): Promise<Classification> {
+  const sampleLength = Math.min(input.size, 256 * 1024)
+  const sample = decodeText(await input.range(0, sampleLength), { partial: true }).text
+  if (!/<FictionBook\b/i.test(sample)) {
+    evidence.push('扩展名 .fb2 但文件头没有 FictionBook 根元素')
+    return unsupported('fb2', 0.45 - penalty, evidence)
+  }
+  const titleMatch = /<book-title\b[^>]*>([\s\S]*?)<\/book-title>/i.exec(sample)
+  const title = titleMatch === null ? null : stripXmlTags(titleMatch[1] ?? '') || null
+  evidence.push('FictionBook XML 容器，按章节小说读取')
+  if (title !== null) evidence.push(`FB2 书名：${title}`)
+  return {
+    kind: 'novel',
+    format: 'fb2',
+    confidence: clampConfidence(0.94 - penalty),
+    evidence,
+    pageCount: null,
+    title
+  }
+}
+
+async function classifyHtml(input: ClassifyInput, evidence: string[], penalty: number): Promise<Classification> {
+  const sampleLength = Math.min(input.size, 256 * 1024)
+  const sample = decodeText(await input.range(0, sampleLength), { partial: true }).text
+  if (!/<(?:!doctype\s+html|html|body)\b/i.test(sample)) {
+    evidence.push(`扩展名 .${extensionOf(input.name) || 'html'} 但内容不像 HTML`)
+    return unsupported('html', 0.35 - penalty, evidence)
+  }
+  const titleMatch = /<title\b[^>]*>([\s\S]*?)<\/title>/i.exec(sample)
+  const title = titleMatch === null ? null : stripXmlTags(titleMatch[1] ?? '') || null
+  evidence.push('单文件 HTML，按标题切章阅读')
+  if (title !== null) evidence.push(`HTML 标题：${title}`)
+  return {
+    kind: 'novel',
+    format: 'html',
+    confidence: clampConfidence(0.88 - penalty),
+    evidence,
+    pageCount: null,
+    title
+  }
+}
+
+async function classifyTar(
+  input: ClassifyInput,
+  extension: string,
+  evidence: string[],
+  penalty: number
+): Promise<Classification> {
+  const entries = await readTarDirectory(input.size, input.range)
+  const images = tarImageEntries(entries)
+  const textCount = entries.filter((entry) => !entry.isDirectory && isTextName(entry.name)).length
+  evidence.push(`TAR 目录内 ${images.length} 张图片 / ${textCount} 个文本文件`)
+  if (images.length > 0 && images.length >= textCount * 3) {
+    evidence.push(`图片占据多数（${images.length} 图 / ${textCount} 文本），按 CBT 漫画逐页阅读`)
+    return {
+      kind: 'comic',
+      format: extension === 'cbt' ? 'cbt' : 'tar',
+      confidence: clampConfidence(0.82 + Math.min(0.12, images.length / 2000) - penalty),
+      evidence,
+      pageCount: images.length,
+      title: null,
+      author: null,
+      series: null,
+      seriesIndex: null
+    }
+  }
+  evidence.push('TAR 内没有足以按漫画读取的图片组')
+  return unsupported(extension === 'cbt' ? 'cbt' : 'tar', 0.45 - penalty, evidence)
+}
+
+async function classifyUmd(input: ClassifyInput, evidence: string[], penalty: number): Promise<Classification> {
+  const sampleLength = Math.min(input.size, 256 * 1024)
+  const probe = probeUmd(await input.range(0, sampleLength))
+  if (probe === null) {
+    evidence.push('UMD 魔数或版本段缺失')
+    return unsupported('umd', 0.4 - penalty, evidence)
+  }
+  evidence.push(`UMD 版本段 rawType=${probe.kind === 'comic' ? 2 : 1}，按${probe.kind === 'comic' ? '漫画' : '小说'}读取`)
+  return {
+    kind: probe.kind,
+    format: 'umd',
+    confidence: clampConfidence(0.9 - penalty),
+    evidence,
+    pageCount: null,
+    title: probe.title.length > 0 ? probe.title : null,
+    author: null,
+    series: null,
+    seriesIndex: null
+  }
+}
+
+async function classifyMhtml(input: ClassifyInput, evidence: string[], penalty: number): Promise<Classification> {
+  const sampleLength = Math.min(input.size, 256 * 1024)
+  const sample = decodeText(await input.range(0, sampleLength), { partial: true }).text
+  if (!/<(?:!doctype\s+html|html|body)\b/i.test(sample)) {
+    evidence.push('MHTML 内没有找到 HTML 主文档')
+    return unsupported('mhtml', 0.4 - penalty, evidence)
+  }
+  evidence.push('MHTML multipart 容器，取主 HTML 与内联图片按小说读取')
+  return {
+    kind: 'novel',
+    format: 'mhtml',
+    confidence: clampConfidence(0.88 - penalty),
+    evidence,
+    pageCount: null,
+    title: null
+  }
+}
+
+function classifyRtf(input: ClassifyInput, evidence: string[], penalty: number): Classification {
+  const format: BookFormat = 'rtf'
+  void input
+  evidence.push('RTF 文本容器，保留粗体 / 斜体 / 下划线，按小说读取')
+  return {
+    kind: 'novel',
+    format,
+    confidence: clampConfidence(0.9 - penalty),
+    evidence,
+    pageCount: null
+  }
+}
+
+function classifyLegacyPpt(evidence: string[], penalty: number): Classification {
+  evidence.push('OLE 复合文档且扩展名为 .ppt，按旧版 PowerPoint 提取文本')
+  return {
+    kind: 'novel',
+    format: 'ppt',
+    confidence: clampConfidence(0.86 - penalty),
+    evidence,
+    pageCount: null
+  }
+}
+
+function classifyChm(evidence: string[], penalty: number): Classification {
+  evidence.push('ITSF CHM 帮助文档，按章节读取 HTML 与内联图片')
+  return {
+    kind: 'novel',
+    format: 'chm',
+    confidence: clampConfidence(0.9 - penalty),
+    evidence,
+    pageCount: null
+  }
+}
+
+function classifyDjvu(evidence: string[], penalty: number): Classification {
+  evidence.push('DjVu 文档（AT&TFORM），用 WASM 逐页渲染为图片阅读')
+  return {
+    kind: 'comic',
+    format: 'djvu',
+    confidence: clampConfidence(0.88 - penalty),
+    evidence,
+    pageCount: null
+  }
 }
 
 /**
@@ -520,8 +817,49 @@ export async function classifyBook(input: ClassifyInput): Promise<Classification
       evidence.push(`扩展名 .${extension} 与文件头（${magic}）冲突，以文件头为准，置信度下调`)
     }
 
+    // B11 格式长尾：先处理有专属容器的格式，再进入 ZIP / PDF 等旧分支
+    if (magic === 'tar' || extension === 'tar' || extension === 'cbt') {
+      return await classifyTar(input, extension, evidence, penalty)
+    }
+    if (magic === 'djvu' || extension === 'djvu' || extension === 'djv') {
+      return classifyDjvu(evidence, penalty)
+    }
+    if (magic === 'chm' || extension === 'chm') {
+      return classifyChm(evidence, penalty)
+    }
+    if (magic === 'umd' || extension === 'umd') {
+      return await classifyUmd(input, evidence, penalty)
+    }
+    if (magic === 'rtf' || extension === 'rtf') {
+      return classifyRtf(input, evidence, penalty)
+    }
+    if (magic === 'mhtml' && (extension === 'mhtml' || extension === 'mht' || extension === 'eml')) {
+      return await classifyMhtml(input, evidence, penalty)
+    }
+    if (extension === 'mhtml' || extension === 'mht') {
+      return await classifyMhtml(input, evidence, penalty)
+    }
+    if (extension === 'ppt' && magic === 'ole') {
+      return classifyLegacyPpt(evidence, penalty)
+    }
+    if (extension === 'ppt') {
+      evidence.push('扩展名 .ppt 但文件头不是 OLE 复合文档')
+      return unsupported('ppt', 0.4 - penalty, evidence)
+    }
+    if (extension === 'pptx' || extension === 'pptm') {
+      if (magic === 'zip') return await classifyZip(input, extension, evidence, penalty)
+      evidence.push('扩展名提示 PPTX，但文件头不是 ZIP（PPTX 本质是 ZIP）')
+      return unsupported('pptx', 0.35 - penalty, evidence)
+    }
+
     if (magic === 'zip') {
       return await classifyZip(input, extension, evidence, penalty)
+    }
+    if (extension === 'fb2') {
+      return await classifyFb2(input, evidence, penalty)
+    }
+    if (extension === 'html' || extension === 'htm' || extension === 'xhtml') {
+      return await classifyHtml(input, evidence, penalty)
     }
     if (magic === 'palmdoc') {
       return await classifyPalmDoc(input, evidence, penalty)
@@ -533,8 +871,25 @@ export async function classifyBook(input: ClassifyInput): Promise<Classification
       return await classifyPdf(input, evidence, penalty, true)
     }
     if (magic === 'rar') {
-      evidence.push('RAR 容器（Rar! 文件头），S0 暂不支持，请解压后按目录导入')
-      return unsupported('unknown', 0.6 - penalty, evidence)
+      const format: BookFormat = extension === 'cbr' ? 'cbr' : 'rar'
+      evidence.push('RAR 容器（Rar! 文件头），按漫画逐页解包读取；文本 RAR 可在详情里改判为小说')
+      return {
+        kind: 'comic',
+        format,
+        confidence: clampConfidence(0.8 - penalty),
+        evidence,
+        pageCount: null
+      }
+    }
+    if (magic === '7z') {
+      evidence.push('7z 容器（37 7A BC AF 27 1C 文件头），按漫画逐页解包读取')
+      return {
+        kind: 'comic',
+        format: '7z',
+        confidence: clampConfidence(0.78 - penalty),
+        evidence,
+        pageCount: null
+      }
     }
     if (magic === 'gzip') {
       evidence.push('gzip 压缩流（1F 8B），S0 暂不支持')
@@ -557,9 +912,12 @@ export async function classifyBook(input: ClassifyInput): Promise<Classification
     }
     if (family === 'text') {
       evidence.push('按扩展名识别为纯文本，作为小说读取')
+      const format: BookFormat = extension === 'md' || extension === 'markdown' || extension === 'mdown' || extension === 'mkd'
+        ? 'markdown'
+        : 'txt'
       return {
         kind: 'novel',
-        format: 'txt',
+        format,
         confidence: 0.92,
         evidence,
         pageCount: null,

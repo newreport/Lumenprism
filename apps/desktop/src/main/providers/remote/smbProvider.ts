@@ -22,6 +22,7 @@ import {
   uriForRelPath,
   uriPrefixFor
 } from './remoteCommon'
+import { installNtlmV2 } from './smbNtlm'
 
 export interface SmbProviderOptions {
   host: string
@@ -169,6 +170,8 @@ export function smbTransientHint(message: string): string {
 }
 
 export function createSmbProvider(options: SmbProviderOptions): FileSystemProvider {
+  // 必须早于第一次 SMB 请求：@marsaud/smb2 在会话建立时直接调 ntlm 模块。
+  installNtlmV2()
   const kind = 'smb' as const
   const prefix = uriPrefixFor(kind)
   const rootUri = prefix
@@ -337,13 +340,80 @@ export function createSmbProvider(options: SmbProviderOptions): FileSystemProvid
   }
 
   /**
-   * 范围读（真正的 SMB READ，不再整文件下载）。
+   * 用 `createReadStream` 读一段（或整包）。
    *
-   * 旧实现每读 4KB 文件头都先 `readFile` 把**整个文件**拉下来：
-   * 一个 500MB 的 CBZ 要看一眼文件头、再读压缩包尾部的中央目录，
-   * 等于把 500MB 传两遍。几千本的共享扫下来就是几百 GB 的流量，
-   * 表现成「扫描几个小时都没进展」。这里改成 open → read(offset,length) → close。
+   * 为什么不再手写 open → read → close：
+   *  - 部分 SMB 服务端（本项目实测的 LumaShare）对 `create` 里「全权限」
+   *    DesiredAccess + CreateOptions 0x44 的组合直接回 STATUS_INVALID_PARAMETER，
+   *    但 `open` 报文用的最小只读权限是好的；
+   *  - `createReadStream` 内部走的就是 `open` 报文，并且 range 只发请求的字节数，
+   *    比先 getSize 再逐块 read 少一次往返，也天然支持从中间读。
+   *
+   * 上层仍然保留 retryTransient：断线时整段重读，而不是让整本书失败。
    */
+  function readViaStream(
+    target: string,
+    relPath: string,
+    range: { start: number; length: number } | null
+  ): Promise<Uint8Array> {
+    const client = ensureClient()
+    const createStream = client.createReadStream as unknown as (
+      path: string,
+      options: { start?: number; end?: number },
+      cb: (error: Error | null, stream: NodeJS.ReadableStream & { destroy(): void }) => void
+    ) => void
+    const limit = range === null ? null : range.length
+    const options = range === null ? {} : { start: range.start, end: range.start + range.length - 1 }
+
+    return new Promise<Uint8Array>((resolve, reject) => {
+      let stream: (NodeJS.ReadableStream & { destroy(): void }) | null = null
+      let settled = false
+      const chunks: Buffer[] = []
+      let total = 0
+      const timer = setTimeout(() => {
+        finish(new Error(`读取 SMB 文件 ${relPath} 超过 ${Math.max(timeoutMs, 60_000)}ms 未完成`))
+      }, Math.max(timeoutMs, 60_000))
+
+      function finish(error?: Error | null): void {
+        if (settled) return
+        settled = true
+        clearTimeout(timer)
+        try {
+          stream?.destroy()
+        } catch {
+          // 已经结束的流再 destroy 可能抛，忽略
+        }
+        if (error !== undefined && error !== null) reject(error)
+        else resolve(new Uint8Array(Buffer.concat(chunks)))
+      }
+
+      createStream.call(client, target, options, (error, opened) => {
+        if (error !== undefined && error !== null) {
+          finish(error)
+          return
+        }
+        stream = opened
+        opened.on('data', (chunk: Buffer) => {
+          if (settled) return
+          const buf = Buffer.from(chunk)
+          if (limit === null) {
+            chunks.push(buf)
+            total += buf.length
+            return
+          }
+          const remain = limit - total
+          if (remain <= 0) return
+          const part = buf.subarray(0, remain)
+          chunks.push(part)
+          total += part.length
+          if (total >= limit) finish()
+        })
+        opened.on('error', (streamError: Error) => finish(streamError))
+        opened.on('end', () => finish())
+      })
+    })
+  }
+
   async function readRangeOnce(uri: string, offset: number, length: number): Promise<Uint8Array> {
     const relPath = relPathOfUri(kind, uri)
     if (!Number.isFinite(offset) || offset < 0 || !Number.isFinite(length) || length < 0) {
@@ -351,72 +421,11 @@ export function createSmbProvider(options: SmbProviderOptions): FileSystemProvid
     }
     const want = Math.trunc(length)
     if (want === 0) return new Uint8Array(0)
-    const target = smbPathOf(relPath)
-    const start = Math.trunc(offset)
-
     try {
-      const client = ensureClient()
-      const openFn = client.open as unknown as (
-        path: string,
-        flags: string,
-        cb: (error?: Error, handle?: unknown) => void
-      ) => void
-      const handle = await withTimeout(`打开 SMB 文件 ${relPath}`, () =>
-        new Promise<unknown>((resolve, reject) => {
-          openFn.call(client, target, 'r', (error, file) => {
-            /*
-             * smb2 的回调成功时传的是 **null**，不是 undefined。
-             * 写成 `error !== undefined` 会把一次成功当成失败（reject(null)），
-             * 上层净化后只能看到「无法读取 SMB 文件 …：null」——
-             * 书架上就出现「文件损坏 / 无法解析」的假故障。
-             */
-            if (error !== undefined && error !== null) reject(error)
-            else resolve(file)
-          })
-        })
-      )
-
-      try {
-        const buffer = Buffer.allocUnsafe(want)
-        const readFn = client.read as unknown as (
-          file: unknown,
-          buffer: Buffer,
-          bufferOffset: number,
-          toRead: number,
-          start: number,
-          cb: (error?: Error | null, bytesRead?: number) => void
-        ) => void
-        /**
-         * 一次 SMB READ 可能只返回一部分（服务器有单次读上限）。
-         * 读到短包就继续读剩下的，直到凑满请求长度或遇到 EOF（返回 0）——
-         * 否则解压器拿到的中央目录是截断的，仍会被判成「损坏文件」。
-         */
-        let got = 0
-        while (got < want) {
-          const chunk = await withTimeout(`读取 SMB 文件 ${relPath}`, () =>
-            new Promise<number>((resolve, reject) => {
-              readFn.call(client, handle, buffer, got, want - got, start + got, (error, read) => {
-                // 同上：成功回调的 error 是 null，不能被当成失败
-                if (error !== undefined && error !== null) reject(error)
-                else resolve(read ?? 0)
-              })
-            })
-          )
-          if (chunk <= 0) break
-          got += chunk
-        }
-        return new Uint8Array(buffer.subarray(0, Math.max(0, Math.min(want, got))))
-      } finally {
-        const closeFn = client.close as unknown as (
-          file: unknown,
-          cb: (error?: Error) => void
-        ) => void
-        try {
-          closeFn.call(client, handle, () => undefined)
-        } catch {
-          // 关句柄失败不影响读到的数据
-        }
-      }
+      return await readViaStream(smbPathOf(relPath), relPath, {
+        start: Math.trunc(offset),
+        length: want
+      })
     } catch (error) {
       resetClient()
       const detail = sanitizeError(error, options.password)
@@ -428,89 +437,22 @@ export function createSmbProvider(options: SmbProviderOptions): FileSystemProvid
 
   /**
    * 对外入口：瞬时断线自动重连重试。
-   * `open` 或某一次 `read` 被掐断时，从文件头重新读这一小段，而不是让整本书失败。
+   * 流式读取被掐断时，从文件头重新读这一小段，而不是让整本书失败。
    */
   async function readRange(uri: string, offset: number, length: number): Promise<Uint8Array> {
     return retryTransient(() => readRangeOnce(uri, offset, length))
   }
 
-  /**
-   * 整包读：open 一次，然后**串行**按 4MB 分块读。
-   *
-   * 不用库里的 `readFile`：它会把文件切成 64KB 后按 `packetConcurrency`
-   * 同时发出去。走端口转发/NAT 的 NAS 顶不住这种并发，表现就是读一半
-   * `ECONNRESET`（书被判成「损坏」）。串行分块慢一点，但稳定，
-   * 而且每次只占一个 SMB READ 往返，失败还能整段重试。
-   */
   async function readAllOnce(uri: string): Promise<Uint8Array> {
     const relPath = relPathOfUri(kind, uri)
-    const target = smbPathOf(relPath)
-    const client = ensureClient()
-    const size = await withTimeout(
-      `读取 SMB 文件大小 ${relPath}`,
-      () => client.getSize(target),
-      Math.max(timeoutMs, 60_000)
-    )
-    if (!Number.isFinite(size) || size < 0) {
-      throw new Error('SMB 返回的文件大小非法')
-    }
-    const openFn = client.open as unknown as (
-      path: string,
-      flags: string,
-      cb: (error?: Error | null, handle?: unknown) => void
-    ) => void
-    const handle = await withTimeout(
-      `打开 SMB 文件 ${relPath}`,
-      () =>
-        new Promise<unknown>((resolve, reject) => {
-          openFn.call(client, target, 'r', (error, file) => {
-            if (error !== undefined && error !== null) reject(error)
-            else resolve(file)
-          })
-        })
-    )
     try {
-      const buffer = Buffer.allocUnsafe(size)
-      const readFn = client.read as unknown as (
-        file: unknown,
-        target: Buffer,
-        targetOffset: number,
-        toRead: number,
-        start: number,
-        cb: (error?: Error | null, bytesRead?: number) => void
-      ) => void
-      const CHUNK = 4 * 1024 * 1024
-      let got = 0
-      while (got < size) {
-        const want = Math.min(CHUNK, size - got)
-        const read = await withTimeout(
-          `读取 SMB 文件 ${relPath}`,
-          () =>
-            new Promise<number>((resolve, reject) => {
-              readFn.call(client, handle, buffer, got, want, got, (error, bytesRead) => {
-                if (error !== undefined && error !== null) reject(error)
-                else resolve(bytesRead ?? 0)
-              })
-            }),
-          Math.max(timeoutMs, 90_000)
-        )
-        if (read <= 0) break
-        got += read
-      }
-      if (got < size) {
-        throw new Error(`SMB 文件只读到 ${got}/${size} 字节`)
-      }
-      return new Uint8Array(buffer)
-    } finally {
-      const closeFn = client.close as unknown as (
-        file: unknown,
-        cb: (error?: Error) => void
-      ) => void
-      try {
-        closeFn.call(client, handle, () => undefined)
-      } catch {
-        // 关句柄失败不影响读到的数据
-      }
+      return await readViaStream(smbPathOf(relPath), relPath, null)
+    } catch (error) {
+      resetClient()
+      const detail = sanitizeError(error, options.password)
+      throw new Error(
+        `无法读取 SMB 文件 ${options.host}/${relPath}：${detail}${smbTransientHint(detail)}`
+      )
     }
   }
 

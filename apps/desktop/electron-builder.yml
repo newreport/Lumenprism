@@ -20,6 +20,9 @@ directories:
 files:
   - out/**/*
   - package.json
+  # 构建产物里的 sourcemap / 声明文件对运行没用，只会拖大 asar 与完整性校验
+  - "!out/**/*.map"
+  - "!out/**/*.d.ts"
   # ── 安装包瘦身 / 杀软误报治理 ─────────────────────────────────────────
   # better-sqlite3 运行期只需要 lib/、package.json 和编译好的 .node；
   # src/、deps/（含 sqlite3.c 与 download.sh）、gyp、对象文件都属于「源码包」，
@@ -60,6 +63,9 @@ files:
 # 原生 .node 不能留在 asar 里：Electron 只能从磁盘 dlopen，asar 内路径会失败
 asarUnpack:
   - node_modules/better-sqlite3/build/Release/*.node
+  # djvu-rs 整个包摊在 asar 外：ESM 的 import() 不认 asar 虚拟路径，
+  # 主进程用 file:// 指向 app.asar.unpacked 里的入口，WASM 也从同目录读取。
+  - node_modules/djvu-rs/**
 # 内置插件：装到 <安装目录>/resources/plugins，主进程首次启动时会播种到数据目录的 plugins/ 下
 extraResources:
   - from: resources/plugins

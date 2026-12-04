@@ -17,6 +17,7 @@ import {
   CollectionIcon
 } from './icons'
 import { RemoteMountDialog } from './RemoteMountDialog'
+import { CatalogDialog } from './CatalogDialog'
 import { t } from '@/lib/i18n'
 
 function SourceIcon({ kind }: { kind: SourceRecord['kind'] }): JSX.Element {
@@ -39,8 +40,13 @@ export function SourceSidebar(): JSX.Element {
   const collections = useAppStore((state) => state.collections)
   const panel = useAppStore((state) => state.panel)
   const setPanel = useAppStore((state) => state.setPanel)
+  const setShelfView = useAppStore((state) => state.setShelfView)
+  const setActiveTag = useAppStore((state) => state.setActiveTag)
+  const activeTag = useAppStore((state) => state.activeTag)
+  const shelfView = useAppStore((state) => state.shelfView)
 
   const [remoteOpen, setRemoteOpen] = useState(false)
+  const [catalogOpen, setCatalogOpen] = useState(false)
 
   /**
    * 窄屏（< 720px）时强制收成图标条。
@@ -107,6 +113,16 @@ export function SourceSidebar(): JSX.Element {
           >
             <PlusIcon size={13} />
           </button>
+          <button
+            type="button"
+            onClick={() => setCatalogOpen(true)}
+            title={t('catalog.title')}
+            aria-label={t('catalog.title')}
+            data-testid="catalog-open"
+            className="lp-pressable flex h-9 w-9 items-center justify-center rounded-xl text-ink-500 transition-colors hover:bg-ink-900/[0.04] hover:text-ink-700"
+          >
+            <ServerIcon size={15} />
+          </button>
         </div>
 
         <button
@@ -114,6 +130,7 @@ export function SourceSidebar(): JSX.Element {
           onClick={() => setView('settings')}
           title={t('common.settings')}
           aria-label={t('common.settings')}
+          data-testid="settings-open"
           className="lp-pressable flex h-9 w-9 items-center justify-center rounded-xl text-ink-500 transition-colors hover:bg-ink-900/[0.04] hover:text-ink-700"
         >
           <GearIcon size={15} />
@@ -205,52 +222,171 @@ export function SourceSidebar(): JSX.Element {
           >
             <NetworkIcon size={12} />
           </button>
+          <button
+            type="button"
+            onClick={() => setCatalogOpen(true)}
+            title={t('catalog.title')}
+            aria-label={t('catalog.title')}
+            data-testid="catalog-open"
+            className="lp-pressable flex items-center justify-center rounded-lg border border-dashed border-ink-200 bg-surface/50 px-2 py-1.5 text-ink-500 transition-colors hover:border-accent/50 hover:text-accent"
+          >
+            <ServerIcon size={12} />
+          </button>
         </div>
 
-        {/* ── 标签与合集：管理面板入口 ─────────────────────────────── */}
-        {/*
-          高亮只看 panel，不看 shelfView。
+        {/* ── 标签与合集 ─────────────────────────────────────────────
+            以前这里只有两个光秃秃的全宽按钮，点下去整个侧栏被管理面板顶掉，
+            用户看不到自己有哪些标签、哪些合集，也不知道点按钮会发生什么。
+            现在改成「分区标题 + 前几个可点的标签 / 合集 + 管理入口」：
+            常用项一步直达，管理仍然走原来的面板。 */}
+        <div className="mt-5">
+          <div className="flex items-center justify-between px-2 pb-1">
+            <span className="text-[10.5px] font-semibold uppercase tracking-[0.1em] text-ink-300">
+              {t('sidebar.organize')}
+            </span>
+            <button
+              type="button"
+              onClick={() => setPanel(panel === 'tags' ? 'none' : 'tags')}
+              title={t('sidebar.open-tags')}
+              aria-pressed={panel === 'tags'}
+              className="rounded px-1.5 py-0.5 text-[10.5px] text-ink-400 transition-colors hover:bg-ink-900/[0.04] hover:text-ink-700"
+            >
+              {t('sidebar.manage')}
+            </button>
+          </div>
 
-          这两个按钮是「打开标签面板 / 打开合集面板」的开关，高亮就该回答
-          「面板开着没有」。以前把 shelfView 也混进来当高亮条件，于是
-          「标签视图 + 打开合集面板」时两个入口同时高亮 —— 面板状态与
-          视图状态互相串，用户看着就像两个面板在抢同一个状态。
-          视图模式的高亮由工具栏的分段控件负责，两件事各管各的。
-        */}
-        <div className="mt-5 space-y-3">
-          <button
-            type="button"
-            onClick={() => setPanel(panel === 'tags' ? 'none' : 'tags')}
-            title={t('sidebar.open-tags')}
-            aria-pressed={panel === 'tags'}
-            className={cn(
-              'lp-pressable flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left transition-colors',
-              panel === 'tags'
-                ? 'bg-accent-soft text-accent-deep'
-                : 'text-ink-500 hover:bg-ink-900/[0.035] hover:text-ink-700'
-            )}
-          >
-            <TagIcon size={14} />
-            <span className="flex-1 text-[12px] font-medium">{t('common.tag')}</span>
-            <span className="text-[10.5px] tabular-nums text-ink-400">{tags.length}</span>
-          </button>
+          <div className="space-y-1">
+            <div className="rounded-lg border border-transparent px-1.5 py-1">
+              <button
+                type="button"
+                onClick={() => setPanel(panel === 'tags' ? 'none' : 'tags')}
+                title={t('sidebar.open-tags')}
+                aria-pressed={panel === 'tags'}
+                className={cn(
+                  'lp-pressable flex w-full items-center gap-2 rounded-md px-1.5 py-1 text-left transition-colors',
+                  panel === 'tags'
+                    ? 'bg-accent-soft text-accent-deep'
+                    : 'text-ink-600 hover:bg-ink-900/[0.035] hover:text-ink-900'
+                )}
+              >
+                <TagIcon size={13} />
+                <span className="flex-1 text-[12px] font-medium">{t('common.tag')}</span>
+                <span className="text-[10.5px] tabular-nums text-ink-400">{tags.length}</span>
+              </button>
+              {tags.length > 0 ? (
+                <div className="mt-1 flex flex-wrap gap-1 px-0.5 pb-0.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShelfView('flat')
+                      setActiveTag(null)
+                    }}
+                    className={cn(
+                      'rounded-full px-2 py-0.5 text-[10.5px] transition-colors',
+                      activeTag === null && shelfView === 'flat'
+                        ? 'bg-ink-900 text-paper-100'
+                        : 'bg-ink-900/[0.04] text-ink-500 hover:bg-ink-900/[0.08]'
+                    )}
+                  >
+                    {t('common.all')}
+                  </button>
+                  {tags.slice(0, 4).map((tag) => (
+                    <button
+                      key={tag.id}
+                      type="button"
+                      title={tag.name}
+                      onClick={() => {
+                        setShelfView('flat')
+                        setActiveTag(tag.id)
+                        setPanel('none')
+                      }}
+                      className={cn(
+                        'max-w-[92px] truncate rounded-full px-2 py-0.5 text-[10.5px] transition-colors',
+                        activeTag === tag.id
+                          ? 'bg-accent-soft text-accent-deep'
+                          : 'bg-ink-900/[0.04] text-ink-500 hover:bg-ink-900/[0.08]'
+                      )}
+                    >
+                      #{tag.name}
+                    </button>
+                  ))}
+                  {tags.length > 4 ? (
+                    <button
+                      type="button"
+                      onClick={() => setPanel('tags')}
+                      className="rounded-full px-1.5 py-0.5 text-[10.5px] text-ink-400 hover:bg-ink-900/[0.04] hover:text-ink-700"
+                    >
+                      +{tags.length - 4}
+                    </button>
+                  ) : null}
+                </div>
+              ) : null}
+            </div>
 
-          <button
-            type="button"
-            onClick={() => setPanel(panel === 'collections' ? 'none' : 'collections')}
-            title={t('sidebar.open-collections')}
-            aria-pressed={panel === 'collections'}
-            className={cn(
-              'lp-pressable flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left transition-colors',
-              panel === 'collections'
-                ? 'bg-accent-soft text-accent-deep'
-                : 'text-ink-500 hover:bg-ink-900/[0.035] hover:text-ink-700'
-            )}
-          >
-            <CollectionIcon size={14} />
-            <span className="flex-1 text-[12px] font-medium">{t('common.collection')}</span>
-            <span className="text-[10.5px] tabular-nums text-ink-400">{collections.length}</span>
-          </button>
+            <div className="rounded-lg border border-transparent px-1.5 py-1">
+              <button
+                type="button"
+                onClick={() => setPanel(panel === 'collections' ? 'none' : 'collections')}
+                title={t('sidebar.open-collections')}
+                aria-pressed={panel === 'collections'}
+                className={cn(
+                  'lp-pressable flex w-full items-center gap-2 rounded-md px-1.5 py-1 text-left transition-colors',
+                  panel === 'collections'
+                    ? 'bg-accent-soft text-accent-deep'
+                    : 'text-ink-600 hover:bg-ink-900/[0.035] hover:text-ink-900'
+                )}
+              >
+                <CollectionIcon size={13} />
+                <span className="flex-1 text-[12px] font-medium">{t('common.collection')}</span>
+                <span className="text-[10.5px] tabular-nums text-ink-400">{collections.length}</span>
+              </button>
+              {collections.length > 0 ? (
+                <div className="mt-1 space-y-0.5 px-0.5 pb-0.5">
+                  {collections.slice(0, 3).map((collection) => (
+                    <button
+                      key={collection.id}
+                      type="button"
+                      title={collection.name}
+                      onClick={() => {
+                        setShelfView('collections')
+                        setPanel('none')
+                        /*
+                         * 合集视图是按合集分组的。只切视图的话用户还要自己在
+                         * 长列表里找刚才点的那个合集；这里等分组挂载后把目标组
+                         * 滚到顶部，点哪个合集就落到哪个合集。
+                         */
+                        window.setTimeout(() => {
+                          document
+                            .querySelector(`[data-section="${CSS.escape(collection.id)}"]`)
+                            ?.scrollIntoView({ block: 'start' })
+                        }, 80)
+                      }}
+                      className={cn(
+                        'flex w-full items-center gap-2 rounded-md px-1.5 py-1 text-left text-[11px] transition-colors',
+                        shelfView === 'collections'
+                          ? 'text-accent-deep hover:bg-accent-soft/60'
+                          : 'text-ink-500 hover:bg-ink-900/[0.035] hover:text-ink-700'
+                      )}
+                    >
+                      <span className="min-w-0 flex-1 truncate">{collection.name}</span>
+                      <span className="shrink-0 text-[10px] tabular-nums text-ink-400">
+                        {collection.bookIds.length}
+                      </span>
+                    </button>
+                  ))}
+                  {collections.length > 3 ? (
+                    <button
+                      type="button"
+                      onClick={() => setPanel('collections')}
+                      className="w-full rounded-md px-1.5 py-0.5 text-left text-[10.5px] text-ink-400 hover:bg-ink-900/[0.04] hover:text-ink-700"
+                    >
+                      +{collections.length - 3}
+                    </button>
+                  ) : null}
+                </div>
+              ) : null}
+            </div>
+          </div>
         </div>
 
         <p className="mt-5 px-2 text-[11px] leading-relaxed text-ink-400">
@@ -262,6 +398,7 @@ export function SourceSidebar(): JSX.Element {
         <button
           type="button"
           onClick={() => setView('settings')}
+          data-testid="settings-open"
           className="lp-pressable flex w-full items-center gap-2.5 rounded-lg px-2 py-2 text-[13px] font-medium text-ink-500 transition-colors hover:bg-ink-900/[0.035] hover:text-ink-900"
         >
           <span className="flex h-6 w-6 items-center justify-center rounded-md bg-ink-900/[0.05]">
@@ -272,6 +409,7 @@ export function SourceSidebar(): JSX.Element {
       </div>
 
       {remoteOpen ? <RemoteMountDialog onClose={() => setRemoteOpen(false)} /> : null}
+      {catalogOpen ? <CatalogDialog onClose={() => setCatalogOpen(false)} /> : null}
     </aside>
   )
 }

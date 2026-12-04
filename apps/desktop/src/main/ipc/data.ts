@@ -5,12 +5,24 @@
 import { app, BrowserWindow, dialog, shell } from 'electron'
 import { promises as fsp } from 'node:fs'
 import * as path from 'node:path'
-import type { DataLocationInfo, MigrationProgress, MigrationResult } from '../../shared/ipc'
+import type {
+  BackupCreateResult,
+  BackupListItem,
+  DataLocationInfo,
+  MigrationProgress,
+  MigrationResult,
+  RestoreStageResult,
+  WebdavDownloadResult,
+  WebdavSnapshotItem,
+  WebdavSnapshotResult
+} from '../../shared/ipc'
 import { IPC } from '../../shared/ipc'
 import type { IpcMainInvokeEvent } from 'electron'
 import { writeRootPointer } from '../store/dataRoot'
 import { DATABASE_FILE } from '../store/sqliteStore'
 import { migrateDataRoot } from '../store/migrateStore'
+import { BackupService } from '../backup/backupService'
+import { SnapshotService } from '../backup/snapshotService'
 import { messageOf, requireString, type IpcContext, type IpcHandle } from './shared'
 import { t } from '../../shared/i18n'
 
@@ -48,6 +60,20 @@ export function registerDataHandlers(context: IpcContext, ipc: IpcHandle): void 
   const { store, covers, dataRoot } = context
   const { handle, handleWithEvent } = ipc
 
+  const backup = new BackupService({
+    dataDir: dataRoot.dataDir,
+    coversDir: context.cacheRoot.coversDir,
+    appVersion: app.getVersion(),
+    getDeviceId: () => store.getDeviceId(),
+    getSchemaVersion: () => store.schemaVersion,
+    getCounts: () => store.backupCounts(),
+    vacuumDatabase: (filePath) => store.backupDatabaseTo(filePath)
+  })
+  const snapshots = new SnapshotService({
+    backup,
+    getClient: () => context.sync.createWebdavClient()
+  })
+
   const sendMigrationProgress = (event: IpcMainInvokeEvent, progress: MigrationProgress): void => {
     if (event.sender.isDestroyed()) return
     try {
@@ -83,7 +109,19 @@ export function registerDataHandlers(context: IpcContext, ipc: IpcHandle): void 
     // 只给一个总数时用户不知道「到底是谁占了地方」。
     // 书库文件按书目记录的大小汇总（含远程源的书，它们不在本机，但用户关心的是「我的书多大」）；
     // 不去遍历源目录 —— 几千本时会把设置页卡住，而且远程源根本不该被遍历。
-    const libraryBytes = store.listBooks().reduce((sum, book) => sum + book.sizeBytes, 0)
+    // B15：用户要求把「书库文件」再拆成漫画 / 小说 / 未判三个桶，
+    // 和「数据文件」（封面缓存、数据库、备份）分开看。
+    const books = store.listBooks()
+    const libraryBytesByKind = { comic: 0, novel: 0, unsupported: 0 }
+    const bookCountByKind = { comic: 0, novel: 0, unsupported: 0 }
+    let libraryBytes = 0
+    for (const book of books) {
+      const bucket =
+        book.kind === 'comic' ? 'comic' : book.kind === 'novel' ? 'novel' : 'unsupported'
+      libraryBytes += book.sizeBytes
+      libraryBytesByKind[bucket] += book.sizeBytes
+      bookCountByKind[bucket] += 1
+    }
     const databaseBytes = (
       await Promise.all(
         [DATABASE_FILE, `${DATABASE_FILE}-wal`, `${DATABASE_FILE}-shm`].map((name) =>
@@ -112,6 +150,8 @@ export function registerDataHandlers(context: IpcContext, ipc: IpcHandle): void 
       coverCount: coverStats.count,
       coverBytes: coverStats.bytes,
       libraryBytes,
+      libraryBytesByKind,
+      bookCountByKind,
       databaseBytes,
       backupBytes,
       totalBytes,
@@ -119,6 +159,65 @@ export function registerDataHandlers(context: IpcContext, ipc: IpcHandle): void 
       migratedFromExists,
       warning: dataRoot.warning,
     }
+  })
+
+  handle(IPC.dataBackupCreate, async (): Promise<BackupCreateResult> => backup.create())
+
+  handle(IPC.dataBackupList, async (): Promise<BackupListItem[]> => backup.list())
+
+  handle(IPC.dataBackupDelete, async (filePathArg) => {
+    const filePath = path.resolve(requireString(filePathArg, 'filePath'))
+    await backup.remove(filePath)
+  })
+
+  handle(IPC.dataBackupReveal, async (filePathArg) => {
+    const filePath = path.resolve(requireString(filePathArg, 'filePath'))
+    // inspect 同时校验“必须位于 backups 目录”，避免这个通道变成任意文件定位
+    const item = await backup.inspect(filePath)
+    if (!item.valid) throw new Error(item.error ?? '备份文件无效')
+    shell.showItemInFolder(filePath)
+  })
+
+  handle(IPC.dataBackupRestore, async (filePathArg): Promise<RestoreStageResult> => {
+    const filePath = path.resolve(requireString(filePathArg, 'filePath'))
+    const result = await backup.stageRestore(filePath)
+    // 先关连接再重启：Windows 上 SQLite 的 -wal/-shm 被占用时 rename 会失败。
+    // 给 IPC 回包留一拍，随后由主进程重启，在打开任何连接前完成替换。
+    setTimeout(() => {
+      try {
+        store.close()
+      } finally {
+        app.relaunch()
+        app.exit(0)
+      }
+    }, 400)
+    return result
+  })
+
+  handle(IPC.dataSnapshotUpload, async (keepArg): Promise<WebdavSnapshotResult> => {
+    const keep = Number(keepArg)
+    return await snapshots.upload(Number.isFinite(keep) ? keep : 5)
+  })
+
+  handle(IPC.dataSnapshotRemoteList, async (): Promise<WebdavSnapshotItem[]> => snapshots.list())
+
+  handle(IPC.dataSnapshotDownload, async (itemArg): Promise<WebdavDownloadResult> => {
+    if (typeof itemArg !== 'object' || itemArg === null) throw new Error('参数 item 无效')
+    const raw = itemArg as Record<string, unknown>
+    const fileName = requireString(raw['fileName'], 'fileName')
+    const item: WebdavSnapshotItem = {
+      fileName,
+      href: typeof raw['href'] === 'string' ? raw['href'] : '',
+      bytes: Number.isFinite(Number(raw['bytes'])) ? Number(raw['bytes']) : 0,
+      modifiedAt: Number.isFinite(Number(raw['modifiedAt'])) ? Number(raw['modifiedAt']) : null,
+      etag: typeof raw['etag'] === 'string' ? raw['etag'] : null
+    }
+    return await snapshots.download(item)
+  })
+
+  handle(IPC.dataSnapshotPrune, async (keepArg): Promise<WebdavSnapshotResult> => {
+    const keep = Number(keepArg)
+    return await snapshots.prune(Number.isFinite(keep) ? keep : 5)
   })
 
   handle(IPC.dataChooseLocation, async () => {

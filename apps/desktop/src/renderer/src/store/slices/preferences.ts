@@ -11,6 +11,7 @@
 
 import type { StateCreator } from 'zustand'
 import type {
+  AiProvider,
   AppSettingsPayload
 } from '../../../../shared/ipc'
 import type {
@@ -22,6 +23,7 @@ import type {
   NovelDirection,
   PageTurnAnimation,
   ReaderDirection,
+  ReaderTextRules,
   ShelfSortKey,
   ShelfViewMode,
   SortDirection
@@ -32,6 +34,7 @@ import {
   COMIC_BRIGHTNESS_DEFAULT,
   COMIC_WARMTH_DEFAULT,
   DEFAULT_ACCENT_ID,
+  DEFAULT_READER_TEXT_RULES,
   SHELF_SCALE_DEFAULT,
   clampShelfScale,
   normalizeAutoReadInterval
@@ -89,6 +92,8 @@ export interface PreferencesSlice {
   autoReadNovelIntervalMs: number
   /** 目录名正则（空串 = 关闭）；扫描时解析状态 / 作者 / 书名 / 合集名 */
   folderNamePattern: string
+  /** 阅读文本规则：TXT 目录正则 + 替换净化（B4） */
+  readerTextRules: ReaderTextRules
   /** 应用外观：浅色 / 深色 / 纯黑 / 跟随系统 */
   appTheme: AppTheme
   /** 主题色预设（10 套之一） */
@@ -97,6 +102,54 @@ export interface PreferencesSlice {
   comicWarmth: number
   /** 漫画亮度 60–100 */
   comicBrightness: number
+
+  // ── 跨设备同步（v7）：与 AppSettingsPayload 逐字段一致 ──
+  /** 自动同步开关 */
+  syncEnabled: boolean
+  /** WebDAV 根地址 */
+  syncUrl: string
+  /** 同步目录 */
+  syncDir: string
+  /** WebDAV 用户名（密码不在这里） */
+  syncUser: string
+  /** 本机设备名 */
+  syncDeviceName: string
+  /** 自动同步间隔（分钟，0 = 只手动） */
+  syncIntervalMinutes: number
+  /** 启动后同步一次 */
+  syncOnStart: boolean
+  /** B6：AI 总开关 */
+  aiEnabled: boolean
+  /** B13：AI 接口协议 */
+  aiProvider: AiProvider
+  /** B6：OpenAI 兼容接口根地址 */
+  aiBaseUrl: string
+  /** B6：模型名 */
+  aiModel: string
+  /** B13：批量翻译原文字符预算；0 = 不限制 */
+  translationBudgetChars: number
+  /** B13-T86：漫画 OCR 开关与语言 */
+  comicOcrEnabled: boolean
+  comicOcrLanguage: 'zh-Hans' | 'zh-Hant' | 'en' | 'ja'
+  /** B6：本地词典目录 */
+  dictionaryDir: string
+  /** B7：应用锁开关（PIN 哈希只在主进程凭据存储） */
+  appLockEnabled: boolean
+
+  // ── B12：听书与互操作（与 AppSettingsPayload 逐字段一致） ──
+  ttsEngine: 'system' | 'edge' | 'openai'
+  ttsEdgeVoice: string
+  ttsOpenAiBaseUrl: string
+  ttsOpenAiModel: string
+  ttsOpenAiVoice: string
+  opdsServerEnabled: boolean
+  opdsPort: number
+  opdsBind: '127.0.0.1' | '0.0.0.0'
+  opdsRequireAuth: boolean
+  opdsUser: string
+  notesObsidianDir: string
+  notesNotionEnabled: boolean
+  notesNotionParentId: string
 
   /** 切视图模式（持久化到 settings.json） */
   setShelfView(mode: ShelfViewMode): void
@@ -167,10 +220,40 @@ export const PREFERENCE_KEYS = [
   'autoReadComicIntervalMs',
   'autoReadNovelIntervalMs',
   'folderNamePattern',
+  'readerTextRules',
   'appTheme',
   'accentColor',
   'comicWarmth',
-  'comicBrightness'
+  'comicBrightness',
+  'syncEnabled',
+  'syncUrl',
+  'syncDir',
+  'syncUser',
+  'syncDeviceName',
+  'syncIntervalMinutes',
+  'syncOnStart',
+  'aiEnabled',
+  'aiProvider',
+  'aiBaseUrl',
+  'aiModel',
+  'translationBudgetChars',
+  'comicOcrEnabled',
+  'comicOcrLanguage',
+  'dictionaryDir',
+  'appLockEnabled',
+  'ttsEngine',
+  'ttsEdgeVoice',
+  'ttsOpenAiBaseUrl',
+  'ttsOpenAiModel',
+  'ttsOpenAiVoice',
+  'opdsServerEnabled',
+  'opdsPort',
+  'opdsBind',
+  'opdsRequireAuth',
+  'opdsUser',
+  'notesObsidianDir',
+  'notesNotionEnabled',
+  'notesNotionParentId'
 ] as const satisfies readonly (keyof AppSettingsPayload)[]
 
 export type PreferenceKey = (typeof PREFERENCE_KEYS)[number]
@@ -203,10 +286,40 @@ export const PREFERENCE_DEFAULTS: StoredPreferences = {
   autoReadComicIntervalMs: AUTO_READ_DEFAULT_COMIC_MS,
   autoReadNovelIntervalMs: AUTO_READ_DEFAULT_NOVEL_MS,
   folderNamePattern: '',
+  readerTextRules: { ...DEFAULT_READER_TEXT_RULES, replaceRules: [] },
   appTheme: 'system',
   accentColor: DEFAULT_ACCENT_ID,
   comicWarmth: COMIC_WARMTH_DEFAULT,
-  comicBrightness: COMIC_BRIGHTNESS_DEFAULT
+  comicBrightness: COMIC_BRIGHTNESS_DEFAULT,
+  syncEnabled: false,
+  syncUrl: '',
+  syncDir: 'Lumenprism',
+  syncUser: '',
+  syncDeviceName: '',
+  syncIntervalMinutes: 30,
+  syncOnStart: true,
+  aiEnabled: false,
+  aiProvider: 'openai',
+  aiBaseUrl: '',
+  aiModel: '',
+  translationBudgetChars: 200_000,
+  comicOcrEnabled: false,
+  comicOcrLanguage: 'zh-Hans',
+  dictionaryDir: '',
+  appLockEnabled: false,
+  ttsEngine: 'system',
+  ttsEdgeVoice: 'zh-CN-XiaoxiaoNeural',
+  ttsOpenAiBaseUrl: '',
+  ttsOpenAiModel: 'tts-1',
+  ttsOpenAiVoice: 'alloy',
+  opdsServerEnabled: false,
+  opdsPort: 8787,
+  opdsBind: '127.0.0.1',
+  opdsRequireAuth: false,
+  opdsUser: 'lumenprism',
+  notesObsidianDir: '',
+  notesNotionEnabled: false,
+  notesNotionParentId: ''
 }
 
 /**
@@ -236,10 +349,40 @@ export function settingsIntoStore(settings: AppSettingsPayload): StoredPreferenc
     autoReadComicIntervalMs: settings.autoReadComicIntervalMs,
     autoReadNovelIntervalMs: settings.autoReadNovelIntervalMs,
     folderNamePattern: settings.folderNamePattern,
+    readerTextRules: settings.readerTextRules,
     appTheme: settings.appTheme,
     accentColor: settings.accentColor,
     comicWarmth: settings.comicWarmth,
-    comicBrightness: settings.comicBrightness
+    comicBrightness: settings.comicBrightness,
+    syncEnabled: settings.syncEnabled,
+    syncUrl: settings.syncUrl,
+    syncDir: settings.syncDir,
+    syncUser: settings.syncUser,
+    syncDeviceName: settings.syncDeviceName,
+    syncIntervalMinutes: settings.syncIntervalMinutes,
+    syncOnStart: settings.syncOnStart,
+    aiEnabled: settings.aiEnabled,
+    aiProvider: settings.aiProvider,
+    aiBaseUrl: settings.aiBaseUrl,
+    aiModel: settings.aiModel,
+    translationBudgetChars: settings.translationBudgetChars,
+    comicOcrEnabled: settings.comicOcrEnabled,
+    comicOcrLanguage: settings.comicOcrLanguage,
+    dictionaryDir: settings.dictionaryDir,
+    appLockEnabled: settings.appLockEnabled,
+    ttsEngine: settings.ttsEngine,
+    ttsEdgeVoice: settings.ttsEdgeVoice,
+    ttsOpenAiBaseUrl: settings.ttsOpenAiBaseUrl,
+    ttsOpenAiModel: settings.ttsOpenAiModel,
+    ttsOpenAiVoice: settings.ttsOpenAiVoice,
+    opdsServerEnabled: settings.opdsServerEnabled,
+    opdsPort: settings.opdsPort,
+    opdsBind: settings.opdsBind,
+    opdsRequireAuth: settings.opdsRequireAuth,
+    opdsUser: settings.opdsUser,
+    notesObsidianDir: settings.notesObsidianDir,
+    notesNotionEnabled: settings.notesNotionEnabled,
+    notesNotionParentId: settings.notesNotionParentId
   }
 }
 

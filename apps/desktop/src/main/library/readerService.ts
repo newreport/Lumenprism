@@ -10,11 +10,17 @@ import {
   createEpubPageSource,
   createFolderPageSource,
   createMobiPageSource,
+  createTarPageSource,
+  createUmdPageSource,
   createZipPageSource,
   isImageName
 } from '@reader/core'
+import { createArchivePageSource, type ArchiveFormat } from './archiveLoader'
+import { createDjvuPageSource } from './djvuPageSource'
 import type { OpenBookResult, PagePayload } from '../../shared/ipc'
+import { comicRevision } from '../../shared/ipc'
 import type { LibraryStore } from '../store/libraryStore'
+import type { TransientBookSource } from './transientBooks'
 
 const MAX_OPEN_SOURCES = 2
 /**
@@ -39,21 +45,52 @@ interface CacheEntry {
 export class ReaderService {
   private readonly store: LibraryStore
   private readonly getProvider: (source: SourceRecord) => FileSystemProvider
+  private readonly transient: TransientBookSource | undefined
   private readonly entries = new Map<string, CacheEntry>()
 
-  constructor(store: LibraryStore, getProvider: (source: SourceRecord) => FileSystemProvider) {
+  constructor(
+    store: LibraryStore,
+    getProvider: (source: SourceRecord) => FileSystemProvider,
+    transient?: TransientBookSource
+  ) {
     this.store = store
     this.getProvider = getProvider
+    this.transient = transient
   }
 
   async open(bookId: string): Promise<OpenBookResult> {
     const entry = await this.openEntry(bookId)
     const result = this.toResult(entry)
-    // 打开后拿到真实页数（EPUB 的 spine 数可能和扫描时的估算不同），回写书架
+    // 打开后拿到真实页数（EPUB 的 spine 数可能和扫描时的估算不同），回写书架。
+    // 远程临时书不在 library 表里，只把页数交给远程索引，不能调 store。
     if (entry.source !== null && result.pageCount > 0 && entry.book.pageCount !== result.pageCount) {
-      this.store.updatePageCount(bookId, result.pageCount)
+      if (this.store.getBook(bookId) !== null) {
+        this.store.updatePageCount(bookId, result.pageCount)
+      } else {
+        this.transient?.notePageCount?.(bookId, result.pageCount)
+      }
     }
     return result
+  }
+
+  /**
+   * bookId 是否属于当前会话可读的书。
+   *
+   * 协议入口只拿 URL，不能像 IPC 那样先拿到经过参数校验的调用方；
+   * 这里复用与 `getPage` 完全相同的书库 / 临时书判定，避免协议变成
+   * 「任意 id 都能试着打开」的旁路。
+   */
+  hasBook(bookId: string): boolean {
+    return this.store.getBook(bookId) !== null || (this.transient?.getBook(bookId) ?? null) !== null
+  }
+
+  /**
+   * 当前书文件身份；协议层用它生成 ETag，文件被替换后强校验会让旧缓存失效。
+   * 找不到书时返回 null（协议随后会走 hasBook 的 404 分支）。
+   */
+  revisionOf(bookId: string): string | null {
+    const book = this.store.getBook(bookId) ?? (this.transient?.getBook(bookId) ?? null)
+    return book === null ? null : comicRevision(book.sizeBytes, book.mtime, book.pageCount)
   }
 
   async getPage(bookId: string, index: number): Promise<PagePayload> {
@@ -72,6 +109,31 @@ export class ReaderService {
     const blob = await entry.source.getPage(index)
     // 复制成纯 Uint8Array，避免结构化克隆带上 Buffer/子视图元信息
     return { data: new Uint8Array(blob.data), mediaType: blob.mediaType }
+  }
+
+  /** 只取一页图片头（不解码像素），供漫画页尺寸后台预解析。 */
+  async getPageHeader(bookId: string, index: number, maxBytes: number): Promise<Uint8Array> {
+    if (!Number.isInteger(index) || index < 0) throw new Error(`页码无效：${String(index)}`)
+    const entry = await this.openEntry(bookId)
+    if (entry.source === null) throw new Error('这本书没有可逐页读取的图片页')
+    if (index >= entry.source.pageCount) {
+      throw new Error(`页码 ${index + 1} 超出范围（共 ${entry.source.pageCount} 页）`)
+    }
+    if (entry.source.getPageHeader !== undefined) {
+      return entry.source.getPageHeader(index, maxBytes)
+    }
+    // RAR / 7z 等解压器没有前缀接口时的兜底：整页解出后只截头部。
+    const blob = await entry.source.getPage(index)
+    return blob.data.subarray(0, Math.max(1, Math.trunc(maxBytes)))
+  }
+
+  /** 页源自己知道尺寸时直接读（DjVu），否则返回 null。 */
+  async getPageSize(bookId: string, index: number): Promise<{ width: number; height: number } | null> {
+    if (!Number.isInteger(index) || index < 0) return null
+    const entry = await this.openEntry(bookId)
+    if (entry.source === null || entry.source.getPageSize === undefined) return null
+    if (index >= entry.source.pageCount) return null
+    return entry.source.getPageSize(index)
   }
 
   async getFile(bookId: string): Promise<Uint8Array> {
@@ -115,14 +177,18 @@ export class ReaderService {
 
   private requireBook(bookId: string): BookItem {
     const book = this.store.getBook(bookId)
-    if (book === null) throw new Error(`书库中找不到这本书（${bookId}）`)
-    return book
+    if (book !== null) return book
+    const transient = this.transient?.getBook(bookId) ?? null
+    if (transient !== null) return transient
+    throw new Error(`书库中找不到这本书（${bookId}）`)
   }
 
   private providerFor(book: BookItem): FileSystemProvider {
     const source = this.store.getSource(book.sourceId)
-    if (source === null) throw new Error('这本书所属的挂载源已被移除，请重新挂载目录')
-    return this.getProvider(source)
+    if (source !== null) return this.getProvider(source)
+    const transient = this.transient?.providerFor(book) ?? null
+    if (transient !== null) return transient
+    throw new Error('这本书所属的挂载源已被移除，请重新挂载目录')
   }
 
   /**
@@ -213,8 +279,27 @@ export class ReaderService {
       return { book, source: null, needsWholeFile: true }
     }
 
+    if (book.format === 'rar' || book.format === 'cbr' || book.format === '7z') {
+      const format: ArchiveFormat = book.format
+      const range =
+        provider.kind === 'local'
+          ? null
+          : await this.remoteRange(provider, book.uri)
+      if (range !== null) {
+        const source = await createArchivePageSource({ format, size: range.size, range: range.range })
+        return { book, source, needsWholeFile: false }
+      }
+      const stats = await provider.stat(book.uri)
+      if (stats === null) throw new Error(`文件已不存在：${book.relPath}`)
+      const source = await createArchivePageSource({
+        format,
+        size: stats.size,
+        range: (offset, length) => provider.readRange(book.uri, offset, length)
+      })
+      return { book, source, needsWholeFile: false }
+    }
+
     if (book.format === 'zip' || book.format === 'cbz') {
-      // 远程源：打开即整包读进内存，之后只切内存（见 memoryRange 的注释）
       const range =
         provider.kind === 'local'
           ? null
@@ -232,6 +317,51 @@ export class ReaderService {
       return { book, source, needsWholeFile: false }
     }
 
+    if (book.format === 'tar' || book.format === 'cbt') {
+      const range = provider.kind === 'local' ? null : await this.remoteRange(provider, book.uri)
+      if (range !== null) {
+        const source = await createTarPageSource({ size: range.size, range: range.range })
+        return { book, source, needsWholeFile: false }
+      }
+      const stats = await provider.stat(book.uri)
+      if (stats === null) throw new Error(`文件已不存在：${book.relPath}`)
+      const source = await createTarPageSource({
+        size: stats.size,
+        range: (offset, length) => provider.readRange(book.uri, offset, length)
+      })
+      return { book, source, needsWholeFile: false }
+    }
+
+    if (book.format === 'umd') {
+      const range = provider.kind === 'local' ? null : await this.remoteRange(provider, book.uri)
+      if (range !== null) {
+        const source = await createUmdPageSource({ size: range.size, range: range.range })
+        return { book, source, needsWholeFile: false }
+      }
+      const stats = await provider.stat(book.uri)
+      if (stats === null) throw new Error(`文件已不存在：${book.relPath}`)
+      const source = await createUmdPageSource({
+        size: stats.size,
+        range: (offset, length) => provider.readRange(book.uri, offset, length)
+      })
+      return { book, source, needsWholeFile: false }
+    }
+
+    if (book.format === 'djvu') {
+      const range = provider.kind === 'local' ? null : await this.remoteRange(provider, book.uri)
+      if (range !== null) {
+        const source = await createDjvuPageSource({ size: range.size, range: range.range })
+        return { book, source, needsWholeFile: false }
+      }
+      const stats = await provider.stat(book.uri)
+      if (stats === null) throw new Error(`文件已不存在：${book.relPath}`)
+      const source = await createDjvuPageSource({
+        size: stats.size,
+        range: (offset, length) => provider.readRange(book.uri, offset, length)
+      })
+      return { book, source, needsWholeFile: false }
+    }
+
     if (book.format === 'folder') {
       const children = await provider.list(book.uri)
       const images = children.filter((child) => !child.isDir && isImageName(child.name))
@@ -239,6 +369,7 @@ export class ReaderService {
       const source = await createFolderPageSource({
         entries: images.map((child) => ({ name: child.name, uri: child.uri })),
         readAll: (uri) => provider.readAll(uri),
+        readHead: (uri, maxBytes) => provider.readRange(uri, 0, maxBytes),
       })
       return { book, source, needsWholeFile: false }
     }
@@ -249,6 +380,7 @@ export class ReaderService {
       const source = await createFolderPageSource({
         entries: [{ name: stats.name, uri: book.uri }],
         readAll: (uri) => provider.readAll(uri),
+        readHead: (uri, maxBytes) => provider.readRange(uri, 0, maxBytes),
       })
       return { book, source, needsWholeFile: false }
     }

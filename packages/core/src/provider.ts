@@ -1,4 +1,5 @@
 import type { MountKind, PageBlob, ProviderEntry } from './types'
+import type { ImageSize } from './comic/imageSize'
 
 /**
  * 宿主能力 Port。每端各写一个 Adapter：
@@ -56,6 +57,18 @@ export interface PageSource {
   /** 容器格式，UI 据此决定翻页动效 */
   readonly format: string
   getPage(index: number): Promise<PageBlob>
+  /**
+   * 只读一页图片的头部（最多 maxBytes），供后台解析宽高比。
+   *
+   * 不实现时调用方回落到 `getPage`；实现了就应该在压缩包里“膨胀到够读文件头就停”，
+   * 不要把整页解压出来。
+   */
+  getPageHeader?(index: number, maxBytes: number): Promise<Uint8Array>
+  /**
+   * 页源自己已经知道像素尺寸时直接给（目前是 DjVu 的 page_info）。
+   * 返回 null 表示未知，调用方继续用图片头 / `<img>` 解码。
+   */
+  getPageSize?(index: number): Promise<ImageSize | null>
   /** 预热：打开时批量取前 N 页，避免首屏白屏 */
   warmup?(count: number): Promise<void>
   close(): Promise<void>

@@ -3,6 +3,11 @@
  */
 
 import type { ScanResult } from '@reader/core'
+import { buildLibraryHealth } from '@reader/core'
+import { createReadStream } from 'node:fs'
+import { access } from 'node:fs/promises'
+import { createHash } from 'node:crypto'
+import path from 'node:path'
 import { IPC } from '../../shared/ipc'
 import type { LibraryStore } from '../store/libraryStore'
 import type { RemoteCoverWarmup } from '../covers/remoteWarmup'
@@ -21,8 +26,10 @@ import {
 
 export function registerLibraryHandlers(context: IpcContext, ipc: IpcHandle, warmup: RemoteCoverWarmup): void {
   const { store, scanner, fileOps } = context
-  const { handle } = ipc
+  const { handle, handleWithEvent } = ipc
   const startRemoteCoverWarmup = (sourceId: string): void => warmup.start(sourceId)
+  /** B9：进行中的全库搜索，按 requestId 取消 */
+  const activeSearches = new Map<string, AbortController>()
 
   // ── library ───────────────────────────────────────────────────────────
 
@@ -31,6 +38,101 @@ export function registerLibraryHandlers(context: IpcContext, ipc: IpcHandle, war
   handle(IPC.libraryGet, (bookIdArg) => {
     const bookId = requireString(bookIdArg, 'bookId')
     return store.getBook(bookId)
+  })
+
+  /**
+   * 书库体检。远程源不做逐文件 stat：SMB / WebDAV 上一万本书逐个探测会把
+   * 「点一下体检」变成几分钟的网络风暴；它们只统计「未检查」，并在界面上说明。
+   */
+  handle(IPC.libraryHealth, async () => {
+    const books = store.listBooks()
+    const localSourceIds = new Set(
+      store.listSources().filter((source) => source.kind === 'local').map((source) => source.id),
+    )
+    const localRoots = new Map(
+      store.listSources()
+        .filter((source) => source.kind === 'local')
+        .map((source) => [source.id, path.resolve(source.uri)] as const),
+    )
+    /**
+     * 本地书的 uri 是 `lp://local/<encodeURI(relPath)>`，不是文件系统路径。
+     * 直接 `access('lp://…')` 必然失败，会把整库误判成「缺文件」。
+     */
+    const fsPathOf = (book: (typeof books)[number]): string | null => {
+      const root = localRoots.get(book.sourceId)
+      if (root === undefined) return null
+      const prefix = 'lp://local/'
+      if (!book.uri.startsWith(prefix)) return null
+      let rel: string
+      try {
+        rel = decodeURI(book.uri.slice(prefix.length))
+      } catch {
+        return null
+      }
+      const absolute = path.resolve(root, ...rel.split('/'))
+      if (absolute !== root && !absolute.startsWith(root + path.sep)) return null
+      return absolute
+    }
+    const localBooks = books.filter((book) => localSourceIds.has(book.sourceId))
+    const remoteSkipped = books.length - localBooks.length
+    const missingIds = new Set<string>()
+    const CONCURRENCY = 32
+    for (let start = 0; start < localBooks.length; start += CONCURRENCY) {
+      const slice = localBooks.slice(start, start + CONCURRENCY)
+      await Promise.all(
+        slice.map(async (book) => {
+          const fsPath = fsPathOf(book)
+          if (fsPath === null) {
+            missingIds.add(book.id)
+            return
+          }
+          try {
+            await access(fsPath)
+          } catch {
+            missingIds.add(book.id)
+          }
+        }),
+      )
+    }
+
+    /**
+     * MD5 只算「体积完全相同」的候选：同体积才可能是字节级重复，避免一开体检
+     * 就把 200GB 书库全读一遍。总预算 8GB / 500 个文件，超出的组直接跳过；
+     * 书名重复仍由 core 的规则兜底。
+     */
+    const HASH_MAX_FILES = 500
+    const HASH_MAX_BYTES = 8 * 1024 * 1024 * 1024
+    const bySize = new Map<number, typeof localBooks>()
+    for (const book of localBooks) {
+      if (book.sizeBytes <= 0 || missingIds.has(book.id)) continue
+      const list = bySize.get(book.sizeBytes)
+      if (list === undefined) bySize.set(book.sizeBytes, [book])
+      else list.push(book)
+    }
+    const candidates = [...bySize.values()]
+      .filter((group) => group.length > 1)
+      .flat()
+      .slice(0, HASH_MAX_FILES)
+    const fileHashes = new Map<string, string>()
+    let hashedBytes = 0
+    const hashOne = async (book: (typeof localBooks)[number]): Promise<void> => {
+      if (hashedBytes + book.sizeBytes > HASH_MAX_BYTES) return
+      const fsPath = fsPathOf(book)
+      if (fsPath === null) return
+      hashedBytes += book.sizeBytes
+      try {
+        const hash = createHash('md5')
+        for await (const chunk of createReadStream(fsPath)) hash.update(chunk as Buffer)
+        fileHashes.set(book.id, hash.digest('hex'))
+      } catch {
+        // 读失败就当没算过，不影响其他检测项
+      }
+    }
+    for (let start = 0; start < candidates.length; start += 4) {
+      await Promise.all(candidates.slice(start, start + 4).map(hashOne))
+    }
+
+    return buildLibraryHealth(books, missingIds, remoteSkipped, fileHashes)
   })
 
   handle(IPC.libraryScan, async (sourceIdArg) => {
@@ -118,6 +220,12 @@ export function registerLibraryHandlers(context: IpcContext, ipc: IpcHandle, war
   handle(IPC.librarySaveProgress, (bookIdArg, progressArg) => {
     const bookId = requireString(bookIdArg, 'bookId')
     const progress = requireProgress(progressArg)
+    // 远程书不在 library 表里：进度写独立索引，并异步回写 Komga / Kavita；
+    // 回写失败只记录，不能反过来让本地翻页报错。
+    if (context.remoteBooks.isRemote(bookId)) {
+      context.remoteBooks.saveProgress(bookId, progress)
+      return undefined
+    }
     store.saveProgress(bookId, progress)
     return undefined
   })
@@ -171,6 +279,73 @@ export function registerLibraryHandlers(context: IpcContext, ipc: IpcHandle, war
     return store.setFavorites(ids, favoriteArg === true)
   })
 
+  handle(IPC.librarySetArchived, (bookIdArg, archivedArg) => {
+    const bookId = requireString(bookIdArg, 'bookId')
+    const updated = store.setArchived(bookId, archivedArg === true)
+    if (updated === null) throw new Error('书库中找不到这本书，请重新扫描')
+    return updated
+  })
+
+  handle(IPC.librarySetArchivedMany, (bookIdsArg, archivedArg) => {
+    const ids = requireBookIds(bookIdsArg, '归档')
+    return store.setArchivedMany(ids, archivedArg === true)
+  })
+
+  handle(IPC.librarySetTagOnBooks, (bookIdsArg, tagIdArg, addArg) => {
+    const ids = requireBookIds(bookIdsArg, '批量打标签')
+    const tagId = requireString(tagIdArg, 'tagId')
+    return store.setTagOnBooks(ids, tagId, addArg === true)
+  })
+
+  handle(IPC.libraryReorder, (bookIdsArg) => {
+    /*
+     * 拖拽排序提交的是「当前书架完整顺序」，不是只提交被拖的那两张。
+     * 一万本的书库会超过批量删除/收藏的 5000 上限，但排序只是写 manualOrder，
+     * 不碰文件和封面，单独放宽到 20000；其余批量操作仍保持 5000 的护栏。
+     */
+    const ids = requireBookIds(bookIdsArg, '排序', 20_000)
+    return store.reorderBooks(ids)
+  })
+
+  handleWithEvent(IPC.librarySearchAll, async (event, queryArg, requestIdArg, limitArg, budgetArg) => {
+    const query = requireString(queryArg, 'query').slice(0, 80)
+    const requestId =
+      typeof requestIdArg === 'string' && requestIdArg.length > 0
+        ? requestIdArg.slice(0, 80)
+        : `search-${Date.now()}`
+    const limit =
+      typeof limitArg === 'number' && Number.isFinite(limitArg) ? Math.trunc(limitArg) : undefined
+    const timeBudgetMs =
+      typeof budgetArg === 'number' && Number.isFinite(budgetArg) ? Math.trunc(budgetArg) : undefined
+    // 同 requestId 重入：先取消上一轮，避免两个扫描同时写同一本索引
+    activeSearches.get(requestId)?.abort()
+    const controller = new AbortController()
+    activeSearches.set(requestId, controller)
+    try {
+      return await context.globalSearch.search(query, {
+        requestId,
+        limit,
+        timeBudgetMs,
+        signal: controller.signal,
+        onProgress: (progress) => {
+          if (!event.sender.isDestroyed()) {
+            event.sender.send(IPC.librarySearchProgress, progress)
+          }
+        }
+      })
+    } finally {
+      if (activeSearches.get(requestId) === controller) activeSearches.delete(requestId)
+    }
+  })
+
+  handle(IPC.librarySearchCancel, (requestIdArg) => {
+    const requestId = requireString(requestIdArg, 'requestId')
+    const controller = activeSearches.get(requestId)
+    if (controller === undefined) return false
+    controller.abort()
+    return true
+  })
+
   // ── tags（多级标签树）──────────────────────────────────────────────────
 
   handle(IPC.tagsList, () => store.listTags())
@@ -193,6 +368,12 @@ export function registerLibraryHandlers(context: IpcContext, ipc: IpcHandle, war
   handle(IPC.tagsDelete, (tagIdArg) => {
     const tagId = requireString(tagIdArg, 'tagId')
     return store.deleteTag(tagId)
+  })
+
+  handle(IPC.tagsMerge, (sourceIdArg, targetIdArg) => {
+    const sourceId = requireString(sourceIdArg, 'sourceId')
+    const targetId = requireString(targetIdArg, 'targetId')
+    return store.mergeTags(sourceId, targetId)
   })
 
   // ── collections（合集）──────────────────────────────────────────────────

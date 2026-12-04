@@ -29,7 +29,7 @@ function fileNameWithoutExtension(name: string): string {
   return dot > 0 ? base.slice(0, dot) : base
 }
 
-async function readAllChunked(size: number, range: RangeReader): Promise<Uint8Array> {
+export async function readAllTextBytes(size: number, range: RangeReader): Promise<Uint8Array> {
   if (size > MAX_TEXT_BYTES) {
     throw new Error('文本超过 64MB，建议拆分')
   }
@@ -49,14 +49,16 @@ export async function createTextNovelSource(args: {
   name: string
   size: number
   range: RangeReader
+  chapterPattern?: string
 }): Promise<NovelSource> {
-  const bytes = await readAllChunked(Math.max(0, args.size), args.range)
+  const bytes = await readAllTextBytes(Math.max(0, args.size), args.range)
   const decoded = decodeText(bytes)
   return buildTextNovelSource({
     name: args.name,
     text: decoded.text,
     encoding: decoded.encoding,
-    format: 'txt'
+    format: isMarkdownName(args.name) ? 'markdown' : 'txt',
+    chapterPattern: args.chapterPattern
   })
 }
 
@@ -71,12 +73,13 @@ export function buildTextNovelSource(args: {
   text: string
   encoding: string | null
   format: NovelContainerFormat
+  chapterPattern?: string
 }): NovelSource {
   const fallbackTitle = fileNameWithoutExtension(args.name)
   const markdown = isMarkdownName(args.name)
   const slices: TextChapterSlice[] = markdown
     ? splitMarkdownChapters(args.text, fallbackTitle)
-    : splitTextChapters(args.text, fallbackTitle)
+    : splitTextChapters(args.text, fallbackTitle, args.chapterPattern)
 
   const chapters: NovelChapterMeta[] = slices.map((slice, index) => ({
     index,

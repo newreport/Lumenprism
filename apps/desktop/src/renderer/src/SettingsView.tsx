@@ -29,12 +29,15 @@ import { useNarrowViewport } from '@/lib/useViewport'
 import { BlurFade } from '@/components/magic/BlurFade'
 import { ShimmerButton } from '@/components/magic/ShimmerButton'
 import { DataSection } from '@/components/DataSection'
-import { CacheSection } from '@/components/CacheSection'
 import { LogSection } from '@/components/LogSection'
 import { PluginSettingsSection } from '@/components/PluginSettingsSection'
 import { RemoteMountDialog } from '@/components/RemoteMountDialog'
 import { PageTurnAnimationControl } from '@/components/PageTurnAnimationControl'
+import { ReaderTextRulesSection } from '@/components/ReaderTextRulesSection'
+import { FontLibrarySection } from '@/components/FontLibrarySection'
+import { AiDictionarySection } from '@/components/AiDictionarySection'
 import { LanguageSection } from '@/components/LanguageSection'
+import { InteropSettingsSection, TtsSettingsSection } from '@/components/InteropSettingsSection'
 import { SettingsDock, type SettingsDockKey } from '@/components/SettingsDock'
 import {
   loadComicSpread,
@@ -91,7 +94,10 @@ function GroupHeading({ children }: { children: string }): JSX.Element {
 /** 设置卡片：白底 + 极轻阴影，与书架、阅读器面板同一套语言。 */
 function SettingCard({ children }: { children: ReactNode }): JSX.Element {
   return (
-    <div className="rounded-xl2 border border-surface/70 bg-surface/70 p-5 shadow-card backdrop-blur-sm">
+    <div
+      className="rounded-xl2 border border-surface/70 bg-surface p-5 shadow-card"
+      style={{ contentVisibility: 'auto', containIntrinsicSize: '320px' }}
+    >
       {children}
     </div>
   )
@@ -477,95 +483,115 @@ export function SettingsView(): JSX.Element {
               {t('settings.reading.direction-title')}</p>
             <p className="mt-1 text-[11.5px] leading-relaxed text-ink-500">
               {t('settings.reading.direction-desc')}</p>
-            <div
-              role="radiogroup"
-              aria-label={t('reader.comic.direction')}
-              data-testid="comic-direction"
-              className="mt-3 flex flex-wrap gap-2"
-            >
-              {(
-                [
-                  { key: 'ttb', label: t('reader.comic.direction-ttb'), hint: t('settings.reading.ttb-hint') },
-                  { key: 'ltr', label: t('reader.comic.direction-ltr'), hint: t('reader.comic.direction-ltr-hint') },
-                  { key: 'rtl', label: t('reader.comic.direction-rtl'), hint: t('settings.reading.rtl-hint') }
-                ] as const
-              ).map((option) => (
-                <button
-                  key={option.key}
-                  type="button"
-                  role="radio"
-                  aria-checked={comicDirection === option.key}
-                  data-testid={`comic-direction-${option.key}`}
-                  title={option.hint}
-                  onClick={() => updateSettings({ comicDirection: option.key })}
-                  className={cn(
-                    'rounded-full border px-3.5 py-1.5 text-[12.5px] font-medium transition-colors',
-                    comicDirection === option.key
-                      ? 'border-ink-900 bg-ink-900 text-paper-100'
-                      : 'border-ink-100 bg-surface/70 text-ink-500 hover:border-ink-300 hover:text-ink-700'
-                  )}
+
+            <div className="mt-4 grid gap-6 lg:grid-cols-[1.15fr_1fr]">
+              <div>
+                <p className="text-[10.5px] font-semibold uppercase tracking-[0.1em] text-ink-300">
+                  {t('reader.comic.direction')}</p>
+                <div
+                  role="radiogroup"
+                  aria-label={t('reader.comic.direction')}
+                  data-testid="comic-direction"
+                  className="mt-2 grid grid-cols-3 gap-1 rounded-xl bg-paper-100/80 p-1"
                 >
-                  {option.label}
-                </button>
-              ))}
+                  {(
+                    [
+                      { key: 'ttb', label: t('reader.comic.direction-ttb'), hint: t('settings.reading.ttb-hint') },
+                      { key: 'ltr', label: t('reader.comic.direction-ltr'), hint: t('reader.comic.direction-ltr-hint') },
+                      { key: 'rtl', label: t('reader.comic.direction-rtl'), hint: t('settings.reading.rtl-hint') }
+                    ] as const
+                  ).map((option) => (
+                    <button
+                      key={option.key}
+                      type="button"
+                      role="radio"
+                      aria-checked={comicDirection === option.key}
+                      data-testid={`comic-direction-${option.key}`}
+                      title={option.hint}
+                      onClick={() => updateSettings({ comicDirection: option.key })}
+                      className={cn(
+                        'flex h-8 items-center justify-center rounded-lg px-2 text-[12px] font-medium transition-colors',
+                        comicDirection === option.key
+                          ? 'bg-surface text-ink-900 shadow-card'
+                          : 'text-ink-500 hover:text-ink-900'
+                      )}
+                    >
+                      {option.label}
+                    </button>
+                  ))}
+                </div>
+                <p className="mt-1.5 text-[10.5px] leading-relaxed text-ink-300">
+                  {comicDirection === 'ttb'
+                    ? t('settings.reading.ttb-hint')
+                    : comicDirection === 'ltr'
+                      ? t('reader.comic.direction-ltr-hint')
+                      : t('settings.reading.rtl-hint')}
+                </p>
+              </div>
+
+              <div className="lg:border-l lg:border-ink-100 lg:pl-6">
+                <p className="text-[10.5px] font-semibold uppercase tracking-[0.1em] text-ink-300">
+                  {t('settings.reading.layout-label')}</p>
+                <div
+                  role="radiogroup"
+                  aria-label={t('settings.reading.spread')}
+                  data-testid="settings-comic-spread"
+                  data-spread={comicSpread}
+                  className="mt-2 grid grid-cols-2 gap-1 rounded-xl bg-paper-100/80 p-1"
+                >
+                  {(
+                    [
+                      { key: 'single', label: t('reader.comic.single'), hint: t('settings.reading.single-hint') },
+                      { key: 'double', label: t('reader.comic.double'), hint: t('settings.reading.double-hint') }
+                    ] as const
+                  ).map((option) => (
+                    <button
+                      key={option.key}
+                      type="button"
+                      role="radio"
+                      aria-checked={comicSpread === option.key}
+                      data-testid={`settings-comic-spread-${option.key}`}
+                      title={option.hint}
+                      onClick={() => {
+                        setComicSpread(option.key)
+                        saveComicSpread(option.key)
+                      }}
+                      className={cn(
+                        'flex h-8 items-center justify-center rounded-lg px-2 text-[12px] font-medium transition-colors',
+                        comicSpread === option.key
+                          ? 'bg-surface text-ink-900 shadow-card'
+                          : 'text-ink-500 hover:text-ink-900'
+                      )}
+                    >
+                      {option.label}
+                    </button>
+                  ))}
+                </div>
+                <div className="mt-2 flex items-center gap-2 text-[11px] text-ink-500">
+                  <span className="shrink-0">{t('reader.comic.gutter')}</span>
+                  <input
+                    type="range"
+                    data-testid="settings-comic-spread-gap"
+                    aria-label={t('reader.comic.gutter-aria')}
+                    min={-40}
+                    max={40}
+                    step={1}
+                    value={comicSpreadGap}
+                    disabled={comicSpread !== 'double'}
+                    onChange={(event) => {
+                      const next = Number(event.target.value)
+                      setComicSpreadGap(next)
+                      saveComicSpreadGap(next)
+                    }}
+                    className="h-1 min-w-0 flex-1 accent-ink-900 disabled:opacity-40"
+                  />
+                  <span className="w-10 shrink-0 text-right tabular-nums text-ink-700">{comicSpreadGap}px</span>
+                </div>
+              </div>
             </div>
 
-            <div
-              role="radiogroup"
-              aria-label={t('settings.reading.spread')}
-              data-testid="settings-comic-spread"
-              data-spread={comicSpread}
-              className="mt-3 flex flex-wrap gap-2"
-            >
-              {(
-                [
-                  { key: 'single', label: t('reader.comic.single'), hint: t('settings.reading.single-hint') },
-                  { key: 'double', label: t('reader.comic.double'), hint: t('settings.reading.double-hint') }
-                ] as const
-              ).map((option) => (
-                <button
-                  key={option.key}
-                  type="button"
-                  role="radio"
-                  aria-checked={comicSpread === option.key}
-                  data-testid={`settings-comic-spread-${option.key}`}
-                  onClick={() => {
-                    setComicSpread(option.key)
-                    saveComicSpread(option.key)
-                  }}
-                  className={cn(
-                    'rounded-full border px-3.5 py-1.5 text-[12.5px] font-medium transition-colors',
-                    comicSpread === option.key
-                      ? 'border-ink-900 bg-ink-900 text-paper-100'
-                      : 'border-ink-100 bg-surface/70 text-ink-500 hover:border-ink-300 hover:text-ink-700'
-                  )}
-                >
-                  {option.label}
-                </button>
-              ))}
-              <label className="ml-1 flex items-center gap-2 text-[11.5px] text-ink-500">
-                {t('reader.comic.gutter')}<input
-                  type="range"
-                  data-testid="settings-comic-spread-gap"
-                  aria-label={t('reader.comic.gutter-aria')}
-                  min={-40}
-                  max={40}
-                  step={1}
-                  value={comicSpreadGap}
-                  disabled={comicSpread !== 'double'}
-                  onChange={(event) => {
-                    const next = Number(event.target.value)
-                    setComicSpreadGap(next)
-                    saveComicSpreadGap(next)
-                  }}
-                  className="h-1 w-24 accent-ink-900 disabled:opacity-40"
-                />
-                <span className="w-10 tabular-nums text-ink-700">{comicSpreadGap}px</span>
-              </label>
-            </div>
-
-            <div className="mt-3 flex items-center gap-2 text-[11.5px] text-ink-500">
-              <span>{t('settings.reading.page-gap')}</span>
+            <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-ink-100/70 pt-4 text-[11.5px] text-ink-500">
+              <span className="shrink-0">{t('settings.reading.page-gap')}</span>
               <input
                 type="range"
                 data-testid="settings-comic-page-gap"
@@ -575,15 +601,19 @@ export function SettingsView(): JSX.Element {
                 step={1}
                 value={comicPageGap}
                 disabled={comicDirection !== 'ttb'}
+                onDoubleClick={() => {
+                  setComicPageGap(0)
+                  saveComicPageGap(0)
+                }}
                 onChange={(event) => {
                   const next = Number(event.target.value)
                   setComicPageGap(next)
                   saveComicPageGap(next)
                 }}
-                className="h-1 w-24 accent-ink-900 disabled:opacity-40"
+                className="h-1 min-w-0 flex-1 accent-ink-900 disabled:opacity-40"
               />
-              <span className="w-10 tabular-nums text-ink-700">{comicPageGap}px</span>
-              <span className="text-[10.5px] text-ink-300">{t('settings.reading.gap-only-ttb')}</span>
+              <span className="w-10 shrink-0 text-right tabular-nums text-ink-700">{comicPageGap}px</span>
+              <span className="w-full text-[10.5px] text-ink-300 sm:w-auto">{t('settings.reading.gap-only-ttb')}</span>
             </div>
           </SettingCard>
 
@@ -785,6 +815,20 @@ export function SettingsView(): JSX.Element {
         </section>
 
         <section className="space-y-2">
+          <GroupHeading>{t('settings.fonts.title')}</GroupHeading>
+          <SettingCard>
+            <FontLibrarySection />
+          </SettingCard>
+        </section>
+
+        <section className="space-y-2">
+          <GroupHeading>{t('settings.rules.title')}</GroupHeading>
+          <SettingCard>
+            <ReaderTextRulesSection />
+          </SettingCard>
+        </section>
+
+        <section className="space-y-2">
           <GroupHeading>{t('settings.folder-pattern.title')}</GroupHeading>
           <SettingCard>
             <p className="text-[13.5px] font-semibold tracking-tight text-ink-900">
@@ -903,6 +947,10 @@ export function SettingsView(): JSX.Element {
             </div>
           </SettingCard>
         </section>
+
+        <TtsSettingsSection />
+
+        <AiDictionarySection />
       </div>
     )
   }
@@ -1096,7 +1144,7 @@ export function SettingsView(): JSX.Element {
       <div className="flex flex-col gap-7">
         <DataSection />
 
-        <CacheSection />
+        <InteropSettingsSection />
 
         <LogSection />
 
@@ -1161,6 +1209,7 @@ export function SettingsView(): JSX.Element {
             <button
               type="button"
               onClick={() => setView('shelf')}
+              data-testid="settings-back"
               className="flex h-8 items-center gap-1 rounded-full border border-ink-100 bg-surface/70 pl-2 pr-3 text-[12.5px] font-medium text-ink-500 transition-colors hover:text-ink-900"
             >
               <ChevronLeftIcon size={14} />

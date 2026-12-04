@@ -36,9 +36,12 @@ import {
   READER_ZOOM_MAX,
   READER_ZOOM_MIN,
   SHELF_SCALE_DEFAULT,
+  SYNCABLE_SETTING_KEYS,
+  DEFAULT_READER_TEXT_RULES,
   clampShelfScale,
   isAccentId,
-  normalizeAutoReadInterval
+  normalizeAutoReadInterval,
+  sanitizeReaderTextRules
 } from '@reader/core'
 import type {
   AccentId,
@@ -49,9 +52,11 @@ import type {
   NovelDirection,
   PageTurnAnimation,
   ReaderDirection,
+  ReaderTextRules,
   ShelfSortKey,
   ShelfViewMode,
-  SortDirection
+  SortDirection,
+  SyncSetting
 } from '@reader/core'
 import { LOCALES } from '../../shared/i18n/types'
 import type { Locale } from '../../shared/i18n/types'
@@ -73,13 +78,15 @@ const SORT_KEYS: ShelfSortKey[] = [
   'series',
 ]
 const SORT_DIRECTIONS: SortDirection[] = ['asc', 'desc']
-const DIRECTORY_LAYOUTS: DirectoryLayout[] = ['grid', 'list']
+const DIRECTORY_LAYOUTS: DirectoryLayout[] = ['grid', 'list', 'coverflow', 'spine']
 const READER_DIRECTIONS: ReaderDirection[] = ['ltr', 'rtl', 'ttb']
 const NOVEL_DIRECTIONS: NovelDirection[] = ['ltr', 'vertical', 'rtl', 'vrtl']
 const CONTINUOUS_SCOPES: ContinuousScope[] = ['group', 'queue']
 const NOVEL_THEMES: Array<'light' | 'sepia' | 'dark'> = ['light', 'sepia', 'dark']
 /** 封面尺寸模式白名单（REQ-18）：统一大小 / 按第一页大小 */
 const COVER_SIZE_MODES: CoverSizeMode[] = ['uniform', 'firstPage']
+const TTS_ENGINES: Array<'system' | 'edge' | 'openai'> = ['system', 'edge', 'openai']
+const OPDS_BINDS: Array<'127.0.0.1' | '0.0.0.0'> = ['127.0.0.1', '0.0.0.0']
 
 /**
  * 语言非法/缺失时的兜底值（PRD REQ-08.5 明文规定回退 `zh-Hans`）。
@@ -197,6 +204,8 @@ export interface AppSettings {
    * 不参与阅读器行为；非法正则由 core 的 `parseFolderName` 吞掉，不落盘错误。
    */
   folderNamePattern: string
+  /** TXT 目录规则 + 替换净化（B4）；结构由 core 的 sanitizeReaderTextRules 统一清洗 */
+  readerTextRules: ReaderTextRules
 
   // ── 主题（对标 HomuraReader：多主题色 / 纯黑夜间 / 跟随系统 / 漫画暖色） ──
   /** 应用外观：light / dark / black（OLED 纯黑）/ system（跟随系统） */
@@ -207,6 +216,60 @@ export interface AppSettings {
   comicWarmth: number
   /** 漫画亮度百分比 60–100 */
   comicBrightness: number
+
+  // ── 跨设备同步（WebDAV，v7）────────────────────────────────────────────
+  /** 自动同步总开关；关掉后仍可手动「立即同步」 */
+  syncEnabled: boolean
+  /** WebDAV 根地址（如 https://dav.example.com/remote.php/dav/files/me） */
+  syncUrl: string
+  /** 同步目录（相对根地址；默认 Lumenprism） */
+  syncDir: string
+  /** WebDAV 用户名；密码在 credentialStore，不进设置表 */
+  syncUser: string
+  /** 本机设备名（同步记录里显示「谁改的」）；空 = 用系统主机名 */
+  syncDeviceName: string
+  /** 自动同步间隔（分钟）；0 = 只手动 */
+  syncIntervalMinutes: number
+  /** 启动后自动同步一次 */
+  syncOnStart: boolean
+
+  // ── B6：可选 AI 与本地词典 ──
+  /** AI 总开关；默认关。关闭时阅读器不显示 AI 入口 */
+  aiEnabled: boolean
+  /** B13：接口协议；OpenAI 兼容 / 本地 Ollama / Anthropic */
+  aiProvider: 'openai' | 'ollama' | 'anthropic'
+  /** OpenAI 兼容接口根地址；key 不在这里 */
+  aiBaseUrl: string
+  /** 模型名 */
+  aiModel: string
+  /** B13：批量翻译原文字符预算；0 = 不限制 */
+  translationBudgetChars: number
+  comicOcrEnabled: boolean
+  comicOcrLanguage: 'zh-Hans' | 'zh-Hant' | 'en' | 'ja'
+  /** 本地词典根目录；空串 = 未配置 */
+  dictionaryDir: string
+
+  // ── B7：应用锁 ──
+  /**
+   * 是否启用启动 PIN 锁。PIN 哈希只在 CredentialStore（系统安全存储），
+   * 这里只存一个「用户想开启」的意图位；凭据丢失时按未锁定降级并要求重设。
+   */
+  appLockEnabled: boolean
+
+  // ── B12：听书与互操作 ──
+  ttsEngine: 'system' | 'edge' | 'openai'
+  ttsEdgeVoice: string
+  ttsOpenAiBaseUrl: string
+  ttsOpenAiModel: string
+  ttsOpenAiVoice: string
+  opdsServerEnabled: boolean
+  opdsPort: number
+  opdsBind: '127.0.0.1' | '0.0.0.0'
+  opdsRequireAuth: boolean
+  opdsUser: string
+  notesObsidianDir: string
+  notesNotionEnabled: boolean
+  notesNotionParentId: string
 }
 
 export function defaultSettings(): AppSettings {
@@ -246,12 +309,45 @@ export function defaultSettings(): AppSettings {
     autoReadNovelIntervalMs: AUTO_READ_DEFAULT_NOVEL_MS,
     // 目录名正则：默认关闭。用户库里目录命名千差万别，硬编码一条只会误伤。
     folderNamePattern: '',
+    readerTextRules: { ...DEFAULT_READER_TEXT_RULES, replaceRules: [] },
     // 外观默认跟随系统：用户在系统里定了明暗，应用没理由另起一套。
     appTheme: 'system',
     accentColor: DEFAULT_ACCENT_ID,
     // 滤镜默认全关：原图是什么样就是什么样，暖色 / 压暗是用户主动选的。
     comicWarmth: COMIC_WARMTH_DEFAULT,
-    comicBrightness: COMIC_BRIGHTNESS_DEFAULT
+    comicBrightness: COMIC_BRIGHTNESS_DEFAULT,
+    // 同步默认关：没配地址之前打开只会每 30 分钟报一次「未配置」。
+    syncEnabled: false,
+    syncUrl: '',
+    syncDir: 'Lumenprism',
+    syncUser: '',
+    syncDeviceName: '',
+    syncIntervalMinutes: 30,
+    syncOnStart: true,
+    // AI 是可选能力：默认关闭、不内置地址之外的服务、不内置 key。
+    aiEnabled: false,
+    aiProvider: 'openai',
+    aiBaseUrl: '',
+    aiModel: '',
+    translationBudgetChars: 200_000,
+    comicOcrEnabled: false,
+    comicOcrLanguage: 'zh-Hans',
+    dictionaryDir: '',
+    appLockEnabled: false,
+    // B12：默认系统语音、OPDS / Notion 全关；地址留空，不替用户选服务。
+    ttsEngine: 'system',
+    ttsEdgeVoice: 'zh-CN-XiaoxiaoNeural',
+    ttsOpenAiBaseUrl: '',
+    ttsOpenAiModel: 'tts-1',
+    ttsOpenAiVoice: 'alloy',
+    opdsServerEnabled: false,
+    opdsPort: 8787,
+    opdsBind: '127.0.0.1',
+    opdsRequireAuth: false,
+    opdsUser: 'lumenprism',
+    notesObsidianDir: '',
+    notesNotionEnabled: false,
+    notesNotionParentId: ''
   }
 }
 
@@ -412,6 +508,7 @@ export function sanitizeSettings(raw: unknown): AppSettings {
       typeof raw['folderNamePattern'] === 'string'
         ? raw['folderNamePattern'].trim().slice(0, FOLDER_NAME_PATTERN_MAX_LENGTH)
         : '',
+    readerTextRules: sanitizeReaderTextRules(raw['readerTextRules']),
     appTheme: oneOf(raw['appTheme'], APP_THEMES, base.appTheme),
     accentColor: isAccentId(raw['accentColor']) ? raw['accentColor'] : base.accentColor,
     comicWarmth: clampNumber(raw['comicWarmth'], COMIC_WARMTH_MIN, COMIC_WARMTH_MAX, base.comicWarmth),
@@ -420,8 +517,99 @@ export function sanitizeSettings(raw: unknown): AppSettings {
       COMIC_BRIGHTNESS_MIN,
       COMIC_BRIGHTNESS_MAX,
       base.comicBrightness
-    )
+    ),
+    syncEnabled: boolOr(raw['syncEnabled'], base.syncEnabled),
+    syncUrl:
+      typeof raw['syncUrl'] === 'string' ? raw['syncUrl'].trim().slice(0, 1000) : base.syncUrl,
+    syncDir: normalizeSyncDir(raw['syncDir'], base.syncDir),
+    syncUser:
+      typeof raw['syncUser'] === 'string' ? raw['syncUser'].trim().slice(0, 200) : base.syncUser,
+    syncDeviceName:
+      typeof raw['syncDeviceName'] === 'string'
+        ? raw['syncDeviceName'].trim().slice(0, 60)
+        : base.syncDeviceName,
+    syncIntervalMinutes: Math.round(
+      clampNumber(raw['syncIntervalMinutes'], 0, 1440, base.syncIntervalMinutes)
+    ),
+    syncOnStart: boolOr(raw['syncOnStart'], base.syncOnStart),
+    aiEnabled: boolOr(raw['aiEnabled'], base.aiEnabled),
+    aiProvider:
+      raw['aiProvider'] === 'ollama' || raw['aiProvider'] === 'anthropic'
+        ? raw['aiProvider']
+        : raw['aiProvider'] === 'openai'
+          ? 'openai'
+          : base.aiProvider,
+    aiBaseUrl:
+      typeof raw['aiBaseUrl'] === 'string' ? raw['aiBaseUrl'].trim().slice(0, 1000) : base.aiBaseUrl,
+    aiModel:
+      typeof raw['aiModel'] === 'string' ? raw['aiModel'].trim().slice(0, 200) : base.aiModel,
+    translationBudgetChars:
+      typeof raw['translationBudgetChars'] === 'number' &&
+      Number.isFinite(raw['translationBudgetChars'])
+        ? Math.min(5_000_000, Math.max(0, Math.round(raw['translationBudgetChars'])))
+        : base.translationBudgetChars,
+    comicOcrEnabled: raw['comicOcrEnabled'] === true,
+    comicOcrLanguage:
+      raw['comicOcrLanguage'] === 'zh-Hant' ||
+      raw['comicOcrLanguage'] === 'en' ||
+      raw['comicOcrLanguage'] === 'ja'
+        ? raw['comicOcrLanguage']
+        : 'zh-Hans',
+    dictionaryDir:
+      typeof raw['dictionaryDir'] === 'string'
+        ? raw['dictionaryDir'].trim().slice(0, 2000)
+        : base.dictionaryDir,
+    appLockEnabled: boolOr(raw['appLockEnabled'], base.appLockEnabled),
+    ttsEngine: oneOf(raw['ttsEngine'], TTS_ENGINES, base.ttsEngine),
+    ttsEdgeVoice:
+      typeof raw['ttsEdgeVoice'] === 'string'
+        ? raw['ttsEdgeVoice'].trim().slice(0, 120)
+        : base.ttsEdgeVoice,
+    ttsOpenAiBaseUrl:
+      typeof raw['ttsOpenAiBaseUrl'] === 'string'
+        ? raw['ttsOpenAiBaseUrl'].trim().slice(0, 1000)
+        : base.ttsOpenAiBaseUrl,
+    ttsOpenAiModel:
+      typeof raw['ttsOpenAiModel'] === 'string'
+        ? raw['ttsOpenAiModel'].trim().slice(0, 200)
+        : base.ttsOpenAiModel,
+    ttsOpenAiVoice:
+      typeof raw['ttsOpenAiVoice'] === 'string'
+        ? raw['ttsOpenAiVoice'].trim().slice(0, 120)
+        : base.ttsOpenAiVoice,
+    opdsServerEnabled: boolOr(raw['opdsServerEnabled'], base.opdsServerEnabled),
+    opdsPort: Math.round(clampNumber(raw['opdsPort'], 1024, 65535, base.opdsPort)),
+    opdsBind: oneOf(raw['opdsBind'], OPDS_BINDS, base.opdsBind),
+    opdsRequireAuth: boolOr(raw['opdsRequireAuth'], base.opdsRequireAuth),
+    opdsUser:
+      typeof raw['opdsUser'] === 'string'
+        ? raw['opdsUser'].trim().slice(0, 120)
+        : base.opdsUser,
+    notesObsidianDir:
+      typeof raw['notesObsidianDir'] === 'string'
+        ? raw['notesObsidianDir'].trim().slice(0, 2000)
+        : base.notesObsidianDir,
+    notesNotionEnabled: boolOr(raw['notesNotionEnabled'], base.notesNotionEnabled),
+    notesNotionParentId:
+      typeof raw['notesNotionParentId'] === 'string'
+        ? raw['notesNotionParentId'].trim().slice(0, 200)
+        : base.notesNotionParentId
   }
+}
+
+/**
+ * 同步目录清洗：只允许相对路径，禁止 `..` 与盘符 —— 它会拼进 WebDAV URL，
+ * 一个 `../` 就能把上传写到用户没指定的目录。
+ */
+function normalizeSyncDir(value: unknown, fallback: string): string {
+  if (typeof value !== 'string') return fallback
+  const parts = value
+    .replace(/\\/g, '/')
+    .split('/')
+    .map((part) => part.trim())
+    .filter((part) => part.length > 0 && part !== '.' && part !== '..' && !part.includes(':'))
+  const joined = parts.join('/').slice(0, 200)
+  return joined.length > 0 ? joined : fallback
 }
 
 export interface SettingsStoreOptions {
@@ -524,6 +712,50 @@ export class SettingsStore {
 
   get(): AppSettings {
     return { ...this.state }
+  }
+
+  /** 可同步偏好的导出（只含白名单键，带各自最后修改时间）。 */
+  syncSettingEntries(): SyncSetting[] {
+    const allowed = new Set(SYNCABLE_SETTING_KEYS)
+    return this.db
+      .readSettingsWithMeta()
+      .filter((row) => allowed.has(row.key))
+      .map((row) => ({ key: row.key, value: row.value, updatedAt: row.updatedAt }))
+  }
+
+  /**
+   * 应用远端偏好：只接收白名单键，且比本机旧的忽略。
+   *
+   * 关键：写回时**保留远端的 updatedAt**，不能走 `patch()`。
+   * 走 patch 会把「对方 2 小时前的修改」标成本机现在，下一轮同步又比对方新，
+   * 两台设备会永远互相覆盖同一个值（值不变，但时间戳一直涨，每次都触发上传）。
+   */
+  applySyncSettingEntries(entries: readonly SyncSetting[]): number {
+    const allowed = new Set(SYNCABLE_SETTING_KEYS)
+    const local = new Map(this.db.readSettingsWithMeta().map((row) => [row.key, row]))
+    const accepted: SyncSetting[] = []
+    for (const entry of entries) {
+      if (!allowed.has(entry.key)) continue
+      const current = local.get(entry.key)
+      if (current !== undefined && current.updatedAt >= entry.updatedAt) continue
+      accepted.push(entry)
+    }
+    if (accepted.length === 0) return 0
+
+    const merged: Record<string, unknown> = { ...this.state }
+    for (const entry of accepted) merged[entry.key] = entry.value
+    this.state = sanitizeSettings(merged as unknown as AppSettings)
+    applyLocale(this.state.locale)
+
+    this.db.writeSettingEntries(
+      accepted.map((entry) => ({
+        key: entry.key,
+        value: (this.state as unknown as Record<string, unknown>)[entry.key],
+        updatedAt: entry.updatedAt
+      }))
+    )
+    if (this.mirrorDebugJson) this.writeDebugJson()
+    return accepted.length
   }
 
   /** 局部更新；写盘防抖 150ms，退出前 flush 强制落盘。 */

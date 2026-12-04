@@ -14,6 +14,7 @@ import {
   zoomPercentOf,
   zoomScaleOf
 } from '@reader/core'
+import type { Annotation } from '@reader/core'
 import { useAppStore, type ReadingSession } from '@/store/appStore'
 import { cn } from '@/lib/cn'
 import {
@@ -25,7 +26,9 @@ import {
   InfoIcon,
   MinusIcon,
   OutlineIcon,
-  PlusIcon
+  PlusIcon,
+  EditIcon,
+  SearchIcon
 } from '@/components/icons'
 import { FavoriteButton } from '@/components/FavoriteButton'
 import { ImageEnhanceSettings } from '@/components/ImageEnhanceSettings'
@@ -35,8 +38,12 @@ import { ComicPagerReader } from './comic/ComicPagerReader'
 import { PdfReader } from './PdfReader'
 import { NovelReader } from './novel/NovelReader'
 import { usePageBookmarks } from './pdf/usePageBookmarks'
+import { useReadingSession } from './shared/useReadingSession'
+import { PageNoteDialog, PAGE_NOTE_COLOR_HEX } from './shared/PageNoteDialog'
+import { PdfTabsBar } from './pdf/PdfTabsBar'
 import type { PdfPanelTab } from './pdf/PdfSidePanel'
 import { AutoReadControl, useAutoRead } from './shared/autoRead'
+import { comicRevision } from '../../../shared/ipc'
 import { EdgeHintBar, useContinuousReading } from './shared/useContinuousReading'
 import {
   loadComicPageGap,
@@ -44,13 +51,14 @@ import {
   loadComicSpreadGap,
   loadComicFirstPageSingle,
   loadComicWidthMode,
+  loadComicSplitSpreads,
+  loadComicPanorama,
   saveComicPageGap,
   saveComicSpread,
   saveComicSpreadGap,
   saveComicFirstPageSingle,
-  saveComicWidthMode,
-  COMIC_WIDTH_MODE_OPTIONS,
-  type ComicWidthMode,
+  saveComicSplitSpreads,
+  saveComicPanorama,
   type ComicSpread
 } from './shared/preferences'
 import type { ReaderHandle } from './shared/types'
@@ -94,7 +102,9 @@ const WHEEL_ZOOM_PERCENT_STEP = 10
 const PDF_PANEL_OPTIONS: ReadonlyArray<{ key: PdfPanelTab; label: string; testId: string }> = [
   { key: 'outline', get label() { return t('reader.panel.toc') }, testId: 'pdf-panel-toggle-outline' },
   { key: 'grid', get label() { return t('reader.panel.thumbnails') }, testId: 'pdf-panel-toggle-grid' },
-  { key: 'bookmarks', get label() { return t('reader.panel.bookmarks') }, testId: 'pdf-panel-toggle-bookmarks' }
+  { key: 'bookmarks', get label() { return t('reader.panel.bookmarks') }, testId: 'pdf-panel-toggle-bookmarks' },
+  { key: 'notes', get label() { return t('pdf.notes.tab') }, testId: 'pdf-panel-toggle-notes' },
+  { key: 'search', get label() { return t('pdf.search.tab') }, testId: 'pdf-panel-toggle-search' }
 ]
 
 /** 拖动灵敏度：水平 4px = 1%，向右变大（REQ-10.2） */
@@ -166,6 +176,8 @@ function ReaderShell({
   onExit(): void
 }): JSX.Element {
   const { book, open } = session
+  // 文件身份进 lpcomic 地址：书被替换后地址换一代，原图缓存与页尺寸都能立刻失效。
+  const comicFileRevision = comicRevision(book.sizeBytes, book.mtime, book.pageCount)
   // PDF 的真实页数要等文档解析完才知道；open.pageCount 只是扫描估算（可能为 0），
   // 因此这里用可变页数，并由 PdfReader 通过 onPageCount 回填。
   const [pageCount, setPageCount] = useState(() => Math.max(1, open.pageCount))
@@ -254,17 +266,33 @@ function ReaderShell({
     setComicPageGap(clamped)
     saveComicPageGap(clamped)
   }, [])
-  /** 纵向漫画单页宽度：完整 / 适中 / 满屏（只影响 ttb） */
-  const [comicWidthMode, setComicWidthMode] = useState<ComicWidthMode>(() =>
-    loadComicWidthMode(book.id)
-  )
-  const applyComicWidthMode = useCallback(
-    (next: ComicWidthMode) => {
-      setComicWidthMode(next)
-      saveComicWidthMode(next, book.id)
+  /** T47 跨页拆分：宽幅双页扫描 → 上下两屏（左半 / 右半），按书记忆 */
+  const [comicSplitSpreads, setComicSplitSpreads] = useState(() => loadComicSplitSpreads(book.id))
+  const applyComicSplitSpreads = useCallback(
+    (next: boolean) => {
+      setComicSplitSpreads(next)
+      saveComicSplitSpreads(next, book.id)
     },
     [book.id]
   )
+  /** T47 全景沉浸：铺满宽度、页间无缝；开启时自动收起外壳，点画面可再唤出 */
+  const [comicPanorama, setComicPanorama] = useState(() => loadComicPanorama(book.id))
+  const applyComicPanorama = useCallback(
+    (next: boolean) => {
+      setComicPanorama(next)
+      saveComicPanorama(next, book.id)
+    },
+    [book.id]
+  )
+  /**
+   * 纵向漫画单页宽度。
+   *
+   * 2026-12 用户明确不要「完整 / 适中 / 满屏」三档按钮：三档都试过仍不满意，
+   * 顶栏还因此多一排会随方向增删的控件。这里继续读旧偏好（避免已有用户
+   * 打开书突然变成另一种宽度），但不再提供切换入口；控件只剩一个稳定的
+   * 「布局」菜单。
+   */
+  const [comicWidthMode] = useState(() => loadComicWidthMode(book.id))
   /**
    * 缩放状态：**整数百分比**，60–200。
    * 初值从 settings.json 读（倍率 ×100 取整），见文件头的浮点说明。
@@ -278,6 +306,11 @@ function ReaderShell({
   /** 拖动中：显示 tooltip（REQ-10.2），并让手柄常亮 */
   const [zoomDragging, setZoomDragging] = useState(false)
   const [chrome, setChrome] = useState(true)
+  useEffect(() => {
+    // 只在「打开全景」这一拍收起外壳；用户点画面唤出后不再自动抢回去。
+    if (comicPanorama) setChrome(false)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [comicPanorama])
   /**
    * 图像增强面板是否展开（仅漫画）。
    *
@@ -626,6 +659,28 @@ function ReaderShell({
   pdfLabelsRef.current = pdfLabels
   const pageBookmarks = usePageBookmarks(book.id, isPdf)
   const togglePageBookmark = pageBookmarks.toggle
+  /** 漫画页批注：只用于顶栏按钮与「当前页是否已有批注」判断。 */
+  const [pageNotes, setPageNotes] = useState<Annotation[]>([])
+  const [pageNoteOpen, setPageNoteOpen] = useState(false)
+
+  useEffect(() => {
+    if (open.kind !== 'comic') {
+      setPageNotes([])
+      return
+    }
+    let cancelled = false
+    void window.reader.annotations
+      .list(book.id)
+      .then((rows) => {
+        if (!cancelled) setPageNotes(rows.filter((item) => item.kind === 'page-note'))
+      })
+      .catch(() => {
+        // 标注读取失败不阻塞漫画阅读
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [book.id, open.kind])
 
   const togglePdfPanel = useCallback(
     (tab: PdfPanelTab) => {
@@ -658,6 +713,27 @@ function ReaderShell({
   const [fullScreen, setFullScreen] = useState(false)
   const fullScreenRef = useRef(false)
   fullScreenRef.current = fullScreen
+
+  /* ---------- 漫画布局菜单：把会随方向增删的控件收进一个固定入口 ---------- */
+  const [comicLayoutOpen, setComicLayoutOpen] = useState(false)
+  const comicLayoutRef = useRef<HTMLDivElement | null>(null)
+  useEffect(() => {
+    if (!comicLayoutOpen) return undefined
+    const onPointerDown = (event: PointerEvent): void => {
+      const node = comicLayoutRef.current
+      if (node !== null && !node.contains(event.target as Node)) setComicLayoutOpen(false)
+    }
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') setComicLayoutOpen(false)
+    }
+    window.addEventListener('pointerdown', onPointerDown, true)
+    window.addEventListener('keydown', onKeyDown)
+    return () => {
+      window.removeEventListener('pointerdown', onPointerDown, true)
+      window.removeEventListener('keydown', onKeyDown)
+    }
+  }, [comicLayoutOpen])
+
   useEffect(() => {
     const api = window.reader.window as typeof window.reader.window & {
       onFullScreenChange?: (listener: (next: boolean) => void) => () => void
@@ -1023,6 +1099,8 @@ function ReaderShell({
         bookmarksLoaded={pageBookmarks.loaded}
         onToggleBookmark={toggleBookmarkAt}
         onLabels={setPdfLabels}
+        bookTitle={book.title}
+        direction={comicDirection}
       />
     ) : open.kind === 'comic' ? (
       /*
@@ -1037,6 +1115,7 @@ function ReaderShell({
         <ComicPagerReader
           ref={readerRef}
           bookId={book.id}
+          fileRevision={comicFileRevision}
           pageCount={pageCount}
           initialPage={pageIndex}
           zoom={zoomScale}
@@ -1052,11 +1131,14 @@ function ReaderShell({
         <ComicScrollReader
           ref={readerRef}
           bookId={book.id}
+          fileRevision={comicFileRevision}
           pageCount={pageCount}
           initialPage={pageIndex}
           zoom={zoomScale}
           pageGap={comicPageGap}
           widthMode={comicWidthMode}
+          splitSpreads={comicSplitSpreads}
+          panorama={comicPanorama}
           onPageChange={handlePageChange}
           onReachEnd={autoReadBlocksBoundary ? undefined : continuous.handleReachEnd}
           onReachStart={autoReadBlocksBoundary ? undefined : continuous.handleReachStart}
@@ -1145,8 +1227,12 @@ function ReaderShell({
                     <OutlineIcon size={11} />
                   ) : option.key === 'grid' ? (
                     <GridIcon size={11} />
-                  ) : (
+                  ) : option.key === 'bookmarks' ? (
                     <BookmarkIcon size={11} filled={pageBookmarks.list.length > 0} />
+                  ) : option.key === 'notes' ? (
+                    <EditIcon size={11} />
+                  ) : (
+                    <SearchIcon size={11} />
                   )}
                   {option.label}
                   {option.key === 'bookmarks' && pageBookmarks.list.length > 0 ? (
@@ -1172,7 +1258,7 @@ function ReaderShell({
               data-bookmarked={pageBookmarks.has(pageIndex) ? 'true' : 'false'}
               onClick={() => toggleBookmarkAt(pageIndex)}
               className={cn(
-                'flex h-9 w-9 shrink-0 items-center justify-center rounded-full border backdrop-blur-md transition-colors',
+                'flex h-9 w-9 shrink-0 items-center justify-center rounded-full border transition-colors',
                 pageBookmarks.has(pageIndex)
                   ? 'border-white/30 bg-white/85 text-ink-900'
                   : 'border-white/10 bg-white/10 text-white/70 hover:bg-white/20 hover:text-white'
@@ -1182,17 +1268,50 @@ function ReaderShell({
             </button>
           </>
         ) : null}
+        {open.kind === 'comic' ? (
+          <button
+            type="button"
+            aria-label={t('page-note.open')}
+            title={t('page-note.open')}
+            data-testid="reader-page-note"
+            data-has-note={pageNotes.some((item) => item.pageIndex === pageIndex) ? 'true' : 'false'}
+            data-note-color={pageNotes.find((item) => item.pageIndex === pageIndex)?.color ?? undefined}
+            onClick={() => {
+              setPageNoteOpen(true)
+              bumpChrome()
+            }}
+            className={cn(
+              'relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full border transition-colors',
+              pageNotes.some((item) => item.pageIndex === pageIndex)
+                ? 'border-amber-300/40 bg-amber-300/20 text-amber-200'
+                : 'border-white/10 bg-white/10 text-white/70 hover:bg-white/20 hover:text-white'
+            )}
+          >
+            <EditIcon size={13} />
+            {pageNotes.some((item) => item.pageIndex === pageIndex) ? (
+              <span
+                className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full"
+                style={{
+                  backgroundColor:
+                    PAGE_NOTE_COLOR_HEX[pageNotes.find((item) => item.pageIndex === pageIndex)?.color ?? 'yellow']
+                }}
+              />
+            ) : null}
+          </button>
+        ) : null}
         {/*
-          漫画翻页方向就地切换（REQ-06）。
-          放在阅读器里而不是只放设置页，是为了让 REQ-06.7「切方向不丢页码」
-          真正可用：切完立刻看到当前页还在原处，而不是回到第一页。
+          漫画阅读方式（REQ-06）。
+          2026-12 用户口径：不要「完整 / 适中 / 满屏」三档；阅读方式只保留
+          一个固定宽度的分段控件，并且必须紧挨在自动阅读左边。所有会随
+          左右 / 上下增删的控件（跨页拆分、全景、单双页、页间距）都收进
+          右侧固定宽度的「布局」菜单，顶栏不再因为切方向而整排跳动。
         */}
         {open.kind === 'comic' ? (
           <div
             role="radiogroup"
             aria-label={t('reader.comic.direction')}
             data-testid="comic-direction-inline"
-            className="flex h-9 shrink-0 items-center gap-1 rounded-full border border-white/10 bg-white/10 p-1 backdrop-blur-xl"
+            className="flex h-9 shrink-0 items-center gap-1 rounded-full border border-white/10 bg-white/10 p-1"
           >
             {(
               [
@@ -1213,7 +1332,7 @@ function ReaderShell({
                   bumpChrome()
                 }}
                 className={cn(
-                  'flex h-7 items-center whitespace-nowrap rounded-full px-2.5 text-[11px] font-medium transition-colors',
+                  'flex h-7 w-[54px] items-center justify-center whitespace-nowrap rounded-full text-[11px] font-medium transition-colors',
                   comicDirection === option.key
                     ? 'bg-white/85 text-ink-900'
                     : 'text-white/60 transition-colors hover:text-white'
@@ -1225,164 +1344,8 @@ function ReaderShell({
           </div>
         ) : null}
         {/*
-          单页 / 双页：只对横向翻页显示。双页模式在数据层把两页合成一个槽位，
-          rtl 时右边放本跨页第一页（符合从右向左阅读），不是单纯把图缩小。
-        */}
-        {open.kind === 'comic' && semantics.horizontal ? (
-          <div
-            role="radiogroup"
-            aria-label={t('reader.comic.spread')}
-            data-testid="comic-page-mode"
-            data-page-mode={comicSpread}
-            className="flex h-9 shrink-0 items-center gap-0.5 rounded-full border border-white/10 bg-white/10 p-1 backdrop-blur-xl"
-          >
-            {(
-              [
-                { key: 'single', label: t('reader.comic.single') },
-                { key: 'double', label: t('reader.comic.double') }
-              ] as const
-            ).map((option) => (
-              <button
-                key={option.key}
-                type="button"
-                role="radio"
-                aria-checked={comicSpread === option.key}
-                data-testid={`comic-page-mode-${option.key}`}
-                onClick={() => {
-                  applyComicSpread(option.key)
-                  bumpChrome()
-                }}
-                className={cn(
-                  'flex h-7 items-center whitespace-nowrap rounded-full px-2.5 text-[11px] font-medium transition-colors',
-                  comicSpread === option.key
-                    ? 'bg-white/85 text-ink-900'
-                    : 'text-white/60 hover:text-white'
-                )}
-              >
-                {option.label}
-              </button>
-            ))}
-          </div>
-        ) : null}
-        {open.kind === 'comic' && semantics.horizontal && comicSpread === 'double' ? (
-          <div
-            data-testid="comic-spread-gap"
-            data-gap={comicSpreadGap}
-            data-narrow={doubleActive ? 'false' : 'true'}
-            className="flex h-9 shrink-0 items-center gap-2 rounded-full border border-white/10 bg-white/10 px-3 backdrop-blur-xl"
-          >
-            <span className="whitespace-nowrap text-[10.5px] text-white/55">{t('reader.comic.gutter')}</span>
-            <input
-              type="range"
-              aria-label={t('reader.comic.gutter-aria')}
-              min={-40}
-              max={40}
-              step={1}
-              value={comicSpreadGap}
-              disabled={!doubleActive}
-              onChange={(event) => {
-                applyComicSpreadGap(Number(event.target.value))
-                bumpChrome()
-              }}
-              className="h-1 w-16 cursor-pointer accent-white/80"
-            />
-            <span className="w-9 text-right text-[10.5px] tabular-nums text-white/75">
-              {comicSpreadGap}px
-            </span>
-          </div>
-        ) : null}
-        {open.kind === 'comic' && semantics.horizontal && comicSpread === 'double' && !doubleActive ? (
-          <span
-            data-testid="comic-spread-narrow-hint"
-            className="shrink-0 whitespace-nowrap text-[10.5px] text-white/45"
-          >
-            {t('reader.comic.narrow-single')}</span>
-        ) : null}
-        {open.kind === 'comic' && semantics.horizontal && comicSpread === 'double' ? (
-          <button
-            type="button"
-            role="switch"
-            aria-checked={comicFirstPageSingle}
-            data-testid="comic-first-page-single"
-            data-active={comicFirstPageSingle}
-            disabled={!doubleActive}
-            onClick={() => {
-              applyComicFirstPageSingle(!comicFirstPageSingle)
-              bumpChrome()
-            }}
-            className={cn(
-              'flex h-9 shrink-0 items-center whitespace-nowrap rounded-full border px-3 text-[11px] font-medium backdrop-blur-xl transition-colors',
-              comicFirstPageSingle
-                ? 'border-white/25 bg-white/20 text-white'
-                : 'border-white/10 bg-white/10 text-white/60 hover:text-white'
-            )}
-          >
-            {t('reader.comic.first-single')}</button>
-        ) : null}
-        {open.kind === 'comic' && !semantics.horizontal && open.format !== 'pdf' ? (
-          <div
-            data-testid="comic-page-gap"
-            data-gap={comicPageGap}
-            className="flex h-9 shrink-0 items-center gap-2 rounded-full border border-white/10 bg-white/10 px-3 backdrop-blur-xl"
-          >
-            <span className="whitespace-nowrap text-[10.5px] text-white/55">{t('reader.comic.gap')}</span>
-            <input
-              type="range"
-              aria-label={t('reader.comic.gap-aria')}
-              min={-40}
-              max={40}
-              step={1}
-              value={comicPageGap}
-              onChange={(event) => {
-                applyComicPageGap(Number(event.target.value))
-                bumpChrome()
-              }}
-              className="h-1 w-16 cursor-pointer accent-white/80"
-            />
-            <span className="w-9 text-right text-[10.5px] tabular-nums text-white/75">
-              {comicPageGap}px
-            </span>
-          </div>
-        ) : null}
-        {/*
-          纵向阅读宽度三档（对标 HomuraReader）：
-          「完整」保证整页宽度一屏看全，「适中」是旧的 900px 上限，
-          「满屏」铺满可用宽度，适合大屏跨页图。
-        */}
-        {open.kind === 'comic' && !semantics.horizontal && open.format !== 'pdf' ? (
-          <div
-            role="radiogroup"
-            aria-label={t('reader.comic.width')}
-            data-testid="comic-width-mode"
-            data-width-mode={comicWidthMode}
-            className="flex h-9 shrink-0 items-center gap-0.5 rounded-full border border-white/10 bg-white/10 p-1 backdrop-blur-xl"
-          >
-            {COMIC_WIDTH_MODE_OPTIONS.map((option) => (
-              <button
-                key={option.key}
-                type="button"
-                role="radio"
-                aria-checked={comicWidthMode === option.key}
-                data-testid={`comic-width-mode-${option.key}`}
-                onClick={() => {
-                  applyComicWidthMode(option.key)
-                  bumpChrome()
-                }}
-                className={cn(
-                  'flex h-7 items-center whitespace-nowrap rounded-full px-2.5 text-[11px] font-medium transition-colors',
-                  comicWidthMode === option.key
-                    ? 'bg-white/85 text-ink-900'
-                    : 'text-white/60 hover:text-white'
-                )}
-              >
-                {option.label}
-              </button>
-            ))}
-          </div>
-        ) : null}
-        {/*
           自动阅读控件（REQ-21）。
-          放在方向切换旁边：两者都是「阅读行为」的开关，位置一致才好找。
+          紧贴方向切换右边：两者都是「阅读行为」的开关，位置固定才好找。
           PDF 不参与：自动阅读只覆盖漫画与小说（PDF 阅读器没有 nextAuto）。
         */}
         {open.kind === 'comic' && open.format !== 'pdf' ? (
@@ -1401,6 +1364,241 @@ function ReaderShell({
           />
         ) : null}
         {/*
+          固定宽度的布局入口。菜单内容即使收起也保留在 DOM 里（只是不可见），
+          这样既有 QA 的 `comic-page-mode-*` / `comic-page-gap` 选择器不用改，
+          也不会再因为方向切换在顶栏里增删整排按钮。
+        */}
+        {open.kind === 'comic' && open.format !== 'pdf' ? (
+          <div ref={comicLayoutRef} className="relative shrink-0">
+            <button
+              type="button"
+              aria-expanded={comicLayoutOpen}
+              aria-controls="comic-layout-menu"
+              data-testid="comic-layout-toggle"
+              title={t('reader.comic.layout-hint')}
+              onClick={() => {
+                setComicLayoutOpen((value) => !value)
+                bumpChrome()
+              }}
+              className={cn(
+                'flex h-9 items-center gap-1.5 rounded-full border px-3 text-[11.5px] font-medium transition-colors',
+                comicLayoutOpen
+                  ? 'border-white/30 bg-white/85 text-ink-900'
+                  : 'border-white/10 bg-white/10 text-white/70 hover:bg-white/20 hover:text-white'
+              )}
+            >
+              <GridIcon size={12} />
+              {t('reader.comic.layout')}
+              <span className="text-[9px] opacity-60">▾</span>
+            </button>
+            <div
+              id="comic-layout-menu"
+              data-testid="comic-layout-menu"
+              className={cn(
+                comicLayoutOpen ? 'flex' : 'hidden',
+                'absolute right-0 top-11 z-50 w-[286px] flex-col gap-3 rounded-2xl border border-white/10 bg-[#17171d] p-3.5 text-white shadow-[0_18px_50px_rgba(0,0,0,0.5)]'
+              )}
+            >
+              {!semantics.horizontal ? (
+                <>
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="text-[12px] font-medium">{t('reader.comic.split-spreads')}</p>
+                      <p className="mt-0.5 text-[10.5px] leading-relaxed text-white/45">
+                        {t('reader.comic.split-spreads-hint')}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={comicSplitSpreads}
+                      aria-label={t('reader.comic.split-spreads')}
+                      data-testid="comic-split-toggle"
+                      data-active={comicSplitSpreads ? 'true' : 'false'}
+                      onClick={() => {
+                        applyComicSplitSpreads(!comicSplitSpreads)
+                        bumpChrome()
+                      }}
+                      className={cn(
+                        'relative h-6 w-11 shrink-0 rounded-full transition-colors',
+                        comicSplitSpreads ? 'bg-white/85' : 'bg-white/20'
+                      )}
+                    >
+                      <span
+                        className={cn(
+                          'absolute top-0.5 h-5 w-5 rounded-full transition-all',
+                          comicSplitSpreads ? 'left-[22px] bg-ink-900' : 'left-0.5 bg-white'
+                        )}
+                      />
+                    </button>
+                  </div>
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="text-[12px] font-medium">{t('reader.comic.panorama')}</p>
+                      <p className="mt-0.5 text-[10.5px] leading-relaxed text-white/45">
+                        {t('reader.comic.panorama-hint')}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={comicPanorama}
+                      aria-label={t('reader.comic.panorama')}
+                      data-testid="comic-panorama-toggle"
+                      data-active={comicPanorama ? 'true' : 'false'}
+                      onClick={() => {
+                        const next = !comicPanorama
+                        applyComicPanorama(next)
+                        if (!next) setChrome(true)
+                      }}
+                      className={cn(
+                        'relative h-6 w-11 shrink-0 rounded-full transition-colors',
+                        comicPanorama ? 'bg-white/85' : 'bg-white/20'
+                      )}
+                    >
+                      <span
+                        className={cn(
+                          'absolute top-0.5 h-5 w-5 rounded-full transition-all',
+                          comicPanorama ? 'left-[22px] bg-ink-900' : 'left-0.5 bg-white'
+                        )}
+                      />
+                    </button>
+                  </div>
+                  <div
+                    data-testid="comic-page-gap"
+                    data-gap={comicPageGap}
+                    title={t('reader.comic.gap-reset-hint')}
+                    onDoubleClick={() => {
+                      applyComicPageGap(0)
+                      bumpChrome()
+                    }}
+                    className="rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2.5"
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11.5px] text-white/70">{t('reader.comic.gap')}</span>
+                      <span className="text-[11px] tabular-nums text-white/75">{comicPageGap}px</span>
+                    </div>
+                    <input
+                      type="range"
+                      aria-label={t('reader.comic.gap-aria')}
+                      min={-40}
+                      max={40}
+                      step={1}
+                      value={comicPageGap}
+                      onChange={(event) => {
+                        applyComicPageGap(Number(event.target.value))
+                        bumpChrome()
+                      }}
+                      className="mt-1 h-1 w-full cursor-pointer accent-white/80"
+                    />
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div>
+                    <p className="mb-1.5 text-[11.5px] text-white/70">{t('reader.comic.spread')}</p>
+                    <div
+                      role="radiogroup"
+                      aria-label={t('reader.comic.spread')}
+                      data-testid="comic-page-mode"
+                      data-page-mode={comicSpread}
+                      className="flex h-8 items-center gap-0.5 rounded-full border border-white/10 bg-white/10 p-0.5"
+                    >
+                      {(
+                        [
+                          { key: 'single', label: t('reader.comic.single') },
+                          { key: 'double', label: t('reader.comic.double') }
+                        ] as const
+                      ).map((option) => (
+                        <button
+                          key={option.key}
+                          type="button"
+                          role="radio"
+                          aria-checked={comicSpread === option.key}
+                          data-testid={`comic-page-mode-${option.key}`}
+                          onClick={() => {
+                            applyComicSpread(option.key)
+                            bumpChrome()
+                          }}
+                          className={cn(
+                            'flex h-7 flex-1 items-center justify-center whitespace-nowrap rounded-full text-[11px] font-medium transition-colors',
+                            comicSpread === option.key
+                              ? 'bg-white/85 text-ink-900'
+                              : 'text-white/60 hover:text-white'
+                          )}
+                        >
+                          {option.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  {comicSpread === 'double' ? (
+                    <div
+                      data-testid="comic-spread-gap"
+                      data-gap={comicSpreadGap}
+                      data-narrow={doubleActive ? 'false' : 'true'}
+                      className="rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2.5"
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="text-[11.5px] text-white/70">{t('reader.comic.gutter')}</span>
+                        <span className="text-[11px] tabular-nums text-white/75">{comicSpreadGap}px</span>
+                      </div>
+                      <input
+                        type="range"
+                        aria-label={t('reader.comic.gutter-aria')}
+                        min={-40}
+                        max={40}
+                        step={1}
+                        value={comicSpreadGap}
+                        disabled={!doubleActive}
+                        onChange={(event) => {
+                          applyComicSpreadGap(Number(event.target.value))
+                          bumpChrome()
+                        }}
+                        className="mt-1 h-1 w-full cursor-pointer accent-white/80"
+                      />
+                      {!doubleActive ? (
+                        <p data-testid="comic-spread-narrow-hint" className="mt-1 text-[10px] text-white/40">
+                          {t('reader.comic.narrow-single')}
+                        </p>
+                      ) : null}
+                    </div>
+                  ) : null}
+                  {comicSpread === 'double' ? (
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={comicFirstPageSingle}
+                      data-testid="comic-first-page-single"
+                      data-active={comicFirstPageSingle}
+                      disabled={!doubleActive}
+                      onClick={() => {
+                        applyComicFirstPageSingle(!comicFirstPageSingle)
+                        bumpChrome()
+                      }}
+                      className={cn(
+                        'flex h-8 items-center justify-between rounded-lg px-2.5 text-[11.5px] transition-colors disabled:opacity-40',
+                        comicFirstPageSingle
+                          ? 'bg-white/15 text-white'
+                          : 'bg-white/[0.04] text-white/60 hover:text-white'
+                      )}
+                    >
+                      {t('reader.comic.first-single')}
+                      <span
+                        className={cn(
+                          'h-2 w-2 rounded-full',
+                          comicFirstPageSingle ? 'bg-emerald-300' : 'bg-white/20'
+                        )}
+                      />
+                    </button>
+                  ) : null}
+                </>
+              )}
+            </div>
+          </div>
+        ) : null}
+
+        {/*
           图像增强入口（waifu2x 插件）。
           只在漫画、且不是 PDF 时出现：PDF 的页面字节由 PdfReader 自己渲染，
           不经 comicPageSource，也就没有「增强」这条路径 —— 放个点了没用的按钮更糟。
@@ -1418,7 +1616,7 @@ function ReaderShell({
               'flex h-9 shrink-0 items-center gap-1.5 rounded-full border px-3 text-[11.5px] font-medium transition-colors',
               enhanceOpen
                 ? 'border-white/30 bg-white/85 text-ink-900'
-                : 'border-white/10 bg-white/10 text-white/70 backdrop-blur-md hover:bg-white/20 hover:text-white'
+                : 'border-white/10 bg-white/10 text-white/70 hover:bg-white/20 hover:text-white'
             )}
           >
             <GearIcon size={12} />
@@ -1434,7 +1632,7 @@ function ReaderShell({
           data-fullscreen={fullScreen ? 'true' : 'false'}
           onClick={toggleFullScreen}
           className={cn(
-            'flex h-9 w-9 shrink-0 items-center justify-center rounded-full border backdrop-blur-md transition-colors',
+            'flex h-9 w-9 shrink-0 items-center justify-center rounded-full border transition-colors',
             fullScreen
               ? 'border-white/30 bg-white/85 text-ink-900'
               : 'border-white/10 bg-white/10 text-white/70 hover:bg-white/20 hover:text-white'
@@ -1444,13 +1642,17 @@ function ReaderShell({
         </button>
       </motion.header>
 
+      {open.format === 'pdf' ? (
+        <PdfTabsBar bookId={book.id} chrome={chrome} saveNow={saveNow} onExit={exit} />
+      ) : null}
+
       {/*
         增强面板：浮在内容区右上角，不参与阅读器的布局与滚动。
         点画面 / 再点按钮都会收起（见 handleContentClick）。
       */}
       {enhanceOpen && open.kind === 'comic' ? (
         <div className="absolute right-4 top-16 z-40 w-[320px] max-w-[calc(100%-2rem)] space-y-2">
-          <div className="rounded-xl3 border border-white/70 bg-white/90 p-4 shadow-popover backdrop-blur-xl">
+          <div className="rounded-xl3 border border-white/70 bg-white p-4 shadow-popover">
             <PageTurnAnimationControl compact horizontal={open.format !== 'pdf'} />
           </div>
           {open.format !== 'pdf' && enhanceActive ? (
@@ -1701,6 +1903,22 @@ function ReaderShell({
         hint={continuous.edgeHint}
         onContinue={(direction) => continuous.continueWholeQueue(direction)}
       />
+
+      {pageNoteOpen && open.kind === 'comic' ? (
+        <PageNoteDialog
+          bookId={book.id}
+          pageIndex={pageIndex}
+          pageLabel={String(pageIndex + 1)}
+          existing={pageNotes.find((item) => item.pageIndex === pageIndex)}
+          onClose={() => setPageNoteOpen(false)}
+          onSaved={(saved) =>
+            setPageNotes((previous) => [
+              ...previous.filter((item) => item.id !== saved.id),
+              saved
+            ])
+          }
+        />
+      ) : null}
     </div>
   )
 }
@@ -1708,6 +1926,9 @@ function ReaderShell({
 export function ReaderView(): JSX.Element {
   const session = useAppStore((state) => state.session)
   const closeBook = useAppStore((state) => state.closeBook)
+
+  // 统计只在「阅读器打开 + 窗口可见」时累计，关闭/隐藏自动补报
+  useReadingSession(session?.book.id)
 
   if (!session) {
     return <div className="h-full bg-[#0e0e12]" />

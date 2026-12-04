@@ -1,0 +1,24 @@
+{
+  "id": "catalog-komga",
+  "name": { "zh-Hans": "Komga 目录", "en": "Komga Catalog" },
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "type": "catalog",
+  "description": {
+    "zh-Hans": "连接你自建的 Komga 服务器。插件只声明协议与认证方式，不附带任何书库地址。"
+  },
+  "author": "lumenprism",
+  "main": "index.cjs",
+  "permissions": [],
+  "contributes": {
+    "catalogs": [
+      {
+        "kind": "komga",
+        "title": { "zh-Hans": "Komga", "en": "Komga" },
+        "urlHint": "https://komga.example.com",
+        "auth": "api-key",
+        "supportsSearch": true
+      }
+    ]
+  }
+}

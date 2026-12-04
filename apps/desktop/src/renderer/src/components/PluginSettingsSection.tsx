@@ -650,10 +650,19 @@ export function PluginSettingsSection(): JSX.Element {
     () => (items ?? []).filter((item) => item.type === 'novel'),
     [items]
   )
+  const catalogItems = useMemo(
+    () => (items ?? []).filter((item) => item.type === 'catalog'),
+    [items]
+  )
 
-  /** 一组插件（漫画 / 小说）。空组保留标题 + 一行说明 —— 那是产品要求的「两栏」。 */
+  /** 一组插件（漫画 / 小说 / 订阅源）。空组保留标题 + 一行说明。 */
   const renderGroup = (type: PluginType, groupItems: PluginListItem[]): JSX.Element => {
-    const emptyText = type === 'comic' ? t('plugins.empty.comic') : t('plugins.empty.novel')
+    const typeText: Record<PluginType, { section: string; empty: string }> = {
+      comic: { section: t('plugins.section.comic'), empty: t('plugins.empty.comic') },
+      novel: { section: t('plugins.section.novel'), empty: t('plugins.empty.novel') },
+      catalog: { section: t('plugins.section.catalog'), empty: t('plugins.empty.catalog') }
+    }
+    const emptyText = typeText[type].empty
     return (
       <section
         data-testid="plugin-group"
@@ -662,7 +671,7 @@ export function PluginSettingsSection(): JSX.Element {
       >
         <div className="flex items-baseline justify-between px-1">
           <h2 className="text-[11px] font-semibold uppercase tracking-[0.12em] text-ink-300">
-            {type === 'comic' ? t('plugins.section.comic') : t('plugins.section.novel')}
+            {typeText[type].section}
           </h2>
           <span className="text-[11px] text-ink-300">{t('plugins.count', { count: groupItems.length })}</span>
         </div>
@@ -880,6 +889,7 @@ export function PluginSettingsSection(): JSX.Element {
         <div className="grid gap-4 md:grid-cols-2">
           {renderGroup('comic', comicItems)}
           {renderGroup('novel', novelItems)}
+          {renderGroup('catalog', catalogItems)}
         </div>
       )}
     </div>

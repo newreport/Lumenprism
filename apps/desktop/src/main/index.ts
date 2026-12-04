@@ -7,6 +7,7 @@
 
 import { app, BrowserWindow, Menu, nativeImage, net, protocol, screen, shell } from 'electron'
 import * as fs from 'node:fs'
+import { Readable } from 'node:stream'
 
 /*
  * 应用名必须在任何 `app.getPath('userData')` 之前定死。
@@ -32,17 +33,26 @@ import { IPC } from '../shared/ipc'
 import { detectLocaleFrom, t } from '../shared/i18n'
 import { createLocalProvider } from './providers/localProvider'
 import { LibraryStore, sourceIdFor } from './store/libraryStore'
+import { SyncService } from './sync/syncService'
 import { SettingsStore } from './store/settingsStore'
 import { resolveCacheRoot } from './store/cacheRoot'
 import { CredentialStore, type RemoteCredential } from './store/credentialStore'
 import { createRemoteProvider } from './providers/remoteFactory'
+import { listWindowsShares, probeTcp } from './providers/remote/smbShares'
 import { pointerTargetFor, resolveDataRoot, writeRootPointer } from './store/dataRoot'
 import { Scanner, staleSources } from './library/scanner'
 import { ReaderService } from './library/readerService'
+import { PdfToolService } from './library/pdfTools'
+import { CatalogStore } from './opds/catalogStore'
+import { CatalogClient } from './opds/catalogClient'
+import { DownloadManager } from './opds/downloadManager'
+import { RemoteBookService } from './opds/remoteBookService'
 import { NovelService } from './library/novelService'
+import { GlobalSearchService } from './library/globalSearch'
 import { CoverService } from './covers/coverService'
 import { createImageTranscoder } from './covers/imageTranscoder'
 import { RemotePageCache } from './covers/remotePageCache'
+import { applyPendingRestoreFiles } from './backup/backupService'
 import { FileOpsService } from './library/fileOps'
 import { registerIpcHandlers } from './ipc'
 import { BookImporter } from './library/importer'
@@ -51,15 +61,34 @@ import { PluginManager } from './plugins/manager'
 import { createPluginApi } from './plugins/apiBridge'
 import { PLUGIN_SCHEME, registerPluginProtocol } from './plugins/protocol'
 import { registerPluginIpc } from './plugins/ipc'
+import { AiService } from './ai/aiService'
+import { DictionaryService } from './dictionary/dictionaryService'
+import { AppLockService } from './security/appLockService'
+import { AudioTrackService } from './audio/audioTrackService'
+import { TtsService } from './tts/ttsService'
+import { OpdsServer } from './opds/opdsServer'
+import { NotesExportService } from './notes/notesExportService'
+import { TranslationStore } from './library/translationStore'
+import { FontService } from './fonts/fontService'
+import { ComicOcrService } from './comic/comicOcrService'
+import { ComicSizeService } from './comic/comicSizeService'
+import { LPAUDIO_SCHEME, LPCOMIC_SCHEME } from '../shared/ipc'
 
 /** 无边框窗口最大化状态。shared/ipc.ts 是只读契约，这里用带前缀的私有通道。 */
 const WINDOW_MAXIMIZED_CHANNEL = 'lp:window-maximized'
 /** 与 preload 约定的私有通道：全屏状态变化（F11 / 系统手势 / 渲染层按 F 都会触发） */
 const WINDOW_FULLSCREEN_CHANNEL = 'lp:window-fullscreen'
 const COVER_SCHEME = 'lpcover'
+const LPFONT_SCHEME = 'lpfont'
 const COVER_EXTENSIONS = ['jpg', 'jpeg', 'png', 'webp', 'gif', 'avif', 'bmp', 'jxl'] as const
 
 const isDev = !app.isPackaged
+
+/**
+ * 模块求值时刻。`[startup]` 日志用它量「双击 exe → 窗口首帧」的真实耗时，
+ * 用户报「启动慢」时看运行日志就能定位是哪一段慢（装配 / 首帧 / 插件）。
+ */
+const BOOT_AT = Date.now()
 
 let mainWindow: BrowserWindow | null = null
 
@@ -105,6 +134,43 @@ protocol.registerSchemesAsPrivileged([
       secure: true,
       supportFetchAPI: true,
       stream: true,
+      bypassCSP: false,
+    },
+  },
+  {
+    // B14 自定义字体：只读字体文件通道，渲染层只拿到 id。
+    scheme: LPFONT_SCHEME,
+    privileges: {
+      standard: true,
+      secure: true,
+      supportFetchAPI: true,
+      stream: true,
+      bypassCSP: false,
+    },
+  },
+  {
+    // B12 音频协议：track（用户挂载的本地音轨）/ epub（Media Overlays 包内音频）。
+    // <audio> 需要 stream + Range，否则长音频拖动进度条会失效。
+    scheme: LPAUDIO_SCHEME,
+    privileges: {
+      standard: true,
+      secure: true,
+      supportFetchAPI: true,
+      stream: true,
+      bypassCSP: false,
+    },
+  },
+  {
+    // B18 漫画页协议：渲染层只拿 bookId + 页号，字节留在主进程。
+    // stream 让 <img> / fetch 都能直接消费 Response；标准方案才能被 URL 正常解析。
+    scheme: LPCOMIC_SCHEME,
+    privileges: {
+      standard: true,
+      secure: true,
+      supportFetchAPI: true,
+      stream: true,
+      // 渲染层要从协议 URL fetch 字节给增强 / OCR；没有 CORS 会直接 Failed to fetch。
+      corsEnabled: true,
       bypassCSP: false,
     },
   },
@@ -246,6 +312,252 @@ async function displayCoverFile(
  *
  * `?w=<px>&kb=<KB>` 走上面的显示档；不带参数则维持旧行为（原封面直出）。
  */
+function parseByteRange(
+  header: string | null,
+  size: number
+): { start: number; end: number } | null {
+  if (header === null) return null
+  const match = /^bytes=(\d*)-(\d*)$/.exec(header.trim())
+  if (match === null) return null
+  const rawStart = match[1] === '' ? null : Number(match[1])
+  const rawEnd = match[2] === '' ? null : Number(match[2])
+  if (rawStart !== null && rawStart >= size) return null
+  const start = rawStart ?? Math.max(0, size - (rawEnd ?? 0))
+  const end = rawStart === null ? size - 1 : Math.min(rawEnd ?? size - 1, size - 1)
+  if (start > end) return null
+  return { start, end }
+}
+
+/**
+ * B12 音频协议。
+ *  - lpaudio://track/<bookId>/<trackId>：用户挂到书上的本地音频，按 Range 流式读；
+ *  - lpaudio://epub/<bookId>/<resource>：EPUB 包内 Media Overlays 音频，从已打开的书里取字节。
+ * 渲染层只拿得到 id，拿不到磁盘绝对路径。
+ */
+function registerAudioProtocol(audioTracks: AudioTrackService, novel: NovelService): void {
+  protocol.handle(LPAUDIO_SCHEME, async (request) => {
+    try {
+      const url = new URL(request.url)
+      const parts = url.pathname.replace(/^\/+/, '').split('/')
+      const bookId = decodeURIComponent(parts.shift() ?? '')
+      const resource = decodeURIComponent(parts.join('/'))
+      if (bookId.length === 0 || resource.length === 0) {
+        return new Response('Bad Request', { status: 400 })
+      }
+      if (url.hostname === 'track') {
+        const resolved = audioTracks.resolve(bookId, resource)
+        if (resolved === null) return new Response('Not Found', { status: 404 })
+        const range = parseByteRange(request.headers.get('range'), resolved.size)
+        const start = range?.start ?? 0
+        const end = range?.end ?? resolved.size - 1
+        const headers = new Headers({
+          'Content-Type': resolved.mediaType,
+          'Content-Length': String(end - start + 1),
+          'Accept-Ranges': 'bytes',
+          'Cache-Control': 'no-store',
+        })
+        if (range !== null) headers.set('Content-Range', `bytes ${start}-${end}/${resolved.size}`)
+        if (request.method === 'HEAD') {
+          return new Response(null, { status: range === null ? 200 : 206, headers })
+        }
+        const stream = fs.createReadStream(resolved.path, { start, end })
+        return new Response(Readable.toWeb(stream) as ReadableStream, {
+          status: range === null ? 200 : 206,
+          headers,
+        })
+      }
+      if (url.hostname === 'epub') {
+        const payload = await novel.resource(bookId, resource)
+        if (payload === null) return new Response('Not Found', { status: 404 })
+        const bytes = payload.data
+        const range = parseByteRange(request.headers.get('range'), bytes.byteLength)
+        const start = range?.start ?? 0
+        const end = range?.end ?? bytes.byteLength - 1
+        const headers = new Headers({
+          'Content-Type': payload.mediaType,
+          'Content-Length': String(end - start + 1),
+          'Accept-Ranges': 'bytes',
+          'Cache-Control': 'no-store',
+        })
+        if (range !== null) headers.set('Content-Range', `bytes ${start}-${end}/${bytes.byteLength}`)
+        return new Response(bytes.subarray(start, end + 1), {
+          status: range === null ? 200 : 206,
+          headers,
+        })
+      }
+      return new Response('Not Found', { status: 404 })
+    } catch (error) {
+      console.warn('[audio] 协议读取失败：', error)
+      return new Response('Internal Error', { status: 500 })
+    }
+  })
+}
+
+function registerFontProtocol(fonts: FontService): void {
+  protocol.handle(LPFONT_SCHEME, (request) => {
+    try {
+      const url = new URL(request.url)
+      if (url.hostname !== 'font') return new Response('Not Found', { status: 404 })
+      const id = decodeURIComponent(url.pathname.replace(/^\/+/, ''))
+      if (!/^[A-Za-z0-9-]{1,64}$/.test(id)) return new Response('Bad Request', { status: 400 })
+      const resolved = fonts.resolve(id)
+      if (resolved === null) return new Response('Not Found', { status: 404 })
+      return new Response(fs.readFileSync(resolved.path), {
+        headers: {
+          'content-type': resolved.mediaType,
+          'cache-control': 'no-cache'
+        }
+      })
+    } catch {
+      return new Response('Not Found', { status: 404 })
+    }
+  })
+}
+
+/**
+ * 漫画页的 Content-Type 只按字节头判断。
+ *
+ * 压缩包条目经常没有扩展名，扫描阶段猜出来的 mediaType 也可能与真实内容不一致；
+ * `<img>` 只认响应头，所以这里不能把文件名当权威。字节头认不出来时才回落到
+ * 源给的类型，避免把未知图片硬标成 image/jpeg。
+ */
+function sniffImageMediaType(bytes: Uint8Array, fallback: string): string {
+  const ascii = (offset: number, length: number): string => {
+    let text = ''
+    for (let i = offset; i < offset + length && i < bytes.length; i += 1) {
+      text += String.fromCharCode(bytes[i]!)
+    }
+    return text
+  }
+
+  if (bytes.length >= 6) {
+    const head = ascii(0, 6)
+    if (head === 'GIF87a' || head === 'GIF89a') return 'image/gif'
+  }
+  if (bytes.length >= 12 && ascii(0, 4) === 'RIFF' && ascii(8, 4) === 'WEBP') {
+    return 'image/webp'
+  }
+  if (
+    bytes.length >= 8 &&
+    bytes[0] === 0x89 &&
+    bytes[1] === 0x50 &&
+    bytes[2] === 0x4e &&
+    bytes[3] === 0x47
+  ) {
+    return 'image/png'
+  }
+  if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
+    return 'image/jpeg'
+  }
+  if (bytes.length >= 2 && bytes[0] === 0x42 && bytes[1] === 0x4d) return 'image/bmp'
+  if (bytes.length >= 12 && ascii(4, 4) === 'ftyp') {
+    const brand = ascii(8, 4)
+    if (brand === 'avif' || brand === 'avis') return 'image/avif'
+  }
+  // JXL 有两种头：裸码流 FF 0A，或 ISO BMFF 容器 00 00 00 0C 'JXL '。
+  if (bytes.length >= 2 && bytes[0] === 0xff && bytes[1] === 0x0a) return 'image/jxl'
+  if (bytes.length >= 12 && ascii(4, 8) === 'JXL      ') return 'image/jxl'
+  if (
+    bytes.length >= 4 &&
+    ((bytes[0] === 0x49 && bytes[1] === 0x49 && bytes[2] === 0x2a && bytes[3] === 0x00) ||
+      (bytes[0] === 0x4d && bytes[1] === 0x4d && bytes[2] === 0x00 && bytes[3] === 0x2a))
+  ) {
+    return 'image/tiff'
+  }
+
+  const lowered = fallback.toLowerCase()
+  return lowered.startsWith('image/') ? lowered : 'application/octet-stream'
+}
+
+/**
+ * B18：lpcomic://page/{bookId}/{index}?v={体积}-{mtime}-{页数}
+ *
+ * 只接受书库 / 临时书里已经登记的 bookId，不接受任何路径；真正的取图动作
+ * 与 `pages:get` 共用 `ReaderService.getPage`，因此 ZIP / 文件夹 / DjVu /
+ * OPDS 远程缓存都自动走同一套页源，不必在协议层重新实现。
+ *
+ * `v` 是书文件身份，只做缓存世代：响应带同内容的 ETag，`Cache-Control`
+ * 用 no-cache 强制每次校验；文件替换后 ETag 变化，旧页不会因为固定
+ * max-age 继续被浏览器复用。
+ */
+function registerComicProtocol(reader: ReaderService): void {
+  protocol.handle(LPCOMIC_SCHEME, async (request) => {
+    if (request.method !== 'GET' && request.method !== 'HEAD') {
+      return new Response('Method Not Allowed', { status: 405 })
+    }
+    try {
+      const url = new URL(request.url)
+      if (url.hostname !== 'page') return new Response('Not Found', { status: 404 })
+
+      const match = /^\/([^/]+)\/(\d+)\/?$/.exec(url.pathname)
+      if (match === null) return new Response('Bad Request', { status: 400 })
+
+      let bookId: string
+      try {
+        bookId = decodeURIComponent(match[1]!)
+      } catch {
+        return new Response('Bad Request', { status: 400 })
+      }
+      // bookId 只作为查表键使用，但先挡掉路径分隔符与 NUL，避免把畸形 id 传进服务层。
+      if (bookId.length === 0 || bookId.length > 256 || /[/\\\0]/.test(bookId)) {
+        return new Response('Bad Request', { status: 400 })
+      }
+
+      const index = Number(match[2])
+      if (!Number.isSafeInteger(index) || index < 0) {
+        return new Response('Bad Request', { status: 400 })
+      }
+      if (!reader.hasBook(bookId)) return new Response('Not Found', { status: 404 })
+
+      /*
+       * 地址里的 `v` 是书文件身份（体积 + mtime + 页数）。它不参与查页，
+       * 只用来判断这次请求是不是当前世代：
+       *  - 对得上 → 允许缓存，但必须每次带 ETag 回来校验（no-cache，不是 max-age）；
+       *  - 对不上（文件已被替换、页面还挂着旧地址）→ 不缓存，直接回新字节。
+       *
+       * 不能再用 `max-age=60`：文件替换后一分钟内浏览器会直接吐旧页，
+       * 而旧页地址里没有修订号，用户没有任何办法让它立刻失效。
+       */
+      const requestedRevision = url.searchParams.get('v')
+      const currentRevision = reader.revisionOf(bookId)
+      const sameRevision = requestedRevision !== null && requestedRevision === currentRevision
+      const cacheControl = sameRevision ? 'private, no-cache' : 'no-store'
+      const etag = `"${currentRevision ?? 'unknown'}-${index}"`
+
+      if (sameRevision && request.headers.get('if-none-match') === etag) {
+        return new Response(null, {
+          status: 304,
+          headers: {
+            ETag: etag,
+            'Cache-Control': cacheControl,
+            'Access-Control-Allow-Origin': '*',
+          },
+        })
+      }
+
+      const payload = await reader.getPage(bookId, index)
+      const headers = new Headers({
+        'Content-Type': sniffImageMediaType(payload.data, payload.mediaType),
+        'Content-Length': String(payload.data.byteLength),
+        'Cache-Control': cacheControl,
+        ETag: etag,
+        'X-Content-Type-Options': 'nosniff',
+        // 渲染层可能从 vite dev server / file:// 发起 fetch；只读图片，放开来源即可。
+        'Access-Control-Allow-Origin': '*',
+      })
+      if (request.method === 'HEAD') return new Response(null, { status: 200, headers })
+      return new Response(payload.data, { status: 200, headers })
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error)
+      if (message.includes('超出范围') || message.includes('页码无效')) {
+        return new Response('Not Found', { status: 404 })
+      }
+      console.warn('[comic] 协议读取失败：', error)
+      return new Response('Internal Error', { status: 500 })
+    }
+  })
+}
+
 function registerCoverProtocol(coversDir: string, remoteDir: string): void {
   protocol.handle(COVER_SCHEME, async (request) => {
     try {
@@ -295,9 +607,16 @@ function registerCoverProtocol(coversDir: string, remoteDir: string): void {
  * 与其让 vm 去啃 `app.asar/...` 这种路径，不如把整个插件目录摊在 resources 下。
  */
 function builtinPluginsDir(): string {
-  return app.isPackaged
-    ? path.join(process.resourcesPath, 'plugins')
-    : path.join(app.getAppPath(), 'resources', 'plugins')
+  if (app.isPackaged) return path.join(process.resourcesPath, 'plugins')
+  // 开发态有三种启动方式：`electron .`（cwd=apps/desktop）、仓库根目录直接跑
+  // out/main/index.js（QA harness）、以及工作区脚本。按存在性挑，避免某一种启动
+  // 方式静默看不到内置插件。
+  const candidates = [
+    path.join(app.getAppPath(), 'resources', 'plugins'),
+    path.join(app.getAppPath(), 'apps', 'desktop', 'resources', 'plugins'),
+    path.join(__dirname, '..', '..', 'resources', 'plugins')
+  ]
+  return candidates.find((candidate) => fs.existsSync(candidate)) ?? candidates[0]!
 }
 
 /**
@@ -428,6 +747,7 @@ function createMainWindow(): BrowserWindow {
   window.on('ready-to-show', () => {
     if (state.maximized === true) window.maximize()
     window.show()
+    console.info(`[startup] 窗口首帧就绪：${Date.now() - BOOT_AT}ms`)
   })
 
   window.on('closed', () => {
@@ -473,6 +793,119 @@ function createMainWindow(): BrowserWindow {
   }
 
   return window
+}
+
+// ── 旧封面迁移（一次性）─────────────────────────────────────────────────
+
+/**
+ * 旧版把封面放在 `<数据目录>/covers`，缓存根拆出来后要挪进 `cache/covers`，
+ * 否则已有的几千张封面会集体失联（快照里存的相对路径没变，但基准目录变了）。
+ *
+ * 这里**不能**用 `fsp.cp(..., { force: true })`：cp 不删源，判断条件永远成立，
+ * 于是每次启动都要把全部封面重写一遍。实测 3677 张要 10s 以上——整条启动链路
+ * 10.2s，去掉这一步只剩 0.57s；封面越多越慢。用户等不及再点一次，第二个实例
+ * 拿不到单实例锁就静默退出，表现成「点了没反应 / 起不来」。
+ *
+ * 现在的规则：
+ *   ① 目标里已存在的文件跳过（增量，绝不覆盖用户正在用的那份）；
+ *   ② 缺的文件优先 `link`——同一数据卷上硬链接只加一个目录项，几千张也是百毫秒级；
+ *      跨卷 / 无权限时回退 `copyFile`；
+ *   ③ 一次搬完落一个标记，之后启动只 stat 这一个文件，几乎零成本。
+ *
+ * 硬链接只决定「这张封面有几个目录项指向同一份数据」：CoverService 换封面走的是
+ * `写临时文件 + rename`，替换的是目录项，不会写穿到旧目录里的那份。
+ */
+const LEGACY_COVERS_MARKER = '.legacy-covers-migrated.json'
+/** 迁移并发度：目录项操作为主，太高反而被 Windows 的 IO 队列拖慢 */
+const COVER_MIGRATE_CONCURRENCY = 32
+
+interface CoverMigrateSummary {
+  linked: number
+  copied: number
+  skipped: number
+  failed: number
+  ms: number
+}
+
+/**
+ * 把旧封面目录增量搬进缓存目录。返回 null 表示「不适用 / 已经搬过」。
+ * 标记文件放在 coversDir 的**父目录**：covers 目录里的任何文件都会被
+ * `compactCache()` 当成封面去读。
+ */
+async function migrateLegacyCoversOnce(
+  legacyDir: string,
+  coversDir: string,
+  markerPath: string,
+): Promise<CoverMigrateSummary | null> {
+  if (path.resolve(legacyDir) === path.resolve(coversDir)) return null
+  if (fs.existsSync(markerPath)) return null
+
+  let names: string[]
+  try {
+    const dirents = await fsp.readdir(legacyDir, { withFileTypes: true })
+    names = dirents.filter((item) => item.isFile()).map((item) => item.name)
+  } catch {
+    // 没有旧目录：不是从旧版升级上来的用户
+    return null
+  }
+  if (names.length === 0) return null
+
+  const startedAt = Date.now()
+  const summary: CoverMigrateSummary = { linked: 0, copied: 0, skipped: 0, failed: 0, ms: 0 }
+  // 目标目录一次 readdir 建索引：几千次 existsSync 在 Windows 上会被杀软逐个拦，
+  // 比一次列目录慢一个量级（实测 3.6k 次 stat ≈ 0.5s，readdir ≈ 30ms）。
+  const existing = new Set<string>()
+  try {
+    for (const name of await fsp.readdir(coversDir)) existing.add(name)
+  } catch {
+    // 目录刚建出来，读不到就是空的
+  }
+  let cursor = 0
+
+  const worker = async (): Promise<void> => {
+    while (cursor < names.length) {
+      const name = names[cursor]
+      cursor += 1
+      if (name === undefined) return
+      if (existing.has(name)) {
+        summary.skipped += 1
+        continue
+      }
+      const source = path.join(legacyDir, name)
+      const target = path.join(coversDir, name)
+      try {
+        try {
+          await fsp.link(source, target)
+          summary.linked += 1
+        } catch {
+          await fsp.copyFile(source, target)
+          summary.copied += 1
+        }
+        existing.add(name)
+      } catch (error) {
+        summary.failed += 1
+        if (summary.failed === 1) console.warn(`[cache] 旧封面迁移失败：${name}`, error)
+      }
+    }
+  }
+
+  const lanes = Math.min(COVER_MIGRATE_CONCURRENCY, names.length)
+  await Promise.all(Array.from({ length: lanes }, worker))
+  summary.ms = Date.now() - startedAt
+
+  // 有失败就先不落标记：下次启动再增量补一遍（已成功的会被跳过，代价只有一次 readdir + stat）
+  if (summary.failed === 0) {
+    try {
+      await fsp.writeFile(
+        markerPath,
+        JSON.stringify({ version: 1, at: new Date().toISOString(), ...summary }),
+        'utf8',
+      )
+    } catch (error) {
+      console.warn('[cache] 旧封面迁移标记写入失败（下次启动会再补一遍）：', error)
+    }
+  }
+  return summary
 }
 
 // ── 历史封面缓存压缩（一次性）─────────────────────────────────────────────
@@ -629,9 +1062,42 @@ async function probeProvider(provider: FileSystemProvider): Promise<RemoteProbeR
   }
 }
 
+/**
+ * 共享名（目录名）留空时的「测试连接」。
+ *
+ * Windows + 默认 445 + 当前系统身份：直接枚举共享，用户能立刻看到服务器上有什么；
+ * 内置 smb2（自定义端口 / 显式账号）没有枚举共享的 RPC 能力，退化成端口可达性
+ * 探测 —— 至少把地址、端口、网络验证掉，而不是因为「没填共享名」连测试都点不了。
+ */
+async function probeSmbServer(config: RemoteMountConfig): Promise<RemoteProbeResult> {
+  const startedAt = Date.now()
+  const address = parseRemoteAddress('smb', config.uri)
+  const host = address.host
+  const port = address.port ?? 445
+  const hasExplicitCredential =
+    (config.username ?? '').length > 0 || (config.password ?? '').length > 0
+  const canEnumerate = process.platform === 'win32' && port === 445 && !hasExplicitCredential
+  if (canEnumerate) {
+    const shares = await listWindowsShares(host)
+    return {
+      ok: true,
+      entries: shares.length,
+      sample: shares.slice(0, 5),
+      elapsedMs: Date.now() - startedAt
+    }
+  }
+  await probeTcp(host, port, 8000)
+  return { ok: true, entries: 0, sample: [], elapsedMs: Date.now() - startedAt }
+}
+
 /** 挂载前自检：配置里的凭据只用于这一次连接，不落盘。 */
 async function probeRemote(config: RemoteMountConfig): Promise<RemoteProbeResult> {
   if (config.kind === 'local') throw new Error('本地目录不需要测试远程连接')
+  if (config.kind === 'smb') {
+    // 目录名留空 = 整台服务器：交给服务器级探测，别在这里要求补共享名
+    const address = parseRemoteAddress('smb', config.uri)
+    if (address.share === null || address.share.length === 0) return probeSmbServer(config)
+  }
   const provider = createRemoteProvider(config.kind, config.uri, {
     username: config.username,
     password: config.password,
@@ -770,27 +1236,53 @@ async function bootstrap(): Promise<void> {
   // 但换机器时凭据不会跟着过去 —— 这是刻意的。
   const credentialStore = new CredentialStore(userDataDir)
   credentialStoreRef = credentialStore
+  // B7：应用锁。构造时按「设置开启 + 凭据存在」决定本次启动是否锁定；
+  // 锁状态只在内存，退出应用后下次必然重新锁定。
+  const appLock = new AppLockService({ settings, credentials: credentialStore })
+  console.info(`[app-lock] enabled=${appLock.status().enabled} locked=${appLock.status().locked}`)
   const cacheRoot = resolveCacheRoot(dataRoot.dataDir, settings.get())
   console.info(`[cache] cacheDir=${cacheRoot.cacheDir} source=${cacheRoot.source}`)
   if (cacheRoot.warning !== null) console.warn(`[cache] ${cacheRoot.warning}`)
   await fsp.mkdir(cacheRoot.coversDir, { recursive: true })
   await fsp.mkdir(cacheRoot.remoteDir, { recursive: true })
 
-  // 旧版把封面放在 <数据目录>/covers，缓存根拆出来后要把它挪进 cache/covers，
-  // 否则已有的几千张封面会集体失联（快照里存的相对路径没变，但基准目录变了）。
+  // 旧版封面目录 → 缓存根：**一次性**增量迁移，不再每次启动全量重写。
+  // 这段必须留在建窗口之前（封面文件不在位时渲染层会判定「无封面」并重抽），
+  // 但硬链接让它从 10s 级降到百毫秒级；搬过之后启动只 stat 一个标记文件。
   const legacyCoversDir = path.join(dataRoot.dataDir, 'covers')
-  if (path.resolve(legacyCoversDir) !== path.resolve(cacheRoot.coversDir)) {
-    try {
-      if (fs.existsSync(legacyCoversDir) && fs.readdirSync(legacyCoversDir).length > 0) {
-        await fsp.cp(legacyCoversDir, cacheRoot.coversDir, { recursive: true, force: true })
-        console.info(`[cache] 旧封面已复制到 ${cacheRoot.coversDir}`)
-      }
-    } catch (error) {
-      console.warn('[cache] 搬迁旧封面失败（封面会重新抽取）：', error)
+  try {
+    const migrated = await migrateLegacyCoversOnce(
+      legacyCoversDir,
+      cacheRoot.coversDir,
+      path.join(cacheRoot.cacheDir, LEGACY_COVERS_MARKER),
+    )
+    if (migrated !== null) {
+      console.info(
+        `[cache] 旧封面迁移完成：链接 ${migrated.linked}，复制 ${migrated.copied}，跳过 ${migrated.skipped}，失败 ${migrated.failed}，用时 ${migrated.ms}ms`,
+      )
     }
+  } catch (error) {
+    console.warn('[cache] 搬迁旧封面失败（封面会重新抽取）：', error)
+  }
+
+  // 恢复必须在任何 SQLite 连接打开之前落地：替换 db 与封面目录都是 rename。
+  try {
+    if (applyPendingRestoreFiles(dataRoot.dataDir, cacheRoot.coversDir)) {
+      console.info('[backup] 已完成待恢复快照的替换')
+    }
+  } catch (error) {
+    console.error('[backup] 应用待恢复快照失败（继续使用当前库）：', error)
   }
 
   const store = new LibraryStore(dataRoot.dataDir, cacheRoot.cacheDir)
+  // 跨设备同步：默认关，配置好 WebDAV 后在设置页打开。它只读 store/settings，
+  // 不参与扫描与阅读链路，初始化失败也不能影响书能不能打开。
+  const syncService = new SyncService({
+    store,
+    settings,
+    credentials: credentialStore,
+    appVersion: app.getVersion()
+  })
   const providers = new Map<string, FileSystemProvider>()
   const getProvider = (source: SourceRecord): FileSystemProvider => {
     const cached = providers.get(source.id)
@@ -847,8 +1339,61 @@ async function bootstrap(): Promise<void> {
     emit: emitProgress,
     getFolderNamePattern: () => settings.get().folderNamePattern,
   })
-  const reader = new ReaderService(store, getProvider)
-  const novel = new NovelService(store, getProvider)
+  // 网络书库：目录清单 + HTTP 客户端 + 下载队列。都只依赖 store / scanner，
+  // 不参与本地源扫描链路；目录连不上时书架照常可用。
+  const catalogs = new CatalogStore(dataRoot.dataDir)
+  const catalogClient = new CatalogClient(credentialStore)
+  const downloads = new DownloadManager({
+    dataDir: dataRoot.dataDir,
+    catalogs,
+    client: catalogClient,
+    library: store,
+    scanner,
+    onProgress: (progress) => {
+      if (mainWindow === null || mainWindow.isDestroyed()) return
+      mainWindow.webContents.send(IPC.downloadsProgressEvent, progress)
+    },
+  })
+  // 远程书库在线阅读：只缓存到 <cache>/remote-books，不写 library 表。
+  const remoteBooks = new RemoteBookService({
+    dataDir: dataRoot.dataDir,
+    cacheDir: path.join(cacheRoot.remoteDir, 'remote-books'),
+    catalogs,
+    client: catalogClient,
+    onProgress: (progress) => {
+      if (mainWindow === null || mainWindow.isDestroyed()) return
+      mainWindow.webContents.send(IPC.catalogsReadProgressEvent, progress)
+    },
+    onError: (message) => {
+      console.warn('[remote-books]', message)
+    },
+  })
+  const reader = new ReaderService(store, getProvider, remoteBooks)
+  const comicSizes = new ComicSizeService(store, reader, path.join(__dirname, 'comicSizeWorker.js'))
+  const pdf = new PdfToolService(reader, store, dataRoot.dataDir, getProvider)
+  const novel = new NovelService(store, getProvider, remoteBooks, () => settings.get().readerTextRules)
+  const globalSearch = new GlobalSearchService({
+    store,
+    novel,
+    getProvider,
+    cacheDir: cacheRoot.cacheDir,
+    rulesSignature: () => JSON.stringify(settings.get().readerTextRules)
+  })
+  const ai = new AiService({
+    settings: () => {
+      const current = settings.get()
+      return {
+        enabled: current.aiEnabled,
+        provider: current.aiProvider,
+        baseUrl: current.aiBaseUrl,
+        model: current.aiModel
+      }
+    },
+    getKey: () => credentialStore.getAiApiKey()
+  })
+  const dictionary = new DictionaryService({
+    settings: () => ({ dictionaryDir: settings.get().dictionaryDir })
+  })
   const fileOps = new FileOpsService({
     store,
     getProvider,
@@ -856,11 +1401,60 @@ async function bootstrap(): Promise<void> {
       await covers.remove(bookId)
     },
   })
+  // ── B12：听书与互操作 ────────────────────────────────────────────────
+  const audioTracks = new AudioTrackService(dataRoot.dataDir)
+  const tts = new TtsService({
+    settings: () => {
+      const current = settings.get()
+      return {
+        engine: current.ttsEngine,
+        edgeVoice: current.ttsEdgeVoice,
+        openAiBaseUrl: current.ttsOpenAiBaseUrl,
+        openAiModel: current.ttsOpenAiModel,
+        openAiVoice: current.ttsOpenAiVoice,
+      }
+    },
+    getKey: () => credentialStore.getTtsOpenAiKey(),
+  })
+  const notes = new NotesExportService({
+    store,
+    settings: () => {
+      const current = settings.get()
+      return {
+        obsidianDir: current.notesObsidianDir,
+        notionEnabled: current.notesNotionEnabled,
+        notionParentId: current.notesNotionParentId,
+      }
+    },
+    notionToken: () => credentialStore.getNotionToken(),
+  })
+  const translations = new TranslationStore(dataRoot.dataDir)
+  const fonts = new FontService(dataRoot.dataDir)
+  const comicOcr = new ComicOcrService()
+  const opdsServer = new OpdsServer({
+    store,
+    covers,
+    getProvider,
+    settings: () => {
+      const current = settings.get()
+      return {
+        enabled: current.opdsServerEnabled,
+        bind: current.opdsBind,
+        port: current.opdsPort,
+        requireAuth: current.opdsRequireAuth,
+        user: current.opdsUser,
+      }
+    },
+    password: () => credentialStore.getOpdsPassword(),
+  })
   registerIpcHandlers({
     store,
     scanner,
     reader,
+    comicSizes,
+    pdf,
     novel,
+    globalSearch,
     covers,
     remotePages,
     dataRoot,
@@ -876,9 +1470,30 @@ async function bootstrap(): Promise<void> {
     probeRemote,
     probeSource,
     emitProgress,
+    sync: syncService,
+    catalogs,
+    catalogClient,
+    downloads,
+    remoteBooks,
+    credentials: credentialStore,
+    ai,
+    dictionary,
+    appLock,
+    audioTracks,
+    tts,
+    opdsServer,
+    notes,
+    translations,
+    fonts,
+    comicOcr
   }, { importer: new BookImporter(store, scanner), runtimeLog })
 
   registerCoverProtocol(cacheRoot.coversDir, cacheRoot.remoteDir)
+  registerComicProtocol(reader)
+  registerFontProtocol(fonts)
+  registerAudioProtocol(audioTracks, novel)
+  // 默认关闭；只有设置里显式开启才启动。启动失败只记状态，不影响主窗口。
+  void opdsServer.syncFromSettings()
 
   // ── 插件系统（v6）────────────────────────────────────────────────────────
   //
@@ -920,8 +1535,15 @@ async function bootstrap(): Promise<void> {
   }
 
   mainWindow = createMainWindow()
+  console.info(`[startup] 主进程装配完成：${Date.now() - BOOT_AT}ms`)
   scheduleCoverCompaction(mainWindow, store, covers, cacheRoot.coversDir)
   scheduleStaleRescan(store, scanner)
+  // 自动同步在窗口之后启动：它要联网，不能挡首帧
+  try {
+    syncService.startAuto()
+  } catch (error) {
+    console.warn('[sync] 自动同步调度启动失败（不影响本地阅读）：', error)
+  }
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) {
@@ -937,13 +1559,18 @@ async function bootstrap(): Promise<void> {
 
   app.on('before-quit', () => {
     // 同步落盘，避免退出瞬间丢最后几次翻页进度
+    downloads.flush()
+    remoteBooks.flush()
+    void comicSizes.close()
     store.close()
     settings.close()
+    syncService.dispose()
     transcoder.dispose()
     // 插件实例先释放：插件的 deactivate 可能还想写配置，必须早于进程退出
     pluginManager.disposeAll()
     void reader.closeAll()
     void novel.closeAll()
+    void opdsServer.stop()
   })
 }
 
@@ -964,11 +1591,27 @@ const hasSingleInstanceLock = app.requestSingleInstanceLock()
 if (!hasSingleInstanceLock) {
   app.quit()
 } else {
-  app.on('second-instance', () => {
-    if (mainWindow === null) return
+  const revealMainWindow = (): void => {
+    if (mainWindow === null || mainWindow.isDestroyed()) return
     if (mainWindow.isMinimized()) mainWindow.restore()
     mainWindow.show()
     mainWindow.focus()
+  }
+  app.on('second-instance', () => {
+    if (mainWindow !== null) {
+      revealMainWindow()
+      return
+    }
+    // 主实例还在 bootstrap（窗口没建）。以前这里直接 return，用户连点第二次
+    // 完全没反馈；现在等窗口出来立刻把它顶到前面。
+    const timer = setInterval(() => {
+      if (mainWindow === null) return
+      clearInterval(timer)
+      revealMainWindow()
+    }, 200)
+    timer.unref?.()
+    const giveUp = setTimeout(() => clearInterval(timer), 60_000)
+    giveUp.unref?.()
   })
 
   app

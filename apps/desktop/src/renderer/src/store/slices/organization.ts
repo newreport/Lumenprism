@@ -42,6 +42,8 @@ export interface OrganizationSlice {
   activeTag: string | null
   /** 只看收藏；与类型 / 格式 / 标签筛选正交，可叠加 */
   onlyFavorites: boolean
+  /** B9：只看已归档（与 onlyFavorites 一样是书架范围开关） */
+  showArchived: boolean
   /** 格式筛选；null = 全部格式 */
   formatFilter: BookFormat | null
   /** 打开 / 关闭右侧管理面板 */
@@ -49,11 +51,14 @@ export interface OrganizationSlice {
   /** 设置标签筛选；null = 清除 */
   setActiveTag(tagId: string | null): void
   setOnlyFavorites(enabled: boolean): void
+  setShowArchived(enabled: boolean): void
   setFormatFilter(format: BookFormat | null): void
   refreshTags(): Promise<void>
   createTag(name: string, parentId: string | null): Promise<TagNode | null>
   renameTag(tagId: string, name: string, parentId?: string | null): Promise<void>
   deleteTag(tagId: string): Promise<void>
+  /** B9：合并标签（source → target） */
+  mergeTags(sourceId: string, targetId: string): Promise<void>
   refreshCollections(): Promise<void>
   createCollection(
     name: string,
@@ -81,6 +86,7 @@ export const createOrganizationSlice: StateCreator<AppState, [], [], Organizatio
   panel: 'none',
   activeTag: null,
   onlyFavorites: false,
+  showArchived: false,
   formatFilter: null,
 
   setPanel(panel) {
@@ -93,6 +99,10 @@ export const createOrganizationSlice: StateCreator<AppState, [], [], Organizatio
 
   setOnlyFavorites(enabled) {
     set({ onlyFavorites: enabled })
+  },
+
+  setShowArchived(enabled) {
+    set({ showArchived: enabled })
   },
 
   setFormatFilter(format) {
@@ -143,6 +153,16 @@ export const createOrganizationSlice: StateCreator<AppState, [], [], Organizatio
       get().pushToast(t('tags.toast.deleted'), 'success')
     } catch (error) {
       get().pushToast(errorText(error, t('tags.toast.delete-failed')), 'error')
+    }
+  },
+
+  async mergeTags(sourceId, targetId) {
+    try {
+      const result = await window.reader.tags.merge(sourceId, targetId)
+      await Promise.all([get().refreshTags(), get().refreshBooks()])
+      get().pushToast(t('tags.toast.merged', { books: result.books }), 'success')
+    } catch (error) {
+      get().pushToast(errorText(error, t('tags.toast.merge-failed')), 'error')
     }
   },
 

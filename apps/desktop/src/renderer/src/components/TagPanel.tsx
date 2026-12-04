@@ -3,7 +3,7 @@ import { useAppStore } from '@/store/appStore'
 import { cn } from '@/lib/cn'
 import type { TagNode } from '@reader/core'
 import { compareNames } from '@reader/core'
-import { ChevronRightIcon, PlusIcon, SubtreeIcon, TrashIcon } from './icons'
+import { ChevronRightIcon, EditIcon, MergeIcon, PlusIcon, SubtreeIcon, TrashIcon } from './icons'
 import { ConfirmDialog } from './ConfirmDialog'
 import { t, useT } from '@/lib/i18n'
 
@@ -56,14 +56,23 @@ export function TagPanel({ onClose }: TagPanelProps): JSX.Element {
   const tags = useAppStore((state) => state.tags)
   const books = useAppStore((state) => state.books)
   const createTag = useAppStore((state) => state.createTag)
+  const renameTag = useAppStore((state) => state.renameTag)
+  const mergeTags = useAppStore((state) => state.mergeTags)
   const deleteTag = useAppStore((state) => state.deleteTag)
   const setShelfView = useAppStore((state) => state.setShelfView)
+  const setActiveTag = useAppStore((state) => state.setActiveTag)
 
   const [draft, setDraft] = useState('')
   /** 正在给哪个标签加子级；null = 建顶级 */
   const [parentOf, setParentOf] = useState<string | null>(null)
   /** 待删除标签：用应用内弹窗确认，不再走 window.confirm */
   const [pendingDelete, setPendingDelete] = useState<TagNode | null>(null)
+  /** B9：正在改名的标签与草稿 */
+  const [editingId, setEditingId] = useState<string | null>(null)
+  const [editingName, setEditingName] = useState('')
+  /** B9：待合并的源标签 */
+  const [mergeSource, setMergeSource] = useState<TagNode | null>(null)
+  const [mergeTarget, setMergeTarget] = useState('')
 
   const tree = useMemo(() => buildTree(tags), [tags])
 
@@ -124,6 +133,27 @@ export function TagPanel({ onClose }: TagPanelProps): JSX.Element {
     if (tag !== null) void deleteTag(tag.id)
   }, [deleteTag, pendingDelete])
 
+  /** 行内改名：Enter 提交，Esc 取消；名字没变直接退出。 */
+  const commitRename = useCallback(
+    async (tag: TagNode) => {
+      const name = editingName.trim()
+      setEditingId(null)
+      setEditingName('')
+      if (name.length === 0 || name === tag.name) return
+      await renameTag(tag.id, name)
+    },
+    [editingName, renameTag]
+  )
+
+  const confirmMerge = useCallback(async () => {
+    if (mergeSource === null || mergeTarget === '') return
+    const source = mergeSource
+    const target = mergeTarget
+    setMergeSource(null)
+    setMergeTarget('')
+    await mergeTags(source.id, target)
+  }, [mergeSource, mergeTags, mergeTarget])
+
   const deleteMessage = useMemo(() => {
     if (pendingDelete === null) return ''
     const count = counts.get(pendingDelete.id) ?? 0
@@ -139,10 +169,71 @@ export function TagPanel({ onClose }: TagPanelProps): JSX.Element {
         className="group flex items-center gap-1.5 rounded-lg px-2 py-1.5 transition-colors hover:bg-ink-900/[0.035]"
         style={{ paddingLeft: `${8 + node.depth * 14}px` }}
       >
-        <span className="min-w-0 flex-1 truncate text-[13px] text-ink-700" title={node.tag.name}>
-          {node.tag.name}
+        {editingId === node.tag.id ? (
+          <input
+            autoFocus
+            value={editingName}
+            onChange={(event) => setEditingName(event.target.value)}
+            onBlur={() => void commitRename(node.tag)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') {
+                event.preventDefault()
+                void commitRename(node.tag)
+              } else if (event.key === 'Escape') {
+                event.preventDefault()
+                setEditingId(null)
+                setEditingName('')
+              }
+            }}
+            aria-label={t('tags.rename')}
+            className="h-7 min-w-0 flex-1 rounded-md border border-accent/40 bg-surface px-1.5 text-[12px] text-ink-700 outline-none"
+          />
+        ) : (
+          /*
+           * 标签名本身可点：点一下直接回书架，只显示挂了这个标签的书。
+           * 以前只能先点底部「浏览全部标签」，再在书架里找同名分组 —— 多两步，
+           * 而且分组按顶级祖先合并，子标签根本点不出来。
+           */
+          <button
+            type="button"
+            onClick={() => {
+              setShelfView('flat')
+              setActiveTag(node.tag.id)
+              onClose()
+            }}
+            title={t('tags.filter-hint', { name: node.tag.name })}
+            className="min-w-0 flex-1 truncate text-left text-[13px] text-ink-700 hover:text-accent-deep"
+          >
+            {node.tag.name}
+          </button>
+        )}
+        <span className="rounded-full bg-ink-900/[0.04] px-1.5 py-[1px] text-[10px] tabular-nums text-ink-400">
+          {counts.get(node.tag.id) ?? 0}
         </span>
-        <span className="text-[10.5px] tabular-nums text-ink-400">{counts.get(node.tag.id) ?? 0}</span>
+        <button
+          type="button"
+          onClick={() => {
+            setEditingId(node.tag.id)
+            setEditingName(node.tag.name)
+          }}
+          title={t('tags.rename')}
+          aria-label={t('tags.rename-name', { name: node.tag.name })}
+          className="flex h-5 w-5 items-center justify-center rounded text-ink-300 opacity-50 transition-opacity hover:bg-ink-900/[0.06] hover:text-ink-700 focus-visible:opacity-100 group-hover:opacity-100"
+        >
+          <EditIcon size={12} />
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setMergeSource(node.tag)
+            setMergeTarget('')
+          }}
+          title={t('tags.merge')}
+          aria-label={t('tags.merge-name', { name: node.tag.name })}
+          className="flex h-5 w-5 items-center justify-center rounded text-ink-300 opacity-50 transition-opacity hover:bg-ink-900/[0.06] hover:text-ink-700 focus-visible:opacity-100 group-hover:opacity-100"
+        >
+          <MergeIcon size={12} />
+        </button>
         <button
           type="button"
           onClick={() => {
@@ -151,7 +242,7 @@ export function TagPanel({ onClose }: TagPanelProps): JSX.Element {
           }}
           title={t('tags.add-child')}
           aria-label={t('tags.add-child-aria', { name: node.tag.name })}
-          className="flex h-5 w-5 items-center justify-center rounded text-ink-300 opacity-0 transition-opacity hover:bg-ink-900/[0.06] hover:text-ink-700 focus-visible:opacity-100 group-hover:opacity-100"
+          className="flex h-5 w-5 items-center justify-center rounded text-ink-300 opacity-50 transition-opacity hover:bg-ink-900/[0.06] hover:text-ink-700 focus-visible:opacity-100 group-hover:opacity-100"
         >
           <SubtreeIcon size={12} />
         </button>
@@ -160,7 +251,7 @@ export function TagPanel({ onClose }: TagPanelProps): JSX.Element {
           onClick={() => handleDelete(node.tag)}
           title={t('tags.delete')}
           aria-label={t('tags.delete-name', { name: node.tag.name })}
-          className="flex h-5 w-5 items-center justify-center rounded text-ink-300 opacity-0 transition-opacity hover:bg-ink-900/[0.06] hover:text-rose focus-visible:opacity-100 group-hover:opacity-100"
+          className="flex h-5 w-5 items-center justify-center rounded text-ink-300 opacity-50 transition-opacity hover:bg-ink-900/[0.06] hover:text-rose focus-visible:opacity-100 group-hover:opacity-100"
         >
           <TrashIcon size={12} />
         </button>
@@ -217,6 +308,52 @@ export function TagPanel({ onClose }: TagPanelProps): JSX.Element {
             {t('tags.adding-child', { find: tags.find((tag) => tag.id === parentOf)?.name ?? '' })}</button>
         ) : null}
       </div>
+
+      {mergeSource !== null ? (
+        <div
+          data-testid="tag-merge-bar"
+          className="mx-3 mt-2 rounded-lg border border-accent/20 bg-accent-soft/60 p-2"
+        >
+          <p className="text-[11px] text-ink-500">
+            {t('tags.merge-hint', { name: mergeSource.name })}
+          </p>
+          <div className="mt-1.5 flex items-center gap-1.5">
+            <select
+              value={mergeTarget}
+              onChange={(event) => setMergeTarget(event.target.value)}
+              aria-label={t('tags.merge-target')}
+              className="h-7 min-w-0 flex-1 rounded-md border border-ink-900/10 bg-surface px-1.5 text-[11.5px] outline-none"
+            >
+              <option value="">{t('tags.merge-choose')}</option>
+              {tags
+                .filter((tag) => tag.id !== mergeSource.id)
+                .map((tag) => (
+                  <option key={tag.id} value={tag.id}>
+                    {tag.name}
+                  </option>
+                ))}
+            </select>
+            <button
+              type="button"
+              disabled={mergeTarget === ''}
+              onClick={() => void confirmMerge()}
+              className="h-7 shrink-0 rounded-md bg-accent px-2 text-[11.5px] font-medium text-white disabled:opacity-40"
+            >
+              {t('tags.merge-confirm')}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setMergeSource(null)
+                setMergeTarget('')
+              }}
+              className="h-7 shrink-0 rounded-md px-2 text-[11.5px] text-ink-400 hover:text-ink-700"
+            >
+              {t('common.cancel')}
+            </button>
+          </div>
+        </div>
+      ) : null}
 
       <div className="lp-hide-scrollbar mt-3 min-h-0 flex-1 overflow-y-auto px-2">
         {tags.length === 0 ? (

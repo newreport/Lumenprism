@@ -28,7 +28,8 @@ import {
   type ComicLayout
 } from '@reader/core'
 import { useElementWidth, readableError } from '../shared/hooks'
-import { useComicPageSource, type PageEntry } from './comicPageSource'
+import { ComicOcrDialog } from '../shared/ComicOcrDialog'
+import { useComicPageSizes, useComicPageSource, type PageEntry } from './comicPageSource'
 import { playSimulatedTurn } from '../shared/pageTurnFx'
 import type { ReaderCommonProps, ReaderHandle } from '../shared/types'
 import { useAppStore } from '@/store/appStore'
@@ -77,6 +78,8 @@ const PAGE_SIMULATE_MS = 560
 const PAGE_FADE_MS = 180
 
 export interface ComicPagerReaderProps extends ReaderCommonProps {
+  /** 书文件身份（体积 + mtime + 页数）；进 lpcomic 地址，文件替换后缓存换一代 */
+  fileRevision: string
   /** 横向翻页方向：ltr = 从左往右，rtl = 从右往左 */
   direction: Extract<ComicDirection, 'ltr' | 'rtl'>
   /** 双页阅读：一屏放两页，翻页按「跨页」步进 */
@@ -211,6 +214,9 @@ function PagerPage({
               alt={t('image.page-number', { page: page + 1 })}
               draggable={false}
               decoding="async"
+              data-testid="comic-page-image"
+              data-media-type={entry.mediaType}
+              data-animated={entry.animated ? 'true' : 'false'}
               className="lp-page-image max-h-full max-w-full select-none object-contain"
               style={{
                 // 贴中线一侧：左页贴右、右页贴左。这样即使图比半屏窄，
@@ -246,7 +252,7 @@ function PagerPage({
  */
 export const ComicPagerReader = forwardRef<ReaderHandle, ComicPagerReaderProps>(
   function ComicPagerReader(
-    { bookId, pageCount, initialPage, zoom, onPageChange, onReachEnd, onReachStart, direction, doublePage = false, firstPageSingle = false, spreadGap = 0 },
+    { bookId, fileRevision, pageCount, initialPage, zoom, onPageChange, onReachEnd, onReachStart, direction, doublePage = false, firstPageSingle = false, spreadGap = 0 },
     ref
   ) {
     const scrollRef = useRef<HTMLDivElement | null>(null)
@@ -309,7 +315,8 @@ export const ComicPagerReader = forwardRef<ReaderHandle, ComicPagerReaderProps>(
       [slotWidth, viewCount]
     )
 
-    const load = useComicPageSource(bookId)
+    const pageSizes = useComicPageSizes(bookId, fileRevision)
+    const load = useComicPageSource(bookId, pageSizes, fileRevision)
 
     const [current, setCurrent] = useState(() =>
       Math.min(
@@ -322,6 +329,8 @@ export const ComicPagerReader = forwardRef<ReaderHandle, ComicPagerReaderProps>(
 
     /** 翻页动画（设置页 / 阅读器菜单同一份 store 值） */
     const pageTurnAnimation = useAppStore((state) => state.pageTurnAnimation)
+    const comicOcrEnabled = useAppStore((state) => state.comicOcrEnabled)
+    const [ocrOpen, setOcrOpen] = useState(false)
     /** 滑动动画正在跑：期间不按滚动位置回算页号，避免页码在中间态乱跳 */
     const animatingRef = useRef(false)
     const animRafRef = useRef<number | null>(null)
@@ -990,6 +999,7 @@ export const ComicPagerReader = forwardRef<ReaderHandle, ComicPagerReaderProps>(
     }
 
     return (
+      <>
       <div
         ref={scrollRef}
         onScroll={handleScroll}
@@ -1016,6 +1026,26 @@ export const ComicPagerReader = forwardRef<ReaderHandle, ComicPagerReaderProps>(
           {slots}
         </div>
       </div>
+      {comicOcrEnabled ? (
+        <button
+          type="button"
+          data-testid="comic-ocr-open"
+          onClick={() => setOcrOpen(true)}
+          className="fixed bottom-5 right-5 z-40 h-9 rounded-full border border-white/20 bg-black/65 px-3 text-[11px] text-white/80 backdrop-blur hover:bg-black/80"
+        >
+          {t('comic-ocr.action')}
+        </button>
+      ) : null}
+      {ocrOpen ? (
+        <ComicOcrDialog
+          bookId={bookId}
+          fileRevision={fileRevision}
+          pageIndex={current}
+          pageLabel={t('comic-ocr.page', { page: current + 1 })}
+          onClose={() => setOcrOpen(false)}
+        />
+      ) : null}
+      </>
     )
   }
 )

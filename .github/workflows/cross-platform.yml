@@ -1,0 +1,71 @@
+name: Cross-platform build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: cross-platform-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-smoke:
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Build
+        run: npm run build
+
+      # App 运行时缺 better-sqlite3 会建库失败；Node 测试用的 ABI 由脚本留在 .tmp/native。
+      - name: Switch sqlite to Electron ABI
+        run: npm run sqlite:electron
+
+      - name: Pure performance budgets
+        run: npm run verify:perf
+        env:
+          LUMENPRISM_PERF_SKIP_STARTUP: '1'
+
+      - name: Install Linux display server
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y xvfb
+
+      - name: Startup smoke (Windows / macOS)
+        if: runner.os != 'Linux'
+        run: node tools/qa-startup-smoke.cjs
+
+      - name: Startup smoke (Linux)
+        if: runner.os == 'Linux'
+        run: xvfb-run -a node tools/qa-startup-smoke.cjs
+
+      # 应用锁走 Windows DPAPI；macOS / Linux runner 没有可用钥匙串时不冒充通过。
+      - name: App lock runtime (Windows)
+        if: runner.os == 'Windows'
+        run: npm run qa:app-lock
+        env:
+          LUMENPRISM_QA_ELECTRON_ARGS: --no-sandbox --disable-gpu --disable-dev-shm-usage

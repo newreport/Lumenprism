@@ -407,13 +407,8 @@ html[lang='ja'] body {
 }
 
 /* ── 离屏卡片跳过渲染 ───────────────────────────────────────────────
-   书架一次铺几百张卡（每张都有封面 <img>、进度圈、悬浮层）。切「网格/列表」
-   会整批重挂载，全部卡片都参与首帧布局就卡。content-visibility 让视口外的卡
-   直接跳过渲染，滚动到附近才绘制；intrinsic size 用封面大致高度，避免滚动条跳动。 */
-.lp-cv-auto {
-  content-visibility: auto;
-  contain-intrinsic-size: auto 260px;
-}
+   书架网格把 content-visibility 挂在卡片**外框**（宽高由 ShelfGrid 算好），
+   外框必须自己定高，否则屏外卡片会按内容塌陷、滚动条长度跟着跳。 */
 
 /* 滚动容器的动量与边界：Electron 里默认没有 iOS 的橡皮筋，统一一下手感 */
 .lp-scroll {
@@ -425,6 +420,23 @@ html[lang='ja'] body {
 .lp-reader-surface {
   user-select: none;
   -webkit-user-select: none;
+}
+
+/* 视图切换：设置页 / 阅读器懒加载完成后淡入 180ms。
+   只做 opacity + 4px 位移，走合成层，不触发布局；减弱动效时由下面的媒体查询归零。 */
+@keyframes lp-view-fade {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.lp-view-enter {
+  animation: lp-view-fade 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 /* ── 减少动效：系统里开了「减弱动态效果」时，所有过渡与动画归零。
@@ -452,4 +464,67 @@ html[lang='ja'] body {
 /* 小说选了深色时，灯光更接近「高亮笔」，不刺白（跟随小说自己的主题，不是应用外观） */
 [data-novel-theme='dark'] ::highlight(lp-tts) {
   background-color: rgba(255, 196, 0, 0.42);
+}
+
+/* ── PDF 文字层（T10）：透明可选中文字，叠在 canvas 上。
+      TextLayer 自己给每个 span 写 left/top/font-size；这里只保证透明、
+      不拦截点击（点击仍落到页面容器上），以及选区有可见底色。 ─────────── */
+.lp-pdf-text-layer {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  line-height: 1;
+  text-align: initial;
+  text-size-adjust: none;
+  forced-color-adjust: none;
+  transform-origin: 0 0;
+  pointer-events: auto;
+  z-index: 1;
+}
+
+.lp-pdf-text-layer span,
+.lp-pdf-text-layer br {
+  position: absolute;
+  color: transparent;
+  white-space: pre;
+  cursor: text;
+  transform-origin: 0% 0%;
+}
+
+.lp-pdf-text-layer ::selection {
+  background: rgba(96, 165, 250, 0.35);
+}
+
+.lp-pdf-annotation {
+  position: absolute;
+  border-radius: 2px;
+  pointer-events: auto;
+  cursor: pointer;
+  mix-blend-mode: multiply;
+}
+
+
+/* 搜索跳转：目标段落短促闪一下，随后恢复原背景 */
+[data-search-flash='true'] {
+  animation: lp-search-flash 1.4s ease-out;
+  border-radius: 6px;
+}
+
+@keyframes lp-search-flash {
+  0% {
+    background-color: rgba(232, 185, 60, 0.42);
+    box-shadow: 0 0 0 3px rgba(232, 185, 60, 0.28);
+  }
+  100% {
+    background-color: transparent;
+    box-shadow: 0 0 0 0 rgba(232, 185, 60, 0);
+  }
+}
+
+/* B12：EPUB3 Media Overlays 当前段落高亮（由 AudioHub 直接加/删 class） */
+.lp-overlay-active {
+  background-color: rgba(232, 185, 60, 0.22) !important;
+  box-shadow: inset 3px 0 0 rgba(232, 185, 60, 0.85);
+  border-radius: 6px;
+  transition: background-color 160ms ease-out;
 }

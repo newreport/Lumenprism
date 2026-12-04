@@ -13,7 +13,7 @@
  *  - 同一张图被多个 XHTML 引用时去重，避免连续两页一模一样.
  */
 
-import { extractZipEntry, readZipDirectory, type ZipEntry } from '../archive/zipDirectory'
+import { extractZipEntry, extractZipEntryHead, readZipDirectory, type ZipEntry } from '../archive/zipDirectory'
 import { mediaTypeForName } from '../internal/media'
 import { readEpubPackage } from '../novel/epubPackage'
 import { decodeText } from '../novel/encoding'
@@ -109,6 +109,14 @@ export async function createEpubPageSource(options: EpubPageSourceOptions): Prom
       const blob: PageBlob = { data, mediaType: mediaTypeForName(entry.name) }
       cache.set(index, blob)
       return blob
+    },
+    async getPageHeader(index: number, maxBytes: number): Promise<Uint8Array> {
+      if (!Number.isInteger(index) || index < 0 || index >= pageCount) {
+        throw new RangeError(`页码 ${index} 越界（共 ${pageCount} 页）`)
+      }
+      const entry = pages[index]
+      if (entry === undefined) throw new RangeError(`页码 ${index} 越界（共 ${pageCount} 页）`)
+      return extractZipEntryHead(entry, options.range, maxBytes)
     },
     async close(): Promise<void> {
       cache.clear()

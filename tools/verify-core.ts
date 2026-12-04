@@ -158,13 +158,25 @@ async function main(): Promise<void> {
   if (smbUnc.share !== 'share' || smbUnc.path !== 'books') {
     throw new Error(`SMB UNC 粘贴拆分不符：${JSON.stringify(smbUnc)}`)
   }
-  let smbMissingShare = false
-  try {
-    normalizeRemoteAddress('smb', { host: '192.168.1.10', share: '', path: '' })
-  } catch {
-    smbMissingShare = true
+  // 共享名（目录名）留空 = 整台服务器：地址只到主机，share 必须是 null
+  const smbServerRoot = normalizeRemoteAddress('smb', { host: '192.168.1.10', share: '', path: '' })
+  if (smbServerRoot.share !== null || smbServerRoot.path !== '') {
+    throw new Error(`SMB 共享名留空必须是服务器根：${JSON.stringify(smbServerRoot)}`)
   }
-  if (!smbMissingShare) throw new Error('SMB 缺共享名必须报错，不能把主机当共享')
+  const smbServerUri = buildRemoteUri('smb', smbServerRoot, false)
+  if (smbServerUri !== 'smb://192.168.1.10') {
+    throw new Error(`SMB 服务器根地址不符：${smbServerUri}`)
+  }
+  // 回读同一地址：不能把主机当共享名
+  const smbServerRoundTrip = parseRemoteAddress('smb', 'smb://192.168.1.10:4445')
+  if (
+    smbServerRoundTrip.share !== null ||
+    smbServerRoundTrip.host !== '192.168.1.10' ||
+    smbServerRoundTrip.port !== 4445 ||
+    smbServerRoundTrip.path !== ''
+  ) {
+    throw new Error(`SMB 服务器根地址回读不符：${JSON.stringify(smbServerRoundTrip)}`)
+  }
 
   // 共享名选填：路径第一段作共享名，URI 只出现一次共享名
   const smbPathOnly = normalizeRemoteAddress('smb', {

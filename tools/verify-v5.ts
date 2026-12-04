@@ -358,6 +358,19 @@ check('rename rejects separators', sepError.includes('斜杠'), sepError)
   textAsc('author', 'author', (b) => b.author ?? '\uFFFF')
   textAsc('series', 'series', (b) => b.series ?? '\uFFFF')
 
+  // B9：手动排序按 manualOrder 升序，且刻意忽略 sortDir —— 拖动后整架倒序是 bug 不是特性
+  const manualBooks = books.map((book, index) => ({
+    ...book,
+    manualOrder: index === 0 ? 2 : index === 1 ? 0 : 1
+  }))
+  const manualAsc = sortBooks(manualBooks, 'manual', 'asc', noGroup).map((b) => b.id).join('')
+  const manualDesc = sortBooks(manualBooks, 'manual', 'desc', noGroup).map((b) => b.id).join('')
+  check(
+    'sort manual: uses manualOrder and ignores sortDir',
+    manualAsc === 'bca' && manualDesc === 'bca',
+    `asc=${manualAsc} desc=${manualDesc}`
+  )
+
   // 方向必须真的相反，而不是「看起来反了但恰好一样」
   check(
     'every sort key flips between asc and desc',

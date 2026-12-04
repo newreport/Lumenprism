@@ -79,6 +79,24 @@ export function formatFormat(format: string): string {
       return t('format.zip')
     case 'cbz':
       return t('format.cbz')
+    case 'cbt':
+      return t('format.cbt')
+    case 'tar':
+      return t('format.tar')
+    case 'pptx':
+      return t('format.pptx')
+    case 'ppt':
+      return t('format.ppt')
+    case 'rtf':
+      return t('format.rtf')
+    case 'mhtml':
+      return t('format.mhtml')
+    case 'umd':
+      return t('format.umd')
+    case 'chm':
+      return t('format.chm')
+    case 'djvu':
+      return t('format.djvu')
     case 'folder':
       return t('format.folder-images')
     case 'pdf':

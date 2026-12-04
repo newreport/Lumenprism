@@ -22,7 +22,7 @@
 
 1. **只发 `dist\` 里的三个产物**（`win-unpacked\Lumenprism.exe` / `*-setup.exe` / `*-portable.exe`）。
    它们不含任何书库数据（asar 里只有 `out/**` 与 `package.json`）。
-2. **不要把整个项目目录打包发给别人**：`data\` 是 250 MB 真实书库，`bootstrap.json` 是指向它的指针，
+2. **不要把整个项目目录打包发给别人**：`data\` 是 600 MB 量级的真实书库，`bootstrap.json` 是指向它的指针，
    两者都在 `.gitignore` 里，也都会被一起压走。同理，`data\` 不进版本控制意味着它**不受任何备份保护**——
    清理项目目录（`git clean -xdf`、删仓重克隆、清理工具扫到）之前，请先单独备份 `data\`。
 
@@ -31,22 +31,26 @@
 ```bash
 npm install            # 首次
 npm run build          # electron-vite：出 out/main、out/preload、out/renderer
-npm run dist           # build + electron-builder（nsis 安装包 + portable 单文件）
-npm run dist:dir       # 只出免安装目录（不需要 NSIS，最快，适合自测）
+npm run dist           # build + electron-builder（nsis 安装包 + portable 单文件 + 免安装目录）
+npm run dist:dir       # 只出免安装目录（不需要 NSIS，最快，适合自测；不产出 portable）
 npm run dist:stock     # 兼容构建：不改写 Electron 二进制（杀软误报时用，见下文）
 ```
 
 Windows 上更省事的方式是双击仓库根的 `打包.bat`（等价于 `npm install` → `npm run build` → `npm run dist`）。
 
+> `build` / `dist` / `dist:dir` / `dist:stock` 都经 `tools/run-with-local-temp.mjs` 把 `TEMP`/`TMP` 指到
+> 项目内 `.tmp/build-temp`。原因：系统 `%TEMP%` 被杀软或索引服务占着时，esbuild 删自己的临时文件会报
+> `Access is denied`，整个 `npm run build` 直接失败（2026-12-01 实测复现）。构建残留也不再落到用户目录。
+
 ### 产物位置表
 
-| 产物 | 路径 | 体积（本机实测，v0.1.0） |
+| 产物 | 路径 | 体积（本机实测，2026-12-01） |
 | --- | --- | --- |
-| 免安装目录 | `dist\win-unpacked\Lumenprism.exe` | exe 180 MB / 整目录 272 MB |
-| NSIS 安装包 | `dist\Lumenprism-0.1.0-setup.exe` | 84 MB |
-| 便携单文件 | `dist\Lumenprism-0.1.0-portable.exe` | 77 MB |
+| 免安装目录 | `dist\win-unpacked\Lumenprism.exe` | exe 201 MB / 整目录 346 MB |
+| NSIS 安装包 | `dist\Lumenprism-0.1.0-setup.exe` | 102 MB（仅 `npm run dist` 产出） |
+| 便携单文件 | `dist\Lumenprism-0.1.0-portable.exe` | 仅 `npm run dist` 产出；每次启动要先把自己解压到 `%TEMP%`，所以比目录版慢得多 |
 | 兼容构建目录 | `dist-stock\win-unpacked\Lumenprism.exe` | 与官方 `electron.exe` 字节一致（仅 `dist:stock` 产出） |
-| 构建中间产物 | `apps/desktop/out/{main,preload,renderer}` | `out/main/index.js` 约 170 KB |
+| 构建中间产物 | `apps/desktop/out/{main,preload,renderer}` | `out/main/index.js` 807 KB；renderer 主包 2.4 MB + pdf.js worker 1.3 MB |
 
 文件名模板：`${productName}-${version}-setup.exe` / `-portable.exe`，版本号取自 `apps/desktop/package.json`。
 
@@ -54,7 +58,7 @@ Windows 上更省事的方式是双击仓库根的 `打包.bat`（等价于 `npm
 
 - `productName` / `executableName` 用 ASCII `Lumenprism` —— exe 文件名带中文会在 cmd、快捷方式、
   CI 路径里各处翻车；中文只出现在窗口标题、快捷方式名（`棱光阅读`）和安装界面里。
-- `files` 只显式收 `out/**/*` 与 `package.json`；但 electron-builder 会按 `package.json` 的
+- `files` 只显式收 `out/**/*` 与 `package.json`，并排除 `out/**/*.map` / `*.d.ts`（对运行没用）；但 electron-builder 会按 `package.json` 的
   `dependencies` **自动**再带上生产依赖。asar 里仍有 `@reader/core` 与 `fflate` 的冗余副本
   （它们已被 electron-vite 内联进 `out/main/index.js`），这是刻意保留的：整体排除
   `node_modules/**` 会让「开发版正常、打包版崩」变成隐性故障，代价远大于这点体积。
@@ -178,10 +182,16 @@ PowerShell 里对应 `$env:ELECTRON_MIRROR="https://npmmirror.com/mirrors/electr
   Lumenprism.exe
   bootstrap.json          ← 指针文件：只记 dataDir，允许用户手改
   data\                   ← 数据根
-    library.json          ← 书库快照（schema v2，4MB 量级）
-    covers\<bookId>.jpg    ← 封面缩略图（400px JPEG）
+    lumenprism.db         ← SQLite 生产库（书库 / 进度 / 标签 / 合集 / 设置）
+    settings.json         ← 设置的兼容副本
+    plugins\              ← 插件（内置插件首启播种到这里）
+    cache\                ← 缓存根（可改位置）
+      covers\<bookId>.jpg  ← 封面缩略图（400px JPEG）
+      remote\              ← 远程源首页图
     backups\              ← 迁移前的自动留档
 ```
+
+完整结构（含标记文件、SQLite 表、迁移六步）见 [STORAGE.md](STORAGE.md)。
 
 ### 换位置的三条路（按优先级从高到低）
 
@@ -201,11 +211,10 @@ PowerShell 里对应 `$env:ELECTRON_MIRROR="https://npmmirror.com/mirrors/electr
    - 「搬到程序目录」→ 把数据搬回 `<程序目录>\data`，同一条迁移流程；
    - 迁移只复制，**旧目录一个字节都不删**。
 
-兼容存量用户：老版本把指针放在 `%APPDATA%\@lumenprism\desktop\bootstrap.json`，
-它依然会被读取（优先级低于便携指针）。这种情况下启动时**不会**新建便携指针，
-否则下次启动就会跳到 `data\`、把用户的既有数据「甩掉」。
-
-解析优先级与容错细节见 `docs/STORAGE.md` 与 `apps/desktop/src/main/store/dataRoot.ts`。
+兼容存量用户：老版本把指针放在 `%APPDATA%\@lumenprism\desktop\bootstrap.json`。**应用名固定为 `Lumenprism`
+之后这个路径不再被读取**（现在读的是 `%APPDATA%\Lumenprism\bootstrap.json`）——只有旧指针的用户升级后会
+落到程序目录 `data\`，看到空书架；把旧指针里的 `dataDir` 抄进程序目录的 `bootstrap.json` 即可。
+这是已知债，见 [STORAGE.md §九](STORAGE.md)。
 
 ## 四、常见问题
 
@@ -216,25 +225,59 @@ PowerShell 里对应 `$env:ELECTRON_MIRROR="https://npmmirror.com/mirrors/electr
 | `app` is undefined / 启动即退出 | 同上，`ELECTRON_RUN_AS_NODE=1` 在环境里。`启动.bat` 已清；手工跑请用 `env -u ELECTRON_RUN_AS_NODE npx electron apps/desktop` |
 | 打包卡在下载 electron / nsis | 用上面的镜像变量重试，或先 `npm run dist:dir` 验证应用侧没问题 |
 | 书库空了 | 数据目录换了。看设置页「数据位置」的路径与指针文件内容，指针指到旧目录就会读旧的（不会删除任何文件） |
-| 程序装在 `C:\Program Files` 下，数据写不进去 | 安装目录只读时自动退回 `%APPDATA%\@lumenprism\desktop`，设置页会显示「系统目录」与一条提示（`warning`） |
+| 程序装在 `C:\Program Files` 下，数据写不进去 | 安装目录只读时自动退回 `%APPDATA%\Lumenprism`，设置页会显示「系统目录」与一条提示（`warning`） |
+| `npm run build` 在 vite 的 esbuild-transpile 阶段报 `Access is denied` | 系统 `%TEMP%` 被占用。`build` / `dist*` 脚本已经把 TEMP/TMP 指到 `.tmp/build-temp`；若你是手工跑 `electron-vite build`，先设 `$env:TMP` / `$env:TEMP` 到项目内目录 |
+| **双击 exe 很慢才出窗口** | 先看运行日志（设置 → 运行日志，或 `%APPDATA%\Lumenprism\logs\main.log`）里的 `[startup]` 两行。排查步骤见下文 §五 |
 | 中文路径 | exe 名是 ASCII，数据目录用中文路径没问题（内部一律 `path.resolve` + UTF-8 读写）；但**别把仓库放在**需要管理员权限的目录里，构建会失败 |
 | 想彻底重来 | 关掉应用，删掉 `<程序目录>\data\`（或你自定义的那个目录）即可；`bootstrap.json` 可以保留 |
 
-## 五、验收脚本
+## 五、启动慢 / 点了没反应：怎么查
+
+启动链路的顺序与规矩见 [architecture.md §2「启动链路」](architecture.md)。排查只看三个证据：
+
+1. **运行日志里的两行 `[startup]`**：`主进程装配完成` 与 `窗口首帧就绪`（都是自进程启动起的毫秒数）。
+   - 装配完成 < 500 ms、首帧 < 1 s：正常（2026-12-01 本机 3677 张旧封面的库：首次 1.2 s、之后 0.5 s）。
+   - 装配完成很大（秒级到分钟级）：某一步在建窗口前做了重 IO。曾经的最大祸首是「每次启动全量复制旧封面」
+     （10.2 s），已改为一次性迁移（见第 3 条）；若 `[cache] 旧封面迁移完成：…` 行的用时异常大，查杀软是否在逐个扫描新文件。
+   - 装配完成正常但首帧很晚：渲染层首屏问题（通常是书库加载），不是本文范围，用 CDP 看 `#root` 挂载时间。
+2. **是不是 portable 单文件**：它每次启动要先把约 200 MB 解压到 `%TEMP%`，比目录版慢得多；分发优先给 `win-unpacked` 目录或安装包。
+3. **标记文件在不在**：`<缓存根>\.legacy-covers-migrated.json` 在，就说明旧封面迁移只做一次；
+   不在且 `<数据根>\covers` 非空，就是这次启动在做迁移（首次或上次有失败）。迁移失败的文件下次启动会增量补，
+   已成功的会被跳过，代价只有一次 readdir。
+
+「点了没反应」多半是慢的副作用：用户等不及又双击一次，第二个实例拿不到单实例锁就退出；
+主实例若还在 bootstrap（窗口没建），旧版本会把这次事件直接丢掉。现在会等窗口出现后恢复并聚焦。
+若连 `[startup]` 都没有输出，说明进程根本没跑到 bootstrap —— 回到 §四 的 `ELECTRON_RUN_AS_NODE` 与低完整性两条。
+
+## 六、验收脚本
 
 ```bash
 npm run typecheck
 npm run build
 npm run verify:core && npm run verify:store && npm run verify:scan    # 逐条跑，别用复合的 verify
+npm run verify:app-lock && npm run verify:perf
+npm run qa:app-lock && npm run qa:startup
 npm run dist       # 出三个 Windows 产物
 npm run qa:exe     # 打包产物能不能真的启动（12 项）
 ```
 
-`verify:*` 一共 23 条（清单与各自覆盖范围见 [architecture.md §6](architecture.md) 与根 README）。
+`verify:*` 一共 46 条（清单与各自覆盖范围见 [architecture.md §6](architecture.md) 与根 README）。
+`verify:schema` 现在除了比对 `docs/schema.sql` 与 `sqliteStore.ts` 的 DDL 文本，还会用旧库做一次迁移演练；
+它依赖 `better-sqlite3` 的 Node ABI，打包切到 Electron ABI 后先 `npm run sqlite:node`，否则这一项会 SKIP。
 复合的 `npm run verify` 会被安全策略拦截，必须一条一条跑；`verify:i18n` 在改了任何 UI 文案时必跑。
 
 `verify-store.ts` 覆盖数据根解析（含默认 / 指针 / 回退）、schema v1→v2、六步迁移与指针切换，
 只在系统临时目录里跑，不碰真实书库。
+
+### 跨平台 CI
+
+`.github/workflows/cross-platform.yml` 在 Windows / macOS / Ubuntu 三个 runner 上依次跑：
+`npm ci` → `typecheck` → `build` → `sqlite:electron` → `verify:perf`（跳过启动项）→ `qa:startup`；
+Windows 额外跑 `qa:app-lock`（应用锁依赖 DPAPI，macOS / Linux runner 不冒充通过）。
+Linux 的 Electron 启动包在 `xvfb-run -a` 里；`tools/qa-startup-smoke.cjs` 只在看到
+`[startup] 窗口首帧就绪` 后退出 0，超时或提前退出都会打印日志尾部。
+`tools/sqlite-binaries.mjs` 的预编译下载跟随 `process.arch`，arm64 macOS runner 不会误下 x64 包。
+CI 只做构建与启动冒烟，不产出安装包；安装包仍走 `release.yml` 的 Windows 链。
 
 ### `npm run qa:exe`：为什么打包产物要单独验
 

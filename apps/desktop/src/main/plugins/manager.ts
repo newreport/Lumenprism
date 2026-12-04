@@ -15,6 +15,7 @@ import * as fs from 'node:fs'
 import * as path from 'node:path'
 import type {
   LocalizedText,
+  PluginCatalogSource,
   PluginConfigValue,
   PluginDetail,
   PluginErrorCode,
@@ -257,6 +258,39 @@ export class PluginManager {
     const runtime = this.runtimes.get(id)
     if (runtime === undefined) return null
     return this.toDetail(runtime)
+  }
+
+  /**
+   * 当前启用中的订阅源声明。
+   *
+   * 只取 `status === 'active'` 的 catalog 插件：禁用/加载失败时目录弹窗不再提供
+   * 该来源，但已有目录记录仍可浏览（兼容用户临时停用插件）。
+   * 同 kind 冲突时按插件 id 排序取第一个，并在日志里明确指出被忽略者，
+   * 不做静默覆盖。
+   */
+  catalogSources(): PluginCatalogSource[] {
+    const out: PluginCatalogSource[] = []
+    const owners = new Map<string, string>()
+    const runtimes = [...this.runtimes.values()]
+      .filter((runtime) => runtime.status === 'active' && runtime.record.manifest.type === 'catalog')
+      .sort((left, right) => (left.record.id < right.record.id ? -1 : left.record.id > right.record.id ? 1 : 0))
+    for (const runtime of runtimes) {
+      const manifest = runtime.record.manifest
+      for (const catalog of manifest.contributes?.catalogs ?? []) {
+        const existing = owners.get(catalog.kind)
+        if (existing !== undefined) {
+          this.log(manifest.id, 'warn', `订阅源 ${catalog.kind} 已被插件 ${existing} 声明，本次忽略`)
+          continue
+        }
+        owners.set(catalog.kind, manifest.id)
+        out.push({
+          ...catalog,
+          pluginId: manifest.id,
+          pluginName: manifest.name,
+        })
+      }
+    }
+    return out
   }
 
   // ── 启停 ────────────────────────────────────────────────────────────────

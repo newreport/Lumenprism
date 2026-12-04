@@ -1,10 +1,13 @@
 /**
- * 书库持久化 —— SQLite（schema v6）。
+ * 书库持久化 —— SQLite（schema v7）。
  *
  * 生产数据只写 `lumenprism.db`，不再写 `library.json` / `progress.json`。
  * 内存里仍保留一份规范化快照：书架排序、自动合集、扫描增量都直接读它，
  * SQLite 只负责事务落盘。旧 JSON 只在启动时作为一次性的迁移来源，
  * 迁移成功后立即删除（临时 QA 沙箱除外，见 shouldMirrorDebugJson）。
+ *
+ * v7 起书库带跨设备身份：每本书有 `syncKey`（源逻辑名 + 相对路径），
+ * 每条用户可编辑记录有 `userUpdatedAt`。它们只服务同步合并，不改变书架行为。
  *
  * 可靠性要点：
  *  - 书目与进度同一事务写入，掉电不会出现「书在、进度没了」的半套状态；
@@ -12,10 +15,16 @@
  *  - 封面路径落盘时写成「相对缓存根」的形式，数据目录一挪不会集体失效。
  */
 
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import * as fs from 'node:fs'
 import * as path from 'node:path'
 import type {
+  Annotation,
+  AnnotationColor,
+  AnnotationDraft,
+  AnnotationKind,
+  AnnotationPatch,
+  AnnotationRect,
   BookItem,
   BookKind,
   BookMetaPatch,
@@ -26,11 +35,28 @@ import type {
   TagNode,
   PageBookmark,
   BookmarkToggle,
+  SyncAnnotation,
+  SyncBookState,
+  SyncPayload,
+  SyncTombstone
 } from '@reader/core'
-import { natCompare, normalizeBookmarks, toggleBookmark } from '@reader/core'
+import {
+  bookSyncKey,
+  bookmarkSyncKey,
+  defaultSourceSyncKey,
+  evaluateAchievements,
+  natCompare,
+  normalizeBookmarks,
+  normalizeRating,
+  normalizeReadingStatus,
+  normalizeReview,
+  sanitizeDailyGoalMinutes,
+  toggleBookmark,
+  type ReadingAchievementId
+} from '@reader/core'
 import { AppSqlite, shouldMirrorDebugJson } from './sqliteStore'
 
-const SNAPSHOT_VERSION = 6
+const SNAPSHOT_VERSION = 9
 const PROGRESS_VERSION = 1
 const SAVE_DEBOUNCE_MS = 150
 const PROGRESS_DEBOUNCE_MS = 400
@@ -96,6 +122,43 @@ function cloneBook(book: BookItem): BookItem {
     tags: [...book.tags],
     progress: book.progress === null ? null : { ...book.progress },
   }
+}
+
+/** 矩形只接受页内归一化坐标；脏值直接丢弃，避免画出屏幕外的色块。 */
+function normalizeRects(rects: readonly AnnotationRect[]): AnnotationRect[] {
+  return rects
+    .filter(
+      (rect) =>
+        Number.isFinite(rect.pageIndex) &&
+        Number.isFinite(rect.x) &&
+        Number.isFinite(rect.y) &&
+        Number.isFinite(rect.width) &&
+        Number.isFinite(rect.height) &&
+        rect.width > 0 &&
+        rect.height > 0
+    )
+    .map((rect) => ({
+      pageIndex: Math.max(0, Math.round(rect.pageIndex)),
+      x: Math.min(1, Math.max(0, rect.x)),
+      y: Math.min(1, Math.max(0, rect.y)),
+      width: Math.min(1, Math.max(0, rect.width)),
+      height: Math.min(1, Math.max(0, rect.height))
+    }))
+}
+
+/** 本机时区的 YYYY-MM-DD。统计按用户的生活日切，不按 UTC。 */
+function dayKeyOf(timestamp: number): string {
+  const date = new Date(timestamp)
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+  return `${date.getFullYear()}-${month}-${day}`
+}
+
+/** 本机日历上加减天数（跨夏令时也不会跳天/重天）。 */
+function shiftLocalDays(timestamp: number, deltaDays: number): number {
+  const date = new Date(timestamp)
+  date.setDate(date.getDate() + deltaDays)
+  return date.getTime()
 }
 
 function groupPathOf(relPath: string): string {
@@ -375,6 +438,9 @@ export class LibraryStore {
    */
   private autoCollectionsDirty = false
 
+  /** sourceId → 跨设备逻辑名（同步键的源段）。load 与源增删改时刷新。 */
+  private sourceSyncKeys = new Map<string, string>()
+
   constructor(dataDir: string, coverBaseDir?: string) {
     this.dataDirPath = path.resolve(dataDir)
     this.coverBaseDir = path.resolve(coverBaseDir ?? this.dataDirPath)
@@ -385,6 +451,37 @@ export class LibraryStore {
     this.db = new AppSqlite(this.dataDirPath, this.coverBaseDir)
     this.mirrorDebugJson = shouldMirrorDebugJson(this.dataDirPath)
     this.recoveredFromCorrupt = this.load()
+  }
+
+  /** 重建 sourceId → 同步键映射。 */
+  private refreshSourceSyncKeys(): void {
+    this.sourceSyncKeys.clear()
+    for (const source of this.state.sources) {
+      this.sourceSyncKeys.set(
+        source.id,
+        source.syncKey?.trim() || defaultSourceSyncKey(source.kind, source.label)
+      )
+    }
+  }
+
+  /**
+   * 给内存里的书补齐 syncKey。
+   *
+   * 旧库没有这一列（读出来是 null），新扫描进内存的书也没有 —— 两条路径都在这里收口。
+   * 只改内存字段，不单独触发写盘：下一次正常落盘会一起写进去。
+   */
+  private ensureBookSyncKeys(books: readonly BookItem[] = this.state.books): void {
+    for (const book of books) {
+      if (book.syncKey !== undefined && book.syncKey.length > 0) continue
+      const sourceKey = this.sourceSyncKeys.get(book.sourceId) ?? book.sourceId
+      book.syncKey = bookSyncKey(sourceKey, book.relPath)
+    }
+  }
+
+  private nextUserUpdatedAt(previous: number | undefined): number {
+    // 同一毫秒内连续改两次也要单调递增，否则第二次改动会被同步判成「没变」
+    const now = Date.now()
+    return Math.max(now, (previous ?? 0) + 1)
   }
 
   /** 数据根目录（library.json 就在这里） */
@@ -487,6 +584,8 @@ export class LibraryStore {
         if (snapshot === null) throw new Error('SQLite 书库结构不合法')
         const fromVersion = snapshot.version
         this.state = { ...snapshot, version: SNAPSHOT_VERSION }
+        this.refreshSourceSyncKeys()
+        this.ensureBookSyncKeys()
         if (fromVersion < SNAPSHOT_VERSION) {
           console.info(`[library] schema ${fromVersion} → ${SNAPSHOT_VERSION}（SQLite）`)
           this.saveNow()
@@ -528,6 +627,8 @@ export class LibraryStore {
       }
 
       this.state = { ...snapshot, version: SNAPSHOT_VERSION }
+      this.refreshSourceSyncKeys()
+      this.ensureBookSyncKeys()
       // 一次性搬迁：写 DB 并读回校验，确认没有丢书才删除旧 JSON
       this.saveNow()
       this.saveProgressNow()
@@ -713,18 +814,25 @@ export class LibraryStore {
       if (existing !== undefined) {
         const merged: SourceRecord = { ...existing, ...source, createdAt: existing.createdAt }
         this.state.sources[existingIndex] = merged
+        this.refreshSourceSyncKeys()
+        this.ensureBookSyncKeys()
         this.scheduleSave()
         return { ...merged }
       }
     }
-    const record: SourceRecord = { ...source }
+    const record: SourceRecord = {
+      ...source,
+      syncKey: source.syncKey?.trim() || defaultSourceSyncKey(source.kind, source.label)
+    }
     this.state.sources.push(record)
+    this.refreshSourceSyncKeys()
     this.scheduleSave()
     return { ...record }
   }
 
   removeSource(sourceId: string): BookItem[] {
     this.state.sources = this.state.sources.filter((source) => source.id !== sourceId)
+    this.refreshSourceSyncKeys()
     const removed = this.state.books.filter((book) => book.sourceId === sourceId)
     const removedIds = new Set(removed.map((book) => book.id))
     this.state.books = this.state.books.filter((book) => book.sourceId !== sourceId)
@@ -760,7 +868,7 @@ export class LibraryStore {
    * 必须清掉这个源下的书目并重新扫描，否则书架上会留下「路径已经不存在」的幽灵。
    * 磁盘文件不受影响。
    */
-  updateSource(sourceId: string, patch: { uri: string; label?: string }): BookItem[] {
+  updateSource(sourceId: string, patch: { uri: string; label?: string; syncKey?: string }): BookItem[] {
     const index = this.state.sources.findIndex((source) => source.id === sourceId)
     const existing = this.state.sources[index]
     if (existing === undefined) return []
@@ -770,9 +878,14 @@ export class LibraryStore {
       ...existing,
       uri: patch.uri,
       label: patch.label ?? existing.label,
+      syncKey:
+        patch.syncKey !== undefined
+          ? patch.syncKey.trim() || undefined
+          : existing.syncKey,
       lastScanAt: undefined,
       classifierVersion: undefined,
     }
+    this.refreshSourceSyncKeys()
     this.state.books = this.state.books.filter((book) => book.sourceId !== sourceId)
     for (const id of removedIds) {
       delete this.state.overrides[id]
@@ -846,13 +959,31 @@ export class LibraryStore {
       applied.seriesIndex = seriesIndex
       next.seriesIndex = seriesIndex
     }
+    /*
+     * B9：评分 / 书评 / 阅读状态是「书自身的个人字段」，不是 book_meta 覆盖补丁。
+     * 只写进 books 表的列，不进 `applied` —— 否则扫描器会把它们当成
+     * 「用户改过的作者/标签」一起读，语义就串了。
+     */
+    if (patch.rating !== undefined) {
+      next.rating = normalizeRating(patch.rating)
+    }
+    if (patch.review !== undefined) {
+      next.review = normalizeReview(patch.review)
+    }
+    if (patch.readingStatus !== undefined) {
+      next.readingStatus = normalizeReadingStatus(patch.readingStatus) ?? undefined
+    }
 
     this.state.meta[bookId] = applied
-    this.state.books[index] = next
+    const saved: BookItem = {
+      ...next,
+      userUpdatedAt: this.nextUserUpdatedAt(existing.userUpdatedAt)
+    }
+    this.state.books[index] = saved
     // 标签 / 系列可能命中 tag、series 规则 → 自动合集需要重算
     this.markAutoCollectionsDirty()
     this.scheduleSave()
-    return cloneBook(next)
+    return cloneBook(saved)
   }
 
   /** 批量写入扫描结果：保留 addedAt / progress / 用户改判。 */
@@ -893,6 +1024,15 @@ export class LibraryStore {
         // 否则重扫一次「收藏」就全灭了。
         favorite: existing?.favorite ?? next.favorite ?? false,
         coverCustom: existing?.coverCustom ?? next.coverCustom ?? null,
+        // B9：归档 / 评分 / 书评 / 阅读状态 / 手动顺序都是用户数据，
+        // 扫描器不认识它们 —— 必须沿用旧值，否则重扫一次就全清。
+        archived: existing?.archived ?? next.archived ?? false,
+        rating: existing?.rating ?? next.rating ?? null,
+        review: existing?.review ?? next.review ?? null,
+        readingStatus: existing?.readingStatus ?? next.readingStatus,
+        manualOrder: existing?.manualOrder ?? next.manualOrder ?? null,
+        // 用户编辑时间由用户操作写入，扫描只沿用旧值（新书为 0）
+        userUpdatedAt: existing?.userUpdatedAt ?? next.userUpdatedAt ?? 0,
       }
       if (existingIndex === undefined) {
         indexById.set(merged.id, this.state.books.length)
@@ -901,6 +1041,7 @@ export class LibraryStore {
         this.state.books[existingIndex] = merged
       }
     }
+    this.ensureBookSyncKeys()
     // 一次扫描可能调本方法多次，但标志是幂等的 —— 无论调几次，
     // 到下一个读边界只重算一次。
     this.markAutoCollectionsDirty()
@@ -919,7 +1060,8 @@ export class LibraryStore {
       overridden: true,
       needsConfirm: false,
       // 首次改判时把当时的自动结果记下来，供「恢复自动判定」还原
-      autoKind: existing.overridden ? existing.autoKind : existing.kind
+      autoKind: existing.overridden ? existing.autoKind : existing.kind,
+      userUpdatedAt: this.nextUserUpdatedAt(existing.userUpdatedAt)
     }
     this.state.books[index] = updated
     // kind 变更直接改变 kind 规则的命中集合
@@ -942,7 +1084,8 @@ export class LibraryStore {
       overridden: false,
       // 与扫描器一致：置信度低于 0.7 才重新打「待确认」角标
       needsConfirm: existing.confidence < 0.7,
-      autoKind: restored
+      autoKind: restored,
+      userUpdatedAt: this.nextUserUpdatedAt(existing.userUpdatedAt)
     }
     this.state.books[index] = updated
     // 撤销改判同样会改变 kind 规则的命中集合
@@ -1001,6 +1144,608 @@ export class LibraryStore {
     return { bookCount: this.state.books.length, sourceCount: this.state.sources.length }
   }
 
+  // ── 标注（v8）────────────────────────────────────────────────────────
+
+  listAnnotations(bookId: string): Annotation[] {
+    return this.db.readAnnotations(bookId)
+  }
+
+  listAllAnnotations(): Annotation[] {
+    return this.db.listAllAnnotations()
+  }
+
+  /** 创建标注。id / 时间戳 / deviceId 在这里补齐，渲染层只传锚点与内容。 */
+  createAnnotation(draft: AnnotationDraft): Annotation {
+    const book = this.getBook(draft.bookId)
+    if (book === null) throw new Error('书库中找不到这本书，标注无法保存')
+    if (draft.kind === 'page-note') {
+      if (draft.pageIndex === undefined || draft.pageIndex === null || draft.pageIndex < 0) {
+        throw new Error('页批注必须带页码')
+      }
+    } else if (
+      draft.startOffset === undefined ||
+      draft.startOffset === null ||
+      draft.endOffset === undefined ||
+      draft.endOffset === null ||
+      draft.endOffset <= draft.startOffset
+    ) {
+      throw new Error('文本标注的范围无效')
+    }
+    const now = Date.now()
+    const source = this.getSource(book.sourceId)
+    const syncKey =
+      book.syncKey ??
+      bookSyncKey(
+        source?.syncKey ?? defaultSourceSyncKey(source?.kind ?? 'local', source?.label ?? ''),
+        book.relPath
+      )
+    const annotation: Annotation = {
+      id: `ann-${randomUUID()}`,
+      bookId: book.id,
+      bookSyncKey: syncKey,
+      kind: draft.kind,
+      color: draft.color,
+      pageIndex: draft.pageIndex ?? null,
+      chapterId: draft.chapterId ?? null,
+      chapterIndex: draft.chapterIndex ?? null,
+      chapterTitle: (draft.chapterTitle ?? '').slice(0, 240),
+      startOffset: draft.startOffset ?? null,
+      endOffset: draft.endOffset ?? null,
+      quote: (draft.quote ?? '').slice(0, 4000),
+      note: (draft.note ?? '').slice(0, 20000),
+      rects: normalizeRects(draft.rects ?? []),
+      createdAt: now,
+      updatedAt: now,
+      deletedAt: null,
+      deviceId: this.getDeviceId()
+    }
+    this.db.insertAnnotation(annotation)
+    return annotation
+  }
+
+  updateAnnotation(id: string, patch: AnnotationPatch): Annotation {
+    const existing = this.db.readAnnotation(id)
+    if (existing === null || existing.deletedAt !== null) throw new Error('这条标注不存在或已被删除')
+    const next: Annotation = {
+      ...existing,
+      color: patch.color ?? existing.color,
+      kind: patch.kind ?? existing.kind,
+      note: patch.note === undefined ? existing.note : patch.note.slice(0, 20000),
+      updatedAt: Math.max(Date.now(), existing.updatedAt + 1),
+      deviceId: this.getDeviceId()
+    }
+    this.db.insertAnnotation(next)
+    return next
+  }
+
+  deleteAnnotation(id: string): void {
+    const existing = this.db.readAnnotation(id)
+    if (existing === null || existing.deletedAt !== null) return
+    const deletedAt = Math.max(Date.now(), existing.updatedAt + 1)
+    this.db.insertAnnotation({
+      ...existing,
+      deletedAt,
+      updatedAt: deletedAt,
+      deviceId: this.getDeviceId()
+    })
+    this.db.addTombstone('annotation', id, deletedAt, this.getDeviceId())
+  }
+
+  /** 同步导出：只导未删除的标注；删除靠 tombstones 表达。 */
+  exportAnnotations(): SyncAnnotation[] {
+    return this.db
+      .listAllAnnotations()
+      .filter((item) => item.deletedAt === null)
+      .map((item) => ({
+        id: item.id,
+        key: item.bookSyncKey,
+        kind: item.kind,
+        color: item.color,
+        pageIndex: item.pageIndex,
+        chapterId: item.chapterId,
+        chapterIndex: item.chapterIndex,
+        chapterTitle: item.chapterTitle,
+        startOffset: item.startOffset,
+        endOffset: item.endOffset,
+        quote: item.quote,
+        note: item.note,
+        rects: item.rects,
+        createdAt: item.createdAt,
+        updatedAt: item.updatedAt,
+        deviceId: item.deviceId
+      }))
+  }
+
+  // ── 跨设备同步（v7，v8 增加标注）─────────────────────────────────────
+
+  /** 本机稳定设备 id：首次生成后写进 sync_state，随数据库一起搬运也不变。 */
+  getDeviceId(): string {
+    const existing = this.db.readSyncState()['device_id']
+    if (existing !== undefined && existing.length > 0) return existing
+    const created = `dev-${randomUUID()}`
+    this.db.writeSyncState('device_id', created)
+    return created
+  }
+
+  readSyncState(): Record<string, string> {
+    return this.db.readSyncState()
+  }
+
+  writeSyncState(key: string, value: string): void {
+    this.db.writeSyncState(key, value)
+  }
+
+  listSyncTombstones(): SyncTombstone[] {
+    return this.db.listTombstones().map((item) => ({
+      entity: 'bookmark',
+      key: item.key,
+      deletedAt: item.deletedAt,
+      deviceId: item.deviceId
+    }))
+  }
+
+  /** 书键 → 本机书 id；同步应用时用它把远端记录落回本地。 */
+  private bookIdBySyncKey(): Map<string, string> {
+    const out = new Map<string, string>()
+    for (const book of this.state.books) {
+      if (book.syncKey !== undefined) out.set(book.syncKey, book.id)
+    }
+    return out
+  }
+
+  /**
+   * 导出「用户产生的状态」。
+   *
+   * 只导出 userUpdatedAt > 0 的书：扫描出来的默认值不是用户数据，
+   * 把 7000 本默认状态全塞进同步包既浪费流量，也会让「谁更新」失去意义。
+   */
+  exportBookStates(deviceId: string): SyncBookState[] {
+    const out: SyncBookState[] = []
+    for (const book of this.state.books) {
+      if (book.syncKey === undefined) continue
+      const updatedAt = book.userUpdatedAt ?? 0
+      if (updatedAt <= 0) continue
+      const meta = this.state.meta[book.id]
+      const override = this.state.overrides[book.id]
+      out.push({
+        key: book.syncKey,
+        title: book.title,
+        author: book.author,
+        series: book.series,
+        status: book.status ?? null,
+        tags: [...book.tags],
+        tagIds: [...book.tagIds],
+        favorite: book.favorite === true,
+        kind: override ?? null,
+        meta: meta === undefined ? null : { ...meta },
+        archived: book.archived === true,
+        rating: book.rating ?? null,
+        review: book.review ?? null,
+        readingStatus: book.readingStatus,
+        manualOrder: book.manualOrder ?? null,
+        updatedAt,
+        deviceId
+      })
+    }
+    return out
+  }
+
+  exportProgress(deviceId: string): Array<{
+    key: string
+    permille: number
+    pageIndex: number
+    charOffset: number
+    updatedAt: number
+    deviceId: string
+  }> {
+    const out: Array<{
+      key: string
+      permille: number
+      pageIndex: number
+      charOffset: number
+      updatedAt: number
+      deviceId: string
+    }> = []
+    for (const book of this.state.books) {
+      if (book.syncKey === undefined || book.progress === null) continue
+      out.push({
+        key: book.syncKey,
+        permille: book.progress.permille,
+        pageIndex: book.progress.pageIndex,
+        charOffset: book.progress.charOffset,
+        updatedAt: book.progress.updatedAt,
+        deviceId
+      })
+    }
+    return out
+  }
+
+  exportBookmarks(): Array<{ key: string; pageIndex: number; title: string; createdAt: number }> {
+    const out: Array<{ key: string; pageIndex: number; title: string; createdAt: number }> = []
+    const byId = new Map(this.state.books.map((book) => [book.id, book]))
+    for (const mark of this.db.listAllBookmarks()) {
+      const book = byId.get(mark.bookId)
+      if (book?.syncKey === undefined) continue
+      out.push({
+        key: book.syncKey,
+        pageIndex: mark.pageIndex,
+        title: mark.title,
+        createdAt: mark.createdAt
+      })
+    }
+    return out
+  }
+
+  listReadingSessions(since: number): ReturnType<AppSqlite['listReadingSessions']> {
+    return this.db.listReadingSessions(since)
+  }
+
+  /**
+   * 应用合并后的远端状态。
+   *
+   * 只做「比本地新才写」：合并函数已经判过胜负，这里再判一次是为了防止
+   * 本机在合并与落库之间又翻了一页（进度时间更大）被远端旧值盖回去。
+   */
+  applySyncPayload(payload: SyncPayload): {
+    booksChanged: number
+    progressChanged: number
+    bookmarksChanged: number
+    annotationsChanged: number
+    sessionsAdded: number
+  } {
+    const byKey = this.bookIdBySyncKey()
+    let booksChanged = 0
+    let progressChanged = 0
+    let bookmarksChanged = 0
+    let annotationsChanged = 0
+
+    for (const entry of payload.books) {
+      const bookId = byKey.get(entry.key)
+      if (bookId === undefined) continue
+      const index = this.state.books.findIndex((book) => book.id === bookId)
+      const existing = this.state.books[index]
+      if (existing === undefined) continue
+      if (entry.updatedAt <= (existing.userUpdatedAt ?? 0)) continue
+
+      const next: BookItem = {
+        ...existing,
+        userUpdatedAt: entry.updatedAt
+      }
+      if (entry.title !== undefined) next.title = entry.title
+      if (entry.author !== undefined) next.author = entry.author
+      if (entry.series !== undefined) next.series = entry.series
+      if (entry.status !== undefined) next.status = entry.status
+      if (entry.tags !== undefined) next.tags = [...entry.tags]
+      if (entry.tagIds !== undefined) next.tagIds = [...entry.tagIds]
+      if (entry.favorite !== undefined) next.favorite = entry.favorite
+      if (entry.archived !== undefined) next.archived = entry.archived
+      if (entry.rating !== undefined) next.rating = normalizeRating(entry.rating)
+      if (entry.review !== undefined) next.review = normalizeReview(entry.review)
+      if (entry.readingStatus !== undefined) {
+        next.readingStatus = normalizeReadingStatus(entry.readingStatus) ?? undefined
+      }
+      if (entry.manualOrder !== undefined) next.manualOrder = entry.manualOrder
+
+      if (entry.kind !== undefined) {
+        if (entry.kind === null) {
+          delete this.state.overrides[bookId]
+          const restored = existing.autoKind ?? existing.kind
+          next.kind = restored
+          next.overridden = false
+          next.needsConfirm = existing.confidence < 0.7
+          next.autoKind = restored
+        } else {
+          this.state.overrides[bookId] = entry.kind
+          if (existing.overridden !== true) next.autoKind = existing.kind
+          next.kind = entry.kind
+          next.overridden = true
+          next.needsConfirm = false
+        }
+      }
+
+      if (entry.meta !== undefined) {
+        if (entry.meta === null) delete this.state.meta[bookId]
+        else this.state.meta[bookId] = { ...entry.meta }
+      }
+
+      this.state.books[index] = next
+      booksChanged += 1
+    }
+
+    for (const entry of payload.progress) {
+      const bookId = byKey.get(entry.key)
+      if (bookId === undefined) continue
+      const index = this.state.books.findIndex((book) => book.id === bookId)
+      const existing = this.state.books[index]
+      if (existing === undefined) continue
+      if (existing.progress !== null && existing.progress.updatedAt >= entry.updatedAt) continue
+      this.state.books[index] = {
+        ...existing,
+        progress: {
+          permille: entry.permille,
+          pageIndex: entry.pageIndex,
+          charOffset: entry.charOffset,
+          updatedAt: entry.updatedAt
+        }
+      }
+      progressChanged += 1
+    }
+
+    // 先把墓碑落掉：远端删掉的页书签，本机也必须删，否则下一轮又会被当成「本地新增」
+    const dirtyBooks = new Set<string>()
+    for (const tomb of payload.tombstones) {
+      const separator = tomb.key.lastIndexOf('#')
+      if (separator <= 0) continue
+      const bookKey = tomb.key.slice(0, separator)
+      const pageIndex = Number(tomb.key.slice(separator + 1))
+      if (!Number.isInteger(pageIndex) || pageIndex < 0) continue
+      const bookId = byKey.get(bookKey)
+      if (bookId === undefined) continue
+      const current = normalizeBookmarks(this.db.readBookmarks(bookId))
+      const filtered = current.filter((mark) => mark.pageIndex !== pageIndex)
+      if (filtered.length !== current.length) {
+        this.db.writeBookmarks(bookId, filtered)
+        dirtyBooks.add(bookId)
+        bookmarksChanged += 1
+      }
+    }
+
+    const bookmarksByBook = new Map<string, Array<{ pageIndex: number; title: string; createdAt: number }>>()
+    for (const entry of payload.bookmarks) {
+      const bookId = byKey.get(entry.key)
+      if (bookId === undefined) continue
+      const list = bookmarksByBook.get(bookId) ?? []
+      list.push({ pageIndex: entry.pageIndex, title: entry.title, createdAt: entry.createdAt })
+      bookmarksByBook.set(bookId, list)
+    }
+    for (const [bookId, incoming] of bookmarksByBook) {
+      const current = normalizeBookmarks(this.db.readBookmarks(bookId))
+      const merged = new Map(current.map((mark) => [mark.pageIndex, mark]))
+      let changed = false
+      for (const mark of incoming) {
+        const existing = merged.get(mark.pageIndex)
+        if (existing === undefined || existing.createdAt < mark.createdAt) {
+          merged.set(mark.pageIndex, { ...mark })
+          changed = true
+        }
+      }
+      if (!changed) continue
+      this.db.writeBookmarks(
+        bookId,
+        [...merged.values()].sort((left, right) => left.pageIndex - right.pageIndex)
+      )
+      bookmarksChanged += 1
+    }
+
+    // 标注墓碑按 annotation id 定位；远端删掉的，本机也不能再留着。
+    for (const tomb of payload.tombstones) {
+      if (tomb.entity !== 'annotation') continue
+      const existing = this.db.readAnnotation(tomb.key)
+      if (existing === null) continue
+      if (existing.updatedAt <= tomb.deletedAt) {
+        this.db.purgeAnnotation(tomb.key)
+        annotationsChanged += 1
+      }
+    }
+    const incomingAnnotations: Annotation[] = []
+    for (const entry of payload.annotations) {
+      const bookId = byKey.get(entry.key)
+      if (bookId === undefined) continue
+      incomingAnnotations.push({
+        id: entry.id,
+        bookId,
+        bookSyncKey: entry.key,
+        kind: entry.kind,
+        color: entry.color,
+        pageIndex: entry.pageIndex,
+        chapterId: entry.chapterId,
+        chapterIndex: entry.chapterIndex,
+        chapterTitle: entry.chapterTitle,
+        startOffset: entry.startOffset,
+        endOffset: entry.endOffset,
+        quote: entry.quote,
+        note: entry.note,
+        rects: entry.rects,
+        createdAt: entry.createdAt,
+        updatedAt: entry.updatedAt,
+        deletedAt: null,
+        deviceId: entry.deviceId
+      })
+    }
+    annotationsChanged += this.db.applyAnnotationRows(incomingAnnotations)
+
+    const sessionsAdded = this.db.insertReadingSessions(
+      payload.sessions.map((session) => ({
+        id: session.id,
+        bookSyncKey: session.key,
+        bookId: byKey.get(session.key) ?? null,
+        startedAt: session.startedAt,
+        endedAt: session.endedAt,
+        seconds: session.seconds,
+        pagesRead: session.pagesRead,
+        deviceId: session.deviceId
+      }))
+    )
+
+    if (booksChanged > 0) {
+      this.markAutoCollectionsDirty()
+      this.scheduleSave()
+    }
+    if (progressChanged > 0) this.scheduleProgressSave()
+    if (bookmarksChanged > 0) {
+      // 书签直接写库，不经过书库快照；这里只留日志便于排查
+      console.info(`[sync] 书签变更 ${bookmarksChanged} 处`)
+    }
+    if (annotationsChanged > 0) console.info(`[sync] 标注变更 ${annotationsChanged} 条`)
+    return { booksChanged, progressChanged, bookmarksChanged, annotationsChanged, sessionsAdded }
+  }
+
+  // ── 阅读统计（v7）───────────────────────────────────────────────────────
+
+  /** 记录一次阅读会话；不足 1 秒的忽略。 */
+  recordReadingSession(input: {
+    bookId: string
+    startedAt: number
+    endedAt: number
+    seconds: number
+    pagesRead?: number
+    deviceId: string
+  }): boolean {
+    const book = this.state.books.find((item) => item.id === input.bookId)
+    if (book?.syncKey === undefined) return false
+    const seconds = Math.round(input.seconds)
+    if (!Number.isFinite(seconds) || seconds < 1) return false
+    const startedAt = Number.isFinite(input.startedAt) ? Math.trunc(input.startedAt) : Date.now()
+    const endedAt = Number.isFinite(input.endedAt) ? Math.trunc(input.endedAt) : startedAt + seconds * 1000
+    const added = this.db.insertReadingSessions([
+      {
+        id: `${input.deviceId}:${startedAt}:${randomUUID().slice(0, 8)}`,
+        bookSyncKey: book.syncKey,
+        bookId: book.id,
+        startedAt,
+        endedAt,
+        seconds: Math.min(seconds, 6 * 3600),
+        pagesRead: Math.max(0, Math.min(100000, Math.round(input.pagesRead ?? 0))),
+        deviceId: input.deviceId
+      }
+    ])
+    return added > 0
+  }
+
+  /**
+   * 阅读统计：总时长、今日、连续天数、最近 365 天分日聚合。
+   *
+   * 日期按**本机时区**切（用户看到的热力图必须和自己的生活对得上）。
+   */
+  readingStats(now = Date.now()): {
+    totalSeconds: number
+    totalSessions: number
+    todaySeconds: number
+    streakDays: number
+    days: Array<{ date: string; seconds: number; sessions: number }>
+    finishedBooks: number
+    readingBooks: number
+  } {
+    const since = now - 365 * 24 * 3600 * 1000
+    const totals = this.db.readingTotals()
+    const daily = this.db.readingDailyTotals(since)
+    const byDay = new Map<string, { seconds: number; sessions: number }>()
+    for (const row of daily) {
+      byDay.set(row.date, { seconds: row.seconds, sessions: row.sessions })
+    }
+    const days: Array<{ date: string; seconds: number; sessions: number }> = []
+    // 按日历天回退，不用「减 86400000」：跨夏令时的地区减固定毫秒会跳天/重天
+    for (let offset = 364; offset >= 0; offset -= 1) {
+      const date = dayKeyOf(shiftLocalDays(now, -offset))
+      const bucket = byDay.get(date) ?? { seconds: 0, sessions: 0 }
+      days.push({ date, seconds: bucket.seconds, sessions: bucket.sessions })
+    }
+    const today = dayKeyOf(now)
+    const todaySeconds = byDay.get(today)?.seconds ?? 0
+
+    let streakDays = 0
+    let cursor = now
+    if (todaySeconds === 0) cursor = shiftLocalDays(now, -1) // 今天还没读，从昨天开始算连续
+    for (;;) {
+      const key = dayKeyOf(cursor)
+      if ((byDay.get(key)?.seconds ?? 0) <= 0) break
+      streakDays += 1
+      cursor = shiftLocalDays(cursor, -1)
+      if (streakDays > 3660) break
+    }
+
+    let finishedBooks = 0
+    let readingBooks = 0
+    for (const book of this.state.books) {
+      const permille = book.progress?.permille ?? 0
+      if (permille >= 995) finishedBooks += 1
+      else if (permille > 0) readingBooks += 1
+    }
+
+    return {
+      totalSeconds: totals.seconds,
+      totalSessions: totals.sessions,
+      todaySeconds,
+      streakDays,
+      days,
+      finishedBooks,
+      readingBooks
+    }
+  }
+
+  /** 每日阅读目标（分钟）；未设置时返回默认 30 分钟，不落库。 */
+  readingGoal(): { dailyMinutes: number; updatedAt: number | null } {
+    const row = this.db.readReadingGoal()
+    if (row === null) return { dailyMinutes: 30, updatedAt: null }
+    return { dailyMinutes: sanitizeDailyGoalMinutes(row.dailyMinutes), updatedAt: row.updatedAt }
+  }
+
+  setReadingGoal(dailyMinutes: number): { dailyMinutes: number; updatedAt: number } {
+    const minutes = sanitizeDailyGoalMinutes(dailyMinutes)
+    const at = Date.now()
+    this.db.writeReadingGoal(minutes, at)
+    return { dailyMinutes: minutes, updatedAt: at }
+  }
+
+  /**
+   * 成就列表：进度按当前数据实时算，解锁时间取首次达成时间。
+   *
+   * 返回的 `unlocked` 是「曾经达成或现在达成」，与 core 的纯函数语义区分开：
+   * core 只回答“当前数据是否达标”，持久化层负责不让成就回退。
+   */
+  readingAchievements(now = Date.now()): Array<{
+    id: ReadingAchievementId
+    target: number
+    progress: number
+    unlocked: boolean
+    unlockedAt: number | null
+  }> {
+    const stats = this.readingStats(now)
+    const evaluated = evaluateAchievements({
+      finishedBooks: stats.finishedBooks,
+      streakDays: stats.streakDays,
+      totalSeconds: stats.totalSeconds,
+      annotationCount: this.db.countAnnotations()
+    })
+    const persisted = new Map(this.db.readAchievements().map((row) => [row.id, row]))
+    return evaluated.map((item) => {
+      const saved = persisted.get(item.id)
+      if (item.unlocked && saved === undefined) {
+        this.db.unlockAchievement(item.id, item.progress, now)
+        return {
+          id: item.id,
+          target: item.target,
+          progress: item.progress,
+          unlocked: true,
+          unlockedAt: now
+        }
+      }
+      const progress = Math.max(item.progress, saved?.progress ?? 0)
+      return {
+        id: item.id,
+        target: item.target,
+        progress,
+        unlocked: saved !== undefined || item.unlocked,
+        unlockedAt: saved?.unlockedAt ?? null
+      }
+    })
+  }
+
+  /** 备份用：生成一致性 SQLite 快照（调用前强制 flush 防抖写）。 */
+  backupDatabaseTo(filePath: string): void {
+    this.flush()
+    this.db.vacuumInto(filePath)
+  }
+
+  backupCounts(): { books: number; sources: number; annotations: number } {
+    return {
+      books: this.state.books.length,
+      sources: this.state.sources.length,
+      annotations: this.db.countAnnotations()
+    }
+  }
+
+
   /* ── 页书签（按书持久化，一页最多一条） ───────────────────────────────── */
 
   /** 某本书的全部页书签（按页升序）；书不存在返回 null。 */
@@ -1015,10 +1760,20 @@ export class LibraryStore {
    * `added === null` 表示到了单本上限没加上，调用方据此给提示。
    */
   toggleBookmark(bookId: string, pageIndex: number, title = ''): BookmarkToggle | null {
-    if (this.state.books.some((book) => book.id === bookId) === false) return null
+    const book = this.state.books.find((item) => item.id === bookId)
+    if (book === undefined) return null
     const current = normalizeBookmarks(this.db.readBookmarks(bookId))
     const result = toggleBookmark(current, pageIndex, Date.now(), title)
     if (result.added !== null) this.db.writeBookmarks(bookId, result.list)
+    if (result.added === false && book.syncKey !== undefined) {
+      // 删除必须留墓碑：否则另一台设备会把它当成「本地还有」再同步回来
+      this.db.addTombstone(
+        'bookmark',
+        bookmarkSyncKey(book.syncKey, pageIndex),
+        Date.now(),
+        this.getDeviceId()
+      )
+    }
     return result
   }
 
@@ -1026,6 +1781,29 @@ export class LibraryStore {
   private pruneBookmarks(removing: Set<string>): void {
     if (removing.size === 0) return
     this.db.deleteBookmarks([...removing])
+    this.db.deletePageSizes([...removing])
+    this.db.deleteAnnotationsForBooks([...removing])
+  }
+
+  /** 漫画页尺寸缓存（宽高只用于排版，不参与同步）。 */
+  readPageSizes(bookId: string): {
+    revision: string | null
+    sizes: Array<{ pageIndex: number; width: number; height: number }>
+  } {
+    return this.db.readPageSizes(bookId)
+  }
+
+  writePageSizes(
+    bookId: string,
+    revision: string,
+    sizes: ReadonlyArray<{ pageIndex: number; width: number; height: number }>
+  ): void {
+    this.db.writePageSizes(bookId, revision, sizes)
+  }
+
+  /** 文件被替换 / 书被移除时清理尺寸缓存；下次打开重新按新文件算。 */
+  deletePageSizes(bookIds: readonly string[]): void {
+    this.db.deletePageSizes(bookIds)
   }
 
   /** 收藏 / 取消收藏；返回更新后的书，不存在返回 null。 */
@@ -1035,7 +1813,11 @@ export class LibraryStore {
     if (existing === undefined) return null
     const next = favorite === true
     if ((existing.favorite === true) === next) return cloneBook(existing)
-    const updated: BookItem = { ...existing, favorite: next }
+    const updated: BookItem = {
+      ...existing,
+      favorite: next,
+      userUpdatedAt: this.nextUserUpdatedAt(existing.userUpdatedAt)
+    }
     this.state.books[index] = updated
     this.scheduleSave()
     return cloneBook(updated)
@@ -1058,6 +1840,165 @@ export class LibraryStore {
     return changed
   }
 
+  /** B9：归档 / 取消归档（只改标记，不动文件与进度）。 */
+  setArchived(bookId: string, archived: boolean): BookItem | null {
+    const index = this.state.books.findIndex((book) => book.id === bookId)
+    const existing = this.state.books[index]
+    if (existing === undefined) return null
+    const next = archived === true
+    if ((existing.archived === true) === next) return cloneBook(existing)
+    const updated: BookItem = {
+      ...existing,
+      archived: next,
+      userUpdatedAt: this.nextUserUpdatedAt(existing.userUpdatedAt)
+    }
+    this.state.books[index] = updated
+    this.scheduleSave()
+    return cloneBook(updated)
+  }
+
+  setArchivedMany(bookIds: readonly string[], archived: boolean): BookItem[] {
+    const changed: BookItem[] = []
+    const next = archived === true
+    const seen = new Set<string>()
+    for (const bookId of bookIds) {
+      if (seen.has(bookId)) continue
+      seen.add(bookId)
+      const current = this.state.books.find((book) => book.id === bookId)
+      if (current === undefined || (current.archived === true) === next) continue
+      const updated = this.setArchived(bookId, next)
+      if (updated !== null) changed.push(updated)
+    }
+    return changed
+  }
+
+  /**
+   * B9：批量加 / 减一个多级标签。
+   *
+   * 走一次内存批量 + 一次落盘，不逐本调 `updateMeta`（那会把 500 本变成 500 次写盘）。
+   * 返回实际变更的书。
+   */
+  setTagOnBooks(bookIds: readonly string[], tagId: string, add: boolean): BookItem[] {
+    const tag = this.state.tags.find((item) => item.id === tagId)
+    if (tag === undefined) throw new Error('标签不存在')
+    const changed: BookItem[] = []
+    const seen = new Set<string>()
+    const now = Date.now()
+    for (const bookId of bookIds) {
+      if (seen.has(bookId)) continue
+      seen.add(bookId)
+      const index = this.state.books.findIndex((book) => book.id === bookId)
+      const existing = this.state.books[index]
+      if (existing === undefined) continue
+      const has = existing.tagIds.includes(tagId)
+      if (add === has) continue
+      const tagIds = add
+        ? [...existing.tagIds, tagId].slice(0, MAX_TAGS_PER_BOOK)
+        : existing.tagIds.filter((id) => id !== tagId)
+      const tags = add
+        ? normalizeTags([...existing.tags, tag.name]).slice(0, MAX_TAGS_PER_BOOK)
+        : existing.tags
+      const updated: BookItem = {
+        ...existing,
+        tagIds,
+        tags,
+        userUpdatedAt: Math.max(now, (existing.userUpdatedAt ?? 0) + 1)
+      }
+      this.state.books[index] = updated
+      // meta 覆盖表同步保一份，重扫时不会被冲掉
+      this.state.meta[bookId] = {
+        ...this.state.meta[bookId],
+        tagIds,
+        tags
+      }
+      changed.push(cloneBook(updated))
+    }
+    if (changed.length > 0) {
+      this.markAutoCollectionsDirty()
+      this.scheduleSave()
+    }
+    return changed
+  }
+
+  /**
+   * B9：把 source 标签合并进 target。
+   *
+   * 语义：
+   *  - 所有挂 source 的书改挂 target（去重）；
+   *  - source 的直接子标签改挂到 target 下，层级不丢；
+   *  - 删除 source。
+   * 禁止把父标签合并进自己的后代（会形成环）。返回影响面，供 UI 提示。
+   */
+  mergeTags(sourceId: string, targetId: string): { books: number; children: number } {
+    if (sourceId === targetId) throw new Error('不能把标签合并到自己')
+    const source = this.state.tags.find((item) => item.id === sourceId)
+    const target = this.state.tags.find((item) => item.id === targetId)
+    if (source === undefined || target === undefined) throw new Error('标签不存在')
+    // target 是 source 的后代 → 合并后成环
+    let parentId = target.parentId
+    const guard = new Set<string>()
+    while (parentId !== null) {
+      if (parentId === sourceId) throw new Error('不能把标签合并进它的子标签')
+      if (guard.has(parentId)) break
+      guard.add(parentId)
+      const parent = this.state.tags.find((item) => item.id === parentId)
+      if (parent === undefined) break
+      parentId = parent.parentId
+    }
+    const now = Date.now()
+    let books = 0
+    let children = 0
+    const tagName = target.name
+    for (const book of this.state.books) {
+      if (!book.tagIds.includes(sourceId)) continue
+      const tagIds = [...new Set(book.tagIds.map((id) => (id === sourceId ? targetId : id)))]
+      const tags = normalizeTags([...book.tags, tagName]).slice(0, MAX_TAGS_PER_BOOK)
+      book.tagIds = tagIds
+      book.tags = tags
+      book.userUpdatedAt = Math.max(now, (book.userUpdatedAt ?? 0) + 1)
+      this.state.meta[book.id] = { ...this.state.meta[book.id], tagIds, tags }
+      books += 1
+    }
+    for (const tag of this.state.tags) {
+      if (tag.parentId !== sourceId) continue
+      tag.parentId = targetId
+      children += 1
+    }
+    this.state.tags = this.state.tags.filter((tag) => tag.id !== sourceId)
+    this.markAutoCollectionsDirty()
+    this.scheduleSave()
+    return { books, children }
+  }
+
+  /**
+   * B9：按给定顺序写 `manualOrder`（0..n-1）。
+   *
+   * 只改传入的书；没传的书保留原序号 —— 在某个分组里拖动，
+   * 不应把其它分组的排列一起重排。
+   */
+  reorderBooks(orderedIds: readonly string[]): BookItem[] {
+    const changed: BookItem[] = []
+    const seen = new Set<string>()
+    const now = Date.now()
+    orderedIds.forEach((bookId, index) => {
+      if (seen.has(bookId)) return
+      seen.add(bookId)
+      const bookIndex = this.state.books.findIndex((book) => book.id === bookId)
+      const existing = this.state.books[bookIndex]
+      if (existing === undefined) return
+      if (existing.manualOrder === index) return
+      const updated: BookItem = {
+        ...existing,
+        manualOrder: index,
+        userUpdatedAt: Math.max(now, (existing.userUpdatedAt ?? 0) + 1)
+      }
+      this.state.books[bookIndex] = updated
+      changed.push(cloneBook(updated))
+    })
+    if (changed.length > 0) this.scheduleSave()
+    return changed
+  }
+
   /**
    * 记录自定义封面的设置时间；null = 已恢复原封面。
    * 只改标记，不动文件 —— 文件由 coverService 负责。
@@ -1068,7 +2009,11 @@ export class LibraryStore {
     if (existing === undefined) return null
     const value = setAt === null ? null : Math.trunc(setAt)
     if ((existing.coverCustom ?? null) === value) return cloneBook(existing)
-    const updated: BookItem = { ...existing, coverCustom: value }
+    const updated: BookItem = {
+      ...existing,
+      coverCustom: value,
+      userUpdatedAt: this.nextUserUpdatedAt(existing.userUpdatedAt)
+    }
     this.state.books[index] = updated
     this.scheduleSave()
     return cloneBook(updated)
@@ -1536,6 +2481,18 @@ export class LibraryStore {
           return book.sourceId === rule.value
         case 'series':
           return book.series === rule.value
+        case 'author':
+          return book.author !== null && book.author === rule.value
+        case 'reading': {
+          const status =
+            book.readingStatus ??
+            (book.progress !== null && (book.progress.permille > 0 || book.progress.pageIndex > 0)
+              ? 'reading'
+              : 'unread')
+          return status === rule.value
+        }
+        case 'rating':
+          return (book.rating ?? 0) >= rule.value
         default:
           return false
       }

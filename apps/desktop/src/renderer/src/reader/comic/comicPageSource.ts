@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useAppStore } from '@/store/appStore'
 import type { PluginErrorCode } from '../../../../shared/pluginApi'
+import { comicPageUrl } from '../../../../shared/ipc'
+import type { ComicPageSize } from '../../../../shared/ipc'
 import { FALLBACK_ASPECT } from '../shared/types'
+import { detectComicMedia } from '@reader/core'
 import { t } from '../../../../shared/i18n'
 
 /** 一页图片的加载结果。 */
@@ -9,13 +12,20 @@ export interface PageEntry {
   /**
    * 页面内有效的图片地址。
    *
-   * 走**原图**时是 `blob:`（由本文件创建，需要 revoke），走**增强**时是插件宿主提供的
-   * `lpplugin://`（不是本 document 创建的 URL，reveke 是空操作）。两者都是一拿到就能
-   * 塞进 `<img src>` 的东西，调用方不需要区分。
+   * 原图走 `lpcomic://`（主进程按 bookId + 页号取字节，渲染层不持有字节），
+   * 增强图走插件宿主提供的 `lpplugin://`。两者都是一拿到就能塞进 `<img src>`
+   * 的东西，调用方不需要区分，也没有需要 revoke 的 blob。
    */
   url: string
   /** 宽高比（宽 / 高），用于换算排版尺寸 */
   aspect: number
+  /**
+   * 原始媒体类型。关闭增强时原图只经由 `<img>` 加载，没有字节可嗅探，
+   * 这里用 `image/*` 占位；开启增强后拿到字节会回填精确类型。
+   */
+  mediaType: string
+  /** GIF / 动态 WebP / APNG：交给 `<img>` 原生播放；未取字节时无法判定 */
+  animated: boolean
 }
 
 /**
@@ -46,8 +56,8 @@ const ENHANCE_QUEUE_LIMIT = 6
 /**
  * 原图字节的缓存上限（页数）。
  *
- * 为什么需要它：增强是后台跑的，而「用户划回来」时原图已经命中缓存、`getPage`
- * 不会再调 —— 没有字节就没法补排增强。保留最近若干页的字节，划回来还能补算。
+ * 只有增强开启时才会从 `lpcomic://` 抓字节；抓到后留最近若干页，
+ * 用户划回来时原图已经命中 URL 缓存、不会再产生协议请求，没有字节就无法补排增强。
  * 上限 12 页 ≈ 十几 MB，比「整本书的原始字节」小两个量级。
  */
 const BYTES_CACHE_LIMIT = 12
@@ -60,16 +70,6 @@ const BYTES_CACHE_LIMIT = 12
  * 8 页足够覆盖可见窗口 + 前后预取，超过后按最久未使用的顺序释放。
  */
 const ORIGINAL_CACHE_LIMIT = 8
-
-/**
- * 换图时原图 blob 的延迟释放时间。
- *
- * 增强图到位的同一帧里，`<img src>` 上还挂着原图的 blob URL（下一帧才换成增强图）。
- * 当场 revoke 有让画面闪一下的风险，所以给一帧级的缓冲。注意这**不是**泄漏兜底：
- * 真正兜底的是卸载时统一 revoke（见文件末尾），这里的定时器只是把「已经没人用」的
- * 原图提前释放，避免滚动 300 页留下 300 个常驻 blob。
- */
-const REVOKE_GRACE_MS = 1000
 
 /**
  * 增强请求的串行链（模块级）。
@@ -153,17 +153,6 @@ function warnOnce(bookId: string, detail: unknown): void {
   if (warnedBookId === bookId) return
   warnedBookId = bookId
   console.warn('[comicPageSource] 图像增强不可用，已回落原图：', detail)
-}
-
-/**
- * 只释放 blob URL。
- *
- * 增强结果可能是 `lpplugin://`（宿主协议）或未来某天的 blob，这两者都要走同一条
- * 收尾路径。对非 blob URL `revokeObjectURL` 本来也是空操作，但写成显式判断是为了
- * 让「这里到底释放了什么」在读代码时一眼可见 —— 内存问题都出在「以为释放了」。
- */
-function revokeIfBlob(url: string): void {
-  if (url.startsWith('blob:')) URL.revokeObjectURL(url)
 }
 
 /** 增强结果的键：`bookId::revision#index`。 */
@@ -254,20 +243,35 @@ async function decodeAspect(url: string): Promise<number> {
 }
 
 /**
+ * 只在增强真正需要字节时，从协议 URL 取一次原图。
+ *
+ * 页面显示本身完全由 `<img src="lpcomic://...">` 负责；这里取到的字节只用于
+ * 「送 waifu2x」和嗅探动图，取完按 BYTES_CACHE_LIMIT 留下少量，供划回来补排增强。
+ */
+async function fetchPageBytes(url: string): Promise<Uint8Array> {
+  const response = await fetch(url)
+  if (!response.ok) {
+    throw new Error(`${t('image.load-failed')}（HTTP ${response.status}）`)
+  }
+  return new Uint8Array(await response.arrayBuffer())
+}
+
+/**
  * 漫画页的加载与缓存（纵向滚动、横向翻页两种渲染路径共用）。
  *
  * ── 两层结构：原图先出，增强后到，到位再换 ──────────────────────────────
  *
- * `load()` 是**同步快路径**：取字节 → blob → 解码 → 立刻返回原图。
+ * `load()` 是**同步快路径**：生成 `lpcomic://page/{bookId}/{index}` → 解码拿比例 →
+ * 立刻返回原图。增强需要的字节只在开关打开时后台 fetch，不挡显示。
  * 增强在后台排队跑（一张 2x 图约 1 秒），算完写进「增强层」并让 `version` +1，
  * 消费者重新调 `load()` 时就会拿到增强图替换上去。用户永远不为增强等待 ——
  * 若改成「await 增强结果再返回」，每一页都会空等 1 秒，滚动时是一片片空白，
  * 比不增强还难受。
  *
  * 三层缓存各司其职：
- *  - `original`：原图 entry（blob URL，卸载 / 被替换时要 revoke）；
- *  - `enhanced`：增强 entry（`lpplugin://`，revoke 是空操作）；
- *  - `bytes`：原图字节（只为「补排增强」用，见 BYTES_CACHE_LIMIT）。
+ *  - `original`：原图 entry（`lpcomic://`，渲染层只存 URL，不持有字节）；
+ *  - `enhanced`：增强 entry（`lpplugin://`）；
+ *  - `bytes`：增强用原图字节（仅增强开启时抓，见 BYTES_CACHE_LIMIT）。
  *
  * ── 换图机制为什么不会死循环 ────────────────────────────────────────────
  *
@@ -277,12 +281,53 @@ async function decodeAspect(url: string): Promise<number> {
  *     已经算过（成功或失败）就**永不再排**，`load` 也直接查表返回；
  *  2. `bumpReady()` 把同一批落地的多次 `setVersion` **合并成一次**（微/宏任务内去重），
  *     否则一次滚动里连续落地 N 页会触发 N 次整屏重取；
- *  3. 落地时复核 `generation` 与 `cacheKey`：换书 / 改参数后旧结果**丢弃**，
- *     并且**不 bump**（丢弃结果带来的 blob 也要 revoke）。
+ *  3. 落地时复核 `generation` 与 `cacheKey`：换书 / 改参数后旧结果**丢弃**且**不 bump**。
  *
  * @param bookId 当前书 id —— 换书时两层缓存与整个队列都必须作废
  */
-export function useComicPageSource(bookId: string): (index: number) => Promise<PageEntry> {
+/**
+ * 整本书的页尺寸（可空项）。打开时主进程会后台补算，这里只读当前快照。
+ *
+ * 首次打开时数组里大部分是 null，渲染层仍按 `<img>` 解码；第二次打开时
+ * SQLite 已存好，滚动条首屏就能用真实宽高比。网络/数据库失败回落到空数组，
+ * 行为与没有这份缓存完全一致。
+ */
+export function useComicPageSizes(
+  bookId: string,
+  fileRevision: string
+): Array<ComicPageSize | null> | null {
+  const [sizes, setSizes] = useState<Array<ComicPageSize | null> | null>(null)
+  useEffect(() => {
+    let alive = true
+    setSizes(null)
+    window.reader.pages
+      .sizes(bookId)
+      .then((next) => {
+        if (alive) setSizes(next)
+      })
+      .catch(() => {
+        if (alive) setSizes([])
+      })
+    return () => {
+      alive = false
+    }
+  }, [bookId, fileRevision])
+  return sizes
+}
+
+/**
+ * 一页一条的取图 / 增强缓存。`pageSizes` 来自 `useComicPageSizes`：
+ * 有尺寸就直接算宽高比，不再为了比例把整页解码一遍。
+ *
+ * @param bookId 当前书 id —— 换书时两层缓存与整个队列都必须作废
+ * @param pageSizes 整本书的已知尺寸；null 表示还在查库，空数组表示没有缓存
+ * @param fileRevision 书文件身份；文件替换后原图缓存与页尺寸一起换代
+ */
+export function useComicPageSource(
+  bookId: string,
+  pageSizes: ReadonlyArray<ComicPageSize | null> | null = null,
+  fileRevision = ''
+): (index: number) => Promise<PageEntry> {
   const original = useRef(new Map<number, PageEntry>())
   const inflight = useRef(new Map<number, Promise<PageEntry>>())
   /** 增强层：键是 `bookId::revision#index`（见 readyKeyOf / 上面的防环说明） */
@@ -291,18 +336,13 @@ export function useComicPageSource(bookId: string): (index: number) => Promise<P
   const failed = useRef(new Set<string>())
   /** 原图字节：只为补排增强，容量受限 */
   const bytes = useRef(new Map<number, Uint8Array>())
+  /** 正在后台抓的增强字节：同一页只发一个 fetch */
+  const bytesInflight = useRef(new Map<number, Promise<Uint8Array | null>>())
   /** 待增强队列：index → { 字节, 最后一次被请求的时间戳 } */
   const queue = useRef(new Map<number, { bytes: Uint8Array; at: number }>())
   const draining = useRef(false)
   /** 合并「换图」通知用的定时器（见 bumpReady） */
   const bumpTimer = useRef<number | null>(null)
-  /**
-   * 已作废但仍可能被旧 `<img>` 引用的**原图**地址。
-   *
-   * 参数变更（revision 变化）时不立即 revoke：那一帧里旧 URL 还在 `<img src>` 上。
-   * 先存着，卸载时统一释放。增强图的 `lpplugin://` 不需要这个待遇（revoke 是空操作）。
-   */
-  const retired = useRef<PageEntry[]>([])
   /**
    * 当前缓存属于哪一世代（`bookId::revision`）。
    *
@@ -316,18 +356,14 @@ export function useComicPageSource(bookId: string): (index: number) => Promise<P
   /**
    * 原图缓存按 LRU 淘汰。
    *
-   * 不能立刻 revoke：刚被淘汰的页可能还在 `<img src>` 上（虚拟列表 overscan 的页
-   * 下一秒才卸载）。延迟 1s 再释放，既不会让画面闪白，也不会让内存无限增长。
+   * entry 里只有 URL，没有 blob；删掉 Map 引用即可。刚被淘汰的页可能还在
+   * `<img src>` 上，但 URL 本身由浏览器持有，不会因为这里 delete 而失效。
    */
   const evictOriginal = useCallback((): void => {
     while (original.current.size > ORIGINAL_CACHE_LIMIT) {
       const oldest = original.current.keys().next()
       if (oldest.done) break
-      const entry = original.current.get(oldest.value)
       original.current.delete(oldest.value)
-      if (entry === undefined) continue
-      retired.current.push(entry)
-      window.setTimeout(() => revokeIfBlob(entry.url), REVOKE_GRACE_MS)
     }
   }, [])
 
@@ -403,8 +439,7 @@ export function useComicPageSource(bookId: string): (index: number) => Promise<P
      * 这一圈队列属于哪一世代。
      *
      * 落地时与它比对：不等就说明中途换了书 / 改了参数，结果必须整份丢弃。
-     * 增强图是 `lpplugin://`，丢弃时本来也没有 blob 要释放，但结果里若带了 blob
-     * （未来换了实现）就必须 revoke —— 用 revokeIfBlob 统一收口。
+     * 增强图是 `lpplugin://`，没有需要渲染层释放的 blob。
      */
     const key = cacheKey.current
     try {
@@ -433,13 +468,9 @@ export function useComicPageSource(bookId: string): (index: number) => Promise<P
         // 代际在**发起前**取：结果回来时若已换参数 / 换书，就整份丢弃
         const generation = enhanceGeneration
         const outcome = await enhancePage(bookId, task.bytes, state.scale, state.denoise)
-        if (!mounted.current) {
-          if (outcome.ok) revokeIfBlob(outcome.value.url)
-          continue
-        }
+        if (!mounted.current) continue
         if (generation !== enhanceGeneration || cacheKey.current !== key) {
-          // 换书 / 改参数：结果作废，**不 bump**，把结果带来的 blob 释放掉
-          if (outcome.ok) revokeIfBlob(outcome.value.url)
+          // 换书 / 改参数：结果作废，**不 bump**
           continue
         }
 
@@ -471,14 +502,15 @@ export function useComicPageSource(bookId: string): (index: number) => Promise<P
           aspect:
             outcome.value.width > 0 && outcome.value.height > 0
               ? outcome.value.width / outcome.value.height
-              : (originalEntry?.aspect ?? FALLBACK_ASPECT)
+              : (originalEntry?.aspect ?? FALLBACK_ASPECT),
+          // 增强结果由插件重新编码，动态图会被冻结成静态 PNG；如实标记，别让徽标撒谎。
+          mediaType: 'image/png',
+          animated: false
         })
         bytes.current.delete(targetIndex)
         if (originalEntry !== undefined) {
-          // 原图 entry 已经没有消费者了（下次 load 会先命中增强层）：提前释放它的 blob。
-          // 延迟一拍再 revoke，避免「刚换图那一帧」把还在 <img> 上的地址打掉。
+          // 原图 entry 已经没有消费者了（下次 load 会先命中增强层），删掉 Map 引用即可。
           original.current.delete(targetIndex)
-          window.setTimeout(() => revokeIfBlob(originalEntry.url), REVOKE_GRACE_MS)
         }
         // 通知消费者换图（同一批落地合并成一次）
         bumpReady()
@@ -529,21 +561,77 @@ export function useComicPageSource(bookId: string): (index: number) => Promise<P
     [drain]
   )
 
+  /**
+   * 增强开启时，后台把协议 URL 的字节抓回来。
+   *
+   * 抓取**不挡原图显示**：`load()` 已经先返回协议地址。抓回来后做三件事：
+   *  1. 用字节头修正 entry 的 mediaType / animated（关闭增强时没有字节，无法判定动图）；
+   *  2. 放进容量受限的 bytes 缓存，供用户划回来时补排增强；
+   *  3. 排进增强队列。
+   *
+   * 同一页只发一个请求；换书 / 改参数后旧结果不写缓存，也不排增强。
+   */
+  const loadEnhanceBytes = useCallback(
+    (index: number, url: string, key: string): void => {
+      const cached = bytes.current.get(index)
+      if (cached !== undefined) {
+        bytes.current.delete(index)
+        bytes.current.set(index, cached)
+        scheduleEnhance(index, cached)
+        return
+      }
+      if (bytesInflight.current.has(index)) return
+
+      const promise = (async (): Promise<Uint8Array | null> => {
+        try {
+          const data = await fetchPageBytes(url)
+          if (!mounted.current || cacheKey.current !== key) return null
+          const state = useAppStore.getState().enhance
+          if (!state.active || !state.enabled) return null
+
+          const current = original.current.get(index)
+          if (current !== undefined && current.url === url) {
+            const media = detectComicMedia(data, '')
+            if (current.mediaType !== media.mediaType || current.animated !== media.animated) {
+              // 同一个 entry 对象被消费者持有，改完字段后 bump 一次让 React 重取。
+              current.mediaType = media.mediaType
+              current.animated = media.animated
+              bumpReady()
+            }
+          }
+          rememberBytes(index, data)
+          scheduleEnhance(index, data)
+          return data
+        } catch (error) {
+          warnOnce(bookId, error)
+          return null
+        }
+      })()
+      bytesInflight.current.set(index, promise)
+      promise
+        .finally(() => {
+          if (bytesInflight.current.get(index) === promise) bytesInflight.current.delete(index)
+        })
+        .catch(() => undefined)
+    },
+    [bookId, bumpReady, rememberBytes, scheduleEnhance]
+  )
+
   /*
    * `version` 只参与**函数标识**（它一变消费者就重取），不参与缓存键 ——
    * 增强图到位时缓存必须原样留着，正是它要复用原图缓存里的兄弟页。
    */
   const load = useCallback(
     (index: number): Promise<PageEntry> => {
-      const key = `${bookId}::${revision}`
+      const key = `${bookId}::${fileRevision}::${revision}`
       if (cacheKey.current !== key) {
         // 世代切换（换书 / 改参数）：两层缓存都作废，在飞的增强结果也一并丢弃
         enhanceGeneration += 1
         queue.current.clear()
         failed.current.clear()
         bytes.current.clear()
+        bytesInflight.current.clear()
         enhanced.current.clear()
-        for (const entry of original.current.values()) retired.current.push(entry)
         original.current.clear()
         inflight.current.clear()
         cacheKey.current = key
@@ -559,55 +647,54 @@ export function useComicPageSource(bookId: string): (index: number) => Promise<P
       /*
        * 增强开关**只读一次**，后面的分支全部由它把关。
        *
-       * 关掉增强时这里不能有任何额外动作：不记字节、不入队、更不 invoke ——
-       * 行为必须与「没有这个插件」逐字节一致（`getPage` → Blob → decode → entry）。
+       * 关掉增强时这里不能有任何额外动作：不抓字节、不入队、更不 invoke ——
+       * 行为必须与「没有这个插件」一致（生成 lpcomic URL → decode → entry）。
        */
       const enhanceState = useAppStore.getState().enhance
       const enhanceOn = enhanceState.active && enhanceState.enabled
 
       // ② 原图已解码过：立刻返回；增强开着时补排一次（用户可能刚划回来）
+      const known = pageSizes?.[index]
+      const knownAspect = known !== null && known !== undefined && known.width > 0 && known.height > 0
+        ? known.width / known.height
+        : null
       const cachedOriginal = original.current.get(index)
       if (cachedOriginal) {
+        // 预解析尺寸晚到：把旧的 decodeAspect 结果换成真实比例。
+        // 函数标识已因 pageSizes 变化，消费者会重取，这里改对象即可。
+        if (knownAspect !== null && Math.abs(cachedOriginal.aspect - knownAspect) >= 0.001) {
+          cachedOriginal.aspect = knownAspect
+        }
         // 刷新 LRU：刚被请求的页要排到最后，淘汰时先丢最久没看的
         original.current.delete(index)
         original.current.set(index, cachedOriginal)
-        if (enhanceOn) {
-          const cachedBytes = bytes.current.get(index)
-          if (cachedBytes !== undefined) {
-            // 刷新 LRU 顺序：这一页刚刚被请求过
-            bytes.current.delete(index)
-            bytes.current.set(index, cachedBytes)
-            scheduleEnhance(index, cachedBytes)
-          }
-        }
+        if (enhanceOn) loadEnhanceBytes(index, cachedOriginal.url, key)
         return Promise.resolve(cachedOriginal)
       }
 
       const running = inflight.current.get(index)
       if (running) return running
 
-      // ③ 首次取图：**同步快路径**，只做取字节 + 解码，绝不 await 增强
+      // ③ 首次取图：直接生成协议地址。有预解析尺寸就不再为宽高比解码整页。
       const promise = (async () => {
-        const payload = await window.reader.pages.getPage(bookId, index)
-        // 复制成独立的 ArrayBuffer 视图，避免 IPC 传输缓冲被 detach
-        const data = new Uint8Array(payload.data)
-        const url = URL.createObjectURL(
-          new Blob([data], { type: payload.mediaType || 'image/jpeg' })
-        )
-        const aspect = await decodeAspect(url)
-        const entry: PageEntry = { url, aspect }
+        const url = comicPageUrl(bookId, index, fileRevision)
+        const aspect = knownAspect ?? await decodeAspect(url)
+        const entry: PageEntry = {
+          url,
+          aspect,
+          // 没有字节可嗅探；真实 Content-Type 由主进程按文件头写进协议响应。
+          mediaType: 'image/*',
+          animated: false
+        }
 
-        // 世代已经翻篇（这次取图在途时用户又改了参数）：结果仍然返回给发起方，
+        // 世代已经翻篇（这次解码在途时用户又改了参数）：结果仍然返回给发起方，
         // 但**不写进缓存**，否则会把旧世代的原图当成新世代的。
         if (cacheKey.current === key) {
           original.current.set(index, entry)
           evictOriginal()
-          // 只有增强开着才留字节：关着时连一份多余的内存都不占
-          if (enhanceOn) rememberBytes(index, data)
+          // 只有增强开着才去抓字节；关着时连一份多余的内存都不占
+          if (enhanceOn) loadEnhanceBytes(index, url, key)
         }
-        // 后台增强：这里**不 await** —— 原图必须立刻交出去。
-        // 关闭增强时这一行不执行，`load` 与改动前完全一致。
-        if (enhanceOn) scheduleEnhance(index, data)
         return entry
       })()
 
@@ -619,15 +706,15 @@ export function useComicPageSource(bookId: string): (index: number) => Promise<P
       promise.then(clear, clear)
       return promise
     },
-    [bookId, revision, version, rememberBytes, scheduleEnhance, evictOriginal]
+    [bookId, fileRevision, revision, version, pageSizes, evictOriginal, loadEnhanceBytes]
   )
 
-  // 释放所有图片地址，避免长时间阅读后内存堆积
+  // 卸载时断开所有缓存引用；协议 URL / 插件 URL 没有需要 revoke 的 blob
   useEffect(() => {
     mounted.current = true
     const originalStore = original.current
-    const dead = retired.current
     const bytesStore = bytes.current
+    const bytesInflightStore = bytesInflight.current
     const queueStore = queue.current
     const enhancedStore = enhanced.current
     const failedStore = failed.current
@@ -638,20 +725,15 @@ export function useComicPageSource(bookId: string): (index: number) => Promise<P
         bumpTimer.current = null
       }
       /*
-       * 原图的 blob URL 必须逐个 revoke（这是本文件唯一真正持有资源的层）。
-       *
-       * 增强层里是 `lpplugin://`（宿主协议）：`revokeObjectURL` 对非 blob URL 是
-       * **空操作**（规范：不是当前 document 创建的 URL 直接忽略），所以这里不判断
-       * 前缀 —— 看起来像漏了判断，其实是有意为之，多一个 if 反而要维护两条路径。
-       * 之所以仍然 clear()：引用要断，否则 map 里留着几百条 entry 让 GC 白等。
+       * 这里只断引用，不 revoke：原图是 `lpcomic://`，增强图是 `lpplugin://`，
+       * 都由浏览器 / 宿主协议持有，没有本 document 创建的 blob URL。
+       * 仍然 clear() 是为了让 Map 里的几百条 entry 立刻可回收。
        */
-      for (const entry of originalStore.values()) revokeIfBlob(entry.url)
-      for (const entry of dead) revokeIfBlob(entry.url)
       originalStore.clear()
-      dead.length = 0
+      bytesStore.clear()
+      bytesInflightStore.clear()
       enhancedStore.clear()
       failedStore.clear()
-      bytesStore.clear()
       queueStore.clear()
     }
   }, [])

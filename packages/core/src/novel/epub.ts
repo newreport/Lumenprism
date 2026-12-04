@@ -13,7 +13,14 @@ import type { PageBlob } from '../types'
 import { decodeText } from './encoding'
 import { htmlToBlocks, htmlToText } from './html'
 import { normalizePath, resolvePath, safeDecodeUri } from './paths'
-import type { NovelBlock, NovelBookMeta, NovelChapterContent, NovelChapterMeta, NovelSource } from './types'
+import type {
+  NovelBlock,
+  NovelBookMeta,
+  NovelChapterContent,
+  NovelChapterMeta,
+  NovelOverlayCue,
+  NovelSource,
+} from './types'
 
 const MAX_TITLE_LENGTH = 60
 
@@ -120,6 +127,68 @@ interface ManifestItem {
   href: string
   mediaType: string
   properties: string
+}
+
+interface OverlayCueRaw {
+  textPath: string
+  fragment: string
+  audioPath: string
+  clipBegin: number
+  clipEnd: number
+}
+
+/** SMIL 时钟：`hh:mm:ss(.mmm)`、`mm:ss(.mmm)`、`12.5s`、`850ms`。 */
+function parseClock(value: string | undefined): number | null {
+  if (value === undefined) return null
+  const text = value.trim()
+  if (text.length === 0) return null
+  const ms = /^([0-9]+(?:\.[0-9]+)?)ms$/i.exec(text)
+  if (ms !== null) {
+    const number = Number(ms[1])
+    return Number.isFinite(number) ? number / 1000 : null
+  }
+  const sec = /^([0-9]+(?:\.[0-9]+)?)s$/i.exec(text)
+  if (sec !== null) {
+    const number = Number(sec[1])
+    return Number.isFinite(number) ? number : null
+  }
+  const parts = text.split(':')
+  if (parts.length < 2 || parts.length > 3) return null
+  let seconds = 0
+  for (const part of parts) {
+    const number = Number(part)
+    if (!Number.isFinite(number) || number < 0) return null
+    seconds = seconds * 60 + number
+  }
+  return seconds
+}
+
+function escapeRegExp(input: string): string {
+  return input.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
+/**
+ * 从 XHTML 里取 `id` 元素的纯文本。
+ *
+ * 不引入 DOM：只做「找到开始标签 → 配同名结束标签 → 去标签」，
+ * 对 EPUB 常见的 `<p id="c1">`、`<span id="c1">` 足够；嵌套同名标签时
+ * 取第一段，宁可少高亮一句也不把整章吞进来。
+ */
+function textForElementId(html: string, id: string): string {
+  const safe = escapeRegExp(id)
+  const open = new RegExp(
+    `<([A-Za-z][\\w:.-]*)\\b[^>]*\\bid\\s*=\\s*(?:"${safe}"|'${safe}'|${safe})[^>]*>`,
+    'i',
+  )
+  const match = open.exec(html)
+  if (match === null) return ''
+  const tag = match[1] ?? ''
+  if (tag.length === 0) return ''
+  const start = (match.index ?? 0) + match[0].length
+  const close = new RegExp(`</${escapeRegExp(tag)}\\s*>`, 'i')
+  const closeMatch = close.exec(html.slice(start))
+  const inner = closeMatch === null ? html.slice(start) : html.slice(start, start + closeMatch.index)
+  return collapse(inner).slice(0, 2000)
 }
 
 interface TocEntry {
@@ -252,17 +321,56 @@ export async function createEpubNovelSource(args: {
     })
   }
 
+  /**
+   * EPUB 的正文样式大多在外链 CSS 里，不在章节 HTML 的 style 属性上。
+   * 一次性把 manifest 里的 CSS 读出来（上限 512KB / 24 个文件），交给 htmlToBlocks
+   * 做类选择器匹配；这样 `span.red` / `.dropcap` 的颜色、字号、下划线才不会被丢掉。
+   */
+  let bookCssPromise: Promise<string> | null = null
+  const loadBookCss = (): Promise<string> => {
+    if (bookCssPromise !== null) return bookCssPromise
+    bookCssPromise = (async () => {
+      const parts: string[] = []
+      let total = 0
+      let count = 0
+      for (const item of manifest.values()) {
+        const href = item.href.toLowerCase()
+        if (!item.mediaType.toLowerCase().includes('css') && !href.endsWith('.css')) continue
+        if (count >= 24 || total >= 512 * 1024) break
+        const cssPath = resolveRelativeToOpf(opfPath, item.href)
+        const entry = findEntry(cssPath)
+        if (entry === null) continue
+        try {
+          const text = await readEntryText(entry, range)
+          if (text.length === 0) continue
+          parts.push(text)
+          total += text.length
+          count += 1
+        } catch {
+          // 单个 CSS 坏了不影响正文；正文样式退回内联样式
+        }
+      }
+      return parts.join('\n')
+    })()
+    return bookCssPromise
+  }
+
   const spineTags = findTags(opfXml, 'spine')
   const spineAttrs = spineTags[0] ?? {}
   const tocId = spineAttrs.toc
-  const linearHrefs: Array<{ idref: string; href: string }> = []
+  const linearHrefs: Array<{ idref: string; href: string; mediaOverlayId?: string }> = []
   for (const attrs of findTags(opfXml, 'itemref')) {
     if ((attrs.linear ?? '').toLowerCase() === 'no') continue
     const idref = attrs.idref
     if (idref === undefined) continue
     const item = manifest.get(idref)
     if (item === undefined) continue
-    linearHrefs.push({ idref, href: item.href })
+    const overlayId = attrs['media-overlay']
+    linearHrefs.push({
+      idref,
+      href: item.href,
+      ...(overlayId === undefined || overlayId.length === 0 ? {} : { mediaOverlayId: overlayId }),
+    })
   }
 
   // spine 缺失（少数打包工具会漏）时退回 manifest 中的 XHTML 顺序
@@ -309,6 +417,7 @@ export async function createEpubNovelSource(args: {
   }
 
   const htmlCache = new Map<number, string>()
+  const overlayTextCache = new Map<string, string>()
 
   async function loadChapterHtml(index: number): Promise<string> {
     const cached = htmlCache.get(index)
@@ -328,7 +437,8 @@ export async function createEpubNovelSource(args: {
     let title = ''
     try {
       const html = await loadChapterHtml(index)
-      for (const block of htmlToBlocks(html)) {
+      const bookCss = await loadBookCss()
+      for (const block of htmlToBlocks(html, bookCss)) {
         if (block.type !== 'heading') continue
         const text = block.text.replace(/\s+/g, ' ').trim()
         if (text.length > 0 && text.length <= MAX_TITLE_LENGTH) {
@@ -351,6 +461,53 @@ export async function createEpubNovelSource(args: {
     title: chapterTitles[index] ?? `第${index + 1}章`,
     id: path,
   }))
+
+  // 6.5) EPUB3 Media Overlays：spine itemref 的 media-overlay → SMIL。
+  // 音频文件不在包里时整条 cue 丢弃；一章一条都不剩就按纯文本降级。
+  const overlayByChapter = new Map<number, OverlayCueRaw[]>()
+  for (let index = 0; index < linearHrefs.length; index += 1) {
+    const overlayId = linearHrefs[index]?.mediaOverlayId
+    if (overlayId === undefined) continue
+    const item = manifest.get(overlayId)
+    if (item === undefined) continue
+    const smilPath = resolveRelativeToOpf(opfPath, item.href)
+    const smilXml = await readPathText(smilPath)
+    if (smilXml === null) continue
+    const chapterPath = chapterPaths[index] ?? ''
+    const cues: OverlayCueRaw[] = []
+    const parRe = /<par\b[^>]*>([\s\S]*?)<\/par>/gi
+    let par: RegExpExecArray | null
+    while ((par = parRe.exec(smilXml)) !== null) {
+      const body = par[1] ?? ''
+      const textTag = /<text\b([^>]*)>/i.exec(body)
+      const audioTag = /<audio\b([^>]*)>/i.exec(body)
+      if (textTag === null || audioTag === null) continue
+      const textAttrs = attrsOf(textTag[1] ?? '')
+      const audioAttrs = attrsOf(audioTag[1] ?? '')
+      const textSrc = textAttrs.src
+      const audioSrc = audioAttrs.src
+      if (textSrc === undefined || audioSrc === undefined) continue
+      const hash = textSrc.indexOf('#')
+      const fragment = hash >= 0 ? safeDecodeUri(textSrc.slice(hash + 1)) : ''
+      const textFile = hash >= 0 ? textSrc.slice(0, hash) : textSrc
+      const textPath =
+        textFile.length > 0 ? normalizeZipPath(resolvePath(smilPath, textFile)) : chapterPath
+      const audioPath = normalizeZipPath(resolvePath(smilPath, audioSrc))
+      if (findEntry(audioPath) === null) continue
+      const clipBegin = parseClock(audioAttrs.clipbegin ?? audioAttrs['clip-begin']) ?? 0
+      const clipEnd = parseClock(audioAttrs.clipend ?? audioAttrs['clip-end']) ?? clipBegin
+      cues.push({
+        textPath,
+        fragment,
+        audioPath,
+        clipBegin: Math.max(0, clipBegin),
+        clipEnd: Math.max(clipBegin, clipEnd),
+      })
+    }
+    if (cues.length > 0) overlayByChapter.set(index, cues)
+  }
+
+  const overlayChapters = [...overlayByChapter.keys()].sort((left, right) => left - right)
 
   // 7) 封面
   let coverResource: string | null = null
@@ -382,6 +539,7 @@ export async function createEpubNovelSource(args: {
     chapters,
     charCount: null,
     encoding: null,
+    overlayChapters,
   }
 
   async function readResource(name: string): Promise<PageBlob | null> {
@@ -404,7 +562,7 @@ export async function createEpubNovelSource(args: {
     }
     try {
       const html = await loadChapterHtml(index)
-      const blocks: NovelBlock[] = htmlToBlocks(html)
+      const blocks: NovelBlock[] = htmlToBlocks(html, await loadBookCss())
       const chapterPath = chapterPaths[index] ?? ''
       for (const block of blocks) {
         if (block.type !== 'image') continue
@@ -420,7 +578,30 @@ export async function createEpubNovelSource(args: {
         chapterChars.set(index, charCount)
         accumulatedChars = (accumulatedChars ?? 0) + charCount
       }
-      return { index, title: meta.title, blocks, charCount }
+      const rawOverlay = overlayByChapter.get(index)
+      let overlay: NovelOverlayCue[] | undefined
+      if (rawOverlay !== undefined) {
+        overlay = []
+        for (let cueIndex = 0; cueIndex < rawOverlay.length; cueIndex += 1) {
+          const cue = rawOverlay[cueIndex]!
+          const cacheKey = `${cue.textPath}#${cue.fragment}`
+          let text = overlayTextCache.get(cacheKey)
+          if (text === undefined) {
+            const source = await readPathText(cue.textPath)
+            text = source === null ? '' : textForElementId(source, cue.fragment)
+            overlayTextCache.set(cacheKey, text)
+          }
+          overlay.push({
+            id: `${index}:${cueIndex}`,
+            text,
+            audio: cue.audioPath,
+            clipBegin: cue.clipBegin,
+            clipEnd: cue.clipEnd,
+          })
+        }
+        if (overlay.length === 0) overlay = undefined
+      }
+      return { index, title: meta.title, blocks, charCount, ...(overlay === undefined ? {} : { overlay }) }
     } catch {
       return {
         index,

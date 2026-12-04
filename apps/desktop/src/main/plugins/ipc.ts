@@ -9,7 +9,7 @@
 import { ipcMain, shell } from 'electron'
 import * as fs from 'node:fs'
 import { IPC, type PluginOpenDirResult } from '../../shared/ipc'
-import type { PluginConfigValue, PluginPermission } from '../../shared/pluginApi'
+import type { PluginCatalogSource, PluginConfigValue, PluginPermission } from '../../shared/pluginApi'
 import { PLUGIN_PERMISSIONS } from './manifest'
 import type { PluginManager } from './manager'
 
@@ -88,6 +88,9 @@ export function registerPluginIpc(manager: PluginManager, pluginsRoot: string): 
     // payload 原样透传：可能是 Uint8Array（整页图片字节），任何序列化都会毁掉它
     return await manager.invoke(requireString(id, 'id'), requireString(command, 'command'), payload)
   })
+
+  /** 订阅源插件声明：只返回启用中的插件，禁用后目录弹窗立即看不到该来源。 */
+  handle(IPC.plugins.catalogSources, (): PluginCatalogSource[] => manager.catalogSources())
 
   /**
    * 在系统文件管理器里打开插件根目录。

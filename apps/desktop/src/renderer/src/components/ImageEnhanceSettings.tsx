@@ -86,6 +86,9 @@ export function ImageEnhanceSettings({
   const enhance = useAppStore((state) => state.enhance)
   const hydrateEnhance = useAppStore((state) => state.hydrateEnhance)
   const setEnhance = useAppStore((state) => state.setEnhance)
+  const comicOcrEnabled = useAppStore((state) => state.comicOcrEnabled)
+  const comicOcrLanguage = useAppStore((state) => state.comicOcrLanguage)
+  const updateSettings = useAppStore((state) => state.updateSettings)
 
   /**
    * `waifu2x.status` 的失败原因。
@@ -521,6 +524,59 @@ export function ImageEnhanceSettings({
             {t('enhance.footer')}</p>
         </div>
       )}
+
+      <div className="mt-4 border-t border-ink-100 pt-4" data-testid="comic-ocr-settings">
+        <div className="flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-[12.5px] font-medium text-ink-900">{t('enhance.ocr.title')}</p>
+            <p className="mt-0.5 text-[11px] leading-relaxed text-ink-300">
+              {t('enhance.ocr.desc')}</p>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={comicOcrEnabled}
+            aria-label={t('enhance.ocr.title')}
+            data-testid="comic-ocr-enabled"
+            onClick={() => void updateSettings({ comicOcrEnabled: !comicOcrEnabled })}
+            className={cn(
+              'relative h-6 w-11 shrink-0 rounded-full border transition-colors',
+              comicOcrEnabled
+                ? 'border-ink-900 bg-ink-900'
+                : 'border-ink-100 bg-paper-100 hover:border-ink-300'
+            )}
+          >
+            <span
+              className={cn(
+                'absolute top-[3px] h-4 w-4 rounded-full bg-surface shadow-sm transition-all',
+                comicOcrEnabled ? 'left-[25px]' : 'left-[3px]'
+              )}
+            />
+          </button>
+        </div>
+        {comicOcrEnabled ? (
+          <label className="mt-3 flex items-center gap-2">
+            <span className="text-[11px] text-ink-500">{t('enhance.ocr.language')}</span>
+            <select
+              value={comicOcrLanguage}
+              data-testid="comic-ocr-language"
+              onChange={(event) =>
+                void updateSettings({
+                  comicOcrLanguage: event.target.value as 'zh-Hans' | 'zh-Hant' | 'en' | 'ja'
+                })
+              }
+              className="h-8 rounded-lg border border-ink-100 bg-surface px-2 text-[11.5px]"
+            >
+              <option value="zh-Hans">简体中文</option>
+              <option value="zh-Hant">繁體中文</option>
+              <option value="en">English</option>
+              <option value="ja">日本語</option>
+            </select>
+          </label>
+        ) : null}
+        <p className="mt-2 text-[10.5px] leading-relaxed text-ink-300">
+          {t('enhance.ocr.hint')}</p>
+      </div>
     </section>
   )
 }

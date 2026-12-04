@@ -1,0 +1,24 @@
+{
+  "id": "catalog-opds",
+  "name": { "zh-Hans": "通用 OPDS 目录", "en": "Generic OPDS Catalog" },
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "type": "catalog",
+  "description": {
+    "zh-Hans": "任意标准 OPDS 1/2 目录。只声明协议入口，不内置任何站点或内容。"
+  },
+  "author": "lumenprism",
+  "main": "index.cjs",
+  "permissions": [],
+  "contributes": {
+    "catalogs": [
+      {
+        "kind": "opds",
+        "title": { "zh-Hans": "OPDS", "en": "OPDS" },
+        "urlHint": "https://example.com/opds",
+        "auth": "basic",
+        "supportsSearch": true
+      }
+    ]
+  }
+}

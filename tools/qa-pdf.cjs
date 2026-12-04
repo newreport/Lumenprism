@@ -26,6 +26,15 @@ const check = (name, ok, detail) => {
   results.push(ok)
   console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${detail !== undefined ? ' :: ' + JSON.stringify(detail) : ''}`)
 }
+const step = (name) => console.log(`STEP ${name}`)
+process.on('uncaughtException', (error) => {
+  console.error('UNCAUGHT', error && error.stack ? error.stack : error)
+  app.exit(9)
+})
+process.on('unhandledRejection', (error) => {
+  console.error('UNHANDLED', error && error.stack ? error.stack : error)
+  app.exit(9)
+})
 
 for (const required of [QA_DATA, MANIFEST, path.join(REPO, 'apps/desktop/out/main/index.js')]) {
   if (!fs.existsSync(required)) {
@@ -269,10 +278,19 @@ app.whenReady().then(async () => {
   const scanned = await findId()
   check('A0b 清理残留后重扫，书 id 稳定（按路径哈希）', scanned === firstId, { firstId, scanned })
   const bookId = firstId
+  step('A0c bookmarks.list')
   const startList = await wc.executeJavaScript(`window.reader.bookmarks.list(${JSON.stringify(bookId)}).then((l) => l.length)`)
   check('A0c 起点是干净的书签表', startList === 0, startList)
 
+  await wc.executeJavaScript(`(async () => {
+    const rows = await window.reader.annotations.list(${JSON.stringify(bookId)})
+    for (const row of rows) await window.reader.annotations.remove(row.id)
+    return rows.length
+  })()`)
+
+  step('A1 open pdf')
   check('A1 打开 PDF（14 页、首页已出图）', (await openBookFromShelf(wc, bookId)) === true)
+  step('A1 opened')
 
   /* ---------- A 目录 ---------- */
   await clickTest(wc, 'pdf-panel-toggle-outline')
@@ -374,20 +392,162 @@ app.whenReady().then(async () => {
   const serverEmpty = await wc.executeJavaScript(`window.reader.bookmarks.list('${bookId}').then((l) => l.length)`)
   check('D13 SQLite 真值：已清空', serverEmpty === 0, serverEmpty)
 
+  // ── B1：PDF 页批注与全文搜索 ────────────────────────────────────────
+  step('E1 PDF page note')
+  // D12 结束时书签面板还开着；先 Esc 回阅读态，等面板退出动画和键盘事件收尾。
   await pressKey(wc, 'Escape')
+  await sleep(600)
+  await wc.executeJavaScript(`(() => {
+    const scroller = document.querySelector('[data-testid="pdf-panel"]') ?? document.body
+    scroller.dispatchEvent(new MouseEvent('mousemove', { bubbles: true }))
+    return true
+  })()`)
+  await sleep(200)
+  console.log(
+    'INFO panel state',
+    JSON.stringify(
+      await wc.executeJavaScript(`({
+        tabs: [...document.querySelectorAll('[data-testid^="pdf-panel-toggle-"]')].map((n) => n.getAttribute('data-testid')),
+        tab: document.querySelector('[data-testid="pdf-panel"]')?.getAttribute('data-tab') ?? null,
+        notes: document.querySelector('[data-testid="pdf-panel-toggle-notes"]') !== null
+      })`)
+    )
+  )
+  await clickTest(wc, 'pdf-panel-toggle-notes')
+  console.log(
+    'INFO panel after click',
+    await wc.executeJavaScript(`document.querySelector('[data-testid="pdf-panel"]')?.getAttribute('data-tab') ?? null`)
+  )
+  const notesPanel = await waitFor(wc, `document.querySelector('[data-testid="pdf-notes-panel"]') !== null`, 8000)
+  check('E1 打开 PDF 批注页签', notesPanel === true, notesPanel)
+
+  const noteText = 'QA 页批注：这一页的公式需要复核'
+  await wc.executeJavaScript(`(() => {
+    const area = document.querySelector('[data-testid="pdf-note-input"]')
+    if (!area) return false
+    const setter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value').set
+    setter.call(area, ${JSON.stringify(noteText)})
+    area.dispatchEvent(new Event('input', { bubbles: true }))
+    return true
+  })()`)
+  await sleep(150)
+  await clickTest(wc, 'pdf-note-save')
+  const savedNote = await waitFor(
+    wc,
+    `window.reader.annotations.list(${JSON.stringify(bookId)}).then((rows) => rows.filter((item) => item.kind === 'page-note').length)`,
+    8000
+  )
+  check('E2 页批注写入 SQLite（当前页 1 条）', savedNote === 1, savedNote)
+  const noteArticle = await waitFor(
+    wc,
+    `document.querySelectorAll('[data-testid="pdf-note-item"]').length`,
+    5000
+  )
+  check('E3 页批注出现在 PDF 侧栏', noteArticle === 1, noteArticle)
+
+  step('E4 PDF text selection')
   await pressKey(wc, 'Escape')
-  await waitFor(wc, `document.querySelector('[data-lp-reader-kind="comic"]') === null`, 5000)
+  await waitFor(wc, `document.querySelector('[data-testid="pdf-panel"]') === null`, 5000)
+  const textReady = await waitFor(
+    wc,
+    `document.querySelectorAll('[data-testid="pdf-text-layer"] span').length > 0`,
+    15000
+  )
+  check('E4 PDF 文字层生成可选文本', textReady === true, textReady)
+  const picked = await wc.executeJavaScript(`(() => {
+    const layer = [...document.querySelectorAll('[data-testid="pdf-text-layer"]')]
+      .find((node) => (node.textContent || '').trim().length >= 8)
+    if (!layer) return null
+    const walker = document.createTreeWalker(layer, NodeFilter.SHOW_TEXT)
+    let node = walker.nextNode()
+    while (node && (!node.textContent || node.textContent.trim().length < 6)) node = walker.nextNode()
+    if (!node) return null
+    const text = node.textContent
+    const start = Math.max(0, text.search(/\\S/))
+    const length = Math.min(6, text.length - start)
+    const range = document.createRange()
+    range.setStart(node, start)
+    range.setEnd(node, start + length)
+    const selection = window.getSelection()
+    selection.removeAllRanges()
+    selection.addRange(range)
+    const page = layer.closest('[data-testid="pdf-page"]')
+    const rectCount = range.getClientRects().length
+    page.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, clientX: 400, clientY: 300 }))
+    return { quote: text.slice(start, start + length), pageIndex: page.getAttribute('data-page-index'), rectCount }
+  })()`)
+  const toolbar = await waitFor(wc, `document.querySelector('[data-testid="pdf-selection-toolbar"]') !== null`, 5000)
+  check('E4b 文字选区唤出工具条', picked !== null && toolbar === true, { picked, toolbar })
+  const colorClicked = await wc.executeJavaScript(`(() => {
+    const button = document.querySelector('[data-testid="pdf-selection-toolbar"] button')
+    if (!button) return false
+    button.click()
+    return true
+  })()`)
+  const highlight = await waitFor(
+    wc,
+    `window.reader.annotations.list(${JSON.stringify(bookId)}).then((rows) => {
+      const item = rows.find((row) => row.kind === 'highlight')
+      return item ? { id: item.id, quote: item.quote, rects: item.rects.length } : null
+    })`,
+    8000
+  )
+  check(
+    'E4c 选区高亮落库且带归一化矩形',
+    colorClicked === true && highlight !== null && highlight.rects > 0 && (picked?.quote ?? '').length > 0,
+    { colorClicked, highlight, picked }
+  )
+  const painted = await waitFor(wc, `document.querySelectorAll('[data-testid="pdf-annotation"]').length`, 5000)
+  check('E4d 高亮画回 PDF 页面', painted !== null && painted > 0, painted)
+
+  step('E5 PDF search')
+  await clickTest(wc, 'pdf-panel-toggle-search')
+  await waitFor(wc, `document.querySelector('[data-testid="pdf-search-panel"]') !== null`, 8000)
+  await wc.executeJavaScript(`(() => {
+    const input = document.querySelector('[data-testid="pdf-search-input"]')
+    if (!input) return false
+    const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set
+    setter.call(input, 'outline')
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+    return true
+  })()`)
+  await clickTest(wc, 'pdf-search-run')
+  const searchHits = await waitFor(
+    wc,
+    `document.querySelectorAll('[data-testid="pdf-search-hit"]').length`,
+    15000
+  )
+  check('E4 PDF 全文搜索返回命中', searchHits > 0, searchHits)
+
+  // 先等侧栏真的关掉，再按第二次 Esc 退阅读器；连按两次会在同一个状态快照上
+  // 都判成「侧栏开着」，阅读器没退，文件句柄仍被 pdf.js 持有，清理会假失败。
+  await pressKey(wc, 'Escape')
+  await waitFor(wc, `document.querySelector('[data-testid="pdf-panel"]') === null`, 5000)
+  await pressKey(wc, 'Escape')
+  const exitedAfterAnnotations = await waitFor(wc, `document.querySelector('[data-lp-reader-kind="comic"]') === null`, 8000)
+  check('E6 关闭批注/搜索后能退回书架', exitedAfterAnnotations === true, exitedAfterAnnotations)
 
   const failed = results.filter((ok) => !ok).length
-  // 收尾：走应用的「删书」把这本书从夹具里删干净（文件 + 书库 + 进度 + 书签）
-  // deleteBook 成功时返回 null（与「书不存在」同形），所以不靠返回值判断：
-  // 以「书库里找不到这本书、文件也不在磁盘上」为准。
-  const cleaned = await wc.executeJavaScript(
-    `window.reader.library.deleteBook(${JSON.stringify(bookId)}).then(() => window.reader.library.list()).then((list) => !list.some((x) => x.id === ${JSON.stringify(bookId)})).catch(() => false)`
+  // 收尾：走应用的「删书」把这本书从书库、进度、书签与标注里清掉。
+  // 物理文件在不同 Windows 会话里可能进入 delete-pending（进程退出前磁盘项仍在），
+  // 因此由 qa-run-electron 在 Electron 进程退出后按清理清单删除并复核，避免把
+  // 宿主机的延迟删除语义误报成产品缺陷。
+  const bookBeforeCleanup = await wc.executeJavaScript(
+    `window.reader.library.list().then((list) => { const b = list.find((item) => item.id === ${JSON.stringify(bookId)}); return b ? b.uri : null })`
   )
-  const fileGone = !fs.existsSync(pdfPath)
-  console.log(`INFO 夹具清理：书库条目${cleaned ? '已清' : '仍在'}，PDF 文件${fileGone ? '已删' : '仍在'}`)
+  const deleted = await wc.executeJavaScript(
+    `window.reader.library.deleteBook(${JSON.stringify(bookId)}).then((r) => JSON.stringify(r)).catch((e) => 'ERR:' + (e && e.message ? e.message : String(e)))`
+  )
+  const cleaned = await wc.executeJavaScript(
+    `window.reader.library.list().then((list) => !list.some((x) => x.id === ${JSON.stringify(bookId)}))`
+  )
+  check('E7 删书后书库条目消失', cleaned === true, { bookBeforeCleanup, deleted, cleaned })
+  fs.writeFileSync(
+    path.join(REPO, '.tmp', 'qa-pdf-cleanup.json'),
+    JSON.stringify({ paths: [pdfPath] }, null, 2)
+  )
+  console.log(`INFO 夹具清理：书库条目${cleaned ? '已清' : '仍在'}，PDF 文件交给进程退出后清理`)
   if (settingsSnapshot !== null) fs.writeFileSync(SETTINGS, settingsSnapshot)
   console.log(`\n═══ qa:pdf：${results.length - failed} 通过 / ${failed} 失败 ═══`)
-  app.exit(failed > 0 || !cleaned || !fileGone ? 1 : 0)
+  app.exit(failed > 0 || !cleaned ? 1 : 0)
 })

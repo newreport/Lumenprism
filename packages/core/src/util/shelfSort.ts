@@ -77,6 +77,16 @@ export function compareBooks(
               (b.seriesIndex ?? Number.MAX_SAFE_INTEGER) ||
             natCompare(a.relPath, b.relPath)) * sign
         )
+      case 'manual':
+        /*
+         * 手动顺序：只有 `manual` 口径忽略方向。
+         * 拖拽排出来的位置就是用户要的顺序，再按 asc/desc 翻一次会变成
+         * 「拖动后整架倒过来」——这不是排序方向，是把用户刚做的事撤销了。
+         */
+        return (
+          (a.manualOrder ?? Number.MAX_SAFE_INTEGER) -
+            (b.manualOrder ?? Number.MAX_SAFE_INTEGER) || natCompare(a.relPath, b.relPath)
+        )
       case 'size':
         return (a.sizeBytes - b.sizeBytes || natCompare(a.relPath, b.relPath)) * sign
       case 'pages':

@@ -1,0 +1,26 @@
+{
+  "id": "catalog-lanraragi",
+  "name": { "zh-Hans": "LANraragi 目录", "en": "LANraragi Catalog" },
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "type": "catalog",
+  "description": {
+    "zh-Hans": "连接你自建的 LANraragi。地址会自动补 /api/opds，?key= 会转为安全凭据。"
+  },
+  "author": "lumenprism",
+  "main": "index.cjs",
+  "permissions": [],
+  "contributes": {
+    "catalogs": [
+      {
+        "kind": "lanraragi",
+        "title": { "zh-Hans": "LANraragi", "en": "LANraragi" },
+        "urlHint": "https://lanraragi.example.com",
+        "defaultPath": "/api/opds",
+        "auth": "bearer",
+        "keyParam": "key",
+        "supportsSearch": false
+      }
+    ]
+  }
+}

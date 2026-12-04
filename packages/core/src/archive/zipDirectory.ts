@@ -9,7 +9,7 @@
  *     这里先严格 UTF-8 校验，失败再回退 GBK，最后退 latin1。
  */
 
-import { inflateSync } from 'fflate'
+import { Inflate, inflateSync } from 'fflate'
 import type { RangeReader } from '../provider'
 import { natCompare } from '../util/natural'
 
@@ -430,6 +430,73 @@ export async function extractZipEntry(entry: ZipEntry, range: RangeReader): Prom
     return inflated
   }
   throw new Error(`不支持的压缩方式 (method=${entry.method})：「${entry.name}」`)
+}
+
+/**
+ * 提取单个条目的**前 maxBytes 字节**。
+ *
+ * 与 `extractZipEntry` 的差别只在“够用就停”：后台只需要图片文件头，
+ * 2400×3390 的 JPEG 有几百 KB，整页解压会把读一本书变成读几十 MB。
+ * deflate 条目按 64KB 从 RangeReader 取压缩块，边取边膨胀，
+ * 达到 maxBytes 立刻停止，不再读后面的网络块。
+ */
+export async function extractZipEntryHead(
+  entry: ZipEntry,
+  range: RangeReader,
+  maxBytes: number,
+): Promise<Uint8Array> {
+  if (entry.isDirectory) throw new Error(`条目「${entry.name}」是目录，无法提取`)
+  const limit = Math.max(1, Math.trunc(maxBytes))
+  if (entry.compressedSize === 0 && entry.uncompressedSize === 0) return new Uint8Array(0)
+
+  const header = await range(entry.localHeaderOffset, 30)
+  if (header.length < 30) {
+    throw new Error(`条目「${entry.name}」本地文件头读取不完整`)
+  }
+  const headerView = toView(header)
+  if (readU32(headerView, 0) !== SIG_LOCAL_FILE) {
+    throw new Error(`条目「${entry.name}」本地文件头签名损坏`)
+  }
+  const nameLength = readU16(headerView, 26)
+  const extraLength = readU16(headerView, 28)
+  const dataStart = entry.localHeaderOffset + 30 + nameLength + extraLength
+
+  // stored：直接读前 limit 字节，根本不碰后面的数据区
+  if (entry.method === 0) {
+    return range(dataStart, Math.min(limit, entry.uncompressedSize))
+  }
+  if (entry.method !== 8) {
+    throw new Error(`不支持的压缩方式 (method=${entry.method})：「${entry.name}」`)
+  }
+
+  const chunks: Uint8Array[] = []
+  let produced = 0
+  const inflator = new Inflate((chunk) => {
+    if (produced >= limit) return
+    const take = chunk.subarray(0, Math.min(chunk.length, limit - produced))
+    if (take.length === 0) return
+    chunks.push(take.slice())
+    produced += take.length
+  })
+
+  const CHUNK = 64 * 1024
+  let consumed = 0
+  while (consumed < entry.compressedSize && produced < limit) {
+    const want = Math.min(CHUNK, entry.compressedSize - consumed)
+    const chunk = await range(dataStart + consumed, want)
+    if (chunk.length === 0) break
+    consumed += chunk.length
+    inflator.push(chunk, consumed >= entry.compressedSize)
+  }
+
+  if (produced === 0) return new Uint8Array(0)
+  const out = new Uint8Array(produced)
+  let offset = 0
+  for (const chunk of chunks) {
+    out.set(chunk, offset)
+    offset += chunk.length
+  }
+  return out
 }
 
 const IMAGE_EXTENSIONS = new Set(['jpg', 'jpeg', 'jpe', 'jfif', 'png', 'webp', 'gif', 'avif', 'bmp', 'jxl'])

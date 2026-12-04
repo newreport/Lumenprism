@@ -41,8 +41,15 @@ function TocList({
         virtualizer.scrollToIndex(current, { align: 'center' })
         return
       }
-      const node = scrollRef.current?.querySelector<HTMLElement>('[data-active="true"]')
-      node?.scrollIntoView({ block: 'center' })
+      // 只滚目录**自己**的容器。
+      // scrollIntoView 会连带滚动所有祖先滚动区，把背后的正文一起挪走 ——
+      // 用户看到的就是「一开目录，正文跳一下 / 闪一下」。
+      const container = scrollRef.current
+      if (container === null) return
+      const node = container.querySelector<HTMLElement>('[data-active="true"]')
+      if (node === null) return
+      const centered = node.offsetTop - container.clientHeight / 2 + node.offsetHeight / 2
+      container.scrollTop = Math.max(0, centered)
     })
     return () => cancelAnimationFrame(frame)
     // 只在抽屉挂载时定位一次
@@ -136,7 +143,22 @@ export function NovelTocDrawer({
   return (
     <AnimatePresence>
       {open ? (
-        <>
+        /*
+         * 蒙层与抽屉包在**同一个浮层**里，而不是各自当正文面板的兄弟。
+         *
+         * 之前蒙层 z-40、抽屉 z-50 直接和滚动面板平级：两个兄弟各自带层级，
+         * 开关目录时正文的合成层会被重新排序 / 重绘，用户看到的就是
+         * 「点目录时背景闪一下」。现在浮层是正文唯一的兄弟，浮层内部的
+         * 先后只由 DOM 顺序决定，不再靠 z-index 互撞。
+         *
+         * will-change 常驻：蒙层与抽屉在动画首尾不再反复建 / 拆合成层，
+         * 少一次整屏重绘，也就少一次闪。
+         */
+        <div
+          key="toc-layer"
+          className="pointer-events-none absolute inset-0 z-40"
+          data-testid="novel-toc-layer"
+        >
           <motion.div
             key="toc-mask"
             initial={{ opacity: 0 }}
@@ -144,7 +166,8 @@ export function NovelTocDrawer({
             exit={{ opacity: 0 }}
             transition={{ duration: 0.24 }}
             onClick={onClose}
-            className="absolute inset-0 z-40 bg-black/20"
+            className="pointer-events-auto absolute inset-0 bg-black/20"
+            style={{ willChange: 'opacity' }}
             aria-hidden
           />
           <motion.aside
@@ -153,8 +176,13 @@ export function NovelTocDrawer({
             animate={{ x: 0 }}
             exit={{ x: 320 }}
             transition={{ duration: 0.3, ease: EASE }}
-            className="absolute right-0 top-0 z-50 flex h-full w-[320px] flex-col border-l shadow-lift"
-            style={{ background: tokens.bg, borderColor: tokens.line, color: tokens.text }}
+            className="pointer-events-auto absolute bottom-0 right-0 top-16 flex w-[320px] flex-col border-l shadow-lift"
+            style={{
+              background: tokens.bg,
+              borderColor: tokens.line,
+              color: tokens.text,
+              willChange: 'transform'
+            }}
             data-testid="novel-toc-drawer"
             aria-label={t('reader.panel.toc')}
           >
@@ -176,7 +204,7 @@ export function NovelTocDrawer({
               }}
             />
           </motion.aside>
-        </>
+        </div>
       ) : null}
     </AnimatePresence>
   )

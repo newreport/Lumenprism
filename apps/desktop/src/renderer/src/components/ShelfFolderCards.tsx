@@ -99,7 +99,11 @@ const COVERABLE_FORMATS = new Set<BookItem['format']>([
   'image',
   'epub',
   'mobi',
-  'azw3'
+  'azw3',
+  'tar',
+  'cbt',
+  'djvu',
+  'umd'
 ])
 
 /**

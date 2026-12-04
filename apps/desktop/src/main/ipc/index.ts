@@ -22,7 +22,17 @@ import { registerSettingsHandlers } from './settings'
 import { registerReadingHandlers } from './reading'
 import { registerDataHandlers } from './data'
 import { registerWindowHandlers } from './window'
+import { registerSyncHandlers } from './sync'
+import { registerAnnotationHandlers } from './annotations'
+import { registerCatalogHandlers } from './catalogs'
 import { registerIngestHandlers, type IngestServices } from './ingest'
+import { registerAiHandlers } from './ai'
+import { registerTranslationHandlers } from './translation'
+import { registerFontHandlers } from './fonts'
+import { registerComicHandlers } from './comic'
+import { registerDictionaryHandlers } from './dictionary'
+import { registerAppLockHandlers } from './appLock'
+import { registerInteropHandlers } from './interop'
 
 export type { IpcContext } from './shared'
 
@@ -47,6 +57,16 @@ export function registerIpcHandlers(context: IpcContext, ingest: IngestServices)
   registerReadingHandlers(context, ipc)
   registerDataHandlers(context, ipc)
   registerWindowHandlers()
+  registerSyncHandlers(context, ipc)
+  registerAnnotationHandlers(context, ipc)
+  registerCatalogHandlers(context, ipc)
   registerIngestHandlers(context, ipc, ingest)
+  registerAiHandlers(context, ipc)
+  registerTranslationHandlers(context, ipc)
+  registerFontHandlers(context, ipc)
+  registerComicHandlers(context, ipc)
+  registerDictionaryHandlers(context, ipc)
+  registerAppLockHandlers(context, ipc)
+  registerInteropHandlers(context, ipc)
   return warmup
 }

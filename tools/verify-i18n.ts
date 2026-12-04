@@ -325,11 +325,10 @@ for (const root of scanRoots) {
 
 /**
  * 冻结区：AGENTS.md §2 明确「未获授权不得改动」，所以它们的中文暂时豁免。
- * 这不是「懒得翻」的白名单 —— 每一项都要指得出冻结依据。
+ * 远程挂载已按用户明确授权解冻并完成四语化，不再列在这里。
  */
-const FROZEN_RENDERER_FILES = new Set([
-  'apps/desktop/src/renderer/src/components/RemoteMountDialog.tsx',
-  'apps/desktop/src/renderer/src/lib/remoteForm.ts',
+const FROZEN_RENDERER_FILES = new Set<string>([
+  // 远程挂载 UI 已完成四语化（2026-12），不要重新加回豁免。
 ])
 
 const CJK_PATTERN = /[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]/
@@ -468,7 +467,7 @@ function insideConsoleCall(source: string, start: number): boolean {
     'M4-12 渲染层无硬编码中文（REQ-08.8）',
     violations.length === 0,
     violations.length === 0
-      ? `扫描 ${scannedFiles} 个文件（豁免：i18n 目录 / 冻结的远程挂载 UI / i18n:locked 行）`
+      ? `扫描 ${scannedFiles} 个文件（豁免：i18n 目录 / i18n:locked 行）`
       : `${violations.length} 处：\n    ${violations.slice(0, 40).join('\n    ')}`,
   )
 }

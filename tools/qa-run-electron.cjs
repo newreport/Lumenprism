@@ -38,6 +38,7 @@
  * 用法：node tools/qa-run-electron.cjs <harness 脚本> [额外参数...]
  */
 const { spawnSync } = require('node:child_process')
+const fs = require('node:fs')
 const path = require('node:path')
 
 const script = process.argv[2]
@@ -56,7 +57,14 @@ const resolved = require('electron')
 const electronPath = typeof resolved === 'string' ? resolved : process.execPath
 
 const args = [path.resolve(__dirname, '..', script), ...process.argv.slice(3)]
-const result = spawnSync(electronPath, args, { stdio: 'inherit', env })
+// RDP / 无 GPU 会话里 Electron 会在建窗前崩（0x80000003）。允许用环境变量补启动参数，
+// 参数必须放在脚本路径**前面**，否则会被当成应用参数而不是 Chromium switch。
+const extraArgs = (process.env.LUMENPRISM_QA_ELECTRON_ARGS ?? '')
+  .trim()
+  .split(/\s+/)
+  .filter((item) => item.length > 0)
+const launchArgs = [...extraArgs, ...args]
+const result = spawnSync(electronPath, launchArgs, { stdio: 'inherit', env })
 
 if (result.error !== undefined) {
   console.error(`启动 electron 失败：${String(result.error)}`)
@@ -69,4 +77,39 @@ if (result.status !== 0 && result.status !== null) {
       `说明 electron 以 node 身份启动了（ELECTRON_RUN_AS_NODE 未清掉）。`
   )
 }
-process.exit(result.status ?? 1)
+
+// 部分 Windows 会话里，Electron 进程内的物理删除会停在 delete-pending：
+// unlink 返回成功，但目录项要等进程退出才消失。夹具清理不能因此把整轮 QA 判红，
+// 由 harness 写出清单，父进程在 Electron 真正退出后删除并复核。
+const cleanupFile = path.join(__dirname, '..', '.tmp', 'qa-pdf-cleanup.json')
+let exitStatus = result.status ?? 1
+if (fs.existsSync(cleanupFile)) {
+  let cleanupPaths = []
+  try {
+    const payload = JSON.parse(fs.readFileSync(cleanupFile, 'utf8'))
+    cleanupPaths = Array.isArray(payload.paths) ? payload.paths.filter((item) => typeof item === 'string') : []
+  } catch (error) {
+    console.error(`清理清单解析失败：${String(error)}`)
+    exitStatus = 1
+  }
+  fs.rmSync(cleanupFile, { force: true })
+  for (const target of cleanupPaths) {
+    try {
+      fs.rmSync(target, { force: true, recursive: true })
+    } catch {
+      /* 下面统一复核 */
+    }
+  }
+  const deadline = Date.now() + 5000
+  const sleepSync = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)
+  while (Date.now() < deadline && cleanupPaths.some((target) => fs.existsSync(target))) sleepSync(100)
+  const leftovers = cleanupPaths.filter((target) => fs.existsSync(target))
+  console.log(
+    leftovers.length === 0
+      ? `INFO 夹具清理：${cleanupPaths.length} 个文件已在进程退出后删除`
+      : `INFO 夹具清理仍残留：${leftovers.join(', ')}`
+  )
+  if (leftovers.length > 0) exitStatus = 1
+}
+
+process.exit(exitStatus)

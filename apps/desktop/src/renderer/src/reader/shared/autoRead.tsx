@@ -616,7 +616,7 @@ export function AutoReadControl(props: AutoReadControlProps): JSX.Element {
       className={cn(
         'flex items-center gap-1.5',
         pill
-          ? 'h-9 shrink-0 rounded-full border border-white/10 bg-white/10 p-1 backdrop-blur-xl'
+          ? 'h-9 shrink-0 rounded-full border border-white/10 bg-white/10 p-1'
           : bar
             ? cn(
                 'h-9 shrink-0 rounded-full border p-0.5',

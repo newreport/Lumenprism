@@ -48,6 +48,7 @@ npm run typecheck             # core + desktop + tools
 ```bash
 npm run verify:core && npm run verify:store && npm run verify:scan
 npm run verify:i18n           # 改了 UI 文案就必跑
+npm run verify:mount          # 改了远程挂载（SMB / FTP / WebDAV）就必跑，并加跑 npm run qa:mount
 npm run verify:theme && npm run verify:vertical && npm run verify:gestures
 npm run verify:pdf && npm run verify:ingest
 ```

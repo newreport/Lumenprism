@@ -181,6 +181,14 @@ export function createWebdavProvider(options: WebdavProviderOptions): FileSystem
     }
   }
 
+  /**
+   * 范围读：走 HTTP Range，而不是把整个文件拉回来再切片。
+   *
+   * 一个 500MB 的 CBZ 只需要开头 4KB 判类型、结尾几十 KB 读中央目录；
+   * 旧实现每次都 `getFileContents` 整包，扫描时会把整个书库重复下载。
+   * webdav 的 `createReadStream` 支持 range，且服务端不支持 Range 时
+   * 会退回 200 整包——这里按 length 截断并主动 destroy，内存仍然有界。
+   */
   async function readRange(uri: string, offset: number, length: number): Promise<Uint8Array> {
     const relPath = relPathOfUri(kind, uri)
     if (!Number.isFinite(offset) || offset < 0 || !Number.isFinite(length) || length < 0) {
@@ -188,13 +196,26 @@ export function createWebdavProvider(options: WebdavProviderOptions): FileSystem
     }
     const want = Math.trunc(length)
     if (want === 0) return new Uint8Array(0)
+    const start = Math.trunc(offset)
     const target = remotePathOf(relPath)
     try {
-      // WebDAV 的 Range 由底层库处理；这里先整取再切片（多数服务端支持更好）
-      const buffer = await (await ensureClient()).getFileContents(target, { format: 'binary' })
-      const bytes = toBytes(buffer)
-      const end = Math.min(bytes.length, Math.trunc(offset) + want)
-      return new Uint8Array(bytes.subarray(Math.trunc(offset), end))
+      const client = await ensureClient()
+      try {
+        const stream = client.createReadStream(target, {
+          range: { start, end: start + want - 1 }
+        })
+        return await collectStream(stream, want, relPath)
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error)
+        // 有些极简 WebDAV 服务端不认 Range，对 GET 直接回 200。
+        // webdav 库会抛 “Invalid response code for partial request”，
+        // 这时退回整包读取再切片：慢，但至少结果正确。
+        if (!/partial request|range request/i.test(message)) throw error
+        const buffer = await client.getFileContents(target, { format: 'binary' })
+        const bytes = toBytes(buffer)
+        const end = Math.min(bytes.length, start + want)
+        return new Uint8Array(bytes.subarray(start, end))
+      }
     } catch (error) {
       throw new Error(
         `无法读取 WebDAV 文件 ${options.url}/${relPath}：${sanitizeError(error, options.password)}`
@@ -318,6 +339,50 @@ function narrowStat(value: FileStat | { data: FileStat }): FileStat {
     return value.data
   }
   return value as FileStat
+}
+
+/**
+ * 收集一个 range 流，最多 `limit` 字节。
+ *
+ * 服务端不支持 Range 时会回 200 + 整个文件；收到足够字节就 destroy，
+ * 避免把一个 500MB 的包读进内存。destroy 之后的 error 事件忽略。
+ */
+interface RangeStream {
+  on(event: string | symbol, listener: (...args: any[]) => void): this
+  destroy(error?: Error): void
+}
+
+function collectStream(stream: RangeStream, limit: number, relPath: string): Promise<Uint8Array> {
+  return new Promise<Uint8Array>((resolve, reject) => {
+    const chunks: Buffer[] = []
+    let total = 0
+    let settled = false
+    const finish = (error?: Error): void => {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      try {
+        stream.destroy()
+      } catch {
+        // 已结束的流再 destroy 可能抛，忽略
+      }
+      if (error !== undefined) reject(error)
+      else resolve(new Uint8Array(Buffer.concat(chunks)))
+    }
+    const timer = setTimeout(() => finish(new Error(`读取 WebDAV 文件 ${relPath} 超时`)), 60_000)
+    stream.on('data', (chunk: Buffer) => {
+      if (settled) return
+      const buf = Buffer.from(chunk)
+      const remain = limit - total
+      if (remain <= 0) return
+      const part = buf.subarray(0, remain)
+      chunks.push(part)
+      total += part.length
+      if (total >= limit) finish()
+    })
+    stream.on('error', (error: Error) => finish(error))
+    stream.on('end', () => finish())
+  })
 }
 
 /** webdav 库在 Node 下返回 Buffer，但类型上可能是 string。 */

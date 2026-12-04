@@ -14,6 +14,10 @@ import Database from 'better-sqlite3'
 import * as fs from 'node:fs'
 import * as path from 'node:path'
 import type {
+  Annotation,
+  AnnotationColor,
+  AnnotationKind,
+  AnnotationRect,
   BookItem,
   BookKind,
   BookMetaPatch,
@@ -21,6 +25,7 @@ import type {
   SourceRecord,
   TagNode
 } from '@reader/core'
+import { bookSyncKey, defaultSourceSyncKey } from '@reader/core'
 
 export const DATABASE_FILE = 'lumenprism.db'
 
@@ -90,6 +95,16 @@ interface BookRow {
   /** 后加列（ensureColumn）：老库 ALTER 后才有 */
   favorite: number
   cover_custom: number | null
+  /** 跨设备稳定书键（v7）；老库为 NULL，读时按 source.sync_key + rel_path 现算 */
+  sync_key: string | null
+  /** 用户可编辑字段的最后变更时间（v7） */
+  user_updated_at: number
+  /** B9：归档 / 评分 / 书评 / 阅读状态 / 手动排序 */
+  archived: number
+  rating: number | null
+  review: string | null
+  reading_status: string | null
+  manual_order: number | null
 }
 
 interface ProgressRow {
@@ -98,6 +113,27 @@ interface ProgressRow {
   page_index: number
   char_offset: number
   updated_at: number
+}
+
+interface AnnotationRow {
+  id: string
+  book_id: string
+  book_sync_key: string
+  kind: string
+  color: string
+  page_index: number | null
+  chapter_id: string | null
+  chapter_index: number | null
+  chapter_title: string
+  start_offset: number | null
+  end_offset: number | null
+  quote: string
+  note: string
+  rects_json: string
+  created_at: number
+  updated_at: number
+  deleted_at: number | null
+  device_id: string
 }
 
 function toStoredCover(coverBaseDir: string, absolute: string): string {
@@ -117,6 +153,30 @@ function parseJson<T>(text: string, fallback: T): T {
     return JSON.parse(text) as T
   } catch {
     return fallback
+  }
+}
+
+function toAnnotation(row: AnnotationRow): Annotation {
+  const rects = parseJson<AnnotationRect[]>(row.rects_json, [])
+  return {
+    id: row.id,
+    bookId: row.book_id,
+    bookSyncKey: row.book_sync_key,
+    kind: row.kind as AnnotationKind,
+    color: row.color as AnnotationColor,
+    pageIndex: row.page_index,
+    chapterId: row.chapter_id,
+    chapterIndex: row.chapter_index,
+    chapterTitle: row.chapter_title,
+    startOffset: row.start_offset,
+    endOffset: row.end_offset,
+    quote: row.quote,
+    note: row.note,
+    rects: Array.isArray(rects) ? rects : [],
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+    deletedAt: row.deleted_at,
+    deviceId: row.device_id
   }
 }
 
@@ -148,6 +208,10 @@ export class AppSqlite {
     this.db.pragma('journal_mode = WAL')
     this.db.pragma('synchronous = NORMAL')
     this.db.pragma('foreign_keys = OFF')
+    // 临时表（排序 / 分组 / 统计聚合）放内存；页缓存 16MB，书库到几千本时
+    // 扫描与书架查询不必反复读盘。移动端有各自的 pragma 策略，DDL 不受影响。
+    this.db.pragma('temp_store = MEMORY')
+    this.db.pragma('cache_size = -16000')
     this.ensureSchema()
   }
 
@@ -255,11 +319,111 @@ export class AppSqlite {
         created_at INTEGER NOT NULL,
         PRIMARY KEY (book_id, page_index)
       );
+
+      -- 漫画页尺寸（宽高比）缓存：只由后台按图片文件头解析写入。
+      -- revision 是写入时的书文件身份（体积 + mtime + 页数）；读取时对不上就整本作废，
+      -- 文件被替换后不会继续拿旧宽高比排版。
+      CREATE TABLE IF NOT EXISTS comic_page_sizes (
+        book_id TEXT NOT NULL,
+        page_index INTEGER NOT NULL,
+        width INTEGER NOT NULL,
+        height INTEGER NOT NULL,
+        revision TEXT NOT NULL DEFAULT '',
+        PRIMARY KEY (book_id, page_index)
+      );
+
+      -- ── 标注（v8）──────────────────────────────────────────────────────
+      -- 小说：chapter_id + 章节内扁平字符偏移；PDF/漫画：page_index + rects_json。
+      -- 删除写 deleted_at，同步时作为墓碑；正文 quote 只存用户选中的片段，不存全书。
+      CREATE TABLE IF NOT EXISTS annotations (
+        id TEXT PRIMARY KEY,
+        book_id TEXT NOT NULL,
+        book_sync_key TEXT NOT NULL DEFAULT '',
+        kind TEXT NOT NULL,
+        color TEXT NOT NULL,
+        page_index INTEGER,
+        chapter_id TEXT,
+        chapter_index INTEGER,
+        chapter_title TEXT NOT NULL DEFAULT '',
+        start_offset INTEGER,
+        end_offset INTEGER,
+        quote TEXT NOT NULL DEFAULT '',
+        note TEXT NOT NULL DEFAULT '',
+        rects_json TEXT NOT NULL DEFAULT '[]',
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL,
+        deleted_at INTEGER,
+        device_id TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_annotations_book
+        ON annotations(book_id, updated_at);
+      CREATE INDEX IF NOT EXISTS idx_annotations_chapter
+        ON annotations(book_id, chapter_id, start_offset);
+
+      -- ── 跨设备同步（v7）────────────────────────────────────────────────
+      -- 同步状态是**追加/覆盖**型的元信息，不进书库整表重写（writeLibrary 不碰它），
+      -- 否则每次落盘都会把同步游标和设备身份抹掉。
+      CREATE TABLE IF NOT EXISTS sync_state (
+        key TEXT PRIMARY KEY,
+        value TEXT NOT NULL
+      );
+
+      -- 删除墓碑：删除动作本身要能被同步，不能靠「对方没有这条」推断。
+      CREATE TABLE IF NOT EXISTS sync_tombstones (
+        entity TEXT NOT NULL,
+        entity_key TEXT NOT NULL,
+        deleted_at INTEGER NOT NULL,
+        device_id TEXT NOT NULL,
+        PRIMARY KEY (entity, entity_key)
+      );
+
+      -- 阅读会话：统计与热力图的数据源；只追加，同 id 去重。
+      CREATE TABLE IF NOT EXISTS reading_sessions (
+        id TEXT PRIMARY KEY,
+        book_sync_key TEXT NOT NULL,
+        book_id TEXT,
+        started_at INTEGER NOT NULL,
+        ended_at INTEGER NOT NULL,
+        seconds INTEGER NOT NULL,
+        pages_read INTEGER NOT NULL DEFAULT 0,
+        device_id TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_reading_sessions_started
+        ON reading_sessions(started_at);
+
+      -- ── 阅读目标与成就（v9）──────────────────────────────────────────
+      -- 单行配置表：id 恒为 1，避免 settings 的 JSON 迁移影响移动端聚合查询。
+      CREATE TABLE IF NOT EXISTS reading_goal (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        daily_minutes INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+
+      -- 成就只记“首次达成”。unlocked_at 一旦写入不再回退：
+      -- 连续天数断了、书被移出书库，都不应该把用户已经拿到的成就收回去。
+      CREATE TABLE IF NOT EXISTS reading_achievements (
+        id TEXT PRIMARY KEY,
+        unlocked_at INTEGER NOT NULL,
+        progress INTEGER NOT NULL DEFAULT 0
+      );
     `)
     // ── 老库补列（新库由上面的 CREATE 建出来时还没有这几列，这里统一补）──
     ensureColumn(this.db, 'books', 'favorite', 'INTEGER NOT NULL DEFAULT 0')
     ensureColumn(this.db, 'books', 'cover_custom', 'INTEGER')
     ensureColumn(this.db, 'collections', 'parent_id', 'TEXT')
+    ensureColumn(this.db, 'sources', 'sync_key', 'TEXT')
+    ensureColumn(this.db, 'books', 'sync_key', 'TEXT')
+    ensureColumn(this.db, 'books', 'user_updated_at', 'INTEGER NOT NULL DEFAULT 0')
+    // B9：书库个人元信息。归档与评分/书评/状态都是用户数据，必须跨设备同步；
+    // manual_order 只是本机排列偏好，也随状态一起同步（同一账号多设备看到的顺序一致）。
+    ensureColumn(this.db, 'books', 'archived', 'INTEGER NOT NULL DEFAULT 0')
+    ensureColumn(this.db, 'books', 'rating', 'INTEGER')
+    ensureColumn(this.db, 'books', 'review', 'TEXT')
+    ensureColumn(this.db, 'books', 'reading_status', 'TEXT')
+    ensureColumn(this.db, 'books', 'manual_order', 'REAL')
+    // 漫画页尺寸的真实性跟着书文件身份走；老库补列后旧行 revision=''，
+    // 第一次读取会被判成过期并重算一次。
+    ensureColumn(this.db, 'comic_page_sizes', 'revision', "TEXT NOT NULL DEFAULT ''")
   }
 
   hasLibrary(): boolean {
@@ -283,7 +447,13 @@ export class AppSqlite {
       created_at: number
       last_scan_at: number | null
       classifier_version: number | null
+      sync_key: string | null
     }>
+    const sourceSyncKeys = new Map<string, string>()
+    for (const row of sources) {
+      const syncKey = row.sync_key ?? defaultSourceSyncKey(row.kind, row.label)
+      sourceSyncKeys.set(row.id, syncKey)
+    }
     const rows = this.db.prepare('SELECT * FROM books').all() as BookRow[]
     const progressRows = this.db.prepare('SELECT * FROM progress').all() as ProgressRow[]
     const progress = new Map(progressRows.map((row) => [row.book_id, row]))
@@ -318,7 +488,22 @@ export class AppSqlite {
         coverAspect: row.cover_aspect,
         coverCustom: row.cover_custom ?? null,
         favorite: row.favorite === 1,
+        archived: row.archived === 1,
+        rating: row.rating ?? null,
+        review: row.review ?? null,
+        readingStatus:
+          row.reading_status === 'unread' ||
+          row.reading_status === 'reading' ||
+          row.reading_status === 'finished' ||
+          row.reading_status === 'paused'
+            ? row.reading_status
+            : undefined,
+        manualOrder: row.manual_order ?? null,
         addedAt: row.added_at,
+        syncKey:
+          row.sync_key ??
+          bookSyncKey(sourceSyncKeys.get(row.source_id) ?? row.source_id, row.rel_path),
+        userUpdatedAt: row.user_updated_at ?? 0,
         progress:
           sidecar === undefined
             ? null
@@ -394,7 +579,8 @@ export class AppSqlite {
         uri: row.uri,
         createdAt: row.created_at,
         lastScanAt: row.last_scan_at ?? undefined,
-        classifierVersion: row.classifier_version ?? undefined
+        classifierVersion: row.classifier_version ?? undefined,
+        syncKey: row.sync_key ?? defaultSourceSyncKey(row.kind, row.label)
       })),
       books,
       overrides,
@@ -417,10 +603,13 @@ export class AppSqlite {
       this.db.prepare('DELETE FROM collection_books').run()
 
       const insertSource = this.db.prepare(
-        `INSERT INTO sources (id, kind, label, uri, created_at, last_scan_at, classifier_version)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`
+        `INSERT INTO sources (id, kind, label, uri, created_at, last_scan_at, classifier_version, sync_key)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
       )
+      const sourceSyncKeys = new Map<string, string>()
       for (const source of state.sources) {
+        const syncKey = source.syncKey?.trim() || defaultSourceSyncKey(source.kind, source.label)
+        sourceSyncKeys.set(source.id, syncKey)
         insertSource.run(
           source.id,
           source.kind,
@@ -428,7 +617,8 @@ export class AppSqlite {
           source.uri,
           source.createdAt,
           source.lastScanAt ?? null,
-          source.classifierVersion ?? null
+          source.classifierVersion ?? null,
+          syncKey
         )
       }
 
@@ -437,8 +627,9 @@ export class AppSqlite {
           id, source_id, uri, rel_path, title, format, kind, confidence, needs_confirm,
           evidence_json, overridden, auto_kind, size_bytes, mtime, group_path,
           tags_json, tag_ids_json, author, series, status, folder_name_parsed,
-          series_index, page_count, cover_path, cover_aspect, added_at, favorite, cover_custom
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          series_index, page_count, cover_path, cover_aspect, added_at, favorite, cover_custom,
+          sync_key, user_updated_at, archived, rating, review, reading_status, manual_order
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
       for (const book of state.books) {
         insertBook.run(
@@ -469,7 +660,15 @@ export class AppSqlite {
           book.coverAspect ?? null,
           book.addedAt,
           book.favorite === true ? 1 : 0,
-          book.coverCustom ?? null
+          book.coverCustom ?? null,
+          book.syncKey ??
+            bookSyncKey(sourceSyncKeys.get(book.sourceId) ?? book.sourceId, book.relPath),
+          book.userUpdatedAt ?? 0,
+          book.archived === true ? 1 : 0,
+          book.rating ?? null,
+          book.review ?? null,
+          book.readingStatus ?? null,
+          book.manualOrder ?? null
         )
       }
 
@@ -598,6 +797,155 @@ export class AppSqlite {
     tx()
   }
 
+  // ── 漫画页尺寸缓存 ───────────────────────────────────────────────────
+
+  readPageSizes(bookId: string): {
+    revision: string | null
+    sizes: Array<{ pageIndex: number; width: number; height: number }>
+  } {
+    const rows = this.db
+      .prepare(
+        'SELECT revision, page_index, width, height FROM comic_page_sizes WHERE book_id = ? ORDER BY page_index ASC'
+      )
+      .all(bookId) as Array<{
+      revision: string
+      page_index: number
+      width: number
+      height: number
+    }>
+    return {
+      revision: rows[0]?.revision ?? null,
+      sizes: rows.map((row) => ({ pageIndex: row.page_index, width: row.width, height: row.height })),
+    }
+  }
+
+  writePageSizes(
+    bookId: string,
+    revision: string,
+    sizes: ReadonlyArray<{ pageIndex: number; width: number; height: number }>
+  ): void {
+    if (sizes.length === 0) return
+    const insert = this.db.prepare(
+      'INSERT OR REPLACE INTO comic_page_sizes (book_id, page_index, width, height, revision) VALUES (?, ?, ?, ?, ?)'
+    )
+    const clearOld = this.db.prepare(
+      'DELETE FROM comic_page_sizes WHERE book_id = ? AND revision <> ?'
+    )
+    const tx = this.db.transaction(() => {
+      // 新世代第一次写入时先清旧行：页数变少时不能留下越界页的旧宽高
+      clearOld.run(bookId, revision)
+      for (const size of sizes) {
+        if (size.pageIndex < 0 || size.width <= 0 || size.height <= 0) continue
+        insert.run(bookId, size.pageIndex, size.width, size.height, revision)
+      }
+    })
+    tx()
+  }
+
+  deletePageSizes(bookIds: readonly string[]): void {
+    if (bookIds.length === 0) return
+    const del = this.db.prepare('DELETE FROM comic_page_sizes WHERE book_id = ?')
+    const tx = this.db.transaction(() => {
+      for (const id of bookIds) del.run(id)
+    })
+    tx()
+  }
+
+  // ── 标注（v8）────────────────────────────────────────────────────────
+
+  private annotationOf(row: AnnotationRow): Annotation {
+    return toAnnotation(row)
+  }
+
+  readAnnotation(id: string): Annotation | null {
+    const row = this.db.prepare('SELECT * FROM annotations WHERE id = ?').get(id) as
+      | AnnotationRow
+      | undefined
+    return row === undefined ? null : this.annotationOf(row)
+  }
+
+  readAnnotations(bookId: string, includeDeleted = false): Annotation[] {
+    const sql = includeDeleted
+      ? 'SELECT * FROM annotations WHERE book_id = ? ORDER BY updated_at ASC'
+      : 'SELECT * FROM annotations WHERE book_id = ? AND deleted_at IS NULL ORDER BY updated_at ASC'
+    return (this.db.prepare(sql).all(bookId) as AnnotationRow[]).map((row) => this.annotationOf(row))
+  }
+
+  listAllAnnotations(includeDeleted = false): Annotation[] {
+    const sql = includeDeleted
+      ? 'SELECT * FROM annotations ORDER BY updated_at ASC'
+      : 'SELECT * FROM annotations WHERE deleted_at IS NULL ORDER BY updated_at ASC'
+    return (this.db.prepare(sql).all() as AnnotationRow[]).map((row) => this.annotationOf(row))
+  }
+
+  insertAnnotation(annotation: Annotation): void {
+    this.db
+      .prepare(
+        `INSERT OR REPLACE INTO annotations
+          (id, book_id, book_sync_key, kind, color, page_index, chapter_id, chapter_index,
+           chapter_title, start_offset, end_offset, quote, note, rects_json, created_at,
+           updated_at, deleted_at, device_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      )
+      .run(
+        annotation.id,
+        annotation.bookId,
+        annotation.bookSyncKey,
+        annotation.kind,
+        annotation.color,
+        annotation.pageIndex,
+        annotation.chapterId,
+        annotation.chapterIndex,
+        annotation.chapterTitle,
+        annotation.startOffset,
+        annotation.endOffset,
+        annotation.quote,
+        annotation.note,
+        JSON.stringify(annotation.rects),
+        annotation.createdAt,
+        annotation.updatedAt,
+        annotation.deletedAt,
+        annotation.deviceId
+      )
+  }
+
+  /** 同步落库：同 id 只接受更新的版本（updatedAt 相同按 deviceId 字典序）。 */
+  applyAnnotationRows(rows: readonly Annotation[]): number {
+    if (rows.length === 0) return 0
+    let changed = 0
+    const tx = this.db.transaction(() => {
+      for (const incoming of rows) {
+        const existing = this.readAnnotation(incoming.id)
+        if (existing !== null) {
+          if (existing.updatedAt > incoming.updatedAt) continue
+          if (
+            existing.updatedAt === incoming.updatedAt &&
+            existing.deviceId >= incoming.deviceId
+          ) {
+            continue
+          }
+        }
+        this.insertAnnotation(incoming)
+        changed += 1
+      }
+    })
+    tx()
+    return changed
+  }
+
+  deleteAnnotationsForBooks(bookIds: readonly string[]): void {
+    if (bookIds.length === 0) return
+    const del = this.db.prepare('DELETE FROM annotations WHERE book_id = ?')
+    const tx = this.db.transaction(() => {
+      for (const id of bookIds) del.run(id)
+    })
+    tx()
+  }
+
+  purgeAnnotation(id: string): void {
+    this.db.prepare('DELETE FROM annotations WHERE id = ?').run(id)
+  }
+
   readSettings(): Record<string, unknown> | null {
     const row = this.db
       .prepare('SELECT value FROM app_meta WHERE key = ?')
@@ -621,13 +969,26 @@ export class AppSqlite {
 
   writeSettings(state: Record<string, unknown>): void {
     const tx = this.db.transaction(() => {
+      // 逐键保留 updated_at：值没变的键不刷新时间，否则每次保存设置都会把
+      // 云端更旧的偏好「顶成最新」，跨设备同步永远收敛不了。
+      const previous = new Map<string, { value: string; updated_at: number }>()
+      for (const row of this.db.prepare('SELECT key, value, updated_at FROM settings').all() as Array<{
+        key: string
+        value: string
+        updated_at: number
+      }>) {
+        previous.set(row.key, { value: row.value, updated_at: row.updated_at })
+      }
       this.db.prepare('DELETE FROM settings').run()
       const insert = this.db.prepare(
         'INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)'
       )
       const now = Date.now()
       for (const [key, value] of Object.entries(state)) {
-        insert.run(key, JSON.stringify(value), now)
+        if (key === 'version') continue
+        const text = JSON.stringify(value)
+        const before = previous.get(key)
+        insert.run(key, text, before !== undefined && before.value === text ? before.updated_at : now)
       }
       this.db
         .prepare('INSERT OR REPLACE INTO app_meta (key, value) VALUES (?, ?)')
@@ -637,6 +998,289 @@ export class AppSqlite {
         .run('settings_written_at', String(now))
     })
     tx()
+  }
+
+  /**
+   * 按「远端时间戳」写入若干设置键。
+   *
+   * 同步**不能**走 `patch()`：那会把远端 2 小时前的值盖上「现在」的时间，
+   * 下一次导出又比对方新，两台设备就会每轮都把同一个值互相顶来顶去。
+   * 这里原样保存 `updatedAt`，值稳定、时间也稳定，几轮之后自然不再上传。
+   */
+  writeSettingEntries(
+    entries: ReadonlyArray<{ key: string; value: unknown; updatedAt: number }>
+  ): void {
+    if (entries.length === 0) return
+    const upsert = this.db.prepare(
+      'INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES (?, ?, ?)'
+    )
+    const tx = this.db.transaction(() => {
+      for (const entry of entries) {
+        if (entry.key === 'version') continue
+        upsert.run(entry.key, JSON.stringify(entry.value), entry.updatedAt)
+      }
+      this.db
+        .prepare('INSERT OR REPLACE INTO app_meta (key, value) VALUES (?, ?)')
+        .run('settings_written_at', String(Date.now()))
+    })
+    tx()
+  }
+
+  /** 设置表带 updated_at 的原始视图（同步用；readSettings 只给值）。 */
+  readSettingsWithMeta(): Array<{ key: string; value: unknown; updatedAt: number }> {
+    const rows = this.db.prepare('SELECT key, value, updated_at FROM settings').all() as Array<{
+      key: string
+      value: string
+      updated_at: number
+    }>
+    const out: Array<{ key: string; value: unknown; updatedAt: number }> = []
+    for (const row of rows) {
+      if (row.key === 'version') continue
+      try {
+        out.push({ key: row.key, value: JSON.parse(row.value) as unknown, updatedAt: row.updated_at })
+      } catch {
+        // 坏行跳过
+      }
+    }
+    return out
+  }
+
+  // ── 同步状态 / 墓碑（v7，不参与书库整表重写）─────────────────────────
+
+  readSyncState(): Record<string, string> {
+    const rows = this.db.prepare('SELECT key, value FROM sync_state').all() as Array<{
+      key: string
+      value: string
+    }>
+    const out: Record<string, string> = {}
+    for (const row of rows) out[row.key] = row.value
+    return out
+  }
+
+  writeSyncState(key: string, value: string): void {
+    this.db
+      .prepare('INSERT OR REPLACE INTO sync_state (key, value) VALUES (?, ?)')
+      .run(key, value)
+  }
+
+  listTombstones(): Array<{ entity: string; key: string; deletedAt: number; deviceId: string }> {
+    const rows = this.db
+      .prepare('SELECT entity, entity_key, deleted_at, device_id FROM sync_tombstones')
+      .all() as Array<{
+      entity: string
+      entity_key: string
+      deleted_at: number
+      device_id: string
+    }>
+    return rows.map((row) => ({
+      entity: row.entity,
+      key: row.entity_key,
+      deletedAt: row.deleted_at,
+      deviceId: row.device_id
+    }))
+  }
+
+  /** 墓碑只增不减；同一实体键保留更晚的删除时间。 */
+  addTombstone(entity: string, key: string, deletedAt: number, deviceId: string): void {
+    this.db
+      .prepare(
+        `INSERT INTO sync_tombstones (entity, entity_key, deleted_at, device_id)
+         VALUES (?, ?, ?, ?)
+         ON CONFLICT(entity, entity_key) DO UPDATE SET
+           deleted_at = excluded.deleted_at,
+           device_id = excluded.device_id
+         WHERE excluded.deleted_at > sync_tombstones.deleted_at`
+      )
+      .run(entity, key, deletedAt, deviceId)
+  }
+
+  pruneTombstones(before: number): void {
+    this.db.prepare('DELETE FROM sync_tombstones WHERE deleted_at < ?').run(before)
+  }
+
+  /** 全库页书签（同步导出用；按书分页读在这里没有意义）。 */
+  listAllBookmarks(): Array<{ bookId: string; pageIndex: number; title: string; createdAt: number }> {
+    const rows = this.db
+      .prepare('SELECT book_id, page_index, title, created_at FROM page_bookmarks')
+      .all() as Array<{ book_id: string; page_index: number; title: string; created_at: number }>
+    return rows.map((row) => ({
+      bookId: row.book_id,
+      pageIndex: row.page_index,
+      title: row.title,
+      createdAt: row.created_at
+    }))
+  }
+
+  // ── 阅读会话（v7）────────────────────────────────────────────────────
+
+  insertReadingSessions(
+    rows: ReadonlyArray<{
+      id: string
+      bookSyncKey: string
+      bookId: string | null
+      startedAt: number
+      endedAt: number
+      seconds: number
+      pagesRead: number
+      deviceId: string
+    }>
+  ): number {
+    if (rows.length === 0) return 0
+    const insert = this.db.prepare(
+      `INSERT OR IGNORE INTO reading_sessions
+        (id, book_sync_key, book_id, started_at, ended_at, seconds, pages_read, device_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+    )
+    let added = 0
+    const tx = this.db.transaction(() => {
+      for (const row of rows) {
+        const result = insert.run(
+          row.id,
+          row.bookSyncKey,
+          row.bookId,
+          row.startedAt,
+          row.endedAt,
+          row.seconds,
+          row.pagesRead,
+          row.deviceId
+        )
+        added += result.changes
+      }
+    })
+    tx()
+    return added
+  }
+
+  listReadingSessions(
+    since: number,
+    limit = 5000
+  ): Array<{
+    id: string
+    bookSyncKey: string
+    bookId: string | null
+    startedAt: number
+    endedAt: number
+    seconds: number
+    pagesRead: number
+    deviceId: string
+  }> {
+    const rows = this.db
+      .prepare(
+        `SELECT * FROM reading_sessions WHERE started_at >= ?
+         ORDER BY started_at DESC LIMIT ?`
+      )
+      .all(since, limit) as Array<{
+      id: string
+      book_sync_key: string
+      book_id: string | null
+      started_at: number
+      ended_at: number
+      seconds: number
+      pages_read: number
+      device_id: string
+    }>
+    return rows.map((row) => ({
+      id: row.id,
+      bookSyncKey: row.book_sync_key,
+      bookId: row.book_id,
+      startedAt: row.started_at,
+      endedAt: row.ended_at,
+      seconds: row.seconds,
+      pagesRead: row.pages_read,
+      deviceId: row.device_id
+    }))
+  }
+
+  /**
+   * 全量汇总（不限时间窗）。
+   *
+   * 统计页的「累计阅读」必须真的是累计：如果只 SUM 最近 365 天，
+   * 用满一年后这个数字会突然不再增长，用户会以为统计坏了。
+   */
+  readingTotals(): { seconds: number; sessions: number } {
+    const row = this.db
+      .prepare(
+        `SELECT COUNT(*) AS sessions, COALESCE(SUM(seconds), 0) AS seconds
+         FROM reading_sessions`
+      )
+      .get() as { sessions: number; seconds: number }
+    return { seconds: row.seconds, sessions: row.sessions }
+  }
+
+  /**
+   * 按本机时区分日聚合。
+   *
+   * 热力图只要 365 个桶，没必要把几万行会话搬进 JS 再 Map 求和；
+   * `date(started_at/1000,'unixepoch','localtime')` 在 SQLite 里直接按本地日历切日，
+   * 与 `dayKeyOf()`（JS 本地时区）口径一致。
+   */
+  readingDailyTotals(
+    since: number
+  ): Array<{ date: string; seconds: number; sessions: number }> {
+    const rows = this.db
+      .prepare(
+        `SELECT date(started_at / 1000, 'unixepoch', 'localtime') AS day,
+                COALESCE(SUM(seconds), 0) AS seconds,
+                COUNT(*) AS sessions
+         FROM reading_sessions
+         WHERE started_at >= ?
+         GROUP BY day
+         ORDER BY day ASC`
+      )
+      .all(since) as Array<{ day: string; seconds: number; sessions: number }>
+    return rows.map((row) => ({ date: row.day, seconds: row.seconds, sessions: row.sessions }))
+  }
+
+  // ── 阅读目标 / 成就（v9）──────────────────────────────────────────────
+
+  readReadingGoal(): { dailyMinutes: number; updatedAt: number } | null {
+    const row = this.db
+      .prepare('SELECT daily_minutes, updated_at FROM reading_goal WHERE id = 1')
+      .get() as { daily_minutes: number; updated_at: number } | undefined
+    if (row === undefined) return null
+    return { dailyMinutes: row.daily_minutes, updatedAt: row.updated_at }
+  }
+
+  writeReadingGoal(dailyMinutes: number, at = Date.now()): void {
+    this.db
+      .prepare(
+        `INSERT INTO reading_goal (id, daily_minutes, updated_at) VALUES (1, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET daily_minutes = excluded.daily_minutes,
+           updated_at = excluded.updated_at`
+      )
+      .run(dailyMinutes, at)
+  }
+
+  readAchievements(): Array<{ id: string; unlockedAt: number; progress: number }> {
+    const rows = this.db
+      .prepare('SELECT id, unlocked_at, progress FROM reading_achievements')
+      .all() as Array<{ id: string; unlocked_at: number; progress: number }>
+    return rows.map((row) => ({ id: row.id, unlockedAt: row.unlocked_at, progress: row.progress }))
+  }
+
+  unlockAchievement(id: string, progress: number, at = Date.now()): void {
+    this.db
+      .prepare(
+        `INSERT INTO reading_achievements (id, unlocked_at, progress) VALUES (?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET progress = MAX(progress, excluded.progress)`
+      )
+      .run(id, at, progress)
+  }
+
+  countAnnotations(): number {
+    const row = this.db
+      .prepare('SELECT COUNT(*) AS count FROM annotations WHERE deleted_at IS NULL')
+      .get() as { count: number }
+    return row.count
+  }
+
+  /** `VACUUM INTO` 生成一致性快照；调用前由上层 flush 防抖写。 */
+  vacuumInto(filePath: string): void {
+    const target = path.resolve(filePath)
+    fs.mkdirSync(path.dirname(target), { recursive: true })
+    if (fs.existsSync(target)) fs.rmSync(target, { force: true })
+    const escaped = target.replace(/'/g, "''")
+    this.db.exec(`VACUUM INTO '${escaped}'`)
   }
 
   close(): void {

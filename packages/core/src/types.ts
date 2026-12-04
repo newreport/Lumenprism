@@ -2,7 +2,7 @@
  * @reader/core · 领域契约
  *
  * 铁律：本包是纯 TypeScript，零 DOM、零 Node API、零 Electron。
- * 桌面(Electron) / Android(RN) / iOS(RN) 三端共用这一层的类型与算法，
+ * 只被 apps/desktop（Electron）使用；Android / iOS 是独立仓库的原生实现，不共享本包。
  * 宿主能力一律通过 Port（FileSystemProvider / RangeReader）注入。
  */
 
@@ -16,12 +16,28 @@ export type BookKind = 'comic' | 'novel' | 'unsupported'
 export type BookFormat =
   | 'zip'
   | 'cbz'
+  | 'cbr'
+  | 'rar'
+  | '7z'
   | 'folder'
   | 'pdf'
   | 'epub'
   | 'mobi'
   | 'azw3'
   | 'txt'
+  | 'markdown'
+  | 'html'
+  | 'fb2'
+  | 'docx'
+  | 'tar'
+  | 'cbt'
+  | 'pptx'
+  | 'ppt'
+  | 'rtf'
+  | 'mhtml'
+  | 'umd'
+  | 'chm'
+  | 'djvu'
   | 'image'
   | 'unknown'
 
@@ -40,6 +56,11 @@ export interface SourceRecord {
   lastScanAt?: number
   /** 上次扫描使用的分类器版本；与当前实现不一致时增量缓存必须失效 */
   classifierVersion?: number
+  /**
+   * 跨设备逻辑名（同步用）。两台设备给同一批文件设同一个 syncKey，
+   * 同一本书才会算出同一个稳定书键。缺省按 `kind:label` 推导。
+   */
+  syncKey?: string
 }
 
 /** 远程挂载的连接参数。凭据不进 library.json，单独加密存 credentials.json。 */
@@ -120,6 +141,20 @@ export type CollectionRule =
   | { kind: 'tag'; value: string }
   | { kind: 'source'; value: string }
   | { kind: 'series'; value: string }
+  /** B9：同一作者的全部书 */
+  | { kind: 'author'; value: string }
+  /** B9：按阅读状态（想读 / 在读 / 已读 / 搁置） */
+  | { kind: 'reading'; value: ReadingStatus }
+  /** B9：评分不低于 value（1–5） */
+  | { kind: 'rating'; value: number }
+
+/**
+ * 用户阅读状态。
+ *
+ * 与 `status`（连载状态，来自目录名解析）**不是一回事**：
+ * `status` 是书的出版属性，`readingStatus` 是「我读到哪一步了」。
+ */
+export type ReadingStatus = 'unread' | 'reading' | 'finished' | 'paused'
 
 /** 书架视图模式。 */
 export type ShelfViewMode = 'flat' | 'directory' | 'tags' | 'collections'
@@ -151,7 +186,7 @@ export type NovelDirection = 'ltr' | 'vertical' | 'rtl' | 'vrtl'
  * 独立于 `ShelfViewMode`：视图模式决定**怎么分组**，它只决定**分组里的条目怎么摆**。
  * 混进 `ShelfViewMode` 会让 4 个视图 × 2 种布局变成 8 个枚举值。
  */
-export type DirectoryLayout = 'grid' | 'list'
+export type DirectoryLayout = 'grid' | 'list' | 'coverflow' | 'spine'
 
 /**
  * 封面尺寸模式（REQ-18）。
@@ -276,6 +311,16 @@ export interface BookItem {
   coverCustom?: number | null
   /** 用户收藏；扫描器永远不写这个字段，重扫必须保住。undefined = 未收藏（老数据）。 */
   favorite?: boolean
+  /** B9：归档（从主书架隐藏，不删除文件，也不影响阅读进度） */
+  archived?: boolean
+  /** B9：个人评分 1–5；null / undefined = 未评分 */
+  rating?: number | null
+  /** B9：书评 / 短评 */
+  review?: string | null
+  /** B9：阅读状态；undefined = 未设置（按进度推断为想读 / 在读） */
+  readingStatus?: ReadingStatus
+  /** B9：手动排序序号（升序）；null = 未手工排过 */
+  manualOrder?: number | null
   /**
    * 封面的宽高比（宽 / 高，REQ-18）。
    *
@@ -290,6 +335,16 @@ export interface BookItem {
   coverAspect?: number | null
   addedAt: number
   progress: BookProgress | null
+  /**
+   * 跨设备稳定书键（`bookSyncKey(source.syncKey, relPath)`）。
+   * 由持久层在读写时补齐；渲染层只用于调试展示，不参与业务判断。
+   */
+  syncKey?: string
+  /**
+   * 用户可编辑字段最后一次变更时间（收藏 / 改判 / 元信息 / 自定义封面）。
+   * 同步冲突按它比新旧；扫描器永远不写。
+   */
+  userUpdatedAt?: number
 }
 
 export interface ScanProgress {
@@ -341,8 +396,14 @@ export interface Classification {
   evidence: string[]
   /** 顺带得到的页数（zip 图片数 / pdf 页数 / epub spine 数），unknown 为 null */
   pageCount: number | null
-  /** 顺带读到的作者（目前只有 EPUB 能廉价拿到），其余为 null */
+  /** 顺带读到的作者（EPUB OPF / ComicInfo Writer），其余为 null */
   author?: string | null
+  /** 顺带读到的书名（EPUB dc:title / ComicInfo Title）；没有则继续用文件名 */
+  title?: string | null
+  /** 顺带读到的系列名（calibre:series / ComicInfo Series） */
+  series?: string | null
+  /** 系列内卷号（calibre:series_index / ComicInfo Number） */
+  seriesIndex?: number | null
 }
 
 /**
@@ -359,6 +420,12 @@ export interface BookMetaPatch {
   author?: string | null
   series?: string | null
   seriesIndex?: number | null
+  /** B9：个人评分 1–5；null = 清除 */
+  rating?: number | null
+  /** B9：书评；空串 / null = 清除 */
+  review?: string | null
+  /** B9：阅读状态；null = 恢复「按进度推断」 */
+  readingStatus?: ReadingStatus | null
 }
 
 /** 书架的排序口径。天然序（relPath）永远是最后的 tie-break。 */
@@ -370,6 +437,8 @@ export type ShelfSortKey =
   | 'pages'
   | 'author'
   | 'series'
+  /** B9：用户手动拖拽的顺序；方向键对 manual 不生效 */
+  | 'manual'
 
 /**
  * 跨本连续阅读的范围（REQ-05.8）。

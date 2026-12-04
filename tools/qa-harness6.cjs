@@ -3201,10 +3201,12 @@ app.whenReady().then(async () => {
       return 'clicked'
     `
     )
-    const clickChip = (index) => nativeEval(
+    const clickChipByName = (name) => nativeEval(
       wc,
       `
-      const chip = document.querySelectorAll('[data-testid="tag-chips"] button[aria-pressed]')[${index}]
+      const name = ${JSON.stringify(name)}
+      const chips = [...document.querySelectorAll('[data-testid="tag-chips"] button[aria-pressed]')]
+      const chip = chips.find((node) => (node.textContent || '').trim().startsWith(name))
       if (!chip) return 'not-found'
       chip.click()
       return 'clicked'
@@ -3361,14 +3363,14 @@ app.whenReady().then(async () => {
 
     // ── REQ-04.8 折叠前后 query / kind / activeTag / sortKey / sortDir 全不变 ──
     // 刻意把五项都设成**非默认值**，否则「不变」在默认值上恒成立、等于没测。
-    await setQuery('作品')
-    await waitFor(wc, `return document.querySelectorAll('[data-book-card]').length`, (count) => count === 2, 8000)
+    await setQuery('测试漫画')
+    await waitFor(wc, `return document.querySelectorAll('[data-book-card]').length`, (count) => count === 4, 8000)
     await pickKindFilter('漫画')
     await waitFor(wc, `return document.querySelectorAll('[data-book-card]').length`, (count) => count === 1, 8000)
-    await clickChip(0) // activeTag = 第一个标签
+    await clickChipByName(manifest?.tags[0]?.name ?? '') // activeTag = 混合组对应的标签（顺序不固定，按名点）
     await sleep(300)
     await openSortMenu()
-    const sortPicked = await chooseSortItem('名称')
+    const sortPicked = await chooseSortItem('页数')
     await sleep(300)
     await toggleSortDir() // 默认 desc → asc（非默认）
     await sleep(400)
@@ -3389,7 +3391,7 @@ app.whenReady().then(async () => {
     await setQuery('')
     await sleep(200)
     await pickKindFilter('全部')
-    await clickChip(0) // 再点一次取消 activeTag
+    await clickChipByName(manifest?.tags[0]?.name ?? '') // 再点一次取消 activeTag
     await openSortMenu()
     await chooseSortItem('最近阅读')
     const stateNow = JSON.parse(String(await readState5()))

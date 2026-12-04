@@ -13,7 +13,14 @@ import { createEpubNovelSource } from './epub'
 import { createMobiNovelSource } from './mobiNovel'
 import { createPalmDocNovelSource } from './palmDocNovel'
 import { createTextNovelSource } from './textFile'
+import { createFb2NovelSource } from './fb2'
+import { createDocxNovelSource } from './docx'
+import { createHtmlNovelSource } from './htmlFile'
 import { createZipTextNovelSource, zipTextEntryCount } from './zipText'
+import { openPptxNovel } from './pptx'
+import { openRtfNovel } from './rtf'
+import { openMhtmlNovel } from './mhtml'
+import { openUmdNovel } from './umd'
 import { readZipDirectory } from '../archive/zipDirectory'
 import { isPalmDocIdent, palmIdentOf } from '../mobi/palmDocContainer'
 import type { NovelSource, OpenNovelOptions } from './types'
@@ -45,6 +52,25 @@ function isZipMagic(bytes: Uint8Array): boolean {
 
 function isPdfMagic(bytes: Uint8Array): boolean {
   return bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46
+}
+
+function startsWithAscii(bytes: Uint8Array, text: string): boolean {
+  if (bytes.length < text.length) return false
+  for (let i = 0; i < text.length; i += 1) if (bytes[i] !== text.charCodeAt(i)) return false
+  return true
+}
+
+function titleFromName(name: string): string {
+  const base = name.replace(/\\/g, '/').split('/').pop() ?? name
+  const dot = base.lastIndexOf('.')
+  return (dot > 0 ? base.slice(0, dot) : base).trim() || '未命名文档'
+}
+
+async function wholeFile(range: OpenNovelOptions['range'], size: number, limit: number, label: string): Promise<Uint8Array> {
+  if (size > limit) throw new Error(`${label} 文件超过 ${Math.round(limit / 1024 / 1024)}MB，无法在阅读器中打开`)
+  const bytes = await range(0, size)
+  if (bytes.length !== size) throw new Error(`${label} 读取不完整`)
+  return bytes
 }
 
 function hasUtf16Bom(bytes: Uint8Array): boolean {
@@ -104,8 +130,31 @@ async function openNovelChecked(options: OpenNovelOptions): Promise<NovelSource>
 
   // 一次读 78 字节：PDF / ZIP / MOBI 的魔数都落在这段里，避免为了认格式读两趟
   const head = await range(0, Math.min(78, size))
+  const extension = extensionOf(name)
   if (isPdfMagic(head)) {
     throw new Error('PDF 不是文本容器，请用 PDF 阅读器打开')
+  }
+
+  // B11：按扩展名 / 魔数进入专用容器解析
+  const title = titleFromName(name)
+  if (extension === 'pptx' || extension === 'pptm') {
+    return openPptxNovel({ name, size, range, fallbackTitle: title })
+  }
+  if (extension === 'rtf' || startsWithAscii(head, '{\\rtf')) {
+    return openRtfNovel(await wholeFile(range, size, 64 * 1024 * 1024, 'RTF'), title)
+  }
+  if (extension === 'mhtml' || extension === 'mht' || startsWithAscii(head, 'MIME-Version:')) {
+    return openMhtmlNovel(await wholeFile(range, size, 128 * 1024 * 1024, 'MHTML'), title)
+  }
+  if (extension === 'umd' || (head[0] === 0x89 && head[1] === 0x9b && head[2] === 0x9a && head[3] === 0xde)) {
+    return openUmdNovel(await wholeFile(range, size, 128 * 1024 * 1024, 'UMD'), title)
+  }
+
+  // 扩展名明确的格式先走专用解析器：DOCX 也是 ZIP，不能落到通用「ZIP 文本包」。
+  if (extension === 'docx') return createDocxNovelSource({ name, size, range })
+  if (extension === 'fb2') return createFb2NovelSource({ name, size, range })
+  if (extension === 'html' || extension === 'htm' || extension === 'xhtml') {
+    return createHtmlNovelSource({ name, size, range })
   }
 
   // MOBI 的魔数在 offset 60（PalmDB 的 type+creator），不在文件开头，
@@ -124,6 +173,12 @@ async function openNovelChecked(options: OpenNovelOptions): Promise<NovelSource>
   if (isZipMagic(head)) {
     const entries = await readZipDirectory(size, range)
     if (entries.length === 0) throw new Error('压缩包是空的')
+    if (entries.some((entry) => entry.name.replace(/\\/g, '/').toLowerCase() === 'word/document.xml')) {
+      return createDocxNovelSource({ name, size, range })
+    }
+    if (entries.some((entry) => entry.name.replace(/\\/g, '/').toLowerCase() === 'ppt/presentation.xml')) {
+      return openPptxNovel({ name, size, range, entries, fallbackTitle: title })
+    }
     if (await looksLikeEpub(entries, range)) {
       return createEpubNovelSource({ name, entries, range })
     }
@@ -133,20 +188,19 @@ async function openNovelChecked(options: OpenNovelOptions): Promise<NovelSource>
     return createZipTextNovelSource({ name, entries, range })
   }
 
-  const extension = extensionOf(name)
   if (extension === 'mobi' || extension === 'azw' || extension === 'azw3') {
     // 走到这里说明魔数不是 BOOKMOBI：改坏的文件 / 加密过的包装，明确拒绝
     throw new Error('这不是有效的 MOBI 文件：缺少 BOOKMOBI 文件标识')
   }
   if (TEXT_EXTENSIONS.has(extension)) {
-    return createTextNovelSource({ name, size, range })
+    return createTextNovelSource({ name, size, range, chapterPattern: options.chapterPattern })
   }
 
   const probe = await range(0, Math.min(PROBE_BYTES, size))
   if (!looksLikeText(probe)) {
     throw new Error('无法识别为文本文件')
   }
-  return createTextNovelSource({ name, size, range })
+  return createTextNovelSource({ name, size, range, chapterPattern: options.chapterPattern })
 }
 
 export async function openNovel(options: OpenNovelOptions): Promise<NovelSource> {

@@ -4,7 +4,7 @@ import { useAppStore } from '@/store/appStore'
 import { cn } from '@/lib/cn'
 import { formatBytes, formatFormat } from '@/lib/format'
 import { buildTagPaths, buildTagTree, type TagTreeNode } from '@/lib/tagTree'
-import { CheckIcon, PlusIcon, SubtreeIcon, TagIcon } from './icons'
+import { CheckIcon, PlusIcon, StarIcon, SubtreeIcon, TagIcon } from './icons'
 import { t } from '@/lib/i18n'
 
 interface BookInfoDialogProps {
@@ -61,6 +61,11 @@ export function BookInfoDialog({ book, onClose }: BookInfoDialogProps): JSX.Elem
   const [seriesIndex, setSeriesIndex] = useState(
     live.seriesIndex === null ? '' : String(live.seriesIndex)
   )
+  const [rating, setRating] = useState<number | null>(live.rating ?? null)
+  const [readingStatus, setReadingStatus] = useState<'auto' | NonNullable<BookItem['readingStatus']>>(
+    live.readingStatus ?? 'auto'
+  )
+  const [review, setReview] = useState(live.review ?? '')
   const [draftTag, setDraftTag] = useState('')
   const [newTagName, setNewTagName] = useState('')
   const [newTagParent, setNewTagParent] = useState<string | null>(null)
@@ -209,7 +214,10 @@ export function BookInfoDialog({ book, onClose }: BookInfoDialogProps): JSX.Elem
         author: author.trim().length === 0 ? null : author.trim(),
         series: series.trim().length === 0 ? null : series.trim(),
         seriesIndex:
-          trimmedIndex.length === 0 ? null : Math.max(0, Math.trunc(Number(trimmedIndex)))
+          trimmedIndex.length === 0 ? null : Math.max(0, Math.trunc(Number(trimmedIndex))),
+        rating,
+        review: review.trim().length === 0 ? null : review.trim(),
+        readingStatus: readingStatus === 'auto' ? null : readingStatus
       })
       if (updated !== null) {
         pushToast(t('book.info.saved'), 'success')
@@ -218,7 +226,19 @@ export function BookInfoDialog({ book, onClose }: BookInfoDialogProps): JSX.Elem
     } finally {
       setSaving(false)
     }
-  }, [author, draftTag, live.id, onClose, pushToast, series, seriesIndex, setMeta])
+  }, [
+    author,
+    draftTag,
+    live.id,
+    onClose,
+    pushToast,
+    rating,
+    readingStatus,
+    review,
+    series,
+    seriesIndex,
+    setMeta
+  ])
 
   const renderTree = (nodes: TagTreeNode[]): JSX.Element[] =>
     nodes.flatMap((node) => [
@@ -266,6 +286,70 @@ export function BookInfoDialog({ book, onClose }: BookInfoDialogProps): JSX.Elem
           {live.pageCount !== null && live.pageCount > 0 ? ` · ${live.pageCount}P` : ''} ·{' '}
           {formatBytes(live.sizeBytes)} · {live.relPath}
         </p>
+
+        {/* ── B9：个人评分 / 阅读状态 / 书评 ───────────────────────── */}
+        <div className="mt-4 space-y-3 rounded-xl border border-ink-900/[0.06] bg-paper-50/60 p-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="w-[52px] shrink-0 text-[11px] font-semibold text-ink-400">
+              {t('book.info.rating')}
+            </span>
+            <div className="flex items-center gap-0.5" role="radiogroup" aria-label={t('book.info.rating')}>
+              {[1, 2, 3, 4, 5].map((value) => {
+                const active = rating !== null && value <= rating
+                return (
+                  <button
+                    key={value}
+                    type="button"
+                    role="radio"
+                    aria-checked={rating === value}
+                    aria-label={t('book.rating.value', { value })}
+                    data-testid={`book-rating-${value}`}
+                    onClick={() => setRating(rating === value ? null : value)}
+                    className={cn(
+                      'flex h-6 w-6 items-center justify-center rounded transition-transform hover:scale-110',
+                      active ? 'text-amber-DEFAULT' : 'text-ink-200 hover:text-amber-DEFAULT/60'
+                    )}
+                  >
+                    <StarIcon size={17} filled={active} />
+                  </button>
+                )
+              })}
+              {rating !== null ? (
+                <button
+                  type="button"
+                  onClick={() => setRating(null)}
+                  className="ml-1 text-[10.5px] text-ink-300 hover:text-ink-600"
+                >
+                  {t('book.info.rating-clear')}
+                </button>
+              ) : null}
+            </div>
+            <select
+              value={readingStatus}
+              onChange={(event) =>
+                setReadingStatus(event.target.value as typeof readingStatus)
+              }
+              aria-label={t('book.info.reading-status')}
+              data-testid="book-reading-status"
+              className="ml-auto h-7 rounded-lg border border-ink-900/10 bg-surface px-2 text-[11.5px] text-ink-600 outline-none focus:border-accent/40"
+            >
+              <option value="auto">{t('book.reading.auto')}</option>
+              <option value="unread">{t('book.reading.unread')}</option>
+              <option value="reading">{t('book.reading.reading')}</option>
+              <option value="finished">{t('book.reading.finished')}</option>
+              <option value="paused">{t('book.reading.paused')}</option>
+            </select>
+          </div>
+          <textarea
+            value={review}
+            onChange={(event) => setReview(event.target.value)}
+            placeholder={t('book.info.review-placeholder')}
+            data-testid="book-review"
+            maxLength={2000}
+            rows={3}
+            className="w-full resize-none rounded-lg border border-ink-900/10 bg-surface px-2.5 py-2 text-[12px] leading-relaxed text-ink-700 outline-none placeholder:text-ink-300 focus:border-accent/40"
+          />
+        </div>
 
         {/* ── 多级标签（多选）─────────────────────────────────────── */}
         <p className="mt-4 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-ink-300">
@@ -477,6 +561,7 @@ export function BookInfoDialog({ book, onClose }: BookInfoDialogProps): JSX.Elem
             type="button"
             onClick={() => void handleSave()}
             disabled={saving}
+            data-testid="book-info-save"
             className={cn(
               'flex h-9 items-center rounded-full px-5 text-[13px] font-medium text-white transition-opacity',
               saving ? 'cursor-wait opacity-60' : 'hover:opacity-85'

@@ -41,8 +41,29 @@ export function BookIcon(props: IconProps): JSX.Element {
   )
 }
 
-/** 编辑（方框 + 笔，和纯铅笔区分） */
-export function EditIcon(props: IconProps): JSX.Element {
+/** 阅读统计（柱状图） */
+export function ChartIcon(props: IconProps): JSX.Element {
+  return (
+    <Icon {...props}>
+      <path d="M3 3v16a2 2 0 0 0 2 2h16" />
+      <path d="M7 15v3" />
+      <path d="M12 9v9" />
+      <path d="M17 5v13" />
+    </Icon>
+  )
+}
+
+/** 书库体检：放大镜里一颗心，和普通搜索区分 */
+export function HealthIcon(props: IconProps): JSX.Element {
+  return (
+    <Icon {...props}>
+      <path d="M11 3a8 8 0 1 0 4.9 14.3L21 22" />
+      <path d="M8.5 9.2c0-1 .8-1.8 1.8-1.8.7 0 1.3.4 1.6 1 .3-.6.9-1 1.6-1 1 0 1.8.8 1.8 1.8 0 2-3.4 4-3.4 4s-3.4-2-3.4-4Z" />
+    </Icon>
+  )
+}
+
+/** 编辑（方框 + 笔，和纯铅笔区分） */export function EditIcon(props: IconProps): JSX.Element {
   return (
     <Icon {...props}>
       <path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
@@ -130,6 +151,69 @@ export function ListIcon(props: IconProps): JSX.Element {
   )
 }
 
+/** Cover Flow：中间一本正面，两侧各一本斜插 */
+export function CoverFlowIcon(props: IconProps): JSX.Element {
+  return (
+    <Icon {...props}>
+      <rect width="7" height="12" x="8.5" y="6" rx="1" />
+      <path d="M5 8.5 3 10v4l2 1.5" />
+      <path d="M19 8.5 21 10v4l-2 1.5" />
+      <path d="M12 18v2" />
+    </Icon>
+  )
+}
+
+/** 书脊视图：一排竖着的书 */
+export function SpineIcon(props: IconProps): JSX.Element {
+  return (
+    <Icon {...props}>
+      <path d="M4 5v14" />
+      <path d="M8 5v14" />
+      <path d="M12 5v14" />
+      <path d="M16 5v14" />
+      <path d="M20 5v14" />
+      <path d="M4 9h4" />
+      <path d="M16 14h4" />
+    </Icon>
+  )
+}
+
+/** 归档：带盖的盒子 */
+export function ArchiveIcon(props: IconProps): JSX.Element {
+  return (
+    <Icon {...props}>
+      <rect width="20" height="5" x="2" y="3" rx="1" />
+      <path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8" />
+      <path d="M10 12h4" />
+    </Icon>
+  )
+}
+
+/** 拖拽手柄：两列点 */
+export function GripIcon(props: IconProps): JSX.Element {
+  return (
+    <Icon {...props}>
+      <path d="M9 5h.01" />
+      <path d="M9 12h.01" />
+      <path d="M9 19h.01" />
+      <path d="M15 5h.01" />
+      <path d="M15 12h.01" />
+      <path d="M15 19h.01" />
+    </Icon>
+  )
+}
+
+/** 合并：两条线汇入一条 */
+export function MergeIcon(props: IconProps): JSX.Element {
+  return (
+    <Icon {...props}>
+      <path d="M6 3v4a4 4 0 0 0 4 4h8" />
+      <path d="M6 21v-4a4 4 0 0 1 4-4h8" />
+      <path d="m15 8 3 3-3 3" />
+    </Icon>
+  )
+}
+
 /** 目录树视图 */
 export function FolderTreeIcon(props: IconProps): JSX.Element {
   return (
@@ -203,6 +287,17 @@ export function SearchIcon(props: IconProps): JSX.Element {
     <Icon {...props}>
       <path d="m21 21-4.34-4.34" />
       <circle cx="11" cy="11" r="8" />
+    </Icon>
+  )
+}
+
+/** 听书 / 音频 */
+export function HeadphonesIcon(props: IconProps): JSX.Element {
+  return (
+    <Icon {...props}>
+      <path d="M4 14v-2a8 8 0 0 1 16 0v2" />
+      <path d="M4 14h2a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H4z" />
+      <path d="M20 14h-2a2 2 0 0 0-2 2v3a2 2 0 0 0 2 2h2z" />
     </Icon>
   )
 }
@@ -520,6 +615,17 @@ export function WindowCloseIcon(): JSX.Element {
   return (
     <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
       <path d="M1.4 1.4l7.2 7.2M8.6 1.4L1.4 8.6" stroke="currentColor" strokeWidth="1" strokeLinecap="round" />
+    </svg>
+  )
+}
+
+/** 应用锁：锁体 + 锁梁，单色描边，跟随 currentColor */
+export function LockIcon({ size = 18 }: { size?: number }): JSX.Element {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
+      <rect x="5" y="10.5" width="14" height="9.5" rx="2.2" stroke="currentColor" strokeWidth="1.6" fill="none" />
+      <path d="M8.2 10.5V8a3.8 3.8 0 0 1 7.6 0v2.5" stroke="currentColor" strokeWidth="1.6" fill="none" strokeLinecap="round" />
+      <circle cx="12" cy="15.2" r="1.15" fill="currentColor" />
     </svg>
   )
 }

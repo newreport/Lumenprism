@@ -1,7 +1,7 @@
 /**
  * 小说内核契约（@reader/core 公共类型）。
  *
- * 三端共用：桌面用 DOM 绘制、移动端用 RN Text 绘制，
+ * 容器解析与章节切分只有这一份实现，渲染由 apps/desktop 的 React 层负责，
  * 但「容器怎么解、章怎么切、段落是什么」必须只有一份实现。
  *
  * 设计原则与 PageSource 对齐：
@@ -38,6 +38,8 @@ export interface NovelBlock {
   level?: number
   /** image 块：容器内资源相对路径，渲染端用 readResource 取字节 */
   resource?: string
+  /** pre 块：Markdown 围栏后的语言标记（js / ts / python / json / html / css / bash） */
+  language?: string
   /**
    * 行内样式切片。可选：纯文本章节 / TXT 没有样式；有样式时文字仍以
    * `text` 为准（搜索、进度、TTS 都读 `text`，`runs` 只影响绘制）。
@@ -52,7 +54,37 @@ export interface NovelChapterMeta {
   id: string
 }
 
-export type NovelContainerFormat = 'epub' | 'txt' | 'zip' | 'mobi' | 'unknown'
+/**
+ * EPUB3 Media Overlays 的一条对齐单元（SMIL `<par>`）。
+ *
+ * `audio` 是容器内音频资源名，由宿主注册成可播放 URL；`clipBegin/clipEnd`
+ * 是相对音频文件起点的秒数。`text` 是从 XHTML 对应 id 元素提取的纯文本，
+ * 只用于渲染端「按文字找段落」，不是锚点真值（锚点仍是 XHTML id）。
+ */
+export interface NovelOverlayCue {
+  id: string
+  text: string
+  audio: string
+  clipBegin: number
+  clipEnd: number
+}
+
+export type NovelContainerFormat =
+  | 'epub'
+  | 'txt'
+  | 'markdown'
+  | 'html'
+  | 'fb2'
+  | 'docx'
+  | 'zip'
+  | 'mobi'
+  | 'pptx'
+  | 'ppt'
+  | 'rtf'
+  | 'mhtml'
+  | 'umd'
+  | 'chm'
+  | 'unknown'
 
 export interface NovelBookMeta {
   format: NovelContainerFormat
@@ -64,6 +96,8 @@ export interface NovelBookMeta {
   charCount: number | null
   /** TXT 探测到的编码名（UTF-8 / GBK / UTF-16LE …），EPUB 为 null */
   encoding: string | null
+  /** 有可用 Media Overlays 的章节号（音频文件缺失的章不在此列，按纯文本降级） */
+  overlayChapters?: number[]
 }
 
 export interface NovelChapterContent {
@@ -71,6 +105,8 @@ export interface NovelChapterContent {
   title: string
   blocks: NovelBlock[]
   charCount: number
+  /** EPUB3 Media Overlays；没有时省略，渲染端按普通文本处理 */
+  overlay?: NovelOverlayCue[]
 }
 
 /** 打开后可反复读取的容器句柄。close 之后不得再调用 readChapter。 */
@@ -89,4 +125,6 @@ export interface OpenNovelOptions {
   name: string
   size: number
   range: RangeReader
+  /** TXT / Markdown 的自定义章节标题正则（空 = 内置规则） */
+  chapterPattern?: string
 }

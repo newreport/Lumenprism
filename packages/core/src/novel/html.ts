@@ -1,7 +1,7 @@
 /**
  * 轻量 HTML → NovelBlock。
  *
- * 不依赖 DOM（三端共用、RN 无 document）。这里的扫描器只做「阅读所需」的
+ * 不依赖 DOM（本包零 DOM，主进程与测试进程都要能跑）。这里的扫描器只做「阅读所需」的
  * 最小语义识别：块级边界、<br> 软换行、<hr> 分隔、<img> 图片、标题层级。
  * 其余标签一律丢弃，保留文字 —— 宁可少渲染，也不要把标签泄漏到正文里。
  */
@@ -162,7 +162,7 @@ function tidyText(input: string): string {
 function safeColor(value: string): string | undefined {
   const trimmed = value.trim().toLowerCase()
   if (/^#[0-9a-f]{3,8}$/.test(trimmed)) return trimmed
-  if (/^rgba?\([\d.,%\s]+\)$/.test(trimmed)) return trimmed
+  if (/^rgba?\([\d.,%\s/]+\)$/.test(trimmed)) return trimmed
   if (/^[a-z]{3,20}$/.test(trimmed)) return trimmed
   return undefined
 }
@@ -200,8 +200,8 @@ function parseStyleAttr(raw: string | undefined): NovelRunStyle {
       if (value === 'bold' || value === 'bolder' || Number(value) >= 600) style.bold = true
     } else if (key === 'font-style' && value.startsWith('italic')) {
       style.italic = true
-    } else if (key === 'text-decoration' && value.includes('underline')) {
-      style.underline = true
+    } else if (key === 'text-decoration' || key === 'text-decoration-line') {
+      if (value.toLowerCase().includes('underline')) style.underline = true
     } else if (key === 'font-family') {
       const family = safeFontFamily(value)
       if (family !== undefined) style.fontFamily = family
@@ -215,6 +215,88 @@ function parseStyleAttr(raw: string | undefined): NovelRunStyle {
 
 function mergeRunStyle(base: NovelRunStyle, patch: NovelRunStyle): NovelRunStyle {
   return { ...base, ...patch }
+}
+
+/**
+ * EPUB 的样式很少全部写成内联 `style`：更常见的是 `<style>.red { color:#c00 }</style>`
+ * 或外部 CSS 里的 `.dropcap`。只认内联样式会把这类书的颜色、字号、下划线全部丢掉。
+ *
+ * 这里不做完整 CSS 引擎，只建三张很小的索引：
+ *  - `tag:span`        元素默认样式
+ *  - `class:red`       类样式
+ *  - `tagclass:span.red` 元素 + 类
+ * 选择器只取最后一个简单选择器（`body p.red` → `p.red`），足够覆盖正文样式，
+ * 又不会把复杂选择器的优先级算错。
+ */
+type StyleIndex = Map<string, NovelRunStyle>
+
+function stripImportant(value: string): string {
+  return value.replace(/!\s*important/gi, '').trim()
+}
+
+function parseStyleRules(css: string): StyleIndex {
+  const index: StyleIndex = new Map()
+  const cleaned = css
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/@font-face\s*\{[^}]*\}/gi, '')
+    .replace(/@[a-z-]+[^{]*\{/gi, '')
+  const ruleRe = /([^{}]+)\{([^{}]*)\}/g
+  let match: RegExpExecArray | null
+  while ((match = ruleRe.exec(cleaned)) !== null) {
+    const selectorText = stripImportant(match[1] ?? '')
+    const style = parseStyleAttr(stripImportant(match[2] ?? '').replace(/;/g, ';'))
+    if (Object.keys(style).length === 0) continue
+    for (const rawSelector of selectorText.split(',')) {
+      const selector = rawSelector.trim()
+      if (selector.length === 0 || selector.startsWith('@')) continue
+      const last = selector.split(/[\s>+~]+/).filter(Boolean).pop() ?? ''
+      if (last.length === 0 || last.includes(':')) continue
+      const tagMatch = /^([a-z][\w-]*)?((?:\.[\w-]+)+)$/i.exec(last)
+      if (tagMatch === null) {
+        const bare = /^([a-z][\w-]*)$/i.exec(last)
+        if (bare === null) continue
+        const tag = (bare[1] ?? '').toLowerCase()
+        index.set(`tag:${tag}`, mergeRunStyle(index.get(`tag:${tag}`) ?? {}, style))
+        continue
+      }
+      const tag = (tagMatch[1] ?? '').toLowerCase()
+      for (const cls of (tagMatch[2] ?? '').split('.').filter(Boolean)) {
+        index.set(`class:${cls}`, mergeRunStyle(index.get(`class:${cls}`) ?? {}, style))
+        if (tag.length > 0) {
+          const key = `tagclass:${tag}.${cls}`
+          index.set(key, mergeRunStyle(index.get(key) ?? {}, style))
+        }
+      }
+    }
+  }
+  return index
+}
+
+function styleForElement(
+  tag: string,
+  attrs: Record<string, string>,
+  index: StyleIndex
+): NovelRunStyle {
+  let style: NovelRunStyle = { ...(index.get(`tag:${tag}`) ?? {}) }
+  const classes = (attrs.class ?? '').split(/\s+/).filter(Boolean)
+  for (const cls of classes) {
+    style = mergeRunStyle(style, index.get(`class:${cls}`) ?? {})
+    style = mergeRunStyle(style, index.get(`tagclass:${tag}.${cls}`) ?? {})
+  }
+  return mergeRunStyle(style, parseStyleAttr(attrs.style))
+}
+
+/** 章节里的 `<style>` 也要算进来；外部 EPUB CSS 由调用方通过第二个参数传入。 */
+function collectInlineCss(html: string): string {
+  const parts: string[] = []
+  const re = /<style\b[^>]*>([\s\S]*?)<\/style>/gi
+  let match: RegExpExecArray | null
+  while ((match = re.exec(html)) !== null) {
+    const body = match[1] ?? ''
+    if (body.length > 0) parts.push(body)
+    if (parts.join('').length > 512 * 1024) break
+  }
+  return parts.join('\n')
 }
 
 /** 把缓冲区里的行内切片合并、去空，并保持与 `text` 的空白口径一致。 */
@@ -257,11 +339,15 @@ function normalizeBlock(raw: string): string {
   return lines.join('\n')
 }
 
-export function htmlToBlocks(html: string): NovelBlock[] {
+export function htmlToBlocks(html: string, externalCss = ''): NovelBlock[] {
+  const styleIndex = parseStyleRules(`${externalCss}\n${collectInlineCss(html)}`)
   const blocks: NovelBlock[] = []
   let buffer = ''
   let runs: NovelRun[] = []
   let activeStyle: NovelRunStyle = {}
+  let blockStyle: NovelRunStyle = {}
+  let containerStyle: NovelRunStyle = {}
+  const containerStack: NovelRunStyle[] = []
   const styleStack: NovelRunStyle[] = []
   let blockKind: 'paragraph' | 'heading' | 'quote' | 'pre' = 'paragraph'
   let headingLevel: number | undefined
@@ -309,16 +395,46 @@ export function htmlToBlocks(html: string): NovelBlock[] {
     headingLevel = undefined
     // 块边界会清掉未闭合的行内样式，避免上一个 `<span>` 的颜色漏到下一段
     activeStyle = {}
+    blockStyle = {}
     styleStack.length = 0
   }
 
   const appendText = (raw: string): void => {
     const flat = decodeEntities(raw).replace(/\s+/g, ' ')
     buffer += flat
-    if (flat.length > 0) runs.push({ ...activeStyle, text: flat })
+    if (flat.length > 0) runs.push({ ...blockStyle, ...activeStyle, text: flat })
   }
 
-  const INLINE_STYLE_TAGS = new Set(['span', 'b', 'strong', 'i', 'em', 'u', 'font', 'mark', 'small', 'big'])
+  const CONTAINER_TAGS = new Set([
+    'html',
+    'body',
+    'div',
+    'section',
+    'article',
+    'main',
+    'header',
+    'footer',
+    'aside',
+    'nav'
+  ])
+
+  const INLINE_STYLE_TAGS = new Set([
+    'span',
+    'b',
+    'strong',
+    'i',
+    'em',
+    'u',
+    'a',
+    's',
+    'del',
+    'sub',
+    'sup',
+    'font',
+    'mark',
+    'small',
+    'big'
+  ])
 
   let cursor = 0
   while (cursor < html.length) {
@@ -398,21 +514,31 @@ export function htmlToBlocks(html: string): NovelBlock[] {
 
     const level = HEADING_LEVELS[tag]
     if (level !== undefined) {
+      const attrs = parseAttrs(inner)
       resetBlock()
       if (closing) continue
       blockKind = 'heading'
       headingLevel = level
+      blockStyle = mergeRunStyle(containerStyle, styleForElement(tag, attrs, styleIndex))
       continue
     }
 
     if (tag === 'blockquote') {
+      const attrs = parseAttrs(inner)
       resetBlock()
-      if (!closing) blockKind = 'quote'
+      if (!closing) {
+        blockKind = 'quote'
+        blockStyle = mergeRunStyle(containerStyle, styleForElement(tag, attrs, styleIndex))
+      }
       continue
     }
     if (tag === 'pre') {
+      const attrs = parseAttrs(inner)
       resetBlock()
-      if (!closing) blockKind = 'pre'
+      if (!closing) {
+        blockKind = 'pre'
+        blockStyle = mergeRunStyle(containerStyle, styleForElement(tag, attrs, styleIndex))
+      }
       continue
     }
 
@@ -424,7 +550,7 @@ export function htmlToBlocks(html: string): NovelBlock[] {
       if (selfClosing) continue
       styleStack.push(activeStyle)
       const attrs = parseAttrs(inner)
-      let patch = parseStyleAttr(attrs.style)
+      let patch = styleForElement(tag, attrs, styleIndex)
       if (tag === 'b' || tag === 'strong') patch = { ...patch, bold: true }
       if (tag === 'i' || tag === 'em') patch = { ...patch, italic: true }
       if (tag === 'u') patch = { ...patch, underline: true }
@@ -442,7 +568,23 @@ export function htmlToBlocks(html: string): NovelBlock[] {
     }
 
     if (BLOCK_TAGS.has(tag)) {
+      const attrs = parseAttrs(inner)
+      if (CONTAINER_TAGS.has(tag)) {
+        if (closing) {
+          containerStyle = containerStack.pop() ?? {}
+          resetBlock()
+        } else {
+          resetBlock()
+          containerStack.push(containerStyle)
+          containerStyle = mergeRunStyle(containerStyle, styleForElement(tag, attrs, styleIndex))
+          blockStyle = containerStyle
+        }
+        continue
+      }
       resetBlock()
+      if (!closing) {
+        blockStyle = mergeRunStyle(containerStyle, styleForElement(tag, attrs, styleIndex))
+      }
       continue
     }
     // 行内标签（span/em/strong/a/ruby…）只丢标签，保留文字

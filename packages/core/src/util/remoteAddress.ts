@@ -171,10 +171,12 @@ export function parseRemoteAddress(kind: RemoteProtocol, raw: string): RemoteAdd
   let share: string | null = null
 
   if (kind === 'smb') {
-    const first = path.split('/').filter((part) => part.length > 0)[0]
-    if (first === undefined) throw new Error('SMB 地址里缺少共享名，例如 主机 192.168.1.10、共享名 share')
-    share = first
-    path = path.split('/').filter((part) => part.length > 0).slice(1).join('/')
+    // 共享名留空是合法状态：地址只到服务器根（`smb://192.168.1.10`），
+    // 挂载后由服务器列出它自己的共享。此时 share 是 null 而不是空串 ——
+    // 上层用 null / 非 null 区分「整台服务器」和「某个共享」。
+    const segments = path.split('/').filter((part) => part.length > 0)
+    share = segments[0] ?? null
+    path = segments.slice(1).join('/')
   }
 
   return {
@@ -192,6 +194,7 @@ export function parseRemoteAddress(kind: RemoteProtocol, raw: string): RemoteAdd
  *
  * SMB 的共享名是选填的：留空时把 `path` 第一段当共享名；共享名若也写进
  * `path` 首段，会去重，保证最终地址里只出现一次共享名。
+ * 共享名与路径都留空 → `share = null`，表示「整台服务器」（服务器根）。
  */
 export function normalizeRemoteAddress(
   kind: RemoteProtocol,
@@ -245,9 +248,9 @@ export function normalizeRemoteAddress(
     }
   }
 
-  if (kind === 'smb' && (share === null || share.length === 0)) {
-    throw new Error('请填写共享名，或直接在路径里写“共享名/目录”，例如 sync/benzi')
-  }
+  // 共享名留空 + 路径也留空 = 服务器根（share 归一成 null）。
+  // 空串必须折成 null，否则 buildRemoteUri / Provider 会把空串当共享名，拼出 `smb://host/`。
+  if (kind === 'smb' && share !== null && share.length === 0) share = null
   if (share !== null && (/[/\\?#]/.test(share) || share.includes('\0'))) {
     throw new Error('SMB 共享名不能包含路径分隔符')
   }
@@ -275,8 +278,13 @@ export function buildRemoteUri(kind: RemoteProtocol, address: RemoteAddress, sec
       .join('/')
 
   if (kind === 'smb') {
-    if (address.share === null || address.share.length === 0) throw new Error('SMB 缺少共享名')
     const tail = encodePath(address.path)
+    // 共享名留空 = 服务器根：地址只写到主机（`smb://host[:port]`）。
+    // 挂载后由服务器列出共享，所以这里不能再把主机当成共享名。
+    if (address.share === null || address.share.length === 0) {
+      if (tail.length > 0) throw new Error('SMB 路径缺少共享名')
+      return `smb://${hostPart}${portPart}`
+    }
     return `smb://${hostPart}${portPart}/${encodeURIComponent(address.share)}${tail.length > 0 ? `/${tail}` : ''}`
   }
 

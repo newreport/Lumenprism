@@ -74,6 +74,15 @@ export async function createMobiPageSource(options: MobiPageSourceOptions): Prom
       }
       return blob
     },
+    async getPageHeader(index: number, maxBytes: number): Promise<Uint8Array> {
+      if (!Number.isInteger(index) || index < 0 || index >= pageCount) {
+        throw new RangeError(`页码 ${index} 越界（共 ${pageCount} 页）`)
+      }
+      const absolute = pages[index] as number
+      const bytes = await readMobiSection(options.range, sections, absolute)
+      if (bytes === null) throw new Error(`第 ${index + 1} 页的图片记录缺失（记录 ${absolute}）`)
+      return bytes.subarray(0, Math.max(1, Math.trunc(maxBytes)))
+    },
     async close(): Promise<void> {
       cache.clear()
     },

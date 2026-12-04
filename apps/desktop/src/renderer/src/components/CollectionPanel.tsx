@@ -19,6 +19,9 @@ const RULE_LABELS: Record<RuleKind, string> = {
   get tag() { return t('collections.rule.tag') },
   get source() { return t('collections.rule.source') },
   get series() { return t('collections.rule.series') },
+  get author() { return t('collections.rule.author') },
+  get reading() { return t('collections.rule.reading') },
+  get rating() { return t('collections.rule.rating') },
 }
 
 /**
@@ -97,6 +100,20 @@ function buildRule(kind: RuleKind, value: string): CollectionRule {
       return { kind: 'source', value }
     case 'series':
       return { kind: 'series', value }
+    case 'author':
+      return { kind: 'author', value }
+    case 'reading':
+      return {
+        kind: 'reading',
+        value:
+          value === 'reading' || value === 'finished' || value === 'paused'
+            ? value
+            : 'unread'
+      }
+    case 'rating': {
+      const rating = Math.max(1, Math.min(5, Math.trunc(Number(value)) || 1))
+      return { kind: 'rating', value: rating }
+    }
     default:
       return { kind: 'kind', value: 'comic' }
   }
@@ -125,6 +142,8 @@ export function CollectionPanel({ onClose }: CollectionPanelProps): JSX.Element 
   const [createParentId, setCreateParentId] = useState<string | null>(null)
   /** 正在「移到…」的合集：同一时刻只展开一行，避免面板里到处是目标列表 */
   const [movingId, setMovingId] = useState<string | null>(null)
+  /** 新建表单默认收起：先让用户看到已有合集，点「新建合集」再展开 */
+  const [creating, setCreating] = useState(false)
 
   /** 树序的合集列表（父后紧跟子） */
   const tree = useMemo(() => collectionTree(collections), [collections])
@@ -186,6 +205,22 @@ export function CollectionPanel({ onClose }: CollectionPanelProps): JSX.Element 
         return [
           ...new Set(books.map((book) => book.series).filter((s): s is string => s !== null))
         ].map((series) => ({ value: series, label: series }))
+      case 'author':
+        return [
+          ...new Set(books.map((book) => book.author).filter((a): a is string => a !== null))
+        ].map((author) => ({ value: author, label: author }))
+      case 'reading':
+        return [
+          { value: 'unread', label: t('book.reading.unread') },
+          { value: 'reading', label: t('book.reading.reading') },
+          { value: 'finished', label: t('book.reading.finished') },
+          { value: 'paused', label: t('book.reading.paused') }
+        ]
+      case 'rating':
+        return [5, 4, 3, 2, 1].map((rating) => ({
+          value: String(rating),
+          label: t('collections.rule.rating-at-least', { rating })
+        }))
       default:
         return []
     }
@@ -209,12 +244,14 @@ export function CollectionPanel({ onClose }: CollectionPanelProps): JSX.Element 
       if (created !== null) {
         setName('')
         setSelected(new Set())
+        setCreating(false)
       }
       return
     }
     const created = await createCollection(trimmed, [], buildRule(ruleKind, ruleValue), null, createParentId)
     if (created !== null) {
       setName('')
+      setCreating(false)
     }
   }, [createCollection, createParentId, mode, name, ruleKind, ruleValue, selected])
 
@@ -240,6 +277,18 @@ export function CollectionPanel({ onClose }: CollectionPanelProps): JSX.Element 
           return tags.find((tag) => tag.id === rule.value)?.name ?? t('collections.rule.unknown-tag')
         case 'series':
           return rule.value
+        case 'author':
+          return rule.value
+        case 'reading':
+          return rule.value === 'reading'
+            ? t('book.reading.reading')
+            : rule.value === 'finished'
+              ? t('book.reading.finished')
+              : rule.value === 'paused'
+                ? t('book.reading.paused')
+                : t('book.reading.unread')
+        case 'rating':
+          return t('collections.rule.rating-at-least', { rating: rule.value })
         default:
           return t('common.auto')
       }
@@ -264,8 +313,23 @@ export function CollectionPanel({ onClose }: CollectionPanelProps): JSX.Element 
       <p className="px-4 text-[11px] leading-relaxed text-ink-400">
         {t('collections.subtitle')}</p>
 
+      <div className="mt-2 flex items-center gap-2 px-3">
+        <button
+          type="button"
+          onClick={() => setCreating((value) => !value)}
+          aria-expanded={creating}
+          className="flex h-8 flex-1 items-center justify-center gap-1.5 rounded-lg border border-dashed border-ink-200 bg-surface/60 text-[11.5px] font-medium text-ink-500 transition-colors hover:border-accent/50 hover:text-accent"
+        >
+          <PlusIcon size={12} />
+          {creating ? t('common.cancel') : t('collections.create')}
+        </button>
+        <span className="rounded-full bg-ink-900/[0.04] px-2 py-1 text-[10.5px] tabular-nums text-ink-400">
+          {collections.length}
+        </span>
+      </div>
+
       {/* ── 新建 ────────────────────────────────────────────────────── */}
-      <div className="mt-3 px-3">
+      <div className={cn('mt-2 px-3', !creating && 'hidden')}>
         <div className="flex rounded-lg bg-ink-900/[0.04] p-[2px]">
           {(
             [
@@ -397,16 +461,24 @@ export function CollectionPanel({ onClose }: CollectionPanelProps): JSX.Element 
                     <SubtreeIcon size={12} />
                   </span>
                 ) : null}
-                <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-ink-700">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShelfView('collections')
+                    onClose()
+                  }}
+                  title={t('collections.browse-aria')}
+                  className="min-w-0 flex-1 truncate text-left text-[13px] font-medium text-ink-700 hover:text-accent-deep"
+                >
                   {collection.name}
-                </span>
+                </button>
                 <button
                   type="button"
                   onClick={() => setMovingId(movingId === collection.id ? null : collection.id)}
                   title={t('collections.move-under')}
                   aria-label={t('collections.move-name', { name: collection.name })}
                   aria-expanded={movingId === collection.id}
-                  className="flex h-5 w-5 items-center justify-center rounded text-ink-300 opacity-0 transition-opacity hover:bg-ink-900/[0.06] hover:text-ink-700 focus-visible:opacity-100 group-hover:opacity-100"
+                  className="flex h-5 w-5 items-center justify-center rounded text-ink-300 opacity-50 transition-opacity hover:bg-ink-900/[0.06] hover:text-ink-700 focus-visible:opacity-100 group-hover:opacity-100"
                 >
                   <HierarchyIcon size={12} />
                 </button>
@@ -415,7 +487,7 @@ export function CollectionPanel({ onClose }: CollectionPanelProps): JSX.Element 
                   onClick={() => handleDelete(collection)}
                   title={t('collections.delete')}
                   aria-label={t('collections.delete-name', { name: collection.name })}
-                  className="flex h-5 w-5 items-center justify-center rounded text-ink-300 opacity-0 transition-opacity hover:bg-ink-900/[0.06] hover:text-rose focus-visible:opacity-100 group-hover:opacity-100"
+                  className="flex h-5 w-5 items-center justify-center rounded text-ink-300 opacity-50 transition-opacity hover:bg-ink-900/[0.06] hover:text-rose focus-visible:opacity-100 group-hover:opacity-100"
                 >
                   <TrashIcon size={12} />
                 </button>
@@ -524,6 +596,12 @@ function ruleOptionsFor(
       return tags[0]?.id ?? ''
     case 'series':
       return books.find((book) => book.series !== null)?.series ?? ''
+    case 'author':
+      return books.find((book) => book.author !== null)?.author ?? ''
+    case 'reading':
+      return 'unread'
+    case 'rating':
+      return '5'
     default:
       return ''
   }

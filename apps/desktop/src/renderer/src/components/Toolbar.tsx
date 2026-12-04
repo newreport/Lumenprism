@@ -24,13 +24,19 @@ import {
   SortDirIcon,
   GridIcon,
   ListIcon,
+  CoverFlowIcon,
+  SpineIcon,
+  ArchiveIcon,
   FolderTreeIcon,
   TagIcon,
   CollectionIcon,
   MinusIcon,
   PlusIcon,
   StarIcon,
-  XIcon
+  XIcon,
+  ChartIcon,
+  HealthIcon,
+  EditIcon
 } from './icons'
 import { t } from '@/lib/i18n'
 
@@ -44,7 +50,8 @@ export const SORT_LABELS: Record<SortKey, string> = {
   get series() { return t('common.series') },
   get size() { return t('common.size') },
   get pages() { return t('shelf.sort.pages') },
-  get added() { return t('shelf.sort.added') }
+  get added() { return t('shelf.sort.added') },
+  get manual() { return t('shelf.sort.manual') }
 }
 
 const KIND_FILTERS: ReadonlyArray<{ key: KindFilter; label: string }> = [
@@ -71,7 +78,9 @@ const VIEW_MODES: ReadonlyArray<{ key: ShelfViewMode; label: string; hint: strin
  */
 const LAYOUTS: ReadonlyArray<{ key: DirectoryLayout; label: string; icon: JSX.Element }> = [
   { key: 'grid', get label() { return t('shelf.layout.grid') }, icon: <GridIcon size={13} /> },
-  { key: 'list', get label() { return t('shelf.layout.list') }, icon: <ListIcon size={13} /> }
+  { key: 'list', get label() { return t('shelf.layout.list') }, icon: <ListIcon size={13} /> },
+  { key: 'coverflow', get label() { return t('shelf.layout.coverflow') }, icon: <CoverFlowIcon size={13} /> },
+  { key: 'spine', get label() { return t('shelf.layout.spine') }, icon: <SpineIcon size={13} /> }
 ]
 
 /*
@@ -144,6 +153,20 @@ interface ToolbarProps {
    */
   shelfCardScale: number
   onShelfCardScaleChange(value: number): void
+
+  /** 打开阅读统计（热力图 / 时长 / 连续天数） */
+  onOpenStats(): void
+  /** 打开书库体检（重复 / 缺文件 / 元数据缺口） */
+  onOpenHealth(): void
+  /** 打开全库标注页 */
+  onOpenAnnotations(): void
+  /** B9：打开全库全文检索 */
+  onOpenGlobalSearch(): void
+  /** B9：只看归档 */
+  showArchived: boolean
+  onShowArchivedChange(enabled: boolean): void
+  /** 当前源里的归档书数 */
+  archivedCount: number
 }
 
 export function Toolbar({
@@ -176,7 +199,14 @@ export function Toolbar({
   onDirectoryLayoutChange,
   showLayoutToggle,
   shelfCardScale,
-  onShelfCardScaleChange
+  onShelfCardScaleChange,
+  onOpenStats,
+  onOpenHealth,
+  onOpenAnnotations,
+  onOpenGlobalSearch,
+  showArchived,
+  onShowArchivedChange,
+  archivedCount
 }: ToolbarProps): JSX.Element {
   const [open, setOpen] = useState(false)
   const sortRef = useRef<HTMLDivElement | null>(null)
@@ -226,6 +256,18 @@ export function Toolbar({
             </button>
           ) : null}
         </div>
+
+        {/* B9：全库检索独立入口 —— 书架搜索只筛当前书架，跨书正文要找这里 */}
+        <button
+          type="button"
+          onClick={onOpenGlobalSearch}
+          data-testid="open-global-search"
+          title={t('search.global-open-hint')}
+          className="flex h-9 items-center gap-1.5 rounded-lg border border-ink-900/[0.06] bg-surface/80 px-2.5 text-[12px] text-ink-500 transition-colors duration-200 hover:text-ink-900"
+        >
+          <SearchIcon size={13} />
+          <span className="hidden sm:inline">{t('search.global')}</span>
+        </button>
 
         {/* ── 视图模式：iOS 分段控件 ─────────────────────────────────── */}
         <div className="flex rounded-lg bg-ink-900/[0.04] p-[2px]" role="group" aria-label={t('shelf.view-mode')}>
@@ -352,7 +394,7 @@ export function Toolbar({
          */}
         <div
           data-testid="shelf-size-control"
-          className="flex items-center gap-1 rounded-lg border border-ink-900/[0.06] bg-surface/80 px-1.5 py-1"
+          className="flex h-9 items-center gap-1 rounded-lg border border-ink-900/[0.06] bg-surface/80 px-2"
           title={t('shelf.scale.drag-hint')}
         >
           {/*
@@ -410,11 +452,43 @@ export function Toolbar({
 
         <button
           type="button"
+          onClick={onOpenAnnotations}
+          title={t('annotations.title')}
+          aria-label={t('annotations.title')}
+          data-testid="open-annotations"
+          className="flex h-9 w-9 items-center justify-center rounded-lg border border-ink-900/[0.06] bg-surface/80 text-ink-500 transition-colors duration-200 hover:text-ink-900"
+        >
+          <EditIcon size={14} />
+        </button>
+
+        <button
+          type="button"
+          onClick={onOpenHealth}
+          title={t('health.title')}
+          aria-label={t('health.title')}
+          data-testid="health-open"
+          className="flex h-9 w-9 items-center justify-center rounded-lg border border-ink-900/[0.06] bg-surface/80 text-ink-500 transition-colors duration-200 hover:text-ink-900"
+        >
+          <HealthIcon size={14} />
+        </button>
+
+        <button
+          type="button"
+          onClick={onOpenStats}
+          title={t('stats.open')}
+          aria-label={t('stats.open')}
+          data-testid="stats-open"
+          className="flex h-9 w-9 items-center justify-center rounded-lg border border-ink-900/[0.06] bg-surface/80 text-ink-500 transition-colors duration-200 hover:text-ink-900"
+        >
+          <ChartIcon size={14} />
+        </button>
+
+        <button
+          type="button"
           onClick={onRescan}
           disabled={scanning}
           className="flex h-9 items-center gap-1.5 rounded-lg border border-ink-900/[0.06] bg-surface/80 px-2.5 text-[13px] text-ink-500 transition-colors duration-200 hover:text-ink-900 disabled:cursor-wait disabled:opacity-60"
-        >
-          <RefreshIcon size={13} className={cn(scanning && 'animate-spin')} />
+        >          <RefreshIcon size={13} className={cn(scanning && 'animate-spin')} />
           <span className="hidden sm:inline">{scanning ? t('shelf.scan.scanning') : t('shelf.scan.rescan')}</span>
         </button>
 
@@ -449,6 +523,30 @@ export function Toolbar({
             )}
           >
             {favoriteCount}
+          </span>
+        </button>
+        <button
+          type="button"
+          data-testid="filter-archived"
+          aria-pressed={showArchived}
+          onClick={() => onShowArchivedChange(!showArchived)}
+          title={t('shelf.filter.archived-hint')}
+          className={cn(
+            'lp-pressable flex h-7 items-center gap-1.5 rounded-full px-2.5 text-[12px] transition-colors duration-200',
+            showArchived
+              ? 'bg-ink-900/[0.08] font-semibold text-ink-800'
+              : 'bg-surface/70 text-ink-500 hover:text-ink-900'
+          )}
+        >
+          <ArchiveIcon size={12} />
+          {t('shelf.filter.archived')}
+          <span
+            className={cn(
+              'text-[10.5px] tabular-nums',
+              showArchived ? 'text-ink-500' : 'text-ink-300'
+            )}
+          >
+            {archivedCount}
           </span>
         </button>
         <span aria-hidden="true" className="h-4 w-px bg-ink-100" />

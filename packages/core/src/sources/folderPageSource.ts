@@ -12,6 +12,8 @@ import { mediaTypeForName } from '../internal/media'
 export interface FolderPageSourceOptions {
   entries: { name: string; uri: string }[]
   readAll: (uri: string) => Promise<Uint8Array>
+  /** 只读前 N 字节；不提供时回落 readAll + 截断（远程源会整页下载） */
+  readHead?: (uri: string, maxBytes: number) => Promise<Uint8Array>
 }
 
 export async function createFolderPageSource(options: FolderPageSourceOptions): Promise<PageSource> {
@@ -40,6 +42,16 @@ export async function createFolderPageSource(options: FolderPageSourceOptions): 
     pageCount,
     format: 'folder',
     getPage: loadPage,
+    async getPageHeader(index: number, maxBytes: number): Promise<Uint8Array> {
+      if (!Number.isInteger(index) || index < 0 || index >= pageCount) {
+        throw new RangeError(`页码 ${index} 越界（共 ${pageCount} 页）`)
+      }
+      const entry = pages[index]
+      if (entry === undefined) throw new RangeError(`页码 ${index} 越界（共 ${pageCount} 页）`)
+      const limit = Math.max(1, Math.trunc(maxBytes))
+      if (options.readHead !== undefined) return options.readHead(entry.uri, limit)
+      return (await options.readAll(entry.uri)).subarray(0, limit)
+    },
     async warmup(count: number): Promise<void> {
       const limit = Math.min(Math.max(0, Math.trunc(count)), pageCount)
       for (let index = 0; index < limit; index += 1) {

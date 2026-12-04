@@ -77,17 +77,77 @@ function readMeta(xml: string, tag: string): string | null {
   return text.length === 0 ? null : text
 }
 
+/** 读 `<meta name="calibre:series" content="…"/>` 这类自闭合元数据。 */
+function readMetaContent(xml: string, name: string): string | null {
+  const tagRe = /<meta\b([^>]*)>/gi
+  let match: RegExpExecArray | null
+  while ((match = tagRe.exec(xml)) !== null) {
+    const attrs = attrsOf(match[1] ?? '')
+    if ((attrs.name ?? '').toLowerCase() !== name.toLowerCase()) continue
+    const value = plainText(attrs.content ?? '')
+    if (value.length > 0) return value
+  }
+  return null
+}
+
+/** 读 EPUB3 的 `<meta property="…">正文</meta>`（可带 refines）。 */
+function readMetaProperty(xml: string, property: string): string | null {
+  const re = new RegExp(
+    `<meta\\b([^>]*property\\s*=\\s*["']${property.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}["'][^>]*)>([\\s\\S]*?)</meta>`,
+    'i',
+  )
+  const match = re.exec(xml)
+  if (match === null) return null
+  const value = plainText(match[2] ?? '')
+  return value.length === 0 ? null : value
+}
+
+function parseSeriesIndex(raw: string | null): number | null {
+  if (raw === null) return null
+  const match = /-?\d+(?:\.\d+)?/.exec(raw.replace(/,/g, '.'))
+  if (match === null) return null
+  const value = Number.parseFloat(match[0])
+  if (!Number.isFinite(value) || value < 0 || value > 100000) return null
+  return Math.round(value * 1000) / 1000
+}
+
+/**
+ * 解析 OPF 的 `<metadata>`。抽成纯函数是为了能在 verify 里直接测，
+ * 不必构造一个完整 ZIP；readEpubPackage 只负责找文件与读字节。
+ */
+export function parseEpubMetadata(metadataXml: string): EpubMetadata {
+  const title = readMeta(metadataXml, 'title')
+  const author = readMeta(metadataXml, 'creator')
+  const language = readMeta(metadataXml, 'language')
+  const series =
+    readMetaContent(metadataXml, 'calibre:series') ??
+    readMetaProperty(metadataXml, 'belongs-to-collection') ??
+    readMeta(metadataXml, 'series')
+  const seriesIndex =
+    parseSeriesIndex(readMetaContent(metadataXml, 'calibre:series_index')) ??
+    parseSeriesIndex(readMetaProperty(metadataXml, 'group-position'))
+  return { title, author, language, series, seriesIndex }
+}
+
 export interface EpubSpineItem {
   /** 容器内绝对路径（不含前导斜杠），已解码百分号 */
   href: string
   mediaType: string
 }
 
-export interface EpubPackage {
-  opfPath: string
+/** OPF 里对本库有意义的元数据；其余字段（简介 / 出版日期）暂不落库。 */
+export interface EpubMetadata {
   title: string | null
   author: string | null
   language: string | null
+  /** calibre:series 或 EPUB3 belongs-to-collection */
+  series: string | null
+  /** calibre:series_index 或 EPUB3 group-position */
+  seriesIndex: number | null
+}
+
+export interface EpubPackage extends EpubMetadata {
+  opfPath: string
   /** 阅读顺序（linear != no） */
   spine: EpubSpineItem[]
   /** 容器内图片条目数（用于判断是「图片书」还是「文字书」） */
@@ -154,9 +214,7 @@ export async function readEpubPackage(
   if (opfXml === null) return null
 
   const metadata = /<metadata\b[^>]*>([\s\S]*?)<\/metadata>/i.exec(opfXml)?.[1] ?? opfXml
-  const title = readMeta(metadata, 'title')
-  const author = readMeta(metadata, 'creator')
-  const language = readMeta(metadata, 'language')
+  const meta = parseEpubMetadata(metadata)
 
   const manifest = new Map<string, { href: string; mediaType: string; properties: string }>()
   for (const attrs of findTags(opfXml, 'item')) {
@@ -199,7 +257,7 @@ export async function readEpubPackage(
     else if (/\.x?html?$/i.test(entry.name)) xhtmlCount += 1
   }
 
-  return { opfPath, title, author, language, spine, imageCount, xhtmlCount }
+  return { opfPath, ...meta, spine, imageCount, xhtmlCount }
 }
 
 export interface EpubSpineSample {

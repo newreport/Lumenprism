@@ -42,6 +42,13 @@ export interface LibrarySlice {
   setFavorite(bookId: string, favorite: boolean): Promise<void>
   /** 批量收藏 / 取消收藏 */
   setFavorites(bookIds: readonly string[], favorite: boolean): Promise<void>
+  /** B9：归档 / 取消归档 */
+  setArchived(bookId: string, archived: boolean): Promise<void>
+  setArchivedMany(bookIds: readonly string[], archived: boolean): Promise<void>
+  /** B9：批量加 / 减一个标签 */
+  setTagOnBooks(bookIds: readonly string[], tagId: string, add: boolean): Promise<void>
+  /** B9：拖拽排序，写 manualOrder */
+  reorderBooks(bookIds: readonly string[]): Promise<void>
   /** 选本地图片当封面（主进程弹系统对话框）；返回是否设置了 */
   pickCustomCover(bookId: string): Promise<boolean>
   /** 恢复原封面 */
@@ -306,6 +313,63 @@ export const createLibrarySlice: StateCreator<AppState, [], [], LibrarySlice> = 
       get().pushToast(favorite ? t('book.toast.favorited-many', { count: updated.length }) : t('book.toast.unfavorited-many', { count: updated.length }), 'success')
     } catch (error) {
       get().pushToast(errorText(error, t('book.toast.favorite-many-failed')), 'error')
+    }
+  },
+
+  async setArchived(bookId, archived) {
+    try {
+      const updated = await window.reader.library.setArchived(bookId, archived)
+      if (updated === null) return
+      syncBook(set, get, updated)
+      get().pushToast(archived ? t('book.toast.archived') : t('book.toast.unarchived'), 'success')
+    } catch (error) {
+      get().pushToast(errorText(error, t('book.toast.archive-failed')), 'error')
+    }
+  },
+
+  async setArchivedMany(bookIds, archived) {
+    const ids = [...new Set(bookIds)]
+    if (ids.length === 0) return
+    try {
+      const updated = await window.reader.library.setArchivedMany(ids, archived)
+      if (updated.length === 0) return
+      const byId = new Map(updated.map((item) => [item.id, item]))
+      set({ books: get().books.map((item) => byId.get(item.id) ?? item) })
+      get().pushToast(
+        t(archived ? 'book.toast.archived-many' : 'book.toast.unarchived-many', {
+          count: updated.length
+        }),
+        'success'
+      )
+    } catch (error) {
+      get().pushToast(errorText(error, t('book.toast.archive-many-failed')), 'error')
+    }
+  },
+
+  async setTagOnBooks(bookIds, tagId, add) {
+    const ids = [...new Set(bookIds)]
+    if (ids.length === 0) return
+    try {
+      const updated = await window.reader.library.setTagOnBooks(ids, tagId, add)
+      if (updated.length === 0) return
+      const byId = new Map(updated.map((item) => [item.id, item]))
+      set({ books: get().books.map((item) => byId.get(item.id) ?? item) })
+      get().pushToast(t('book.toast.tagged-many', { count: updated.length }), 'success')
+    } catch (error) {
+      get().pushToast(errorText(error, t('book.toast.tag-many-failed')), 'error')
+    }
+  },
+
+  async reorderBooks(bookIds) {
+    const ids = [...new Set(bookIds)]
+    if (ids.length === 0) return
+    try {
+      const updated = await window.reader.library.reorder(ids)
+      if (updated.length === 0) return
+      const byId = new Map(updated.map((item) => [item.id, item]))
+      set({ books: get().books.map((item) => byId.get(item.id) ?? item) })
+    } catch (error) {
+      get().pushToast(errorText(error, t('book.toast.reorder-failed')), 'error')
     }
   },
 

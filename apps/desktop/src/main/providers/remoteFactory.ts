@@ -21,6 +21,7 @@ import { createFtpProvider } from './remote/ftpProvider'
 import { createSmbProvider } from './remote/smbProvider'
 import { createWebdavProvider } from './remote/webdavProvider'
 import { createWindowsSmbProvider } from './windowsSmbProvider'
+import { createWindowsSmbServerProvider } from './windowsSmbServerProvider'
 
 export interface RemoteConnection {
   host: string
@@ -70,14 +71,27 @@ export function createRemoteProvider(
   if (kind === 'smb') {
     const address = parseRemoteAddress('smb', uri)
     const share = address.share
-    if (share === null || share.length === 0) throw new Error('SMB 地址里缺少共享名')
     // Windows 且用户没填显式账号：交给系统 SMB 客户端（当前登录身份）。
     // 内置 smb2 的 NTLM 在部分 NAS 的访客共享上会直接失败，原生 UNC 更可靠。
     // 但 Windows 的 UNC 只认 445：自定义端口（如 4445）必须走内置 smb2。
     const hasExplicitCredential =
       (credential.username ?? '').length > 0 || (credential.password ?? '').length > 0
     const nativePort = (address.port ?? 445) === 445
-    if (process.platform === 'win32' && nativePort && !hasExplicitCredential) {
+    const canUseNative = process.platform === 'win32' && nativePort && !hasExplicitCredential
+
+    // 共享名留空 = 整台服务器：根目录列出服务器上的共享。
+    // 枚举共享只能走系统客户端（NetShareEnum）；内置 smb2 没有这条 RPC 能力，
+    // 直说清楚并要求补共享名，而不是拼一个连不上的地址让用户自己猜。
+    if (share === null || share.length === 0) {
+      if (!canUseNative) {
+        throw new Error(
+          '内置 SMB 客户端无法列出服务器上的共享：请填写共享名，或改用「当前 Windows 登录身份」+ 默认端口 445'
+        )
+      }
+      return createWindowsSmbServerProvider(address.host)
+    }
+
+    if (canUseNative) {
       return createWindowsSmbProvider({
         host: address.host,
         share,

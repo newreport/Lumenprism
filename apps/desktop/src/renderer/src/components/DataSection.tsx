@@ -10,6 +10,10 @@ import { formatBytes, truncateMiddle } from '@/lib/format'
 import { cn } from '@/lib/cn'
 import { readableError } from '../reader/shared/hooks'
 import { ShimmerButton } from './magic/ShimmerButton'
+import { SyncSection } from './SyncSection'
+import { BackupSection } from './BackupSection'
+import { AppLockSection } from './AppLockSection'
+import { CacheSection } from './CacheSection'
 import { CheckIcon, FolderIcon, InfoIcon, RefreshIcon } from './icons'
 import { t } from '@/lib/i18n'
 
@@ -253,7 +257,8 @@ export function DataSection(): JSX.Element {
     info !== null && !envLocked && info.portableDir !== null && !samePathLike(info.dataDir, info.portableDir)
 
   return (
-    <section className="mt-8">
+    <>
+      <section className="mt-8">
       <div className="flex items-baseline justify-between px-1">
         <h2 className="text-[11px] font-semibold uppercase tracking-[0.12em] text-ink-300">
           {t('data.section.local')}</h2>
@@ -319,15 +324,72 @@ export function DataSection(): JSX.Element {
 
             <PathRow path={info.dataDir} onCopy={(path) => void copyPath(path)} />
 
-            <p className="mt-3 text-[12px] leading-relaxed text-ink-500">
-              {t('data.stats.summary', { totalBytes: formatBytes(info.totalBytes), coverCount: info.coverCount, coverBytes: formatBytes(info.coverBytes), bookCount: info.bookCount, sourceCount: info.sourceCount })}</p>
-
             <UsageBar
               libraryBytes={info.libraryBytes}
               cacheBytes={info.coverBytes}
               dataBytes={info.databaseBytes + info.backupBytes}
               bookCount={info.bookCount}
             />
+
+            {/*
+              B15：用户要求把「书库文件」和「数据文件」拆成两个清楚的桶。
+              书库文件按类型再分漫画 / 小说 / 未判；数据文件分封面缓存（可再生）、
+              数据库、备份。字节数仍来自书目记录，不遍历源目录，避免几千本时卡设置页。
+            */}
+            <div className="mt-3 grid gap-2 sm:grid-cols-2">
+              <StorageBucket
+                title={t('data.bucket.library')}
+                total={info.libraryBytes}
+                rows={[
+                  {
+                    key: 'comic',
+                    label: t('data.bucket.comic'),
+                    bytes: info.libraryBytesByKind?.comic ?? 0,
+                    hint: t('common.books', { count: info.bookCountByKind?.comic ?? 0 }),
+                    dotClass: 'bg-accent'
+                  },
+                  {
+                    key: 'novel',
+                    label: t('data.bucket.novel'),
+                    bytes: info.libraryBytesByKind?.novel ?? 0,
+                    hint: t('common.books', { count: info.bookCountByKind?.novel ?? 0 }),
+                    dotClass: 'bg-accent/60'
+                  },
+                  {
+                    key: 'unsupported',
+                    label: t('data.bucket.unsupported'),
+                    bytes: info.libraryBytesByKind?.unsupported ?? 0,
+                    hint: t('common.books', { count: info.bookCountByKind?.unsupported ?? 0 }),
+                    dotClass: 'bg-ink-300'
+                  }
+                ]}
+              />
+              <StorageBucket
+                title={t('data.bucket.files')}
+                total={info.coverBytes + info.databaseBytes + info.backupBytes}
+                rows={[
+                  {
+                    key: 'covers',
+                    label: t('data.bucket.covers'),
+                    bytes: info.coverBytes,
+                    hint: t('data.bucket.regenerable'),
+                    dotClass: 'bg-accent/40'
+                  },
+                  {
+                    key: 'database',
+                    label: t('data.bucket.database'),
+                    bytes: info.databaseBytes,
+                    dotClass: 'bg-accent/25'
+                  },
+                  {
+                    key: 'backups',
+                    label: t('data.bucket.backups'),
+                    bytes: info.backupBytes,
+                    dotClass: 'bg-amber-300/70'
+                  }
+                ]}
+              />
+            </div>
 
             {info.warning ? (
               <p className="mt-1 flex items-start gap-1 text-[11px] leading-relaxed text-amber-600">
@@ -398,6 +460,9 @@ export function DataSection(): JSX.Element {
             ) : null}
           </>
         ) : null}
+
+        {/* 缓存和本地数据是同一个「数据根」的两部分，放在同一张卡片里读起来才完整。 */}
+        <CacheSection embedded />
       </div>
 
       <AnimatePresence>
@@ -560,7 +625,48 @@ export function DataSection(): JSX.Element {
           </motion.div>
         ) : null}
       </AnimatePresence>
-    </section>
+      </section>
+      <BackupSection />
+      <SyncSection />
+      <AppLockSection />
+    </>
+  )
+}
+
+/**
+ * 一个存储桶：组标题 + 三行明细。
+ *
+ * 只做展示，不再发 IPC —— 数据都来自一次 `data.info()`；几千本书也只遍历
+ * 一次书目记录，避免设置页打开时重复统计。
+ */
+function StorageBucket(props: {
+  title: string
+  total: number
+  rows: Array<{ key: string; label: string; bytes: number; hint?: string; dotClass: string }>
+}): JSX.Element {
+  return (
+    <div data-testid="data-bucket" className="rounded-xl border border-ink-100/70 bg-paper-50/60 px-3 py-2.5">
+      <div className="flex items-baseline justify-between gap-2">
+        <p className="text-[11px] font-semibold text-ink-600">{props.title}</p>
+        <p className="font-mono text-[11px] tabular-nums text-ink-400">{formatBytes(props.total)}</p>
+      </div>
+      <dl className="mt-1.5 space-y-1">
+        {props.rows.map((row) => (
+          <div key={row.key} className="flex items-baseline justify-between gap-2 text-[11px]">
+            <dt className="flex min-w-0 items-center gap-1.5 text-ink-500">
+              <span className={cn('h-1.5 w-1.5 shrink-0 rounded-full', row.dotClass)} />
+              <span className="truncate">{row.label}</span>
+              {row.hint !== undefined && row.hint !== '' ? (
+                <span className="shrink-0 text-ink-300">· {row.hint}</span>
+              ) : null}
+            </dt>
+            <dd className="shrink-0 font-mono text-[11px] tabular-nums text-ink-700">
+              {formatBytes(row.bytes)}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </div>
   )
 }
 

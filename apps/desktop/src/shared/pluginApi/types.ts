@@ -17,11 +17,48 @@ import type {
 } from './ui'
 
 /**
- * 插件种类。用户要求「插件分漫画插件和小说插件两种」：
- * 两类插件的挂载点（漫画 → 阅读器/书架右侧；小说 → 设置内）与可用能力不同，
- * 所以种类是**必填**而不是可选标记。
+ * 插件种类。
+ *
+ * `comic` / `novel` 是阅读增强插件；`catalog` 是**订阅源插件**：
+ * 它只声明「支持哪种远程目录协议 + 表单提示」，不内置任何内容源或索引。
+ * 这样应用本体只保留通用 OPDS 协议，具体订阅入口由用户安装/启用的插件提供，
+ * 便于按部署场景裁剪，也避免把第三方站点硬编码进主程序。
  */
-export type PluginType = 'comic' | 'novel'
+export type PluginType = 'comic' | 'novel' | 'catalog'
+
+/** 订阅源插件能声明的协议适配器；与 shared/ipc.ts 的 CatalogKind 保持一致。 */
+export type PluginCatalogKind = 'opds' | 'komga' | 'kavita' | 'lanraragi' | 'suwayomi'
+
+export type PluginCatalogAuth = 'none' | 'basic' | 'api-key' | 'bearer' | 'query-key'
+
+/**
+ * 一个订阅源声明。
+ *
+ * 插件不直接实现网络协议：协议适配器仍由宿主提供（统一做 TLS、超时、同源凭据、
+ * 大小上限与 SSRF 边界）。插件负责的是「这种来源叫什么、默认路径是什么、
+ * 用哪种认证、表单怎么提示」——这些是最容易把具体站点带进主程序的部分。
+ */
+export interface PluginCatalogContribution {
+  /** 协议类型；同一 kind 只能被一个启用中的插件声明，冲突时先加载者生效。 */
+  kind: PluginCatalogKind
+  title: LocalizedText
+  description?: LocalizedText
+  /** 地址输入框的示例/提示，例如 https://demo.example.com */
+  urlHint?: string
+  /** 归一化时补全的路径，例如 /api/opds；只作为表单提示，真正归一化仍在 core。 */
+  defaultPath?: string
+  auth: PluginCatalogAuth
+  /** query-key 认证的参数名，默认 key。 */
+  keyParam?: string
+  /** 是否支持搜索；false 时目录弹窗不显示搜索框（最小适配器可为 false）。 */
+  supportsSearch?: boolean
+}
+
+/** 插件声明的订阅源 + 来源插件信息（渲染层只读快照）。 */
+export interface PluginCatalogSource extends PluginCatalogContribution {
+  pluginId: string
+  pluginName: LocalizedText
+}
 
 /**
  * 能力白名单，逐字对应 PRD REQ-13.1 的九项。
@@ -96,6 +133,8 @@ export interface PluginManifest {
     panels?: PluginPanelContribution[]
     settings?: PluginSettingSchema[]
     settingsGroups?: PluginSettingsGroup[]
+    /** catalog 插件必填：声明它支持的远程目录来源。 */
+    catalogs?: PluginCatalogContribution[]
   }
 }
 

@@ -6,8 +6,9 @@ import {
   type PageTurnAnimation
 } from '@reader/core'
 import type { NovelDirection } from '@reader/core'
+import type { CustomFontInfo } from '../../../../shared/ipc'
 import { cn } from '@/lib/cn'
-import { BookIcon, ChevronLeftIcon, ChevronRightIcon } from '@/components/icons'
+import { BookIcon, ChevronLeftIcon, ChevronRightIcon, EditIcon, HeadphonesIcon, SearchIcon, SparkIcon } from '@/components/icons'
 import { FavoriteButton } from '@/components/FavoriteButton'
 import { AutoReadControl, type AutoReadApi } from '../shared/autoRead'
 import type { NovelTtsController } from './useNovelTts'
@@ -69,15 +70,28 @@ export interface NovelTopBarProps {
   opening: boolean
   autoRead: AutoReadApi
   settingsOpen: boolean
+  annotationsOpen: boolean
+  annotationCount: number
+  /** B12：听书面板（本地音轨 + Media Overlays） */
+  audioOpen?: boolean
+  audioAvailable?: boolean
+  onToggleAudio?(): void
   onExit(): void
   onOpenToc(): void
+  onToggleAnnotations(): void
+  onOpenSearch(): void
+  /** B6：AI 关闭时不渲染入口 */
+  aiEnabled?: boolean
+  onOpenAi?(): void
   onApplyFlow(next: NovelFlow): void
   onToggleSettings(): void
 }
 
 /** 顶栏：返回、书名（点开目录）、自动阅读、阅读方式、Aa。 */
 export function NovelTopBar(props: NovelTopBarProps): JSX.Element {
-  const { tokens, theme, bookId, bookTitle, totalChapters, currentIndex, percent, flow, pagedPage, pagedPages, opening, autoRead, settingsOpen, onExit, onOpenToc, onApplyFlow, onToggleSettings } = props
+  const { tokens, theme, bookId, bookTitle, totalChapters, currentIndex, percent, flow, pagedPage, pagedPages, opening, autoRead, settingsOpen, annotationsOpen, annotationCount, onExit, onOpenToc, onToggleAnnotations, onOpenSearch, aiEnabled, onOpenAi, onApplyFlow, onToggleSettings } = props
+  const audioOpen = props.audioOpen === true
+  const onToggleAudio = props.onToggleAudio
   const flowLocked = props.flowLocked === true
 
   return (
@@ -172,6 +186,81 @@ export function NovelTopBar(props: NovelTopBarProps): JSX.Element {
           </button>
         ))}
       </div>
+
+      <button
+        type="button"
+        aria-label={t('novel.search')}
+        title={t('novel.search')}
+        data-testid="novel-search-toggle"
+        onClick={onOpenSearch}
+        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-colors"
+        style={{ background: tokens.control, color: tokens.text }}
+      >
+        <SearchIcon size={14} />
+      </button>
+
+      {aiEnabled === true && onOpenAi !== undefined ? (
+        <button
+          type="button"
+          aria-label={t('ai.title')}
+          title={t('ai.title')}
+          data-testid="novel-ai-toggle"
+          onClick={onOpenAi}
+          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-colors"
+          style={{ background: tokens.control, color: tokens.text }}
+        >
+          <SparkIcon size={14} />
+        </button>
+      ) : null}
+
+      {onToggleAudio !== undefined ? (
+        <button
+          type="button"
+          aria-label={t('audio.title')}
+          aria-expanded={audioOpen}
+          title={t('audio.title')}
+          data-testid="novel-audio-toggle"
+          onClick={onToggleAudio}
+          className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-colors"
+          style={{
+            background: audioOpen ? tokens.controlHover : tokens.control,
+            color: tokens.text
+          }}
+        >
+          <HeadphonesIcon size={14} />
+          {props.audioAvailable === true ? (
+            <span
+              className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full"
+              style={{ background: '#3fb950' }}
+              aria-hidden
+            />
+          ) : null}
+        </button>
+      ) : null}
+
+      <button
+        type="button"
+        aria-label={t('annotations.panel-title')}
+        aria-expanded={annotationsOpen}
+        title={t('annotations.panel-title')}
+        data-testid="novel-annotations-toggle"
+        onClick={onToggleAnnotations}
+        className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-colors"
+        style={{
+          background: annotationsOpen ? tokens.controlHover : tokens.control,
+          color: tokens.text
+        }}
+      >
+        <EditIcon size={14} />
+        {annotationCount > 0 ? (
+          <span
+            className="absolute -right-1 -top-1 min-w-[15px] rounded-full px-1 text-center text-[9px] font-semibold leading-[15px]"
+            style={{ background: tokens.text, color: tokens.bg }}
+          >
+            {annotationCount > 99 ? '99+' : annotationCount}
+          </span>
+        ) : null}
+      </button>
 
       <button
         type="button"
@@ -314,6 +403,8 @@ export interface NovelSettingsPanelProps {
   layout: NovelLayoutPrefs
   /** 当前窗口是否真的排成了双页（窄窗会退回单页） */
   doubleActive: boolean
+  /** B8：阅读标尺是全局开关 */
+  rulerEnabled: boolean
   ttsPluginActive: boolean
   tts: NovelTtsController
   onClose(): void
@@ -325,9 +416,15 @@ export interface NovelSettingsPanelProps {
   onApplyTextAlign(next: NovelTextAlign): void
   onApplyVerticalAlign(next: NovelVerticalAlign): void
   onApplyFontFamily(next: NovelFontFamily): void
+  /** B14：自定义字体列表与选择；null 表示回到内置字体栈。 */
+  customFonts: CustomFontInfo[]
+  onApplyCustomFont(next: string | null): void
   onApplyLineSpacing(next: NovelLineSpacing): void
   onApplyPageMargin(next: NovelPageMargin): void
   onApplySpread(next: NovelSpread): void
+  onApplyBionic(next: boolean): void
+  onApplyFocusMode(next: boolean): void
+  onToggleReadingRuler(): void
   onApplyTheme(next: NovelTheme): void
   onApplyPageTurn(next: PageTurnAnimation): void
 }
@@ -351,6 +448,7 @@ export function NovelSettingsPanel(props: NovelSettingsPanelProps): JSX.Element 
     pageTurn,
     layout,
     doubleActive,
+    rulerEnabled,
     ttsPluginActive,
     tts,
     onClose,
@@ -362,9 +460,14 @@ export function NovelSettingsPanel(props: NovelSettingsPanelProps): JSX.Element 
     onApplyTextAlign,
     onApplyVerticalAlign,
     onApplyFontFamily,
+    customFonts,
+    onApplyCustomFont,
     onApplyLineSpacing,
     onApplyPageMargin,
     onApplySpread,
+    onApplyBionic,
+    onApplyFocusMode,
+    onToggleReadingRuler,
     onApplyTheme,
     onApplyPageTurn
   } = props
@@ -500,6 +603,27 @@ export function NovelSettingsPanel(props: NovelSettingsPanelProps): JSX.Element 
                 )
               })}
             </div>
+
+            {customFonts.length > 0 ? (
+              <label className="mt-2 flex items-center gap-2" data-testid="novel-custom-font">
+                <span className="shrink-0 text-[10.5px]" style={{ color: tokens.sub }}>
+                  {t('novel.custom-font')}
+                </span>
+                <select
+                  value={layout.customFontId ?? ''}
+                  onChange={(event) => onApplyCustomFont(event.target.value || null)}
+                  className="h-8 min-w-0 flex-1 rounded-lg px-2 text-[11px] outline-none"
+                  style={{ background: tokens.control, color: tokens.text }}
+                >
+                  <option value="">{t('novel.custom-font.none')}</option>
+                  {customFonts.map((font) => (
+                    <option key={font.id} value={font.id}>
+                      {font.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : null}
 
             <div className="mt-3 flex items-center justify-between">
               <p className="text-[10.5px] font-semibold uppercase tracking-[0.12em]" style={{ color: tokens.sub }}>
@@ -697,6 +821,55 @@ export function NovelSettingsPanel(props: NovelSettingsPanelProps): JSX.Element 
               })}
             </div>
 
+            <div className="mt-4 border-t pt-3" style={{ borderColor: tokens.line }} data-testid="novel-reading-aids">
+              <p className="text-[10.5px] font-semibold uppercase tracking-[0.12em]" style={{ color: tokens.sub }}>
+                {t('novel.aids')}</p>
+              <div className="mt-2 grid grid-cols-3 gap-1">
+                {[
+                  {
+                    key: 'bionic',
+                    label: t('novel.aids.bionic'),
+                    title: t('novel.aids.bionic-desc'),
+                    active: layout.bionic,
+                    onClick: () => onApplyBionic(!layout.bionic)
+                  },
+                  {
+                    key: 'focus',
+                    label: t('novel.aids.focus'),
+                    title: t('novel.aids.focus-desc'),
+                    active: layout.focusMode,
+                    onClick: () => onApplyFocusMode(!layout.focusMode)
+                  },
+                  {
+                    key: 'ruler',
+                    label: t('novel.aids.ruler'),
+                    title: t('novel.aids.ruler-desc'),
+                    active: rulerEnabled,
+                    onClick: onToggleReadingRuler
+                  }
+                ].map((option) => (
+                  <button
+                    key={option.key}
+                    type="button"
+                    aria-pressed={option.active}
+                    title={option.title}
+                    data-testid={`novel-aid-${option.key}`}
+                    data-active={option.active ? 'true' : 'false'}
+                    onClick={option.onClick}
+                    className="flex h-9 items-center justify-center rounded-lg px-1 text-[10.5px] font-medium transition-colors"
+                    style={{
+                      background: option.active ? 'rgba(91,108,249,0.14)' : tokens.control,
+                      color: option.active ? '#5b6cf9' : tokens.text
+                    }}
+                  >
+                    {option.label}
+                  </button>
+                ))}
+              </div>
+              <p className="mt-1.5 text-[10px] leading-relaxed" style={{ color: tokens.sub }}>
+                {t('novel.aids.desc')}</p>
+            </div>
+
             <p className="mt-4 text-[10.5px] font-semibold uppercase tracking-[0.12em]" style={{ color: tokens.sub }}>
               {t('novel.theme')}</p>
             <div className="mt-2 flex items-center gap-2">
@@ -839,24 +1012,33 @@ export function NovelSettingsPanel(props: NovelSettingsPanelProps): JSX.Element 
 
                 <p className="mt-2 text-[10.5px]" style={{ color: tokens.sub }}>
                   {t('novel.tts.voice')}</p>
-                <select
-                  data-testid="novel-tts-voice"
-                  aria-label={t('novel.tts.voice-aria')}
-                  value={
-                    tts.voices.some((voice) => voice.voiceURI === tts.voiceUri)
-                      ? tts.voiceUri
-                      : tts.voices[0]?.voiceURI ?? ''
-                  }
-                  onChange={(event) => tts.setVoice(event.target.value)}
-                  className="mt-1 h-8 w-full rounded-lg px-2 text-[11px] outline-none"
-                  style={{ background: tokens.control, color: tokens.text, border: `1px solid ${tokens.line}` }}
-                >
-                  {tts.voices.map((voice) => (
-                    <option key={voice.voiceURI} value={voice.voiceURI}>
-                      {voice.name} · {voice.lang}
-                    </option>
-                  ))}
-                </select>
+                {tts.engineKind === 'system' ? (
+                  <select
+                    data-testid="novel-tts-voice"
+                    aria-label={t('novel.tts.voice-aria')}
+                    value={
+                      tts.voices.some((voice) => voice.voiceURI === tts.voiceUri)
+                        ? tts.voiceUri
+                        : tts.voices[0]?.voiceURI ?? ''
+                    }
+                    onChange={(event) => tts.setVoice(event.target.value)}
+                    className="mt-1 h-8 w-full rounded-lg px-2 text-[11px] outline-none"
+                    style={{ background: tokens.control, color: tokens.text, border: `1px solid ${tokens.line}` }}
+                  >
+                    {tts.voices.map((voice) => (
+                      <option key={voice.voiceURI} value={voice.voiceURI}>
+                        {voice.name} · {voice.lang}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <p className="mt-1 text-[10.5px]" style={{ color: tokens.sub }}>
+                    {t('novel.tts.voice-in-settings')}</p>
+                )}
+                {tts.lastError !== null ? (
+                  <p className="mt-1.5 text-[10.5px]" style={{ color: '#dc2626' }} role="alert">
+                    {tts.lastError}</p>
+                ) : null}
                 <p className="mt-1.5 text-[10px] leading-relaxed" style={{ color: tokens.sub }}>
                   {t('novel.tts.desc')}</p>
               </div>

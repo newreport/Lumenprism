@@ -157,7 +157,7 @@ const walk = (dir: string): void => {
       continue
     }
     // FavoriteButton 的 light 色调压在漫画阅读器永远的深色渐变顶栏上，故意用真白
-    if (!entry.name.endsWith('.tsx') || entry.name === 'RemoteMountDialog.tsx' || entry.name === 'TitleBar.tsx' || entry.name === 'FavoriteButton.tsx') continue
+    if (!entry.name.endsWith('.tsx') || entry.name === 'TitleBar.tsx' || entry.name === 'FavoriteButton.tsx') continue
     if (/\b(bg|border|ring)-white(\/\d+)?\b/.test(fs.readFileSync(full, 'utf8'))) offenders.push(path.relative(shelfDir, full))
   }
 }

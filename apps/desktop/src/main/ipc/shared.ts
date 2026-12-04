@@ -29,17 +29,41 @@ import type { SettingsStore } from '../store/settingsStore'
 import type { CacheRootInfo } from '../store/cacheRoot'
 import type { Scanner } from '../library/scanner'
 import type { ReaderService } from '../library/readerService'
+import type { PdfToolService } from '../library/pdfTools'
 import type { NovelService } from '../library/novelService'
+import type { GlobalSearchService } from '../library/globalSearch'
 import type { CoverService } from '../covers/coverService'
 import type { RemotePageCache } from '../covers/remotePageCache'
 import type { FileOpsService } from '../library/fileOps'
 import type { DataRootInfo } from '../store/dataRoot'
+import type { SyncService } from '../sync/syncService'
+import type { CredentialStore } from '../store/credentialStore'
+import type { CatalogStore } from '../opds/catalogStore'
+import type { CatalogClient } from '../opds/catalogClient'
+import type { DownloadManager } from '../opds/downloadManager'
+import type { RemoteBookService } from '../opds/remoteBookService'
+import type { AiService } from '../ai/aiService'
+import type { DictionaryService } from '../dictionary/dictionaryService'
+import type { AppLockService } from '../security/appLockService'
+import type { AudioTrackService } from '../audio/audioTrackService'
+import type { TtsService } from '../tts/ttsService'
+import type { OpdsServer } from '../opds/opdsServer'
+import type { NotesExportService } from '../notes/notesExportService'
+import type { TranslationStore } from '../library/translationStore'
+import type { FontService } from '../fonts/fontService'
+import type { ComicOcrService } from '../comic/comicOcrService'
+import type { ComicSizeService } from '../comic/comicSizeService'
 
 export interface IpcContext {
   store: LibraryStore
   scanner: Scanner
   reader: ReaderService
+  /** 漫画页尺寸缓存：后台按图片头懒算，结果落 SQLite */
+  comicSizes: ComicSizeService
+  pdf: PdfToolService
   novel: NovelService
+  /** B9：全库全文检索（索引是可重建缓存） */
+  globalSearch: GlobalSearchService
   covers: CoverService
   /** 远程源的第一页缓存：扫描后后台补，不阻塞扫描 */
   remotePages: RemotePageCache
@@ -63,6 +87,36 @@ export interface IpcContext {
   /** 挂载后自检（用已存凭据重连） */
   probeSource: (sourceId: string) => Promise<RemoteProbeResult>
   emitProgress: (progress: ScanProgress) => void
+  /** 跨设备同步（WebDAV）：状态 / 立即同步 / 测试 / 凭据 */
+  sync: SyncService
+  /** 网络书库：目录清单、HTTP 客户端、下载队列 */
+  catalogs: CatalogStore
+  catalogClient: CatalogClient
+  downloads: DownloadManager
+  /** 远程书库在线阅读：临时缓存 + 不落库的进度索引 */
+  remoteBooks: RemoteBookService
+  /** 目录密码 / API key 与远程挂载共用同一个 safeStorage 库，key 前缀区分 */
+  credentials: CredentialStore
+  /** B6：可选 AI（OpenAI 兼容接口） */
+  ai: AiService
+  /** B6：本地词典 */
+  dictionary: DictionaryService
+  /** B7：应用锁（PIN 哈希在 credentials，锁状态只在内存） */
+  appLock: AppLockService
+  /** B12：书籍级本地音轨（侧车 JSON，音频不入库） */
+  audioTracks: AudioTrackService
+  /** B12：Edge / OpenAI 兼容 TTS */
+  tts: TtsService
+  /** B12：只读 OPDS 服务端 */
+  opdsServer: OpdsServer
+  /** B12：Obsidian / Notion 笔记导出 */
+  notes: NotesExportService
+  /** B13：批量翻译的译文仓库（只存译文，不覆盖原文） */
+  translations: TranslationStore
+  /** B14：自定义字体库 */
+  fonts: FontService
+  /** B13：可选漫画 OCR（Windows 内置，不下载模型） */
+  comicOcr: ComicOcrService
 }
 
 export function messageOf(error: unknown): string {
@@ -172,6 +226,32 @@ export function requireMetaPatch(value: unknown): BookMetaPatch {
     }
     patch.seriesIndex = index as number | null
   }
+  if ('rating' in raw) {
+    const rating = raw['rating']
+    if (rating !== null && (typeof rating !== 'number' || !Number.isFinite(rating))) {
+      throw new Error('评分必须是数字或 null')
+    }
+    patch.rating = rating as number | null
+  }
+  if ('review' in raw) {
+    if (raw['review'] !== null && typeof raw['review'] !== 'string') {
+      throw new Error('书评必须是字符串或 null')
+    }
+    patch.review = raw['review'] as string | null
+  }
+  if ('readingStatus' in raw) {
+    const status = raw['readingStatus']
+    if (
+      status !== null &&
+      status !== 'unread' &&
+      status !== 'reading' &&
+      status !== 'finished' &&
+      status !== 'paused'
+    ) {
+      throw new Error('阅读状态无效')
+    }
+    patch.readingStatus = status as BookMetaPatch['readingStatus']
+  }
   if (Object.keys(patch).length === 0) throw new Error('patch 里没有任何可更新的字段')
   return patch
 }
@@ -183,6 +263,11 @@ export function requireRule(value: unknown): CollectionRule | null {
   const raw = value as Record<string, unknown>
   const kind = raw['kind']
   const ruleValue = raw['value']
+  if (kind === 'rating') {
+    const rating = typeof ruleValue === 'number' ? ruleValue : Number(ruleValue)
+    if (!Number.isInteger(rating) || rating < 1 || rating > 5) throw new Error('评分规则必须是 1–5')
+    return { kind: 'rating', value: rating }
+  }
   if (typeof ruleValue !== 'string') throw new Error('参数 rule 无效')
   if (kind === 'kind') {
     if (ruleValue !== 'comic' && ruleValue !== 'novel' && ruleValue !== 'unsupported') {
@@ -190,8 +275,19 @@ export function requireRule(value: unknown): CollectionRule | null {
     }
     return { kind: 'kind', value: ruleValue }
   }
-  if (kind === 'tag' || kind === 'source' || kind === 'series') {
+  if (kind === 'tag' || kind === 'source' || kind === 'series' || kind === 'author') {
     return { kind, value: ruleValue }
+  }
+  if (kind === 'reading') {
+    if (
+      ruleValue !== 'unread' &&
+      ruleValue !== 'reading' &&
+      ruleValue !== 'finished' &&
+      ruleValue !== 'paused'
+    ) {
+      throw new Error('参数 rule 无效')
+    }
+    return { kind: 'reading', value: ruleValue }
   }
   throw new Error('参数 rule 无效')
 }
@@ -202,13 +298,13 @@ export function requireStringArray(value: unknown, field: string): string[] {
 }
 
 /** 批量文件操作的 id 列表：去重、拒绝空列表、设上限，避免一次误删整库。 */
-export function requireBookIds(value: unknown, action: string): string[] {
+export function requireBookIds(value: unknown, action: string, max = 5000): string[] {
   if (!Array.isArray(value)) throw new Error(`${action}需要书目 id 数组`)
   const ids = value
     .map((item) => requireString(item, 'bookId'))
     .filter((item, index, list) => list.indexOf(item) === index)
   if (ids.length === 0) throw new Error('没有选中任何书')
-  if (ids.length > 5000) throw new Error(`一次最多${action} 5000 本`)
+  if (ids.length > max) throw new Error(`一次最多${action} ${max} 本`)
   return ids
 }
 

@@ -4,6 +4,7 @@ import { isDegradedCardWidth } from '@reader/core'
 import { cn } from '@/lib/cn'
 import { coverGradient, coverInitial, formatBytes, formatFormat, formatPermille } from '@/lib/format'
 import { coverSrcWithDisplay } from '@/lib/coverDisplay'
+import { ensureBookCover } from '@/lib/coverQueue'
 import { MagicCard } from './magic/MagicCard'
 import { BrokenFileIcon } from './icons'
 import { t } from '@/lib/i18n'
@@ -29,6 +30,17 @@ interface BookCardProps {
    * 不传 = 不知道宽度，按可读处理（列表模式、老调用点）。
    */
   cardWidthPx?: number
+  /** 封面流：只画封面，书名/格式/大小交给下方信息条，避免 3D 卡变成一整块文字板 */
+  coverOnly?: boolean
+  /**
+   * 外层已经算好的卡片总高 / 封面框高（px）。
+   *
+   * 书架网格传这两个值后，卡片不再由文字内容撑高：根节点固定总高、封面框固定
+   * 封面高，屏外卡片跳过绘制时滚动条长度才不会跟着内容塌陷。封面流 / 列表不传，
+   * 保持原来的内容自适应。
+   */
+  cardHeightPx?: number
+  coverHeightPx?: number
   /** 批量选择模式：单击只切换选中，不打开书 */
   selectMode?: boolean
   /** 当前是否被选中 */
@@ -49,6 +61,9 @@ export function BookCard({
   tagNames = [],
   coverSizeMode = 'uniform',
   cardWidthPx,
+  coverOnly = false,
+  cardHeightPx,
+  coverHeightPx,
   selectMode = false,
   selected = false,
   onOpen,
@@ -151,7 +166,7 @@ export function BookCard({
     if (unsupported || degraded || coverSizeMode !== 'firstPage') return
     if (book.coverAspect != null) return
     if (book.coverPath == null) return
-    void window.reader.covers.ensure(book.id).catch(() => undefined)
+    void ensureBookCover(book.id).catch(() => undefined)
   }, [book.coverAspect, book.coverPath, book.id, coverSizeMode, degraded, unsupported])
 
   // 扫描后补齐了封面路径：直接切到协议 URL，不必再抽一次
@@ -207,7 +222,7 @@ export function BookCard({
         ensureAttempts.current += 1
         setExtracting(true)
         Promise.resolve()
-          .then(() => window.reader.covers.ensure(book.id))
+          .then(() => ensureBookCover(book.id))
           .then((ok) => {
             // false = 这本书确实没有可抽的封面；true = 已落盘
             if (ok) setCoverSrc(coverSrcWithDisplay(window.reader.coverUrl(book.id), Date.now()))
@@ -283,6 +298,7 @@ export function BookCard({
   const aspectAttr = coverSizeMode === 'firstPage' && effectiveAspect !== null
     ? String(effectiveAspect)
     : ''
+  const fixedBox = cardHeightPx !== undefined && coverHeightPx !== undefined
 
   return (
     <MagicCard
@@ -295,6 +311,7 @@ export function BookCard({
       data-lp-bookcard-aspect={aspectAttr}
       data-lp-bookcard-degraded={degraded ? 'true' : 'false'}
       data-lp-bookcard-selected={selected ? 'true' : 'false'}
+      data-lp-bookcard-box-height={fixedBox ? String(Math.round(cardHeightPx)) : undefined}
       role="button"
       tabIndex={0}
       aria-label={
@@ -306,12 +323,16 @@ export function BookCard({
       }
       className={cn(
         // iOS 风格卡片：白底、圆角 18px、极轻阴影，hover 时只做 2px 上浮 + 阴影加深
-        'lp-pressable lp-cv-auto group cursor-pointer rounded-xl2 border border-ink-900/[0.04] bg-surface p-2 shadow-card',
+        'lp-pressable group cursor-pointer rounded-xl2 border border-ink-900/[0.04] bg-surface p-2 shadow-card',
+        coverOnly && 'p-1.5',
+        // 外层已定高时，卡片自己撑满外层并把多出来的文字裁掉；不能反过来让文字撑高
+        fixedBox && 'flex h-full flex-col overflow-hidden',
         'transition-[transform,box-shadow] duration-300 [transition-timing-function:cubic-bezier(0.32,0.72,0,1)]',
         'hover:-translate-y-0.5 hover:shadow-lift focus-visible:-translate-y-0.5',
         unsupported && 'bg-paper-200/60',
         selected && 'border-accent/60 bg-accent-soft/40 ring-1 ring-accent/40'
       )}
+      style={fixedBox ? { height: cardHeightPx } : undefined}
       onPointerDown={handlePointerDown}
       onPointerUp={clearTimer}
       onPointerLeave={clearTimer}
@@ -329,19 +350,26 @@ export function BookCard({
         onMenu(book, event.clientX, event.clientY)
       }}
     >
-      <div ref={coverTargetRef} className="pointer-events-none relative z-10">
+      <div
+        ref={coverTargetRef}
+        className={cn('pointer-events-none relative z-10', fixedBox && 'flex min-h-0 flex-1 flex-col')}
+      >
         <div
           data-lp-bookcard-cover="true"
           className={cn(
             'relative overflow-hidden rounded-[14px] bg-paper-200',
-            coverSizeMode === 'firstPage' ? null : 'aspect-[2/3]',
+            fixedBox ? 'shrink-0' : coverSizeMode === 'firstPage' ? null : 'aspect-[2/3]',
             'transition-transform duration-300 [transition-timing-function:cubic-bezier(0.32,0.72,0,1)]',
             'group-hover:scale-[1.02]'
           )}
           style={
-            coverSizeMode === 'firstPage'
-              ? { aspectRatio: `${effectiveAspect ?? 2 / 3}` }
-              : undefined
+            fixedBox
+              ? coverSizeMode === 'firstPage'
+                ? { aspectRatio: `${effectiveAspect ?? 2 / 3}` }
+                : { height: coverHeightPx }
+              : coverSizeMode === 'firstPage'
+                ? { aspectRatio: `${effectiveAspect ?? 2 / 3}` }
+                : undefined
           }
         >
           {selectMode ? (
@@ -453,7 +481,8 @@ export function BookCard({
           ) : null}
         </div>
 
-        <div className="px-0.5 pb-0.5 pt-2">
+        {coverOnly ? null : (
+        <div className={cn('px-0.5 pb-0.5 pt-2', fixedBox && 'min-h-0 flex-1 overflow-hidden')}>
           {degraded ? (
             /*
              * 降级卡只留「书名首字」。
@@ -509,6 +538,21 @@ export function BookCard({
                   {permille > 0 ? formatPermille(permille) : null}
                 </p>
               ) : null}
+              {!unsupported && (book.rating != null || book.readingStatus !== undefined) ? (
+                <p className="mt-1 flex items-center gap-1.5 text-[10px] leading-none">
+                  {book.rating != null ? (
+                    <span className="text-amber-DEFAULT" title={t('book.rating.value', { value: book.rating })}>
+                      {'★'.repeat(book.rating)}
+                      <span className="text-ink-200">{'★'.repeat(5 - book.rating)}</span>
+                    </span>
+                  ) : null}
+                  {book.readingStatus !== undefined ? (
+                    <span className="rounded bg-ink-900/[0.05] px-1 py-[1px] text-ink-500">
+                      {t(`book.reading.${book.readingStatus}`)}
+                    </span>
+                  ) : null}
+                </p>
+              ) : null}
               {/* 标签：最多显示两个，更多用 +N 折叠 */}
               {tagNames.length > 0 ? (
                 <div className="mt-1.5 flex items-center gap-1 overflow-hidden">
@@ -531,6 +575,7 @@ export function BookCard({
             </>
           )}
         </div>
+        )}
       </div>
     </MagicCard>
   )

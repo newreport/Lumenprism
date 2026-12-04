@@ -6,6 +6,7 @@
  */
 
 import type { NovelBlock } from './types'
+import { compileTocPattern } from './rules'
 
 export interface TextChapterSlice {
   title: string
@@ -21,9 +22,14 @@ const MAX_HEADING_LENGTH = 60
 
 const DIVIDER_LINE = /^(?:\*{3,}|-{3,}|={3,}|_{3,}|—{3,}|·{3,})$/
 
-function isChapterHeading(line: string): boolean {
+function isChapterHeading(line: string, custom: RegExp | null): boolean {
   const trimmed = line.trim()
   if (trimmed.length === 0 || trimmed.length > MAX_HEADING_LENGTH) return false
+  if (custom !== null) {
+    // 自定义规则自带 `m`：这里按单行测试，必须用无状态副本，避免 lastIndex 串行
+    custom.lastIndex = 0
+    return custom.test(trimmed) && !PROSE_PUNCTUATION.test(trimmed)
+  }
   if (!CHAPTER_HEADING.test(trimmed)) return false
   if (PROSE_PUNCTUATION.test(trimmed)) return false
   return true
@@ -87,14 +93,27 @@ function indexLines(input: string): LineEntry[] {
   return entries
 }
 
-export function splitTextChapters(input: string, fallbackTitle: string): TextChapterSlice[] {
+export function splitTextChapters(
+  input: string,
+  fallbackTitle: string,
+  chapterPattern?: string
+): TextChapterSlice[] {
   const text = input.replace(/\r\n?/g, '\n')
+  let custom: RegExp | null = null
+  if (chapterPattern !== undefined && chapterPattern.trim().length > 0) {
+    // 设置文件可能被手改成坏正则：退回内置规则，不能让整本书打不开。
+    try {
+      custom = compileTocPattern('custom', chapterPattern)
+    } catch {
+      custom = null
+    }
+  }
   const lines = indexLines(text)
   const headingIndexes: number[] = []
   for (let i = 0; i < lines.length; i += 1) {
     const entry = lines[i]
     if (entry === undefined) continue
-    if (isChapterHeading(entry.text)) headingIndexes.push(i)
+    if (isChapterHeading(entry.text, custom)) headingIndexes.push(i)
   }
 
   // 命中不足两个标题：整本当一章，避免把「第一章节…」这类正文误切

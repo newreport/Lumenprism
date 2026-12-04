@@ -9,7 +9,13 @@ export default defineConfig({
     plugins: [externalizeDepsPlugin({ exclude: ['@reader/core'] })],
     resolve: { alias: { '@reader/core': coreEntry } },
     build: {
-      rollupOptions: { input: resolve(__dirname, 'src/main/index.ts') }
+      rollupOptions: {
+        input: {
+          index: resolve(__dirname, 'src/main/index.ts'),
+          // 漫画页尺寸解析独立成 worker 入口，打包到 out/main/comicSizeWorker.js
+          comicSizeWorker: resolve(__dirname, 'src/main/comic/comicSizeWorker.ts')
+        }
+      }
     }
   },
   preload: {

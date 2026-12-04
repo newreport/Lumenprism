@@ -68,6 +68,54 @@ export function createFtpProvider(options: FtpProviderOptions): FileSystemProvid
   let connected = false
 
   /**
+   * 小文件整包缓存。
+   *
+   * FTP 的 Range 只能靠「REST + RETR 再主动掐断」实现，每读一段都要重连；
+   * EPUB 封面要读中央目录、清单、封面条目好几段，几十本下来连接开销比数据本身还大。
+   * 小文件第一次被范围读时直接整包拉一次，后续范围读走内存切片：
+   * 一次连接换多次读取，封面抽取从几十秒降到几秒。
+   * 超过 24MB 的文件不进缓存（避免为看一眼文件头下载 500MB）。
+   */
+  const CACHE_FILE_LIMIT = 24 * 1024 * 1024
+  const CACHE_TOTAL_LIMIT = 64 * 1024 * 1024
+  const fileCache = new Map<string, Uint8Array>()
+  let fileCacheBytes = 0
+
+  function cacheGet(uri: string): Uint8Array | null {
+    const hit = fileCache.get(uri)
+    if (hit === undefined) return null
+    // LRU：命中后挪到队尾
+    fileCache.delete(uri)
+    fileCache.set(uri, hit)
+    return hit
+  }
+
+  function cacheDrop(uri: string): void {
+    const hit = fileCache.get(uri)
+    if (hit === undefined) return
+    fileCache.delete(uri)
+    fileCacheBytes -= hit.length
+  }
+
+  function cacheDropTree(uri: string): void {
+    for (const key of [...fileCache.keys()]) {
+      if (key === uri || key.startsWith(`${uri}/`)) cacheDrop(key)
+    }
+  }
+
+  function cacheSet(uri: string, bytes: Uint8Array): void {
+    if (bytes.length > CACHE_FILE_LIMIT) return
+    cacheDrop(uri)
+    while (fileCacheBytes + bytes.length > CACHE_TOTAL_LIMIT && fileCache.size > 0) {
+      const oldest = fileCache.keys().next().value
+      if (oldest === undefined) break
+      cacheDrop(oldest)
+    }
+    fileCache.set(uri, bytes)
+    fileCacheBytes += bytes.length
+  }
+
+  /**
    * 自引用的 provider。
    *
    * `remove` 遇到目录时要把「自己」交给 core 的 deleteRecursive，
@@ -77,32 +125,18 @@ export function createFtpProvider(options: FtpProviderOptions): FileSystemProvid
    */
   let providerRef!: FileSystemProvider
 
-  async function ensureClient(): Promise<Client> {
-    if (client !== null && connected) return client
-    if (client !== null) {
-      try {
-        client.close()
-      } catch {
-        // 已经断了的连接 close 可能再抛一次，忽略
-      }
-      client = null
-    }
-
+  /** 新建一条独立连接。读文件用独立连接，避免并发时互相踩控制套接字。 */
+  async function openClient(): Promise<Client> {
     const next = new Client(timeoutMs)
     next.ftp.verbose = false
     try {
-      await within(
-        `连接 FTP 服务器 ${options.host}:${options.port}`,
-        () =>
-          next.access({
-            host: options.host,
-            port: options.port,
-            user: options.username,
-            password: options.password,
-            secure: options.secure
-          }),
-        15000
-      )
+      await next.access({
+        host: options.host,
+        port: options.port,
+        user: options.username,
+        password: options.password,
+        secure: options.secure
+      })
     } catch (error) {
       try {
         next.close()
@@ -113,9 +147,69 @@ export function createFtpProvider(options: FtpProviderOptions): FileSystemProvid
         `无法连接 FTP 服务器 ${options.host}:${options.port}：${sanitizeError(error, options.password)}`
       )
     }
-    client = next
-    connected = true
     return next
+  }
+
+  /** 共享的控制连接：list / stat / 删除 / 改名这类短操作走它。 */
+  async function ensureClient(): Promise<Client> {
+    if (client !== null && connected) return client
+    if (client !== null) {
+      try {
+        client.close()
+      } catch {
+        // 已经断了的连接 close 可能再抛一次，忽略
+      }
+      client = null
+    }
+    client = await openClient()
+    connected = true
+    return client
+  }
+
+  /**
+   * 控制连接串行化。
+   *
+   * basic-ftp 同一个 Client 上不允许并行任务（会抛
+   * “another one is still running”）。扫描器会并发抽封面，所以必须排队；
+   * 文件读走独立连接，不受这条队列影响。
+   */
+  let controlQueue: Promise<void> = Promise.resolve()
+  function withControl<T>(task: () => Promise<T>): Promise<T> {
+    const run = controlQueue.then(task, task)
+    controlQueue = run.then(
+      () => undefined,
+      () => undefined
+    )
+    return run
+  }
+
+  /** 文件读用临时连接；读完/中止后关闭，绝不复用共享控制连接。 */
+  async function withFreshClient<T>(
+    label: string,
+    action: (connection: Client) => Promise<T>
+  ): Promise<T> {
+    const connection = await openClient()
+    let timer: NodeJS.Timeout | null = null
+    const timeout = new Promise<never>((_resolve, reject) => {
+      timer = setTimeout(() => {
+        try {
+          connection.close()
+        } catch {
+          // ignore
+        }
+        reject(new Error(`${label} 超过 ${Math.max(timeoutMs, 60_000)}ms 未响应`))
+      }, Math.max(timeoutMs, 60_000))
+    })
+    try {
+      return await Promise.race([action(connection), timeout])
+    } finally {
+      if (timer !== null) clearTimeout(timer)
+      try {
+        connection.close()
+      } catch {
+        // ignore
+      }
+    }
   }
 
   /** relPath → FTP 绝对路径 */
@@ -168,7 +262,11 @@ export function createFtpProvider(options: FtpProviderOptions): FileSystemProvid
     return '；请检查挂载路径：FTP 根目录通常直接就是共享内容，不要照抄 SMB 的共享名（例如 /share），按实际文件夹填（例如 /books）'
   }
 
-  async function list(dirUri: string): Promise<ProviderEntry[]> {
+  function list(dirUri: string): Promise<ProviderEntry[]> {
+    return withControl(() => listUnlocked(dirUri))
+  }
+
+  async function listUnlocked(dirUri: string): Promise<ProviderEntry[]> {
     const relPath = relPathOfUri(kind, dirUri)
     const target = ftpPathOf(relPath)
     let infos: FileInfo[]
@@ -206,7 +304,11 @@ export function createFtpProvider(options: FtpProviderOptions): FileSystemProvid
     return entries
   }
 
-  async function stat(uri: string): Promise<ProviderEntry | null> {
+  function stat(uri: string): Promise<ProviderEntry | null> {
+    return withControl(() => statUnlocked(uri))
+  }
+
+  async function statUnlocked(uri: string): Promise<ProviderEntry | null> {
     const relPath = relPathOfUri(kind, uri)
     const target = ftpPathOf(relPath)
     try {
@@ -242,6 +344,17 @@ export function createFtpProvider(options: FtpProviderOptions): FileSystemProvid
     }
   }
 
+  /**
+   * 范围读：`REST offset` + `RETR`，读到够长就主动断开数据连接。
+   *
+   * 旧实现每次 `downloadToBytes` 整个文件再切片：一个 500MB 的 CBZ
+   * 只读 4KB 文件头也要传 500MB，扫描大型 FTP 库会慢到不可用。
+   * basic-ftp 的 `downloadTo(..., startAt)` 本身支持从 offset 下载，
+   * 这里再用一个「够长就报错」的 Writable 把剩余流量掐掉。
+   *
+   * 代价：主动中止会关掉整条控制连接，下一次操作重新建连。
+   * FTP 的 range 读主要发生在扫描/看文件头，一次重连远小于整包下载。
+   */
   async function readRange(uri: string, offset: number, length: number): Promise<Uint8Array> {
     const relPath = relPathOfUri(kind, uri)
     if (!Number.isFinite(offset) || offset < 0 || !Number.isFinite(length) || length < 0) {
@@ -249,14 +362,54 @@ export function createFtpProvider(options: FtpProviderOptions): FileSystemProvid
     }
     const want = Math.trunc(length)
     if (want === 0) return new Uint8Array(0)
-    const target = ftpPathOf(relPath)
+    const start = Math.trunc(offset)
+
+    const cached = cacheGet(uri)
+    if (cached !== null) {
+      return new Uint8Array(cached.subarray(start, Math.min(cached.length, start + want)))
+    }
+
+    // 小文件：整包拉一次再切片，避免为几段范围读反复建连。
+    // stat 走共享控制连接（已串行化），失败就退回下面的真实范围读。
     try {
-      const connection = await ensureClient()
-      const bytes = await downloadToBytes(connection, target)
-      const end = Math.min(bytes.length, Math.trunc(offset) + want)
-      return new Uint8Array(bytes.subarray(Math.trunc(offset), end))
+      const entry = await withControl(() => statUnlocked(uri))
+      if (entry !== null && !entry.isDir && entry.size > 0 && entry.size <= CACHE_FILE_LIMIT) {
+        const all = await readAll(uri)
+        return new Uint8Array(all.subarray(start, Math.min(all.length, start + want)))
+      }
+    } catch {
+      // ignore：范围读自己会给出更具体的错误
+    }
+
+    const target = ftpPathOf(relPath)
+    const chunks: Buffer[] = []
+    let total = 0
+    const abortMarker = '__lumen_ftp_range_done__'
+
+    const sink = new Writable({
+      write(chunk: Buffer, _encoding, callback) {
+        const buf = Buffer.from(chunk)
+        const remain = want - total
+        if (remain > 0) {
+          const part = buf.subarray(0, remain)
+          chunks.push(part)
+          total += part.length
+        }
+        callback(total >= want ? new Error(abortMarker) : null)
+      }
+    })
+
+    try {
+      return await withFreshClient(`读取 FTP 文件 ${options.host}${target}`, async (connection) => {
+        try {
+          await connection.downloadTo(sink, target, start)
+        } catch (error) {
+          // 读满主动中止：数据已经拿到，不当成失败
+          if (!(error instanceof Error && error.message === abortMarker)) throw error
+        }
+        return new Uint8Array(Buffer.concat(chunks))
+      })
     } catch (error) {
-      connected = false
       throw new Error(
         `无法读取 FTP 文件 ${options.host}/${relPath}：${sanitizeError(error, options.password)}`
       )
@@ -267,10 +420,12 @@ export function createFtpProvider(options: FtpProviderOptions): FileSystemProvid
     const relPath = relPathOfUri(kind, uri)
     const target = ftpPathOf(relPath)
     try {
-      const connection = await ensureClient()
-      return await downloadToBytes(connection, target)
+      const bytes = await withFreshClient(`读取 FTP 文件 ${options.host}${target}`, (connection) =>
+        downloadToBytes(connection, target)
+      )
+      cacheSet(uri, bytes)
+      return bytes
     } catch (error) {
-      connected = false
       throw new Error(
         `无法读取 FTP 文件 ${options.host}/${relPath}：${sanitizeError(error, options.password)}`
       )
@@ -282,25 +437,33 @@ export function createFtpProvider(options: FtpProviderOptions): FileSystemProvid
     if (relPath === '') throw new Error('不能删除 FTP 挂载根目录')
     const target = ftpPathOf(relPath)
     try {
-      const connection = await ensureClient()
-      try {
-        // 先试删文件（DELE）：FTP 的 DELE 只对文件有效，目录会报错
-        await connection.remove(target)
-        return
-      } catch (fileError) {
-        // 不是文件：再试删**空**目录（RMD）
+      let needsRecursive = false
+      await withControl(async () => {
+        const connection = await ensureClient()
         try {
-          await connection.removeEmptyDir(target)
+          // 先试删文件（DELE）：FTP 的 DELE 只对文件有效，目录会报错
+          await connection.remove(target)
           return
-        } catch {
-          // 也不是空目录：只有非空目录才值得递归。
-          // 真正的文件删不掉（权限/占用）要原样报错，别混成递归失败。
-          const entry = await stat(uri)
-          if (entry === null || !entry.isDir) throw fileError
+        } catch (fileError) {
+          // 不是文件：再试删**空**目录（RMD）
+          try {
+            await connection.removeEmptyDir(target)
+            return
+          } catch {
+            // 也不是空目录：只有非空目录才值得递归。
+            // 真正的文件删不掉（权限/占用）要原样报错，别混成递归失败。
+            const entry = await statUnlocked(uri)
+            if (entry === null || !entry.isDir) throw fileError
+            needsRecursive = true
+          }
         }
+      })
+      if (needsRecursive) {
+        // 递归删除必须离开控制锁：deleteRecursive 会回调本 provider 的
+        // list/stat/delete，每个公开方法都要自己拿锁，持锁调用会死锁。
+        await deleteRecursive(providerRef, uri)
       }
-      // 非空目录：交给通用递归删除（core 的 deleteRecursive）
-      await deleteRecursive(providerRef, uri)
+      cacheDropTree(uri)
     } catch (error) {
       connected = false
       throw new Error(
@@ -309,7 +472,11 @@ export function createFtpProvider(options: FtpProviderOptions): FileSystemProvid
     }
   }
 
-  async function rename(uri: string, newName: string): Promise<string> {
+  function rename(uri: string, newName: string): Promise<string> {
+    return withControl(() => renameUnlocked(uri, newName))
+  }
+
+  async function renameUnlocked(uri: string, newName: string): Promise<string> {
     const relPath = relPathOfUri(kind, uri)
     if (relPath === '') throw new Error('不能重命名 FTP 挂载根目录')
     if (newName.length === 0 || newName.includes('/') || newName.includes('\\')) {
@@ -320,6 +487,8 @@ export function createFtpProvider(options: FtpProviderOptions): FileSystemProvid
     try {
       const connection = await ensureClient()
       await connection.rename(ftpPathOf(relPath), ftpPathOf(newRel))
+      cacheDropTree(uri)
+      cacheDropTree(uriForRelPath(kind, newRel))
     } catch (error) {
       connected = false
       throw new Error(
@@ -329,7 +498,11 @@ export function createFtpProvider(options: FtpProviderOptions): FileSystemProvid
     return uriForRelPath(kind, newRel)
   }
 
-  async function move(uri: string, destDirUri: string): Promise<string> {
+  function move(uri: string, destDirUri: string): Promise<string> {
+    return withControl(() => moveUnlocked(uri, destDirUri))
+  }
+
+  async function moveUnlocked(uri: string, destDirUri: string): Promise<string> {
     const relPath = relPathOfUri(kind, uri)
     const destRel = relPathOfUri(kind, destDirUri)
     if (relPath === '') throw new Error('不能移动 FTP 挂载根目录')
@@ -339,9 +512,11 @@ export function createFtpProvider(options: FtpProviderOptions): FileSystemProvid
     try {
       const connection = await ensureClient()
       // FTP 的 rename 会覆盖：先探测目标，明确报错
-      const existing = await stat(uriForRelPath(kind, newRel))
+      const existing = await statUnlocked(uriForRelPath(kind, newRel))
       if (existing !== null) throw new Error(`目标已存在：${newRel}`)
       await connection.rename(ftpPathOf(relPath), ftpPathOf(newRel))
+      cacheDropTree(uri)
+      cacheDropTree(uriForRelPath(kind, newRel))
     } catch (error) {
       connected = false
       throw new Error(

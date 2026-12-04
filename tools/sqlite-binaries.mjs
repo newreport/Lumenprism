@@ -3,7 +3,7 @@
  *
  * 同一个 .node 文件只能被一种运行时加载：
  *  - Node 22（verify / qa 脚本）      NODE_MODULE_VERSION 127
- *  - Electron 33（打包后的应用）      NODE_MODULE_VERSION 130
+ *  - Electron 39（打包后的应用）      NODE_MODULE_VERSION 130（以 electron/package.json 为准）
  *
  * 约定：
  *  - `node_modules/better-sqlite3/build/Release/better_sqlite3.node` 留给 Electron；
@@ -41,13 +41,17 @@ function electronVersion() {
 }
 
 function install(runtime, target) {
+  /*
+   * 不能写死 --arch=x64：macOS runner 有 arm64（macos-14+），
+   * 下载 x64 预编译会在 arm64 上加载失败。跟随当前 Node 的架构。
+   */
   const result = spawnSync(
     process.execPath,
-    [installBin, `--runtime=${runtime}`, `--target=${target}`, '--arch=x64'],
+    [installBin, `--runtime=${runtime}`, `--target=${target}`, `--arch=${process.arch}`],
     { cwd: moduleDir, stdio: 'inherit', env: { ...process.env } }
   )
   if (result.status !== 0) {
-    console.error(`[sqlite] ${runtime} 预编译下载失败（target=${target}）`)
+    console.error(`[sqlite] ${runtime} 预编译下载失败（target=${target} arch=${process.arch}）`)
     process.exit(result.status ?? 1)
   }
 }

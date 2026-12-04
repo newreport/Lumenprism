@@ -34,12 +34,14 @@ import type {
   ScanResult,
   SourceRecord
 } from '@reader/core'
-import { buildRemoteUri, normalizeRemoteAddress } from '@reader/core'
+import { buildRemoteUri, normalizeRemoteAddress, parseRemoteAddress } from '@reader/core'
+import { parseNetViewShares } from '../apps/desktop/src/main/providers/remote/smbShares'
 import type { CoverService } from '../apps/desktop/src/main/covers/coverService'
 import { Scanner } from '../apps/desktop/src/main/library/scanner'
 import { ReaderService, shouldLoadRemoteIntoMemory } from '../apps/desktop/src/main/library/readerService'
 import { detachMount, registerMount } from '../apps/desktop/src/main/library/sourceRegistry'
 import { createRemoteProvider } from '../apps/desktop/src/main/providers/remoteFactory'
+import { unwrapSpnego } from '../apps/desktop/src/main/providers/remote/smbNtlm'
 import {
   smbEntriesFromRead,
   type SmbDirInfo
@@ -728,23 +730,43 @@ async function main(): Promise<void> {
       smbText.includes('stats: true') &&
         (smbText.match(/SmbReaddirStats/g) ?? []).length >= 2
     )
-    check('SMB 范围读用 open/read/close（不再整文件 readFile）', smbText.includes("openFn.call(client, target, 'r'"))
-    check('SMB readRange 不复用 readFile 整文件下载', !/readRange[\s\S]{0,800}readFile\(/.test(smbText))
     check(
-      'SMB 回调把 null 当成功（smb2 成功时 error 是 null，不是 undefined）',
-      smbText.includes('error !== undefined && error !== null')
+      'SMB 范围读走 createReadStream + range（不再整文件 readFile）',
+      smbText.includes('createReadStream') &&
+        smbText.includes('range: { start') &&
+        !/readRange[\s\S]{0,900}readFile\(/.test(smbText)
     )
     check(
-      'SMB 短读会续读补齐（避免中央目录截断被误判损坏）',
-      smbText.includes('while (got < want)')
+      'SMB 范围读按 length 截断（服务端忽略 range 也不会把整包读进内存）',
+      smbText.includes('total >= limit') && smbText.includes('limit === null')
     )
     check(
       'SMB 瞬时断线（ECONNRESET）会重建连接重试',
       smbText.includes('retryTransient') && smbText.includes('ECONNRESET')
     )
     check(
-      'SMB 整包读串行分块（不再用 readFile 并发发包打爆端口转发）',
-      smbText.includes('CHUNK = 4 * 1024 * 1024') && !smbText.includes('.readFile(target')
+      'SMB 整包读走流式收集（不再用 readFile 并发发包打爆端口转发）',
+      smbText.includes('readViaStream(smbPathOf(relPath), relPath, null)') &&
+        !smbText.includes('.readFile(target')
+    )
+    const ntlmText = fs.readFileSync(
+      path.join(REPO, 'apps/desktop/src/main/providers/remote/smbNtlm.ts'),
+      'utf8'
+    )
+    check(
+      'SMB 认证用 NTLMv2 + SPNEGO 解包（绕开 OpenSSL 3 删除的 DES/MD4）',
+      ntlmText.includes('buildNtlmV2Type3') &&
+        ntlmText.includes('unwrapSpnego') &&
+        smbText.includes('installNtlmV2()')
+    )
+    const spnegoSample = Buffer.concat([
+      Buffer.from('a181d63081d3a0030a0101a10c060a2b06010401823702020aa281bd0481ba', 'hex'),
+      Buffer.from('NTLMSSP\0', 'latin1'),
+      Buffer.alloc(40)
+    ])
+    check(
+      'SPNEGO 外壳能剥到 NTLMSSP（Samba 的 SessionSetup 响应）',
+      unwrapSpnego(spnegoSample).subarray(0, 8).toString('latin1') === 'NTLMSSP\0'
     )
     const readerText = fs.readFileSync(
       path.join(REPO, 'apps/desktop/src/main/library/readerService.ts'),
@@ -802,6 +824,71 @@ async function main(): Promise<void> {
       canUseWindowsIdentity('smb', true, '4455', '192.168.1.10') === false
     )
     check('非 SMB 协议一律不用 Windows 身份', canUseWindowsIdentity('ftp', true, '', '192.168.1.10') === false)
+
+    // ⑨ 目录名（共享名）留空 = 整台服务器
+    const smbServerRoot = normalizeRemoteAddress('smb', { host: '192.168.1.10', share: '', path: '' })
+    check('共享名留空时 share 是 null', smbServerRoot.share === null, JSON.stringify(smbServerRoot))
+    check(
+      '共享名留空时地址只到主机（不能把主机当共享名拼成 /192.168.1.10）',
+      buildRemoteUri('smb', smbServerRoot, false) === 'smb://192.168.1.10',
+      buildRemoteUri('smb', smbServerRoot, false)
+    )
+    check(
+      '服务器根地址能原样读回（仍是服务器根）',
+      parseRemoteAddress('smb', 'smb://192.168.1.10').share === null
+    )
+    check(
+      '只填共享名、路径留空仍然合法',
+      buildRemoteUri('smb', normalizeRemoteAddress('smb', { host: '192.168.1.10', share: 'share', path: '' }), false) ===
+        'smb://192.168.1.10/share'
+    )
+
+    // 共享枚举：跨语言解析（net view 的真实输出样本，共享名替成占位值）
+    const zhNetView = [
+      '在 192.168.1.10 的共享资源',
+      '',
+      '共享名        类型        使用为  注释',
+      '-------------------------------------------------------------------------------',
+      'share         磁盘',
+      '漫画库        磁盘',
+      'C$            磁盘',
+      '命令成功完成。',
+      ''
+    ].join('\r\n')
+    check(
+      '中文 net view 输出能解析共享名',
+      JSON.stringify(parseNetViewShares(zhNetView)) === JSON.stringify(['share', '漫画库']),
+      JSON.stringify(parseNetViewShares(zhNetView))
+    )
+    const enNetView = [
+      'Share resources at \\\\192.168.1.10',
+      '',
+      'Share name   Type  Used as  Comment',
+      '-------------------------------------------------------------------------------',
+      'media        Disk',
+      'My Library   Disk',
+      'ADMIN$       Disk',
+      'The command completed successfully.',
+      ''
+    ].join('\n')
+    check(
+      '英文 net view 输出能解析共享名（含空格的名字不被截断）',
+      JSON.stringify(parseNetViewShares(enNetView)) === JSON.stringify(['media', 'My Library']),
+      JSON.stringify(parseNetViewShares(enNetView))
+    )
+    check(
+      '共享名里的 $ 管理共享不列出来',
+      parseNetViewShares(zhNetView).every((name) => !name.endsWith('$'))
+    )
+    check(
+      '没有分隔线的失败输出解析出空列表（由上层报错，不静默成功）',
+      parseNetViewShares('System error 5 has occurred.\r\n\r\nAccess is denied.\r\n').length === 0
+    )
+    check(
+      '页脚 / 错误行不会被当成共享名',
+      parseNetViewShares('----------------------------------------\r\nSystem error 5 has occurred.\r\n').length === 0,
+      JSON.stringify(parseNetViewShares('----------------------------------------\r\nSystem error 5 has occurred.\r\n'))
+    )
 
     // ⑩ 封面隔离：两个挂载源里同名的书必须是不同的 bookId
     check(

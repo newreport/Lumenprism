@@ -22,14 +22,20 @@ import { promises as fsp } from 'node:fs'
 import * as path from 'node:path'
 import type { BookItem } from '@reader/core'
 import {
+  extractTarEntry,
   extractZipEntry,
   imageEntries,
   isImageName,
   openNovel,
   readMobiCover,
+  readTarDirectory,
   readZipDirectory,
+  tarImageEntries,
+  createUmdPageSource,
 } from '@reader/core'
 import type { FileSystemProvider } from '@reader/core'
+import { createDjvuPageSource } from '../library/djvuPageSource'
+import { openChmNovel } from '../library/chmNovel'
 
 const MAX_INPUT_BYTES = 12 * 1024 * 1024
 const MAX_COVER_WIDTH = 400
@@ -637,6 +643,26 @@ export class CoverService {
     if (book.format === 'zip' || book.format === 'cbz') {
       return this.extractZip(book, provider)
     }
+    if (book.format === 'tar' || book.format === 'cbt') {
+      return this.extractTar(book, provider)
+    }
+    if (book.format === 'djvu') {
+      return this.extractDjvu(book, provider)
+    }
+    if (book.format === 'umd' && book.kind === 'comic') {
+      return this.extractUmdComic(book, provider)
+    }
+    if (
+      book.format === 'pptx' ||
+      book.format === 'rtf' ||
+      book.format === 'mhtml' ||
+      book.format === 'umd'
+    ) {
+      return this.extractTextContainerCover(book, provider)
+    }
+    if (book.format === 'chm') {
+      return this.extractChm(book, provider)
+    }
     if (book.format === 'folder') {
       const children = await provider.list(book.uri)
       const first = children.find((child) => !child.isDir && isImageName(child.name))
@@ -660,6 +686,83 @@ export class CoverService {
       size: stats.size,
       range: (offset, length) => provider.readRange(book.uri, offset, length),
     })
+    try {
+      const resource = novel.coverResource
+      if (resource === null) return false
+      const blob = await novel.readResource(resource)
+      if (blob === null) return false
+      return (await this.ingest(book.id, blob.data, resource)) !== null
+    } finally {
+      await novel.close().catch(() => undefined)
+    }
+  }
+
+  private async extractTar(book: BookItem, provider: FileSystemProvider): Promise<boolean> {
+    const stats = await provider.stat(book.uri)
+    if (stats === null) return false
+    const range = (offset: number, length: number) => provider.readRange(book.uri, offset, length)
+    const entries = await readTarDirectory(stats.size, range)
+    const first = tarImageEntries(entries)[0]
+    if (first === undefined) return false
+    const bytes = await extractTarEntry(first, range)
+    return (await this.ingest(book.id, bytes, first.name)) !== null
+  }
+
+  private async extractDjvu(book: BookItem, provider: FileSystemProvider): Promise<boolean> {
+    const stats = await provider.stat(book.uri)
+    if (stats === null) return false
+    const source = await createDjvuPageSource({
+      size: stats.size,
+      range: (offset, length) => provider.readRange(book.uri, offset, length)
+    })
+    try {
+      const page = await source.getPage(0)
+      return (await this.ingest(book.id, page.data, 'page-1.png')) !== null
+    } finally {
+      await source.close().catch(() => undefined)
+    }
+  }
+
+  private async extractUmdComic(book: BookItem, provider: FileSystemProvider): Promise<boolean> {
+    const stats = await provider.stat(book.uri)
+    if (stats === null) return false
+    const source = await createUmdPageSource({
+      size: stats.size,
+      range: (offset, length) => provider.readRange(book.uri, offset, length)
+    })
+    try {
+      if (source.pageCount === 0) return false
+      const page = await source.getPage(0)
+      return (await this.ingest(book.id, page.data, 'page-1.png')) !== null
+    } finally {
+      await source.close().catch(() => undefined)
+    }
+  }
+
+  private async extractTextContainerCover(book: BookItem, provider: FileSystemProvider): Promise<boolean> {
+    const stats = await provider.stat(book.uri)
+    if (stats === null) return false
+    const novel = await openNovel({
+      name: path.basename(book.relPath),
+      size: stats.size,
+      range: (offset, length) => provider.readRange(book.uri, offset, length)
+    })
+    try {
+      const resource = novel.coverResource
+      if (resource === null) return false
+      const blob = await novel.readResource(resource)
+      if (blob === null) return false
+      return (await this.ingest(book.id, blob.data, resource)) !== null
+    } finally {
+      await novel.close().catch(() => undefined)
+    }
+  }
+
+  private async extractChm(book: BookItem, provider: FileSystemProvider): Promise<boolean> {
+    const stats = await provider.stat(book.uri)
+    if (stats === null || stats.size > 64 * 1024 * 1024) return false
+    const bytes = await provider.readAll(book.uri)
+    const novel = await openChmNovel({ bytes, fallbackTitle: book.title })
     try {
       const resource = novel.coverResource
       if (resource === null) return false

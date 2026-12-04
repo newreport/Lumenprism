@@ -709,7 +709,7 @@ function declaredUnion(source: string, typeName: string): string[] | null {
   const contracts: Array<{ type: string; domain: string[] }> = [
     { type: 'ReaderDirection', domain: ['ltr', 'rtl', 'ttb'] },
     { type: 'NovelDirection', domain: ['ltr', 'rtl', 'vertical', 'vrtl'] },
-    { type: 'DirectoryLayout', domain: ['grid', 'list'] },
+    { type: 'DirectoryLayout', domain: ['grid', 'list', 'coverflow', 'spine'] },
   ]
 
   contracts.forEach((contract, index) => {

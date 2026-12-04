@@ -62,8 +62,13 @@ const COMMIT_INTERVAL_MS = 1500
  *     复用旧判定，用户即便更新了程序，书架上的远程书仍然是「无法解析」。
  * v8：远程 0 字节占位文件直接标「尚未同步」；目录一次都没列出来时不再推进版本，
  *     让失败的重扫下次启动还能自动重试。
+ * v9：EPUB OPF 的 series / series_index 与 ComicInfo.xml 的 Title / Series / Number /
+ *     Writer 参与书名、作者、系列；旧库必须重扫才能拿到这些字段。
+ * v10：B4 新增 FB2 / DOCX / HTML / Markdown / RAR / CBR / 7z；旧库里的 RAR/CBR/7z
+ *     原本是 unsupported，必须重判才能打开。
+ * v11：B11 新增 TAR/CBT、PPT/PPTX、RTF、MHTML、UMD、CHM、DjVu；旧库必须重扫。
  */
-const CLASSIFIER_VERSION = 8
+const CLASSIFIER_VERSION = 11
 
 /**
  * 需要重扫的挂载源：分类器版本落后的那些。
@@ -74,8 +79,33 @@ export function staleSources(sources: SourceRecord[]): SourceRecord[] {
   return sources.filter((source) => (source.classifierVersion ?? 0) !== CLASSIFIER_VERSION)
 }
 
-const CONTAINER_EXTENSIONS = new Set(['zip', 'cbz', 'pdf', 'epub', 'mobi', 'azw', 'azw3'])
-const TEXT_EXTENSIONS = new Set(['txt', 'md', 'markdown'])
+const CONTAINER_EXTENSIONS = new Set([
+  'zip',
+  'cbz',
+  'cbr',
+  'rar',
+  '7z',
+  'pdf',
+  'epub',
+  'mobi',
+  'azw',
+  'azw3',
+  'docx',
+  'fb2',
+  'tar',
+  'cbt',
+  'pptx',
+  'pptm',
+  'ppt',
+  'rtf',
+  'mhtml',
+  'mht',
+  'umd',
+  'chm',
+  'djvu',
+  'djv'
+])
+const TEXT_EXTENSIONS = new Set(['txt', 'md', 'markdown', 'mdown', 'mkd', 'html', 'htm', 'xhtml'])
 const IMAGE_EXTENSION_SET = new Set(['jpg', 'jpeg', 'jpe', 'jfif', 'png', 'webp', 'gif', 'avif', 'bmp', 'jxl'])
 
 /** 扫描阶段就抽封面的格式：都是「顺序读一个文件」的成本 */
@@ -84,7 +114,7 @@ const EAGER_COVER_FORMATS = new Set(['folder', 'image', 'epub', 'mobi', 'azw3'])
 /** 可执行文件 / 临时文件：永远不进书架，哪怕体积够大 */
 const GARBAGE_EXTENSIONS = new Set(['exe', 'dll', 'sys', 'tmp', 'log', 'part', 'crdownload'])
 /** 已知但不支持的容器：生成 unsupported 条目并给出明确文案（用户可自己转换/解压导入） */
-const UNSUPPORTED_CONTAINER_EXTENSIONS = new Set(['rar', 'cbr', '7z', 'iso', 'azw3', 'azw'])
+const UNSUPPORTED_CONTAINER_EXTENSIONS = new Set(['iso'])
 /** 比这还小的未知文件多半是 .nfo / .cue / 封面残留，不值得占书架 */
 const MIN_UNSUPPORTED_FILE_SIZE = 1024
 /** 提供商已过滤隐藏项，这里再兜一层系统垃圾文件名 */
@@ -156,8 +186,8 @@ function unsupportedEvidence(name: string): string {
   if (ext === 'azw3' || ext === 'azw') {
     return 'Kindle 私有格式（KF8），请用 Calibre 转为 EPUB'
   }
-  if (ext === 'cbr') {
-    return 'RAR 漫画包，请解压或改名为 .cbz 后重新扫描'
+  if (ext === 'iso') {
+    return '光盘镜像不能直接当书阅读，请挂载或解压后导入'
   }
   if (UNSUPPORTED_CONTAINER_EXTENSIONS.has(ext)) {
     return `暂不支持 .${ext} 容器，请解压后按目录导入`
@@ -491,13 +521,28 @@ export class Scanner {
       // 源在扫描途中被移除：绝不把结果写回去（见阶段 3 的同一道判断）
       if (this.store.getSource(sourceId) === null) return
       const batch: BookItem[] = []
+      const changedFiles: string[] = []
       for (let index = 0; index < builtBooks.length; index += 1) {
         const book = builtBooks[index]
         if (book === null || book === undefined || committed.has(index)) continue
         committed.add(index)
         batch.push(book)
+        /*
+         * 同一路径换了文件：book_id 不变，但页尺寸缓存属于旧文件，必须整本清掉。
+         * 只比体积 / mtime / 页数，不碰用户数据；清完下次打开按新文件头像重算。
+         */
+        const previous = existingByUri.get(book.uri)
+        if (
+          previous !== undefined &&
+          (previous.sizeBytes !== book.sizeBytes ||
+            previous.mtime !== book.mtime ||
+            (previous.pageCount ?? 0) !== (book.pageCount ?? 0))
+        ) {
+          changedFiles.push(book.id)
+        }
       }
       if (batch.length === 0) return
+      if (changedFiles.length > 0) this.store.deletePageSizes(changedFiles)
       this.store.upsertBooks(batch)
       lastCommitAt = Date.now()
     }
@@ -610,6 +655,11 @@ export class Scanner {
           evidence: [...existing.evidence],
           pageCount: existing.pageCount,
           author: existing.author,
+          // 增量复用必须把已落库书名带回来：v9 之后书名可能来自 OPF / ComicInfo，
+          // 不传的话下一轮会把「星海纪事 3」又退回文件名。
+          title: existing.title,
+          series: existing.series,
+          seriesIndex: existing.seriesIndex,
         }
       } else {
         /*
@@ -656,7 +706,7 @@ export class Scanner {
         relPath: entry.relPath,
         title: titleFromFolder && parsed?.title !== null && parsed?.title !== undefined
           ? parsed.title
-          : titleOf(entry.name, entry.isDir),
+          : (classification.title ?? titleOf(entry.name, entry.isDir)),
         format: classification.format,
         kind,
         confidence: classification.confidence,
@@ -674,11 +724,15 @@ export class Scanner {
         series:
           metaOverride !== null && 'series' in metaOverride
             ? (metaOverride.series ?? null)
-            : (parsedSeries ?? existing?.series ?? seriesFromFolder),
+            : (parsedSeries ?? classification.series ?? existing?.series ?? seriesFromFolder),
         status: parsedStatus ?? existing?.status ?? null,
         folderNameParsed: parsed !== null,
         seriesIndex:
-          metaOverride?.seriesIndex ?? parsedSeriesIndex ?? existing?.seriesIndex ?? null,
+          metaOverride?.seriesIndex ??
+          parsedSeriesIndex ??
+          classification.seriesIndex ??
+          existing?.seriesIndex ??
+          null,
         pageCount,
         coverPath: reusedCover,
         // 用户数据：扫描器不知道它们，从既有记录保住

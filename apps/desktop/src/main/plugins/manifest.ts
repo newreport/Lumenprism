@@ -15,6 +15,9 @@
 import * as path from 'node:path'
 import type {
   LocalizedText,
+  PluginCatalogAuth,
+  PluginCatalogContribution,
+  PluginCatalogKind,
   PluginManifest,
   PluginPanelContribution,
   PluginPermission,
@@ -52,6 +55,17 @@ export const PLUGIN_PERMISSIONS: readonly PluginPermission[] = [
   'net.fetch',
   'worker.spawn',
 ]
+
+/** 订阅源插件允许声明的协议；与共享 ipc 的 CatalogKind 同步。 */
+const CATALOG_KINDS: readonly PluginCatalogKind[] = [
+  'opds',
+  'komga',
+  'kavita',
+  'lanraragi',
+  'suwayomi',
+]
+
+const CATALOG_AUTHS: readonly PluginCatalogAuth[] = ['none', 'basic', 'api-key', 'bearer', 'query-key']
 
 /**
  * 插件 id 形态：小写字母/数字开头，仅含 `a-z 0-9 . -`，长度 2~64。
@@ -168,6 +182,38 @@ function validateSettingSchema(raw: unknown, seen: Set<string>): string | null {
   return null
 }
 
+/** 订阅源声明：只校验宿主真正会用的字段；id 冲突在 manager 汇总时处理。 */
+function validateCatalogContribution(raw: unknown, seen: Set<string>): string | null {
+  if (!isRecord(raw)) return 'contributes.catalogs 的每一项都必须是对象'
+  const kind = raw['kind']
+  if (typeof kind !== 'string' || !(CATALOG_KINDS as readonly string[]).includes(kind)) {
+    return `contributes.catalogs 的 kind 必须是 ${CATALOG_KINDS.join(' / ')} 之一，实际为 ${describe(kind)}`
+  }
+  if (seen.has(kind)) return `contributes.catalogs 里 kind「${kind}」在本插件内重复`
+  seen.add(kind)
+  if (!isLocalizedText(raw['title'])) return `订阅源「${kind}」缺 title 文案`
+  const auth = raw['auth']
+  if (typeof auth !== 'string' || !(CATALOG_AUTHS as readonly string[]).includes(auth)) {
+    return `订阅源「${kind}」的 auth 必须是 ${CATALOG_AUTHS.join(' / ')} 之一：${describe(auth)}`
+  }
+  if (raw['urlHint'] !== undefined && (typeof raw['urlHint'] !== 'string' || raw['urlHint'].length > 300)) {
+    return `订阅源「${kind}」的 urlHint 必须是不超过 300 字的字符串`
+  }
+  if (
+    raw['defaultPath'] !== undefined &&
+    (typeof raw['defaultPath'] !== 'string' || !raw['defaultPath'].startsWith('/') || raw['defaultPath'].length > 120)
+  ) {
+    return `订阅源「${kind}」的 defaultPath 必须是以 / 开头的短路径`
+  }
+  if (raw['keyParam'] !== undefined && (typeof raw['keyParam'] !== 'string' || !/^[a-zA-Z][a-zA-Z0-9_-]{0,31}$/.test(raw['keyParam']))) {
+    return `订阅源「${kind}」的 keyParam 不合法`
+  }
+  if (raw['supportsSearch'] !== undefined && typeof raw['supportsSearch'] !== 'boolean') {
+    return `订阅源「${kind}」的 supportsSearch 必须是布尔值`
+  }
+  return null
+}
+
 /**
  * 校验并归一化一份 manifest。
  *
@@ -222,12 +268,12 @@ export function validateManifest(raw: unknown, dirName: string): ManifestValidat
     }
   }
 
-  // ── ③ type ∈ {comic, novel} ───────────────────────────────────────────
+  // ── ③ type ∈ {comic, novel, catalog} ─────────────────────────────────
   const type = raw['type']
-  if (type !== 'comic' && type !== 'novel') {
+  if (type !== 'comic' && type !== 'novel' && type !== 'catalog') {
     return {
       ok: false,
-      reason: `插件 type 必须是 'comic' 或 'novel'（决定 UI 挂载点），实际为 ${describe(type)}`,
+      reason: `插件 type 必须是 'comic'、'novel' 或 'catalog'（决定 UI 挂载点），实际为 ${describe(type)}`,
     }
   }
 
@@ -269,6 +315,9 @@ export function validateManifest(raw: unknown, dirName: string): ManifestValidat
       return { ok: false, reason: `contributes 必须是对象：${describe(contributesRaw)}` }
     }
     const seen = new Set<string>()
+    // 订阅源的 kind 是协议标识，不是 UI 贡献点 id；单独一套集合，避免插件把
+    // 设置项命名为 "opds" 时被误判成与订阅源冲突。
+    const catalogSeen = new Set<string>()
 
     const readerTools: PluginReaderToolContribution[] = []
     const rawTools = contributesRaw['readerTools']
@@ -351,12 +400,40 @@ export function validateManifest(raw: unknown, dirName: string): ManifestValidat
       }
     }
 
+    const catalogs: PluginCatalogContribution[] = []
+    const rawCatalogs = contributesRaw['catalogs']
+    if (rawCatalogs !== undefined) {
+      if (!Array.isArray(rawCatalogs)) return { ok: false, reason: 'contributes.catalogs 必须是数组' }
+      for (const item of rawCatalogs) {
+        const problem = validateCatalogContribution(item, catalogSeen)
+        if (problem !== null) return { ok: false, reason: problem }
+        const record = item as Record<string, unknown>
+        catalogs.push({
+          kind: record['kind'] as PluginCatalogKind,
+          title: record['title'] as LocalizedText,
+          ...(isLocalizedText(record['description']) ? { description: record['description'] } : {}),
+          ...(typeof record['urlHint'] === 'string' ? { urlHint: record['urlHint'] } : {}),
+          ...(typeof record['defaultPath'] === 'string' ? { defaultPath: record['defaultPath'] } : {}),
+          auth: record['auth'] as PluginCatalogAuth,
+          ...(typeof record['keyParam'] === 'string' ? { keyParam: record['keyParam'] } : {}),
+          ...(typeof record['supportsSearch'] === 'boolean' ? { supportsSearch: record['supportsSearch'] } : {}),
+        })
+      }
+    }
+
     contributes = {
       ...(readerTools.length > 0 ? { readerTools } : {}),
       ...(panels.length > 0 ? { panels } : {}),
       ...(settings.length > 0 ? { settings } : {}),
       ...(settingsGroups.length > 0 ? { settingsGroups } : {}),
+      ...(catalogs.length > 0 ? { catalogs } : {}),
     }
+  }
+
+  // catalog 类型不能只挂个空壳：没有来源声明，目录弹窗就没有任何可选项。
+  // 这里放在 contributes 解析之后统一判，连「整个 contributes 缺失」也一起拒掉。
+  if (type === 'catalog' && (contributes?.catalogs?.length ?? 0) === 0) {
+    return { ok: false, reason: `catalog 插件必须在 contributes.catalogs 里至少声明一个订阅源` }
   }
 
   // 归一化输出：只带白名单字段。原始对象不再往下传 —— 免得调用方顺手读了个没校验的字段。

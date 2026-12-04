@@ -8,7 +8,7 @@
  */
 import type { NovelDirection, PageTurnAnimation } from '@reader/core'
 import { clampNovelFontSize, NOVEL_FONT_MAX, NOVEL_FONT_MIN } from '@reader/core'
-import type { NovelTextAlign, NovelVerticalAlign } from '../novel/novelTheme'
+import type { NovelTextAlign, NovelTheme, NovelVerticalAlign } from '../novel/novelTheme'
 import { t } from '../../../../shared/i18n'
 
 export type ComicSpread = 'single' | 'double'
@@ -65,6 +65,31 @@ export function saveComicFirstPageSingle(value: boolean, bookId?: string): void 
     bookId === undefined ? COMIC_FIRST_SINGLE_KEY : `${COMIC_FIRST_SINGLE_KEY}.${bookId}`,
     value ? 'true' : 'false'
   )
+}
+
+/* ───────────────────── 漫画跨页拆分 / 全景（T47，按书） ───────────────────── */
+
+const COMIC_SPLIT_KEY = 'lumenprism.comic.splitSpreads'
+const COMIC_PANORAMA_KEY = 'lumenprism.comic.panorama'
+
+/** 跨页拆分：把宽幅双页扫描拆成左右两屏（只影响上下滚动）。 */
+export function loadComicSplitSpreads(bookId?: string): boolean {
+  const scoped = bookId === undefined ? null : read(`${COMIC_SPLIT_KEY}.${bookId}`)
+  return (scoped ?? read(COMIC_SPLIT_KEY)) === 'true'
+}
+
+export function saveComicSplitSpreads(value: boolean, bookId?: string): void {
+  write(bookId === undefined ? COMIC_SPLIT_KEY : `${COMIC_SPLIT_KEY}.${bookId}`, value ? 'true' : 'false')
+}
+
+/** 全景沉浸：铺满可用宽度、页间无缝，并自动收起阅读器外壳。 */
+export function loadComicPanorama(bookId?: string): boolean {
+  const scoped = bookId === undefined ? null : read(`${COMIC_PANORAMA_KEY}.${bookId}`)
+  return (scoped ?? read(COMIC_PANORAMA_KEY)) === 'true'
+}
+
+export function saveComicPanorama(value: boolean, bookId?: string): void {
+  write(bookId === undefined ? COMIC_PANORAMA_KEY : `${COMIC_PANORAMA_KEY}.${bookId}`, value ? 'true' : 'false')
 }
 
 /* ───────────────────────── 小说排版（对标 HomuraReader） ───────────────────────── */
@@ -144,6 +169,8 @@ export type NovelSpread = 'single' | 'double'
 /** 每本书的排版偏好（HomuraReader 口径：按书保存，换书不互相覆盖）。 */
 export interface NovelLayoutPrefs {
   fontFamily: NovelFontFamily
+  /** B14：本书选用的自定义字体 id；null 表示只用内置字体栈。 */
+  customFontId: string | null
   lineSpacing: NovelLineSpacing
   pageMargin: NovelPageMargin
   spread: NovelSpread
@@ -154,15 +181,25 @@ export interface NovelLayoutPrefs {
   fontSize: number | null
   /** 本书阅读方向；null 表示沿用设置页的全局方向。 */
   direction: NovelDirection | null
+  /** 本书主题（纸色）；null 表示沿用设置页的全局主题。 */
+  theme: NovelTheme | null
+  /** B8：仿生阅读（只加粗西文词前缀，中文原样）。 */
+  bionic: boolean
+  /** B8：段落聚焦（当前段清晰，其余段淡化）。 */
+  focusMode: boolean
 }
 
 export const DEFAULT_NOVEL_LAYOUT: NovelLayoutPrefs = {
   fontFamily: 'system',
+  customFontId: null,
   lineSpacing: 'normal',
   pageMargin: 'normal',
   spread: 'single',
   fontSize: null,
-  direction: null
+  direction: null,
+  theme: null,
+  bionic: false,
+  focusMode: false
 }
 
 const NOVEL_LAYOUT_PREFIX = 'lumenprism.novel.layout.'
@@ -194,6 +231,10 @@ export function loadNovelLayout(bookId: string): NovelLayoutPrefs {
       fontFamily: isNovelFontFamily(parsed.fontFamily)
         ? parsed.fontFamily
         : DEFAULT_NOVEL_LAYOUT.fontFamily,
+      customFontId:
+        typeof parsed.customFontId === 'string' && /^[A-Za-z0-9-]{1,64}$/.test(parsed.customFontId)
+          ? parsed.customFontId
+          : null,
       lineSpacing: isNovelLineSpacing(parsed.lineSpacing)
         ? parsed.lineSpacing
         : DEFAULT_NOVEL_LAYOUT.lineSpacing,
@@ -214,7 +255,13 @@ export function loadNovelLayout(bookId: string): NovelLayoutPrefs {
         parsed.direction === 'vertical' ||
         parsed.direction === 'vrtl'
           ? parsed.direction
-          : null
+          : null,
+      theme:
+        parsed.theme === 'light' || parsed.theme === 'sepia' || parsed.theme === 'dark'
+          ? parsed.theme
+          : null,
+      bionic: parsed.bionic === true,
+      focusMode: parsed.focusMode === true
     }
   } catch {
     return DEFAULT_NOVEL_LAYOUT
@@ -226,8 +273,7 @@ export function saveNovelLayout(bookId: string, prefs: NovelLayoutPrefs): void {
 }
 
 export function novelFontStack(value: NovelFontFamily): string {
-  return (
-    NOVEL_FONT_FAMILY_OPTIONS.find((option) => option.key === value) ?? NOVEL_FONT_FAMILY_OPTIONS[0]!
+  return (    NOVEL_FONT_FAMILY_OPTIONS.find((option) => option.key === value) ?? NOVEL_FONT_FAMILY_OPTIONS[0]!
   ).stack
 }
 
@@ -243,6 +289,17 @@ export function novelPageMargin(value: NovelPageMargin): { pad: number; scrollMa
     NOVEL_PAGE_MARGIN_OPTIONS.find((option) => option.key === value) ??
     NOVEL_PAGE_MARGIN_OPTIONS[1]!
   )
+}
+
+const NOVEL_READING_RULER_KEY = 'lumenprism.novel.readingRuler'
+
+/** B8：阅读标尺是全局显示偏好，不按书存；换书仍保留。 */
+export function loadNovelReadingRuler(): boolean {
+  return read(NOVEL_READING_RULER_KEY) === 'true'
+}
+
+export function saveNovelReadingRuler(value: boolean): void {
+  write(NOVEL_READING_RULER_KEY, value ? 'true' : 'false')
 }
 
 const COMIC_SPREAD_KEY = 'lumenprism.comic.spread'

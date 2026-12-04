@@ -146,7 +146,12 @@ export function markdownToBlocks(markdown: string): NovelBlock[] {
         code.push(lines[i] as string)
         i += 1
       }
-      blocks.push({ type: 'pre', text: code.join('\n') })
+      const language = fence[1]?.trim().toLowerCase() ?? ''
+      blocks.push({
+        type: 'pre',
+        text: code.join('\n'),
+        ...(language.length > 0 ? { language } : {})
+      })
       continue
     }
 

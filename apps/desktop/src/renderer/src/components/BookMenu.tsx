@@ -4,6 +4,7 @@ import { useAppStore } from '@/store/appStore'
 import { cn } from '@/lib/cn'
 import {
   BookIcon,
+  ArchiveIcon,
   CheckIcon,
   CopyIcon,
   EditIcon,
@@ -42,6 +43,7 @@ export function BookMenu({ book, x, y, onClose, onEditInfo, onFileOps }: BookMen
   const setKind = useAppStore((state) => state.setKind)
   const clearKind = useAppStore((state) => state.clearKind)
   const setFavorite = useAppStore((state) => state.setFavorite)
+  const setArchived = useAppStore((state) => state.setArchived)
   const pickCustomCover = useAppStore((state) => state.pickCustomCover)
   const resetCustomCover = useAppStore((state) => state.resetCustomCover)
   const pushToast = useAppStore((state) => state.pushToast)
@@ -50,6 +52,9 @@ export function BookMenu({ book, x, y, onClose, onEditInfo, onFileOps }: BookMen
    * 菜单打开期间阅读器顶栏的星标被点过的话，这里的星也得跟着变。
    */
   const favorite = useAppStore((state) => state.books.find((item) => item.id === book.id)?.favorite === true)
+  const archived = useAppStore(
+    (state) => state.books.find((item) => item.id === book.id)?.archived === true
+  )
   const coverCustom = useAppStore(
     (state) => state.books.find((item) => item.id === book.id)?.coverCustom ?? null
   )
@@ -135,6 +140,27 @@ export function BookMenu({ book, x, y, onClose, onEditInfo, onFileOps }: BookMen
             </span>
             <span className="block truncate text-[11px] leading-tight text-ink-300">
               {favorite ? t('book.menu.unfavorite-hint') : t('book.menu.favorite-hint')}
+            </span>
+          </span>
+        </button>
+        <button
+          type="button"
+          data-menu-action={archived ? 'unarchive' : 'archive'}
+          onClick={() => {
+            onClose()
+            void setArchived(book.id, !archived)
+          }}
+          className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-ink-700 transition-colors duration-150 hover:bg-paper-100"
+        >
+          <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-surface/70 text-ink-500">
+            <ArchiveIcon size={14} />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-[13px] font-medium leading-tight">
+              {archived ? t('book.unarchive') : t('book.archive')}
+            </span>
+            <span className="block truncate text-[11px] leading-tight text-ink-300">
+              {archived ? t('book.menu.unarchive-hint') : t('book.menu.archive-hint')}
             </span>
           </span>
         </button>

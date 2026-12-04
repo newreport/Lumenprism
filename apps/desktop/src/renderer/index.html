@@ -4,13 +4,14 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <!--
-      CSP 只做了一处 v6 改动：img-src 增加 lpplugin:（插件图标与处理后的页面图）。
-      script-src 不加 file:、connect-src 不动 —— 插件代码一律不进渲染层（REQ-11.4 / 11.17），
-      放开 file: 只扩大攻击面，救不回任何功能（实测见 PRD §6.4）。
+      CSP 的协议白名单：
+       - img-src：lpplugin（插件图标 / 增强图）、lpcomic（漫画原图）；
+       - connect-src：lpcomic（增强 / OCR 按需 fetch 页面字节）。
+      script-src 不加 file:，插件代码一律不进渲染层（REQ-11.4 / 11.17）。
     -->
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: lpcover: lpplugin:; connect-src 'self' ws:"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: lpcover: lpplugin: lpcomic:; font-src 'self' lpfont:; media-src 'self' data: blob:; connect-src 'self' ws: lpcomic:"
     />
     <title>棱光 · 阅读</title>
   </head>

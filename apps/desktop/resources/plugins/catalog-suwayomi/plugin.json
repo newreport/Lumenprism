@@ -1,0 +1,25 @@
+{
+  "id": "catalog-suwayomi",
+  "name": { "zh-Hans": "Suwayomi 目录", "en": "Suwayomi Catalog" },
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "type": "catalog",
+  "description": {
+    "zh-Hans": "连接你自建的 Suwayomi。地址会自动补 /api/opds/v1.2，最小版不接 GraphQL。"
+  },
+  "author": "lumenprism",
+  "main": "index.cjs",
+  "permissions": [],
+  "contributes": {
+    "catalogs": [
+      {
+        "kind": "suwayomi",
+        "title": { "zh-Hans": "Suwayomi", "en": "Suwayomi" },
+        "urlHint": "https://suwayomi.example.com",
+        "defaultPath": "/api/opds/v1.2",
+        "auth": "basic",
+        "supportsSearch": false
+      }
+    ]
+  }
+}

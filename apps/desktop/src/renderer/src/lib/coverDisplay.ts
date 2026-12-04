@@ -39,11 +39,22 @@ export interface CoverDisplayPrefs {
   maxKb: number
 }
 
+/**
+ * 进程内缓存。
+ *
+ * 书脊视图一屏要算几百本、4200 本的库一次铺开更多；每本都读两次
+ * localStorage 是同步 IO，滚动/切视图时会直接压在渲染线程上。
+ * 偏好只在本窗口改，保存时顺手更新缓存即可。
+ */
+let cachedPrefs: CoverDisplayPrefs | null = null
+
 export function loadCoverDisplayPrefs(): CoverDisplayPrefs {
-  return {
+  if (cachedPrefs !== null) return cachedPrefs
+  cachedPrefs = {
     maxWidth: readNumber(KEY_WIDTH, COVER_WIDTH_DEFAULT, COVER_WIDTH_MIN, COVER_WIDTH_MAX),
     maxKb: readNumber(KEY_KB, COVER_KB_DEFAULT, COVER_KB_MIN, COVER_KB_MAX)
   }
+  return cachedPrefs
 }
 
 export function saveCoverDisplayPrefs(patch: Partial<CoverDisplayPrefs>): CoverDisplayPrefs {
@@ -61,6 +72,7 @@ export function saveCoverDisplayPrefs(patch: Partial<CoverDisplayPrefs>): CoverD
   } catch {
     // 存不下就只对本次会话生效，不影响阅读
   }
+  cachedPrefs = next
   return next
 }
 

@@ -267,6 +267,58 @@ async function main(): Promise<void> {
   check('C-2 kepub 能打开并读到两章', kepubNovel.meta.chapters.length === 2, `chapters=${kepubNovel.meta.chapters.length}`)
   await kepubNovel.close()
 
+  // ── D. 单文件 HTML / XHTML ──────────────────────────────────────────
+  section('D 单文件 HTML / XHTML')
+
+  const html = `<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <title>网页样例</title>
+  <meta name="author" content="作者丙">
+</head>
+<body>
+  <h1>第一章 网页</h1>
+  <p>正文<strong>加粗</strong>与<em>斜体</em>。</p>
+  <blockquote>网页引用。</blockquote>
+  <p><img src="cover.jpg" alt="插图"></p>
+  <h2>第二章 链接</h2>
+  <p>第二章正文。</p>
+</body>
+</html>`
+  const htmlBytes = utf8(html)
+
+  const htmlClass = await classifyBook({ name: '网页样例.html', size: htmlBytes.length, range: bytesReader(htmlBytes) })
+  check('D-1 html 判为小说', htmlClass.kind === 'novel' && htmlClass.format === 'html', `kind=${htmlClass.kind} format=${htmlClass.format}`)
+  check('D-2 分类标题取自 <title>', htmlClass.title === '网页样例', String(htmlClass.title))
+
+  const htmlNovel = await openNovel({ name: '网页样例.html', size: htmlBytes.length, range: bytesReader(htmlBytes) })
+  check('D-3 打开为 html', htmlNovel.meta.format === 'html', htmlNovel.meta.format)
+  check('D-4 书名', htmlNovel.meta.title === '网页样例', htmlNovel.meta.title)
+  check('D-5 作者取 meta[name=author]', htmlNovel.meta.author === '作者丙', String(htmlNovel.meta.author))
+  check('D-6 语言取 html[lang]', htmlNovel.meta.language === 'zh-CN', String(htmlNovel.meta.language))
+  check('D-7 h1/h2 切成两章', htmlNovel.meta.chapters.length === 2, `chapters=${htmlNovel.meta.chapters.length}`)
+  const htmlFirst = await htmlNovel.readChapter(0)
+  const htmlRuns = htmlFirst.blocks.flatMap((block) => block.runs ?? [])
+  check('D-8 strong/em 保留行内样式', htmlRuns.some((run) => run.bold === true) && htmlRuns.some((run) => run.italic === true), htmlRuns.map((run) => run.text).join(','))
+  check('D-9 blockquote → quote', htmlFirst.blocks.some((block) => block.type === 'quote' && block.text.includes('网页引用')), htmlFirst.blocks.map((block) => block.type).join(','))
+  const htmlImage = htmlFirst.blocks.find((block) => block.type === 'image')
+  const htmlImageBytes = htmlImage?.resource === undefined ? null : await htmlNovel.readResource(htmlImage.resource)
+  check('D-10 单文件 HTML 图片不返回假字节', htmlImage === undefined || htmlImageBytes === null, String(htmlImage?.resource))
+  check('D-11 单文件 HTML 没有封面资源', htmlNovel.coverResource === null, String(htmlNovel.coverResource))
+  await htmlNovel.close()
+
+  const xhtmlBytes = utf8(html.replace('<!doctype html>', '<?xml version="1.0"?>'))
+  const xhtmlNovel = await openNovel({ name: '网页样例.xhtml', size: xhtmlBytes.length, range: bytesReader(xhtmlBytes) })
+  check('D-12 xhtml 也能打开', xhtmlNovel.meta.chapters.length === 2, `chapters=${xhtmlNovel.meta.chapters.length}`)
+  await xhtmlNovel.close()
+
+  // Markdown 的 .markdown / .mdown 扩展名也走文本源，不能被判成未知二进制
+  for (const ext of ['markdown', 'mdown', 'mkd']) {
+    const mdClass = await classifyBook({ name: `样例.${ext}`, size: 16, range: bytesReader(utf8('# 第一章\n正文\n')) })
+    check(`D-13 .${ext} 判为小说`, mdClass.kind === 'novel', `kind=${mdClass.kind} format=${mdClass.format}`)
+  }
+
   console.log(`\n════ 结果：${passes} 通过 / ${failures} 失败 / ${skips} 跳过 ════`)
   if (failures > 0) {
     console.log('有断言失败 —— 不要用「界面看着还行」代替验证。')

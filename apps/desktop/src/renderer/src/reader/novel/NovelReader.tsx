@@ -6,19 +6,28 @@ import {
   trackAutoReadStall,
   NOVEL_FONT_MAX,
   NOVEL_FONT_MIN,
+  READING_RULER_HEIGHT,
+  rulerTopForPointer,
   type PageTurnAnimation,
   type AutoReadAdvanceResult,
   type AutoReadStallState
 } from '@reader/core'
-import type { BookItem, NovelDirection } from '@reader/core'
-import type { NovelChapterResult, NovelOpenResult } from '../../../../shared/ipc'
+import type { Annotation, AnnotationColor, AnnotationKind, BookItem, NovelDirection } from '@reader/core'
+import { ANNOTATION_COLORS, locateNovelOffset, novelBlockSpans } from '@reader/core'
+import type { CustomFontInfo, NovelChapterResult, NovelOpenResult } from '../../../../shared/ipc'
 import { useAppStore } from '@/store/appStore'
 import { cn } from '@/lib/cn'
 import { useResolvedTheme } from '@/lib/useTheme'
 import { ChevronLeftIcon, ChevronRightIcon, InfoIcon } from '@/components/icons'
 import { NovelChapterBody } from './NovelChapter'
+import { NovelAnnotationsPanel } from './NovelAnnotationsPanel'
+import { AudioHub } from './AudioHub'
+import { NovelSearchPanel } from './NovelSearchPanel'
 import { NovelTocDrawer } from './NovelToc'
 import { NovelPagedBar, NovelSettingsPanel, NovelTopBar, NovelTtsMenu } from './NovelReaderChrome'
+import { AiPanel, type AiInitialRequest } from '../shared/AiPanel'
+import { DictionaryPanel } from '../shared/DictionaryPanel'
+import { ExcerptCardDialog } from '../shared/ExcerptCardDialog'
 import { readableError } from '../shared/hooks'
 import { useAutoRead } from '../shared/autoRead'
 import { useNovelTts } from './useNovelTts'
@@ -27,6 +36,7 @@ import {
   loadNovelFlow,
   loadNovelLayout,
   loadNovelPageTurn,
+  loadNovelReadingRuler,
   loadNovelTextAlign,
   loadNovelVerticalAlign,
   novelFontStack,
@@ -35,6 +45,7 @@ import {
   saveNovelFlow,
   saveNovelLayout,
   saveNovelPageTurn,
+  saveNovelReadingRuler,
   saveNovelTextAlign,
   saveNovelVerticalAlign,
   DEFAULT_NOVEL_LAYOUT,
@@ -65,6 +76,14 @@ const BLOCK_SOFT_LIMIT = 800
 const BLOCK_PAGE = 400
 const SAVE_THROTTLE_MS = 800
 const CACHE_LIMIT = 8
+
+/** 搜索跳转后给目标段落一次短促闪烁，避免用户「跳过去了但找不到在哪」。 */
+function flashSearchTarget(element: HTMLElement): void {
+  element.setAttribute('data-search-flash', 'true')
+  window.setTimeout(() => {
+    element.removeAttribute('data-search-flash')
+  }, 1400)
+}
 /** 距底部多远时开始接下一章（比书架的 600px 更宽裕：章加载有 IPC 延迟） */
 const APPEND_THRESHOLD_PX = 900
 /** 距顶部多远时开始前插上一章 */
@@ -133,6 +152,18 @@ interface TtsMenuState {
   chapterIndex: number
   blockIndex: number
   charOffset: number
+}
+
+/** 用户在正文里选中的一段；x/y 是浮动工具条的屏幕坐标。 */
+interface SelectionDraft {
+  chapterIndex: number
+  chapterId: string
+  chapterTitle: string
+  startOffset: number
+  endOffset: number
+  quote: string
+  x: number
+  y: number
 }
 
 /** 居中的说明 / 错误面板：打开失败、目录为空、章节失败共用。 */
@@ -258,7 +289,7 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
    *
    * 用选择器订阅而不是 `getState()`：改字号后面板高亮、正文大小都要立刻重渲染。
    */
-  const theme = useAppStore((state) => state.novelTheme)
+  const storeTheme = useAppStore((state) => state.novelTheme)
   const storeFontSize = useAppStore((state) => state.novelFontSize)
   const storeDirection = useAppStore((state) => state.novelDirection)
   const updateSettings = useAppStore((state) => state.updateSettings)
@@ -333,10 +364,17 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
    * 就是这个粒度；换书时组件会按 book.id 重新读一次。
    */
   const [layout, setLayout] = useState<NovelLayoutPrefs>(() => loadNovelLayout(book.id))
+  /** B8：阅读标尺是全局开关；位置跟随鼠标，只在本次阅读会话内保存。 */
+  const [rulerEnabled, setRulerEnabled] = useState<boolean>(() => loadNovelReadingRuler())
+  const [rulerY, setRulerY] = useState(0)
+  const [focusTarget, setFocusTarget] = useState<{ chapter: number; block: number } | null>(null)
+  const readerRootRef = useRef<HTMLDivElement | null>(null)
   /** 每本书的字号覆盖；未设置时沿用全局默认。 */
   const fontSize = layout.fontSize ?? storeFontSize
   /** 每本书的阅读方向覆盖；未设置时沿用全局默认。 */
   const novelDirection = layout.direction ?? storeDirection
+  /** 每本书的主题覆盖；未设置时沿用全局默认（纸色跟着这本书走）。 */
+  const theme = layout.theme ?? storeTheme
   /**
    * 真·竖排只有翻页一种阅读方式：竖排的行流是横向的（列从右向左推进），
    * 上下滚动内核的 scrollTop / 接章 / 前插全都建立在纵向滚动量上，套不进去。
@@ -363,6 +401,50 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
   const [tocOpen, setTocOpen] = useState(false)
   const [ttsMenu, setTtsMenu] = useState<TtsMenuState | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [annotationsOpen, setAnnotationsOpen] = useState(false)
+  const [audioOpen, setAudioOpen] = useState(false)
+  const [searchOpen, setSearchOpen] = useState(false)
+  const [annotations, setAnnotations] = useState<Annotation[]>([])
+  const [selectionDraft, setSelectionDraft] = useState<SelectionDraft | null>(null)
+  const [noteComposer, setNoteComposer] = useState<{ draft: SelectionDraft; note: string } | null>(null)
+  const [aiRequest, setAiRequest] = useState<AiInitialRequest | null>(null)
+  const [dictionaryQuery, setDictionaryQuery] = useState<string | null>(null)
+  const [dictionarySentence, setDictionarySentence] = useState<string | undefined>(undefined)
+  const [excerptDraft, setExcerptDraft] = useState<SelectionDraft | null>(null)
+  const [customFonts, setCustomFonts] = useState<CustomFontInfo[]>([])
+
+  useEffect(() => {
+    let alive = true
+    void window.reader.fonts
+      .list()
+      .then((list) => {
+        if (alive) setCustomFonts(list)
+      })
+      .catch(() => undefined)
+    return () => {
+      alive = false
+    }
+  }, [])
+
+  useEffect(() => {
+    const style = document.createElement('style')
+    style.dataset['lumenprismFonts'] = 'custom'
+    style.textContent = customFonts
+      .map((font) => {
+        const format = font.format === 'ttf' ? 'truetype' : font.format === 'otf' ? 'opentype' : 'woff2'
+        return `@font-face{font-family:"LPFont-${font.id}";src:url("${font.url}") format("${format}");font-display:swap;}`
+      })
+      .join('\n')
+    document.head.appendChild(style)
+    return () => style.remove()
+  }, [customFonts])
+
+  const aiEnabled = useAppStore((state) => state.aiEnabled)
+  const [annotationBusy, setAnnotationBusy] = useState(false)
+  const pendingAnnotationRef = useRef<Annotation | null>(null)
+  const pendingSearchRef = useRef<{ chapterIndex: number; offset: number } | null>(null)
+  /** jumpToChapter 在下方声明；标注跳转回调必须晚一层拿它，避免 TDZ。 */
+  const jumpToChapterRef = useRef<(index: number) => void>(() => undefined)
   /**
    * 字号输入框的草稿。
    *
@@ -374,7 +456,7 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
   const [fontDraft, setFontDraft] = useState<string | null>(null)
   /** 设置 / 目录 / 右键朗读菜单任一打开时不自动隐藏工具栏 */
   const overlayOpenRef = useRef(false)
-  overlayOpenRef.current = tocOpen || settingsOpen || ttsMenu !== null
+  overlayOpenRef.current = tocOpen || settingsOpen || ttsMenu !== null || annotationsOpen || searchOpen || noteComposer !== null || selectionDraft !== null || aiRequest !== null || dictionaryQuery !== null || excerptDraft !== null
 
   const resolvedTheme = useResolvedTheme()
   const tokens = useMemo(() => {
@@ -394,6 +476,9 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
    */
   const margin = novelPageMargin(layout.pageMargin)
   const bodyFontStack = novelFontStack(layout.fontFamily)
+  const activeCustomFont = customFonts.find((font) => font.id === layout.customFontId) ?? null
+  const bodyFontFamily =
+    activeCustomFont === null ? bodyFontStack : `"LPFont-${activeCustomFont.id}", ${bodyFontStack}`
   const bodyLineHeight = novelLineHeight(layout.lineSpacing)
   const columnGap = margin.pad * 2
   const doubleWidth = pagedWidth > 0 ? (pagedWidth - margin.pad * 2 - columnGap) / 2 : 0
@@ -536,6 +621,16 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
    * rAF 可能已经晚于一次绘制，旧 scrollTop 会先套到新章上，表现为闪一下白屏。
    */
   const pendingSwapResetRef = useRef(false)
+  /**
+   * 翻页 → 上下滚动时，等滚动容器重新挂载后按「当前页中心」落位。
+   *
+   * 2026-12 修「上下 → 左右 → 翻几页 → 上下」卡空白页：
+   * 旧实现切回滚动时又调了一次 `jumpToChapter`，而 `jumpToChapter` 会
+   * 替换整章 DOM 并复位滚动；在翻页页号 / 异步章节返回 / 布局 effect 三者
+   * 交错时，滚动容器会停在旧坐标系的大 scrollTop 上，正文被推到视口外。
+   * 现在翻页 → 滚动只做「同一批章节重新落位」，不重新取章、不换 DOM。
+   */
+  const pendingScrollRestoreRef = useRef<{ index: number; ratio: number } | null>(null)
   /** 右键朗读落在还没加载的章：等章回来后再从该块继续 */
   const pendingTtsStartRef = useRef<{ chapterIndex: number; blockIndex: number; charOffset: number } | null>(
     null
@@ -590,7 +685,7 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
 
     window.reader.novel
       .open(book.id)
-      .then((result) => {
+      .then(async (result) => {
         if (cancelled) return
         setMeta(result)
         setOpening(false)
@@ -599,17 +694,18 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
         // 跨书切到「上一本」且这本书没读过 → 落在最后一章（REQ-05.4）。
         // 有已存进度时一律用进度，绝不覆盖用户读到哪了。
         const landOnLast = preferLast === true && book.progress == null
-        const initial = landOnLast
+        let initial = landOnLast
           ? total - 1
           : Math.min(Math.max(0, initialIndexRef.current), total - 1)
+        let initialOffset = initialOffsetRef.current
         currentIndexRef.current = initial
         setCurrentIndex(initial)
         // 记录「上次读的位置」：等首章渲染完成后滚过去
         pendingTargetRef.current = {
           index: initial,
-          ratio: clamp01(initialOffsetRef.current / 1000)
+          ratio: clamp01(initialOffset / 1000)
         }
-        pagedRestoreRatioRef.current = clamp01(initialOffsetRef.current / 1000)
+        pagedRestoreRatioRef.current = clamp01(initialOffset / 1000)
         void loadChapterRef.current(initial)
           .then((chapter) => {
             if (cancelled) return
@@ -632,6 +728,62 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [book.id, openAttempt])
+
+  useEffect(() => {
+    let cancelled = false
+    window.reader.annotations
+      .list(book.id)
+      .then((list) => {
+        if (!cancelled) setAnnotations(list)
+      })
+      .catch(() => {
+        if (!cancelled) setAnnotations([])
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [book.id])
+
+  useEffect(() => {
+    const annotation = pendingAnnotationRef.current
+    if (annotation === null) return
+    const loaded = chapters.find((item) => item.result.index === annotation.chapterIndex)
+    if (loaded === undefined) return
+    const frame = window.requestAnimationFrame(() => {
+      const block = locateNovelOffset(loaded.result.blocks, annotation.startOffset ?? 0)
+      if (block === null) return
+      const scroller = scrollRef.current
+      const chapterEl = scroller?.querySelector<HTMLElement>(
+        `[data-novel-chapter="${annotation.chapterIndex}"]`
+      )
+      const blockEl =
+        chapterEl?.querySelector<HTMLElement>(`[data-novel-block="${block.blockIndex}"]`) ?? null
+      blockEl?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+      pendingAnnotationRef.current = null
+    })
+    return () => window.cancelAnimationFrame(frame)
+  }, [chapters])
+
+  useEffect(() => {
+    const hit = pendingSearchRef.current
+    if (hit === null) return
+    const loaded = chapters.find((item) => item.result.index === hit.chapterIndex)
+    if (loaded === undefined) return
+    const frame = window.requestAnimationFrame(() => {
+      const block = locateNovelOffset(loaded.result.blocks, hit.offset)
+      if (block === null) return
+      const scroller = scrollRef.current
+      const chapterEl = scroller?.querySelector<HTMLElement>(
+        `[data-novel-chapter="${hit.chapterIndex}"]`
+      )
+      const blockEl =
+        chapterEl?.querySelector<HTMLElement>(`[data-novel-block="${block.blockIndex}"]`) ?? null
+      blockEl?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+      if (blockEl !== null) flashSearchTarget(blockEl)
+      pendingSearchRef.current = null
+    })
+    return () => window.cancelAnimationFrame(frame)
+  }, [chapters])
 
   /* ---------------------------- 章节读取（带缓存） ---------------------------- */
   const loadChapter = useCallback(
@@ -718,11 +870,14 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
       ratio = located?.ratio ?? 0
     }
     const permille = Math.round(Math.min(1000, Math.max(0, ((index + ratio) / total) * 1000)))
-    void useAppStore.getState().saveNovelProgress(book.id, {
-      permille,
-      pageIndex: index,
-      charOffset: Math.round(clamp01(ratio) * 1000)
-    })
+    void useAppStore
+      .getState()
+      .saveNovelProgress(book.id, {
+        permille,
+        pageIndex: index,
+        charOffset: Math.round(clamp01(ratio) * 1000)
+      })
+      .catch(() => undefined)
   }, [book.id, locate, meta])
 
   const scheduleSave = useCallback(() => {
@@ -1335,6 +1490,43 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
     return () => cancelAnimationFrame(frame)
   }, [chapters, topOf])
 
+  /**
+   * 翻页 → 上下滚动的落位。
+   *
+   * 只在 `flow === 'scroll'` 且确实有 pending 时跑；两帧后再量，等
+   * `overflow-y-auto` 的新滚动容器完成一次布局。找不到目标章（跳章还在飞）
+   * 就等 `chapters` 更新后重试；仍找不到才回退到 `jumpToChapter`。
+   */
+  useLayoutEffect(() => {
+    if (flow !== 'scroll') return undefined
+    const pending = pendingScrollRestoreRef.current
+    if (pending === null) return undefined
+    let second = 0
+    const first = requestAnimationFrame(() => {
+      second = requestAnimationFrame(() => {
+        const scroller = scrollRef.current
+        const target = chapterElsRef.current.get(pending.index)
+        if (scroller === null || target === undefined || target === null) {
+          // 目标章不在窗口里：让正常的跳章路径取一次，并保留比例
+          if (pendingTargetRef.current === null) {
+            pendingScrollRestoreRef.current = null
+            jumpToChapterRef.current(pending.index)
+            pendingTargetRef.current = { index: pending.index, ratio: pending.ratio }
+          }
+          return
+        }
+        pendingScrollRestoreRef.current = null
+        jumpingRef.current = false
+        const top = topOf(target) + pending.ratio * target.offsetHeight - scroller.clientHeight / 2
+        scroller.scrollTop = Math.max(0, top)
+      })
+    })
+    return () => {
+      cancelAnimationFrame(first)
+      if (second !== 0) cancelAnimationFrame(second)
+    }
+  }, [flow, chapters, topOf])
+
   /* ---------------------------- 退出 ---------------------------- */
   const exit = useCallback(() => {
     if (saveTimerRef.current !== null) {
@@ -1400,6 +1592,7 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
     },
     [loadChapter, stopPagedAnimation, totalChapters]
   )
+  jumpToChapterRef.current = jumpToChapter
 
   /* ---------------------------- 左右翻页（2026-11-22 / 几何修正 2026-11-29） ---------------------------- */
   /**
@@ -1621,6 +1814,41 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
     [pagedXOf, stopPagedAnimation]
   )
 
+  /** B8：标尺跟随鼠标。翻页拖拽逻辑先走，标尺只读事件，不 preventDefault。 */
+  const handleReaderPointerMove = useCallback(
+    (event: ReactPointerEvent<HTMLDivElement>) => {
+      handlePagedPointerMove(event)
+
+      if (!layout.focusMode) {
+        setFocusTarget((previous) => (previous === null ? previous : null))
+      } else {
+        const target = event.target
+        if (target instanceof Element) {
+          const blockEl = target.closest<HTMLElement>('[data-novel-block]')
+          if (blockEl !== null) {
+            const block = Number(blockEl.dataset.novelBlock)
+            const chapterEl = blockEl.closest<HTMLElement>('[data-novel-chapter]')
+            const chapter = Number(chapterEl?.dataset.novelChapter ?? currentIndexRef.current)
+            if (Number.isFinite(block) && Number.isFinite(chapter)) {
+              setFocusTarget((previous) =>
+                previous?.chapter === chapter && previous.block === block
+                  ? previous
+                  : { chapter, block }
+              )
+            }
+          }
+        }
+      }
+
+      if (!rulerEnabled) return
+      const root = readerRootRef.current
+      if (root === null) return
+      const rect = root.getBoundingClientRect()
+      setRulerY(rulerTopForPointer(event.clientY - rect.top, rect.height))
+    },
+    [handlePagedPointerMove, layout.focusMode, rulerEnabled]
+  )
+
   /** 把舞台从拖拽偏移弹回已落地页（取消翻页时用） */
   const springPagedStageBack = useCallback(
     (basePhysical: number) => {
@@ -1722,19 +1950,50 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
     (next: NovelFlow) => {
       // 竖排只有翻页一种内核：偏好原样保留，切回横排后自动恢复
       if (isVerticalWriting(pagedDirRef.current)) return
+      if (flowRef.current === next) return
+      /*
+       * 两种内核的坐标系完全不通用，但**不需要重新取章**：
+       *  - 滚动 → 翻页：记下当前章内比例，`measurePagedLayout` 会按比例落页；
+       *  - 翻页 → 滚动：记下当前页中心比例，等滚动容器挂载后按同一比例落位。
+       *
+       * 旧实现两条路都调 `jumpToChapter`，会替换整章 DOM 并复位滚动；
+       * 翻页页号与异步章节返回交错时，滚动容器会停在旧坐标系的大 scrollTop，
+       * 正文被推到视口外 —— 用户看到的就是「切回上下滚动卡空白页」。
+       */
+      const wasPaged = flowRef.current === 'paged'
+      if (next === 'paged') {
+        const located = locate()
+        if (located !== null && located.index === currentIndexRef.current) {
+          pagedRestoreRatioRef.current = clamp01(located.ratio)
+        } else {
+          pagedRestoreRatioRef.current = 0
+        }
+        pagedPageRef.current = 0
+        setPagedPage(0)
+        pagedLandLastRef.current = false
+        pendingScrollRestoreRef.current = null
+      } else if (wasPaged) {
+        const pages = Math.max(1, pagedPagesRef.current)
+        pendingScrollRestoreRef.current = {
+          index: currentIndexRef.current,
+          ratio: clamp01((pagedPageRef.current + 0.5) / pages)
+        }
+        /*
+         * 翻页时若正有一次跳章在飞，它回来的章节会顶掉当前 DOM。先立一个
+         * 同目标的 pending，让 `jumpToChapter` 的 `.then` 正常落地；滚动
+         * 恢复 effect 会等 DOM 就位后再按 ratio 落位。
+         */
+        if (pendingTargetRef.current !== null) {
+          pendingScrollRestoreRef.current = {
+            index: pendingTargetRef.current.index,
+            ratio: pendingTargetRef.current.ratio
+          }
+        }
+      }
       setFlow(next)
       saveNovelFlow(next)
-      // 切换渲染内核后从当前章重新落位：滚动的像素坐标系和翻页的列坐标系不通用
-      if (flowRef.current !== next) {
-        if (next === 'paged') {
-          pagedPageRef.current = 0
-          setPagedPage(0)
-          pagedLandLastRef.current = false
-        }
-        jumpToChapter(currentIndexRef.current)
-      }
     },
-    [jumpToChapter]
+    [locate]
   )
 
   /* ---------------------------- 翻页布局测量 ---------------------------- */
@@ -1856,6 +2115,7 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
     layout.lineSpacing,
     layout.pageMargin,
     layout.spread,
+    layout.bionic,
     measurePagedLayout
   ])
 
@@ -1921,8 +2181,206 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
     [tts.supported, ttsPluginActive]
   )
 
-  const startTtsFromMenu = useCallback(() => {
-    const menu = ttsMenu
+  /* ---------------------------- 正文选区 → 标注 ---------------------------- */
+  const offsetInBlock = (
+    blockEl: HTMLElement,
+    node: Node,
+    offset: number
+  ): number | null => {
+    const prefix = document.createRange()
+    prefix.selectNodeContents(blockEl)
+    try {
+      prefix.setEnd(node, offset)
+      return prefix.toString().length
+    } catch {
+      return null
+    }
+  }
+
+  const handleSelectionEnd = useCallback(
+    (event: React.MouseEvent<HTMLElement>) => {
+      const selection = window.getSelection()
+      if (selection === null || selection.isCollapsed || selection.rangeCount === 0) {
+        setSelectionDraft(null)
+        return
+      }
+      const range = selection.getRangeAt(0)
+      const startEl =
+        range.startContainer.nodeType === Node.ELEMENT_NODE
+          ? (range.startContainer as Element)
+          : range.startContainer.parentElement
+      const endEl =
+        range.endContainer.nodeType === Node.ELEMENT_NODE
+          ? (range.endContainer as Element)
+          : range.endContainer.parentElement
+      const startBlock = startEl?.closest<HTMLElement>('[data-novel-block]') ?? null
+      const endBlock = endEl?.closest<HTMLElement>('[data-novel-block]') ?? null
+      const startChapter = startBlock?.closest<HTMLElement>('[data-novel-chapter]') ?? null
+      const endChapter = endBlock?.closest<HTMLElement>('[data-novel-chapter]') ?? null
+      if (startBlock === null || endBlock === null || startChapter === null || endChapter === null) {
+        setSelectionDraft(null)
+        return
+      }
+      const chapterIndex = Number(startChapter.dataset.novelChapter)
+      if (!Number.isFinite(chapterIndex) || endChapter !== startChapter) {
+        setSelectionDraft(null)
+        return
+      }
+      const loaded = chapters.find((item) => item.result.index === chapterIndex)
+      if (loaded === undefined) return
+      const startBlockIndex = Number(startBlock.dataset.novelBlock)
+      const endBlockIndex = Number(endBlock.dataset.novelBlock)
+      const spans = novelBlockSpans(loaded.result.blocks)
+      const startSpan = spans[startBlockIndex]
+      const endSpan = spans[endBlockIndex]
+      if (!Number.isFinite(startBlockIndex) || !Number.isFinite(endBlockIndex) || startSpan === undefined || endSpan === undefined) {
+        setSelectionDraft(null)
+        return
+      }
+      const localStart = offsetInBlock(startBlock, range.startContainer, range.startOffset)
+      const localEnd = offsetInBlock(endBlock, range.endContainer, range.endOffset)
+      if (localStart === null || localEnd === null) return
+      const startOffset = startSpan.start + localStart
+      const endOffset = endSpan.start + localEnd
+      if (endOffset <= startOffset) {
+        setSelectionDraft(null)
+        return
+      }
+      const quote = selection.toString().replace(/\s+/g, ' ').trim().slice(0, 1000)
+      if (quote.length === 0) {
+        setSelectionDraft(null)
+        return
+      }
+      const rect = range.getBoundingClientRect()
+      const toolbarWidth = 430
+      const x = Math.min(
+        Math.max(12, window.innerWidth - toolbarWidth - 12),
+        Math.max(12, rect.left + rect.width / 2 - toolbarWidth / 2)
+      )
+      const y = rect.top > 86 ? rect.top - 48 : rect.bottom + 12
+      setSelectionDraft({
+        chapterIndex,
+        chapterId: meta?.chapters[chapterIndex]?.id ?? String(chapterIndex),
+        chapterTitle: loaded.result.title,
+        startOffset,
+        endOffset,
+        quote,
+        x,
+        y
+      })
+      // 选区本身留着会让浏览器继续画原生高亮；工具条已经拿到锚点，主动收掉。
+      selection.removeAllRanges()
+      event.stopPropagation()
+    },
+    [chapters, meta]
+  )
+
+  const saveAnnotation = useCallback(
+    async (kind: AnnotationKind, color: AnnotationColor, note = '') => {
+      const draft = noteComposer?.draft ?? selectionDraft
+      if (draft === null) return
+      setAnnotationBusy(true)
+      try {
+        const saved = await window.reader.annotations.create({
+          bookId: book.id,
+          kind,
+          color,
+          pageIndex: null,
+          chapterId: draft.chapterId,
+          chapterIndex: draft.chapterIndex,
+          chapterTitle: draft.chapterTitle,
+          startOffset: draft.startOffset,
+          endOffset: draft.endOffset,
+          quote: draft.quote,
+          note
+        })
+        setAnnotations((prev) => [...prev, saved])
+        setSelectionDraft(null)
+        setNoteComposer(null)
+        setAnnotationsOpen(true)
+        pushToast(t('annotations.saved'), 'success')
+      } catch (error) {
+        pushToast(readableError(error, t('annotations.save-failed')), 'error')
+      } finally {
+        setAnnotationBusy(false)
+      }
+    },
+    [book.id, noteComposer, pushToast, selectionDraft]
+  )
+
+  const removeAnnotation = useCallback(
+    async (id: string) => {
+      try {
+        await window.reader.annotations.remove(id)
+        setAnnotations((prev) => prev.filter((item) => item.id !== id))
+      } catch (error) {
+        pushToast(readableError(error, t('annotations.delete-failed')), 'error')
+      }
+    },
+    [pushToast]
+  )
+
+  const updateAnnotationNote = useCallback(
+    async (id: string, note: string) => {
+      try {
+        const saved = await window.reader.annotations.update(id, { note })
+        setAnnotations((prev) => prev.map((item) => (item.id === id ? saved : item)))
+      } catch (error) {
+        pushToast(readableError(error, t('annotations.save-failed')), 'error')
+      }
+    },
+    [pushToast]
+  )
+
+  const jumpToAnnotation = useCallback(
+    (annotation: Annotation) => {
+      if (annotation.chapterIndex === null) return
+      pendingAnnotationRef.current = annotation
+      if (annotation.chapterIndex !== currentIndexRef.current) {
+        jumpToChapterRef.current(annotation.chapterIndex)
+      } else {
+        const block = locateNovelOffset(
+          chapters.find((item) => item.result.index === annotation.chapterIndex)?.result.blocks ?? [],
+          annotation.startOffset ?? 0
+        )
+        const scroller = scrollRef.current
+        const chapterEl = scroller?.querySelector<HTMLElement>(
+          `[data-novel-chapter="${annotation.chapterIndex}"]`
+        )
+        const blockEl =
+          block === null
+            ? null
+            : chapterEl?.querySelector<HTMLElement>(`[data-novel-block="${block.blockIndex}"]`) ?? null
+        blockEl?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+        pendingAnnotationRef.current = null
+      }
+    },
+    [chapters, jumpToChapterRef]
+  )
+
+  const jumpToSearchHit = useCallback(
+    (hit: { chapterIndex: number; offset: number }) => {
+      pendingSearchRef.current = { chapterIndex: hit.chapterIndex, offset: hit.offset }
+      if (hit.chapterIndex !== currentIndexRef.current) {
+        jumpToChapterRef.current(hit.chapterIndex)
+      } else {
+        const loaded = chapters.find((item) => item.result.index === hit.chapterIndex)
+        const block = loaded === undefined ? null : locateNovelOffset(loaded.result.blocks, hit.offset)
+        if (block === null) return
+        const chapterEl = scrollRef.current?.querySelector<HTMLElement>(
+          `[data-novel-chapter="${hit.chapterIndex}"]`
+        )
+        const blockEl =
+          chapterEl?.querySelector<HTMLElement>(`[data-novel-block="${block.blockIndex}"]`) ?? null
+        blockEl?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+        if (blockEl !== null) flashSearchTarget(blockEl)
+        pendingSearchRef.current = null
+      }
+    },
+    [chapters]
+  )
+
+  const startTtsFromMenu = useCallback(() => {    const menu = ttsMenu
     if (menu === null) return
     setTtsMenu(null)
     if (
@@ -1965,6 +2423,10 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
         }
         if (ttsMenu !== null) {
           setTtsMenu(null)
+          return
+        }
+        if (audioOpen) {
+          setAudioOpen(false)
           return
         }
         if (settingsOpen) {
@@ -2035,7 +2497,8 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
     jumpToChapter,
     settingsOpen,
     tocOpen,
-    ttsMenu
+    ttsMenu,
+    audioOpen
   ])
 
   /* ---------------------------- 偏好持久化 ---------------------------- */
@@ -2046,9 +2509,9 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
    */
   const applyTheme = useCallback(
     (next: NovelTheme) => {
-      updateSettings({ novelTheme: next })
+      applyLayout({ theme: next })
     },
-    [updateSettings]
+    [applyLayout]
   )
 
   const applyFontSize = useCallback(
@@ -2109,6 +2572,29 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
     (next: NovelFontFamily) => applyLayout({ fontFamily: next }),
     [applyLayout]
   )
+  const applyBionic = useCallback(
+    (next: boolean) => applyLayout({ bionic: next }),
+    [applyLayout]
+  )
+  const applyFocusMode = useCallback(
+    (next: boolean) => applyLayout({ focusMode: next }),
+    [applyLayout]
+  )
+  const toggleReadingRuler = useCallback(() => {
+    setRulerEnabled((previous) => {
+      const next = !previous
+      saveNovelReadingRuler(next)
+      return next
+    })
+  }, [])
+
+  useEffect(() => {
+    if (!rulerEnabled) return
+    const root = readerRootRef.current
+    if (root === null) return
+    const rect = root.getBoundingClientRect()
+    setRulerY(rulerTopForPointer(rect.height / 2, rect.height))
+  }, [rulerEnabled])
   const applyLineSpacing = useCallback(
     (next: NovelLineSpacing) => applyLayout({ lineSpacing: next }),
     [applyLayout]
@@ -2267,12 +2753,19 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
         </h1>
         <NovelChapterBody
           bookId={book.id}
+          chapterIndex={chapter.result.index}
           blocks={chapter.result.blocks}
           tokens={tokens}
           fontSize={fontSize}
-          fontFamily={bodyFontStack}
+          fontFamily={bodyFontFamily}
           lineHeight={bodyLineHeight}
           direction={novelDirection}
+          bionic={layout.bionic}
+          focusMode={layout.focusMode}
+          focusActiveBlock={focusTarget?.block ?? null}
+          focusActiveChapter={focusTarget?.chapter ?? null}
+          annotations={annotations.filter((item) => item.chapterIndex === chapter.result.index)}
+          onAnnotationClick={() => setAnnotationsOpen(true)}
         />
       </div>
     )
@@ -2312,12 +2805,19 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
               </h1>
               <NovelChapterBody
                 bookId={book.id}
+                chapterIndex={chapter.result.index}
                 blocks={blocks}
                 tokens={tokens}
                 fontSize={fontSize}
-                fontFamily={bodyFontStack}
+                fontFamily={bodyFontFamily}
                 lineHeight={bodyLineHeight}
                 direction={novelDirection}
+                bionic={layout.bionic}
+                focusMode={layout.focusMode}
+                focusActiveBlock={focusTarget?.block ?? null}
+                focusActiveChapter={focusTarget?.chapter ?? null}
+                annotations={annotations.filter((item) => item.chapterIndex === chapter.result.index)}
+                onAnnotationClick={() => setAnnotationsOpen(true)}
               />
 
               {remaining > 0 ? (
@@ -2385,6 +2885,7 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
 
   return (
     <div
+      ref={readerRootRef}
       className="relative isolate flex h-full flex-col overflow-hidden"
       data-lp-reader-book={book.id}
       data-lp-reader-kind="novel"
@@ -2397,6 +2898,9 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
       data-lp-novel-font={layout.fontFamily}
       data-lp-novel-line-spacing={layout.lineSpacing}
       data-lp-novel-page-margin={layout.pageMargin}
+      data-lp-novel-bionic={layout.bionic ? 'true' : 'false'}
+      data-lp-novel-focus={layout.focusMode ? 'true' : 'false'}
+      data-lp-novel-ruler={rulerEnabled ? 'true' : 'false'}
       data-lp-novel-chrome={chromeVisible ? 'visible' : 'hidden'}
       data-novel-theme={theme}
       style={{ background: tokens.bg, color: tokens.text }}
@@ -2423,8 +2927,17 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
           opening={opening}
           autoRead={autoRead}
           settingsOpen={settingsOpen}
+          annotationsOpen={annotationsOpen}
+          annotationCount={annotations.length}
+          audioOpen={audioOpen}
+          audioAvailable={activeChapter?.result.overlay !== undefined || (meta?.overlayChapters?.length ?? 0) > 0}
+          onToggleAudio={() => setAudioOpen((value) => !value)}
           onExit={exit}
           onOpenToc={() => setTocOpen(true)}
+          onToggleAnnotations={() => setAnnotationsOpen((value) => !value)}
+          onOpenSearch={() => setSearchOpen(true)}
+          aiEnabled={aiEnabled}
+          onOpenAi={() => setAiRequest({ mode: 'ask', chapterTitle: meta?.chapters[currentIndex]?.title })}
           onApplyFlow={applyFlow}
           onToggleSettings={() => setSettingsOpen((value) => !value)}
         />
@@ -2444,17 +2957,21 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
         data-testid="novel-scroller"
         onScroll={handleScroll}
         onContextMenu={handleContextMenu}
+        onMouseUp={handleSelectionEnd}
         onPointerDown={handlePagedPointerDown}
-        onPointerMove={handlePagedPointerMove}
+        onPointerMove={handleReaderPointerMove}
         onPointerUp={handlePagedPointerUp}
         onPointerCancel={handlePagedPointerCancel}
+        onPointerLeave={() => {
+          if (layout.focusMode) setFocusTarget(null)
+        }}
         onClickCapture={(event) => {
           if (!suppressTapRef.current) return
           event.preventDefault()
           event.stopPropagation()
         }}
         className={cn(
-          'min-h-0 flex-1 overscroll-contain',
+          'relative z-0 min-h-0 flex-1 overscroll-contain',
           flow === 'paged' ? 'overflow-hidden' : 'overflow-y-auto',
           theme === 'dark' && 'lp-dark-scroll'
         )}
@@ -2548,6 +3065,24 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
         )}
       </div>
 
+      {rulerEnabled ? (
+        <div
+          data-testid="novel-reading-ruler"
+          aria-hidden
+          className="pointer-events-none absolute inset-x-0 z-10"
+          style={{
+            top: `${rulerY}px`,
+            height: `${READING_RULER_HEIGHT}px`,
+            background:
+              theme === 'dark' ? 'rgba(255, 214, 102, 0.10)' : 'rgba(250, 204, 21, 0.16)',
+            borderTop: `1px solid ${tokens.line}`,
+            borderBottom: `1px solid ${tokens.line}`,
+            mixBlendMode: theme === 'dark' ? 'screen' : 'multiply',
+            transition: 'top 60ms linear'
+          }}
+        />
+      ) : null}
+
       {flow === 'paged' && !opening && !openError && chapters.length > 0 ? (
         <NovelPagedBar
           tokens={tokens}
@@ -2578,6 +3113,7 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
         pageTurn={novelPageTurn}
         layout={layout}
         doubleActive={doubleActive}
+        rulerEnabled={rulerEnabled}
         ttsPluginActive={ttsPluginActive}
         tts={tts}
         onClose={() => setSettingsOpen(false)}
@@ -2589,9 +3125,14 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
         onApplyTextAlign={applyTextAlign}
         onApplyVerticalAlign={applyVerticalAlign}
         onApplyFontFamily={applyFontFamily}
+        customFonts={customFonts}
+        onApplyCustomFont={(next) => applyLayout({ customFontId: next })}
         onApplyLineSpacing={applyLineSpacing}
         onApplyPageMargin={applyPageMargin}
         onApplySpread={applySpread}
+        onApplyBionic={applyBionic}
+        onApplyFocusMode={applyFocusMode}
+        onToggleReadingRuler={toggleReadingRuler}
         onApplyTheme={applyTheme}
         onApplyPageTurn={applyNovelPageTurn}
       />
@@ -2607,6 +3148,261 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
         }}
         onClose={() => setTocOpen(false)}
       />
+
+      <AudioHub
+        open={audioOpen}
+        bookId={book.id}
+        bookTitle={book.title}
+        tokens={tokens}
+        currentIndex={currentIndex}
+        chapterTitle={activeChapter?.result.title ?? meta?.chapters[currentIndex]?.title ?? ''}
+        overlayCues={activeChapter?.result.overlay ?? []}
+        overlayChapters={meta?.overlayChapters ?? []}
+        onClose={() => setAudioOpen(false)}
+        onJumpChapter={jumpToChapter}
+      />
+
+      {annotationsOpen ? (
+        <NovelAnnotationsPanel
+          annotations={annotations}
+          tokens={tokens}
+          onClose={() => setAnnotationsOpen(false)}
+          onJump={jumpToAnnotation}
+          onDelete={(id) => void removeAnnotation(id)}
+          onUpdateNote={(id, note) => void updateAnnotationNote(id, note)}
+        />
+      ) : null}
+
+      {searchOpen ? (
+        <NovelSearchPanel
+          bookId={book.id}
+          tokens={tokens}
+          onClose={() => setSearchOpen(false)}
+          onJump={jumpToSearchHit}
+        />
+      ) : null}
+
+      {selectionDraft !== null && noteComposer === null ? (
+        <div
+          data-testid="novel-selection-toolbar"
+          onMouseDown={(event) => event.preventDefault()}
+          className="fixed z-50 flex items-center gap-1 rounded-full px-2 py-1.5 shadow-2xl"
+          style={{
+            left: selectionDraft.x,
+            top: selectionDraft.y,
+            background: tokens.panel,
+            border: `1px solid ${tokens.line}`,
+            color: tokens.text
+          }}
+        >
+          {ANNOTATION_COLORS.map((color) => (
+            <button
+              key={color}
+              type="button"
+              aria-label={t(`annotations.color.${color}`)}
+              title={t(`annotations.color.${color}`)}
+              onClick={() => void saveAnnotation('highlight', color)}
+              className="h-5 w-5 rounded-full border border-black/10 transition-transform hover:scale-110"
+              style={{
+                background:
+                  color === 'yellow'
+                    ? '#facc15'
+                    : color === 'green'
+                      ? '#4ade80'
+                      : color === 'blue'
+                        ? '#60a5fa'
+                        : color === 'pink'
+                          ? '#f472b6'
+                          : '#a78bfa'
+              }}
+            />
+          ))}
+          <span className="mx-0.5 h-4 w-px" style={{ background: tokens.line }} />
+          <button
+            type="button"
+            onClick={() => void saveAnnotation('underline', 'blue')}
+            className="h-6 rounded-full px-2 text-[11px] font-medium underline"
+          >
+            {t('annotations.underline')}
+          </button>
+          <button
+            type="button"
+            onClick={() => setNoteComposer({ draft: selectionDraft, note: '' })}
+            className="h-6 rounded-full px-2 text-[11px] font-medium"
+            style={{ background: tokens.control }}
+          >
+            {t('annotations.add-note')}
+          </button>
+          <span className="mx-0.5 h-4 w-px" style={{ background: tokens.line }} />
+          <button
+            type="button"
+            data-testid="novel-selection-excerpt"
+            onClick={() => {
+              setExcerptDraft(selectionDraft)
+              setSelectionDraft(null)
+            }}
+            className="h-6 rounded-full px-2 text-[11px] font-medium"
+            style={{ background: tokens.control }}
+          >
+            {t('excerpt.action')}
+          </button>
+          <span className="mx-0.5 h-4 w-px" style={{ background: tokens.line }} />
+          <button
+            type="button"
+            data-testid="novel-selection-dictionary"
+            onClick={() => {
+              setDictionaryQuery(selectionDraft.quote)
+              setDictionarySentence(selectionDraft.quote)
+              setSelectionDraft(null)
+            }}
+            className="h-6 rounded-full px-2 text-[11px] font-medium"
+            style={{ background: tokens.control }}
+          >
+            {t('dictionary.title')}
+          </button>
+          {aiEnabled ? (
+            <>
+              <button
+                type="button"
+                data-testid="novel-selection-translate"
+                onClick={() => {
+                  setAiRequest({
+                    mode: 'translate',
+                    quote: selectionDraft.quote,
+                    chapterTitle: selectionDraft.chapterTitle
+                  })
+                  setSelectionDraft(null)
+                }}
+                className="h-6 rounded-full px-2 text-[11px] font-medium"
+                style={{ background: tokens.control }}
+              >
+                {t('ai.mode.translate')}
+              </button>
+              <button
+                type="button"
+                data-testid="novel-selection-summarize"
+                onClick={() => {
+                  setAiRequest({
+                    mode: 'summarize',
+                    quote: selectionDraft.quote,
+                    chapterTitle: selectionDraft.chapterTitle
+                  })
+                  setSelectionDraft(null)
+                }}
+                className="h-6 rounded-full px-2 text-[11px] font-medium"
+                style={{ background: tokens.control }}
+              >
+                {t('ai.mode.summarize')}
+              </button>
+            </>
+          ) : null}
+        </div>
+      ) : null}
+
+      {noteComposer !== null ? (
+        <div
+          data-testid="novel-note-composer"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/25 p-6"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setNoteComposer(null)
+          }}
+        >
+          <div
+            className="w-[430px] max-w-full rounded-xl border p-4 shadow-2xl"
+            style={{ background: tokens.panel, borderColor: tokens.line, color: tokens.text }}
+          >
+            <p className="mb-1 text-[12px] font-medium">{t('annotations.add-note')}</p>
+            <p className="mb-2 line-clamp-2 text-[11px]" style={{ color: tokens.sub }}>
+              {noteComposer.draft.quote}
+            </p>
+            <textarea
+              autoFocus
+              rows={4}
+              value={noteComposer.note}
+              onChange={(event) =>
+                setNoteComposer((current) =>
+                  current === null ? null : { ...current, note: event.target.value }
+                )
+              }
+              placeholder={t('annotations.note-placeholder')}
+              className="w-full resize-none rounded-lg border p-2.5 text-[12px] outline-none"
+              style={{ background: tokens.bg, borderColor: tokens.line, color: tokens.text }}
+            />
+            <div className="mt-3 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setNoteComposer(null)}
+                className="rounded-full px-3 py-1.5 text-[11.5px]"
+                style={{ background: tokens.control, color: tokens.sub }}
+              >
+                {t('common.cancel')}
+              </button>
+              <button
+                type="button"
+                disabled={annotationBusy}
+                onClick={() => void saveAnnotation('note', 'yellow', noteComposer.note)}
+                className="rounded-full px-3 py-1.5 text-[11.5px] font-medium disabled:opacity-45"
+                style={{ background: tokens.text, color: tokens.bg }}
+              >
+                {annotationBusy ? t('common.saving') : t('common.save')}
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {aiRequest !== null ? (
+        <AiPanel
+          bookTitle={book.title}
+          bookId={book.id}
+          initial={aiRequest}
+          chapters={meta?.chapters.map((chapter) => ({
+            index: chapter.index,
+            title: chapter.title
+          }))}
+          initialChapterIndex={currentIndex}
+          loadChapterText={async (index) => {
+            const chapter = await window.reader.novel.chapter(book.id, index)
+            return chapter.blocks
+              .map((block) => block.text.trim())
+              .filter((text) => text.length > 0)
+              .join('\n\n')
+          }}
+          loadBookText={async () => {
+            const text = await window.reader.novel.bookText(book.id)
+            return {
+              text: text.text,
+              label: text.truncated
+                ? t('ai.scope.book-truncated', { chapters: text.chapters, total: text.totalChapters })
+                : t('ai.scope.book', { chapters: text.chapters, total: text.totalChapters })
+            }
+          }}
+          chapterText={activeChapterBlocks
+            ?.map((block) => block.text.trim())
+            .filter((text) => text.length > 0)
+            .join('\n\n')}
+          onClose={() => setAiRequest(null)}
+        />
+      ) : null}
+
+      {excerptDraft !== null ? (
+        <ExcerptCardDialog
+          bookTitle={book.title}
+          chapterTitle={excerptDraft.chapterTitle}
+          quote={excerptDraft.quote}
+          onClose={() => setExcerptDraft(null)}
+        />
+      ) : null}
+
+      {dictionaryQuery !== null ? (
+        <DictionaryPanel
+          initialQuery={dictionaryQuery}
+          sentence={dictionarySentence}
+          bookTitle={book.title}
+          chapterTitle={meta?.title}
+          onClose={() => setDictionaryQuery(null)}
+        />
+      ) : null}
 
       {/* 跨书连续的边界提示（REQ-05.5 / 05.8） */}
       <EdgeHintBar

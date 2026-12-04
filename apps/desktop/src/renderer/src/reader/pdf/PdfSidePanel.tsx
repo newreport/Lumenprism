@@ -4,7 +4,7 @@
  * 对标 HomuraReader 的 PDF 导航：目录按层级缩进、缩略图按需渲染、书签按书持久化。
  * 面板浮在正文左侧，不参与正文的滚动与测量，开合不会让页面重新排版。
  */
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
@@ -14,20 +14,23 @@ import {
   flattenOutline,
   pageLabelOf,
   type OutlineNode,
-  type PageBookmark
+  type PageBookmark,
+  type Annotation
 } from '@reader/core'
 import { cn } from '@/lib/cn'
-import { BookmarkIcon, XIcon } from '@/components/icons'
+import { BookmarkIcon, SearchIcon, XIcon } from '@/components/icons'
 import { useElementWidth } from '../shared/hooks'
 import { PdfThumbnail } from './PdfThumbnail'
 import { t } from '@/lib/i18n'
 
-export type PdfPanelTab = 'outline' | 'grid' | 'bookmarks'
+export type PdfPanelTab = 'outline' | 'grid' | 'bookmarks' | 'notes' | 'search'
 
 export const PDF_PANEL_TABS: ReadonlyArray<{ key: PdfPanelTab; label: string; testId: string }> = [
   { key: 'outline', get label() { return t('reader.panel.toc') }, testId: 'pdf-panel-tab-outline' },
   { key: 'grid', get label() { return t('reader.panel.thumbnails') }, testId: 'pdf-panel-tab-grid' },
-  { key: 'bookmarks', get label() { return t('reader.panel.bookmarks') }, testId: 'pdf-panel-tab-bookmarks' }
+  { key: 'bookmarks', get label() { return t('reader.panel.bookmarks') }, testId: 'pdf-panel-tab-bookmarks' },
+  { key: 'notes', get label() { return t('pdf.notes.tab') }, testId: 'pdf-panel-tab-notes' },
+  { key: 'search', get label() { return t('pdf.search.tab') }, testId: 'pdf-panel-tab-search' }
 ]
 
 /* ───────────────────────── 缩略图网格 ───────────────────────── */
@@ -122,6 +125,254 @@ function PdfThumbnailGrid({
   )
 }
 
+/* ───────────────────────── 页批注 ───────────────────────── */
+
+function PdfNotesPanel({
+  annotations,
+  current,
+  labels,
+  goTo,
+  onCreate,
+  onDelete
+}: {
+  annotations: Annotation[]
+  current: number
+  labels: string[] | null
+  goTo(index: number): void
+  onCreate(note: string): Promise<void> | void
+  onDelete(id: string): void
+}): JSX.Element {
+  const [draft, setDraft] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const currentNotes = annotations.filter((item) => item.pageIndex === current)
+
+  const save = async (): Promise<void> => {
+    const note = draft.trim()
+    if (note.length === 0 || busy) return
+    setBusy(true)
+    setError(null)
+    try {
+      await onCreate(note)
+      setDraft('')
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : String(cause))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col" data-testid="pdf-notes-panel">
+      <div className="shrink-0 border-b border-white/10 p-3">
+        <p className="text-[10.5px] text-white/40">
+          {t('pdf.notes.current', { page: pageLabelOf(labels, current) })}
+        </p>
+        <textarea
+          value={draft}
+          onChange={(event) => setDraft(event.target.value)}
+          rows={3}
+          data-testid="pdf-note-input"
+          placeholder={t('pdf.notes.placeholder')}
+          className="mt-2 w-full resize-none rounded-lg border border-white/10 bg-white/[0.06] p-2 text-[11.5px] leading-5 text-white outline-none placeholder:text-white/30"
+        />
+        <div className="mt-1.5 flex items-center justify-between">
+          <span className="text-[9.5px] text-white/30">{t('pdf.notes.hint')}</span>
+          <button
+            type="button"
+            disabled={busy || draft.trim().length === 0}
+            onClick={() => void save()}
+            data-testid="pdf-note-save"
+            className="rounded-full bg-white/85 px-2.5 py-1 text-[10.5px] font-medium text-ink-900 disabled:opacity-40"
+          >
+            {busy ? t('common.saving') : t('common.save')}
+          </button>
+        </div>
+        {error !== null ? <p className="mt-1.5 text-[10.5px] text-red-300">{error}</p> : null}
+      </div>
+      <div className="lp-hide-scrollbar min-h-0 flex-1 overflow-y-auto py-1">
+        {currentNotes.length === 0 ? (
+          <p className="px-4 py-5 text-[11.5px] leading-5 text-white/35">{t('pdf.notes.empty-page')}</p>
+        ) : null}
+        {annotations.map((item) => (
+          <article
+            key={item.id}
+            data-testid="pdf-note-item"
+            data-annotation-id={item.id}
+            className={cn(
+              'group border-b border-white/[0.06] px-3 py-2',
+              item.pageIndex === current && 'bg-white/[0.06]'
+            )}
+          >
+            <button
+              type="button"
+              onClick={() => {
+                if (item.pageIndex !== null) goTo(item.pageIndex)
+              }}
+              className="flex w-full items-baseline gap-2 text-left"
+            >
+              <span className="shrink-0 text-[10px] tabular-nums text-white/40">
+                {item.pageIndex === null
+                  ? ''
+                  : t('pdf.bookmark.page', { pageIndex: pageLabelOf(labels, item.pageIndex) })}
+              </span>
+              <span className="line-clamp-3 text-[11.5px] leading-5 text-white/75">{item.note}</span>
+            </button>
+            <button
+              type="button"
+              aria-label={t('annotations.delete')}
+              data-testid="pdf-note-delete"
+              onClick={() => onDelete(item.id)}
+              className="mt-1 rounded-full px-2 py-0.5 text-[9.5px] text-red-300/70 opacity-0 transition-opacity hover:bg-red-500/15 hover:text-red-200 group-hover:opacity-100 focus-visible:opacity-100"
+            >
+              {t('common.delete')}
+            </button>
+          </article>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+/* ───────────────────────── 全文搜索 ───────────────────────── */
+
+interface PdfSearchHit {
+  pageIndex: number
+  offset: number
+  snippet: string
+}
+
+const PDF_SEARCH_MAX_HITS = 300
+const PDF_SEARCH_SNIPPET_RADIUS = 42
+
+function PdfSearchPanel({
+  doc,
+  labels,
+  goTo
+}: {
+  doc: PDFDocumentProxy
+  labels: string[] | null
+  goTo(index: number): void
+}): JSX.Element {
+  const [query, setQuery] = useState('')
+  const [hits, setHits] = useState<PdfSearchHit[] | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [scanned, setScanned] = useState(0)
+  const [error, setError] = useState<string | null>(null)
+  const runRef = useRef(0)
+
+  const run = async (): Promise<void> => {
+    const needle = query.trim()
+    if (needle.length === 0 || busy) return
+    const runId = ++runRef.current
+    setBusy(true)
+    setError(null)
+    setHits([])
+    setScanned(0)
+    const found: PdfSearchHit[] = []
+    const lowered = needle.toLowerCase()
+    try {
+      for (let pageIndex = 0; pageIndex < doc.numPages; pageIndex += 1) {
+        if (runRef.current !== runId) return
+        const page = await doc.getPage(pageIndex + 1)
+        const content = await page.getTextContent()
+        const text = content.items
+          .map((item) => ('str' in item ? item.str : ''))
+          .join(' ')
+          .replace(/\s+/g, ' ')
+        const haystack = text.toLowerCase()
+        let from = 0
+        while (found.length < PDF_SEARCH_MAX_HITS) {
+          const index = haystack.indexOf(lowered, from)
+          if (index < 0) break
+          const start = Math.max(0, index - PDF_SEARCH_SNIPPET_RADIUS)
+          const end = Math.min(text.length, index + needle.length + PDF_SEARCH_SNIPPET_RADIUS)
+          found.push({
+            pageIndex,
+            offset: index,
+            snippet: `${start > 0 ? '…' : ''}${text.slice(start, end)}${end < text.length ? '…' : ''}`
+          })
+          from = index + Math.max(1, needle.length)
+        }
+        setScanned(pageIndex + 1)
+        if (found.length >= PDF_SEARCH_MAX_HITS) break
+        // 每 4 页让出一次主线程，扫描 1000 页时窗口不会假死。
+        if (pageIndex % 4 === 3) await new Promise((resolve) => setTimeout(resolve, 0))
+      }
+      if (runRef.current === runId) setHits(found)
+    } catch (cause) {
+      if (runRef.current === runId) {
+        setError(cause instanceof Error ? cause.message : String(cause))
+      }
+    } finally {
+      if (runRef.current === runId) setBusy(false)
+    }
+  }
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col" data-testid="pdf-search-panel">
+      <div className="shrink-0 border-b border-white/10 p-3">
+        <div className="flex h-9 items-center gap-2 rounded-full bg-white/10 px-3">
+          <SearchIcon size={13} />
+          <input
+            autoFocus
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') void run()
+            }}
+            data-testid="pdf-search-input"
+            placeholder={t('pdf.search-placeholder')}
+            className="min-w-0 flex-1 bg-transparent text-[12px] text-white outline-none placeholder:text-white/35"
+          />
+          <button
+            type="button"
+            disabled={busy || query.trim().length === 0}
+            onClick={() => void run()}
+            data-testid="pdf-search-run"
+            className="rounded-full bg-white/85 px-2 py-1 text-[10.5px] font-medium text-ink-900 disabled:opacity-40"
+          >
+            {busy ? t('pdf.searching') : t('pdf.search.action')}
+          </button>
+        </div>
+        {busy ? (
+          <p className="mt-2 text-[10px] tabular-nums text-white/40">
+            {t('pdf.search-progress', { scanned, total: doc.numPages })}
+          </p>
+        ) : hits !== null ? (
+          <p className="mt-2 text-[10px] tabular-nums text-white/40">
+            {t('pdf.search-summary', { count: hits.length })}
+            {hits.length >= PDF_SEARCH_MAX_HITS ? ` · ${t('pdf.search-truncated')}` : ''}
+          </p>
+        ) : null}
+        {error !== null ? <p className="mt-2 text-[10.5px] text-red-300">{error}</p> : null}
+      </div>
+      <div className="lp-hide-scrollbar min-h-0 flex-1 overflow-y-auto py-1">
+        {hits !== null && hits.length === 0 && !busy ? (
+          <p className="px-4 py-6 text-[12px] text-white/45">{t('pdf.search-empty')}</p>
+        ) : null}
+        {(hits ?? []).map((hit, index) => (
+          <button
+            key={`${hit.pageIndex}:${hit.offset}:${index}`}
+            type="button"
+            data-testid="pdf-search-hit"
+            data-page-index={hit.pageIndex}
+            onClick={() => goTo(hit.pageIndex)}
+            className="block w-full px-3 py-2 text-left transition-colors hover:bg-white/10"
+          >
+            <span className="text-[10px] tabular-nums text-white/40">
+              {t('pdf.bookmark.page', { pageIndex: pageLabelOf(labels, hit.pageIndex) })}
+            </span>
+            <span className="mt-0.5 line-clamp-2 block text-[11.5px] leading-5 text-white/75">
+              {hit.snippet}
+            </span>
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}
+
 /* ───────────────────────── 面板本体 ───────────────────────── */
 
 export function PdfSidePanel({
@@ -136,7 +387,10 @@ export function PdfSidePanel({
   goTo,
   bookmarks,
   bookmarksLoaded,
-  onToggleBookmark
+  onToggleBookmark,
+  annotations,
+  onCreatePageNote,
+  onDeleteAnnotation
 }: {
   tab: PdfPanelTab
   onTabChange(tab: PdfPanelTab): void
@@ -150,6 +404,9 @@ export function PdfSidePanel({
   bookmarks: PageBookmark[]
   bookmarksLoaded: boolean
   onToggleBookmark(pageIndex: number): void
+  annotations: Annotation[]
+  onCreatePageNote(note: string): Promise<void>
+  onDeleteAnnotation(id: string): void
 }): JSX.Element {
   const rows = flattenOutline(outline)
   const activeRow = activeOutlineRow(rows, current)
@@ -165,7 +422,7 @@ export function PdfSidePanel({
       data-testid="pdf-panel"
       data-tab={tab}
       data-pdf-overlay="true"
-      className="absolute bottom-0 left-0 top-0 z-20 flex w-[300px] flex-col border-r border-white/10 bg-[#141419]/95 backdrop-blur-xl"
+      className="absolute bottom-0 left-0 top-[104px] z-20 flex w-[300px] flex-col border-r border-white/10 bg-[#141419]/95 backdrop-blur-xl"
     >
       <div
         role="tablist"
@@ -265,6 +522,19 @@ export function PdfSidePanel({
       ) : null}
 
       {tab === 'grid' ? <PdfThumbnailGrid doc={doc} labels={labels} current={current} goTo={goTo} /> : null}
+
+      {tab === 'notes' ? (
+        <PdfNotesPanel
+          annotations={annotations}
+          current={current}
+          labels={labels}
+          goTo={goTo}
+          onCreate={onCreatePageNote}
+          onDelete={onDeleteAnnotation}
+        />
+      ) : null}
+
+      {tab === 'search' ? <PdfSearchPanel doc={doc} labels={labels} goTo={goTo} /> : null}
 
       {tab === 'bookmarks' ? (
         <div className="flex min-h-0 flex-1 flex-col" data-testid="pdf-bookmark-panel">

@@ -25,7 +25,7 @@ const SOURCE_LABEL: Record<CacheInfo['source'], string> = {
  * 换位置的流程是「复制 → 统计 → 切设置」而不是「移动」：
  * 移动中途失败会丢缓存，复制失败最多是下次重新生成。
  */
-export function CacheSection(): JSX.Element {
+export function CacheSection({ embedded = false }: { embedded?: boolean }): JSX.Element {
   const pushToast = useAppStore((state) => state.pushToast)
 
   const [info, setInfo] = useState<CacheInfo | null>(null)
@@ -94,20 +94,23 @@ export function CacheSection(): JSX.Element {
 
   if (loading) {
     return (
-      <section className="mt-8">
+      <div data-testid="cache-section" className={embedded ? 'mt-4 border-t border-ink-100/70 pt-4' : 'mt-8'}>
         <h2 className="px-1 text-[11px] font-semibold uppercase tracking-[0.12em] text-ink-300">
           {t('cache.title')}</h2>
-        <div className="mt-2 animate-pulse rounded-xl2 border border-surface/70 bg-surface/70 p-5 shadow-card">
+        <div className={embedded ? 'mt-2 animate-pulse' : 'mt-2 animate-pulse rounded-xl2 border border-surface/70 bg-surface/70 p-5 shadow-card'}>
           <div className="h-3 w-20 rounded-full bg-paper-200" />
           <div className="mt-3 h-6 w-full rounded-lg bg-paper-100" />
           <div className="mt-2 h-3 w-2/5 rounded-full bg-paper-100" />
         </div>
-      </section>
+      </div>
     )
   }
 
   return (
-    <section className="mt-8">
+    <div
+      data-testid="cache-section"
+      className={embedded ? 'mt-4 border-t border-ink-100/70 pt-4' : 'mt-8'}
+    >
       <div className="flex items-baseline justify-between px-1">
         <h2 className="text-[11px] font-semibold uppercase tracking-[0.12em] text-ink-300">{t('cache.title')}</h2>
         <span className="text-[11px] text-ink-300">
@@ -115,7 +118,7 @@ export function CacheSection(): JSX.Element {
         </span>
       </div>
 
-      <div className="mt-2 rounded-xl2 border border-surface/70 bg-surface/70 p-5 shadow-card backdrop-blur-sm">
+      <div className={embedded ? '' : 'mt-2 rounded-xl2 border border-surface/70 bg-surface/70 p-5 shadow-card backdrop-blur-sm'}>
         {info === null ? (
           <p className="text-[12.5px] text-ink-400">{t('cache.read-failed')}</p>
         ) : (
@@ -277,6 +280,6 @@ export function CacheSection(): JSX.Element {
           </motion.div>
         ) : null}
       </AnimatePresence>
-    </section>
+    </div>
   )
 }

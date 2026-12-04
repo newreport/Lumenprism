@@ -1,4 +1,4 @@
-import { useCallback, useDeferredValue, useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useCallback, useDeferredValue, useEffect, useMemo, useState } from 'react'
 import { compareNames, natCompare, sortBooks } from '@reader/core'
 import type {
   BookFormat,
@@ -8,6 +8,7 @@ import type {
   ShelfViewMode,
   SortDirection
 } from '@reader/core'
+import type { AppLockStatus } from '../../shared/ipc'
 import { buildDescendants, buildRootAncestors, buildTagPaths } from '@/lib/tagTree'
 import {
   buildDirectoryStats,
@@ -43,8 +44,23 @@ import { ToastHost } from '@/components/ToastHost'
 import { DropImportZone } from '@/components/DropImportZone'
 import { TagPanel } from '@/components/TagPanel'
 import { CollectionPanel } from '@/components/CollectionPanel'
-import { SettingsView } from '@/SettingsView'
-import { ReaderView } from '@/reader/ReaderView'
+import { ReadingStatsDialog } from '@/components/ReadingStatsDialog'
+import { LibraryHealthDialog } from '@/components/LibraryHealthDialog'
+import { AnnotationsDialog } from '@/components/AnnotationsDialog'
+import { GlobalSearchDialog } from '@/components/GlobalSearchDialog'
+import { BulkTagDialog } from '@/components/BulkTagDialog'
+import { LockScreen } from '@/components/LockScreen'
+
+/*
+ * 首帧只解析书架。设置页与阅读器各自 50~75KB（还带 framer-motion / PDF / 小说排版），
+ * 改为按需加载后，启动时少解析一大块代码；真正打开时浏览器已缓存 chunk，切换不闪。
+ */
+const SettingsView = lazy(() =>
+  import('@/SettingsView').then((module) => ({ default: module.SettingsView }))
+)
+const ReaderView = lazy(() =>
+  import('@/reader/ReaderView').then((module) => ({ default: module.ReaderView }))
+)
 
 interface MenuState {
   book: BookItem
@@ -115,6 +131,7 @@ function ShelfScreen(): JSX.Element {
   const booted = useAppStore((state) => state.booted)
   const loading = useAppStore((state) => state.loading)
   const scanning = useAppStore((state) => state.scanning)
+  const setView = useAppStore((state) => state.setView)
   const mountLocal = useAppStore((state) => state.mountLocal)
   const scanSource = useAppStore((state) => state.scanSource)
   const openBook = useAppStore((state) => state.openBook)
@@ -167,10 +184,14 @@ function ShelfScreen(): JSX.Element {
 
   /** 收藏 / 格式筛选：同样放全局 store（理由同 activeTag —— 只留一个状态源） */
   const onlyFavorites = useAppStore((state) => state.onlyFavorites)
+  const showArchived = useAppStore((state) => state.showArchived)
+  const setShowArchived = useAppStore((state) => state.setShowArchived)
   const setOnlyFavorites = useAppStore((state) => state.setOnlyFavorites)
   const formatFilter = useAppStore((state) => state.formatFilter)
   const setFormatFilter = useAppStore((state) => state.setFormatFilter)
   const setFavorites = useAppStore((state) => state.setFavorites)
+  const setArchivedMany = useAppStore((state) => state.setArchivedMany)
+  const reorderBooks = useAppStore((state) => state.reorderBooks)
 
   const [query, setQuery] = useState('')
   const [kind, setKind] = useState<KindFilter>('all')
@@ -178,6 +199,10 @@ function ShelfScreen(): JSX.Element {
   const [infoBook, setInfoBook] = useState<BookItem | null>(null)
   const [mounting, setMounting] = useState(false)
   const [fileOps, setFileOps] = useState<{ book: BookItem; mode: FileOpsMode } | null>(null)
+  /** 全库标注页（T13） */
+  const [annotationsOpen, setAnnotationsOpen] = useState(false)
+  /** B9：全库全文检索弹窗 */
+  const [globalSearchOpen, setGlobalSearchOpen] = useState(false)
   /**
    * 当前浏览的目录（相对挂载根，`/` 分隔）。
    *
@@ -198,6 +223,8 @@ function ShelfScreen(): JSX.Element {
    * 进入选择模式后，点卡片不再打开书，只切换选中。
    */
   const [selectMode, setSelectMode] = useState(false)
+  /** B9：批量打标签弹窗 */
+  const [bulkTagOpen, setBulkTagOpen] = useState(false)
   const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(() => new Set<string>())
   /** 批量文件操作弹窗：删除 / 移动。null = 关闭。 */
   const [batchOps, setBatchOps] = useState<BatchFileOpsMode | null>(null)
@@ -221,6 +248,24 @@ function ShelfScreen(): JSX.Element {
   const deferredQuery = useDeferredValue(query)
   const sourceLabel = sources.find((source) => source.id === currentSourceId)?.label ?? null
 
+  /*
+   * 设置页是独立 chunk（~270KB）。以前第一次点设置要现场下载/解析，
+   * 大书库上就会看到「点一下先卡半拍」。首屏画完后尽早预热 chunk：
+   * 用 requestIdleCallback 但不给它 5 秒的宽限 —— 用户通常启动后一两秒内
+   * 就会点设置，那时再加载已经来不及了。
+   */
+  useEffect(() => {
+    const warm = (): void => {
+      void import('@/SettingsView').catch(() => undefined)
+    }
+    if (typeof window.requestIdleCallback === 'function') {
+      const handle = window.requestIdleCallback(warm, { timeout: 1200 })
+      return () => window.cancelIdleCallback(handle)
+    }
+    const timer = window.setTimeout(warm, 1500)
+    return () => window.clearTimeout(timer)
+  }, [])
+
   // 换源 / 换目录 / 换视图就退出选择模式：跨上下文保留选中会误改到别的书
   useEffect(() => {
     setSelectMode(false)
@@ -234,6 +279,20 @@ function ShelfScreen(): JSX.Element {
   )
 
   /**
+   * B9：当前书架范围内的书。归档是「收起来」不是「删掉」：
+   * 主书架不显示，切到归档视图时只显示归档的那批。
+   */
+  const libraryBooks = useMemo(
+    () => sourceBooks.filter((book) => (showArchived ? book.archived === true : book.archived !== true)),
+    [showArchived, sourceBooks]
+  )
+
+  const archivedCount = useMemo(
+    () => sourceBooks.filter((book) => book.archived === true).length,
+    [sourceBooks]
+  )
+
+  /**
    * 目录统计：按目录聚合书的数量与总字节。
    *
    * 🔴 **依赖数组只能是 `[sourceBooks]`。**
@@ -243,10 +302,10 @@ function ShelfScreen(): JSX.Element {
    *
    * 键是完整相对路径，值是**含整棵子树**的统计（详见 lib/directoryStats.ts 的说明）。
    */
-  const directoryStats = useMemo(() => buildDirectoryStats(sourceBooks), [sourceBooks])
+  const directoryStats = useMemo(() => buildDirectoryStats(libraryBooks), [libraryBooks])
 
   /** 根目录直接放着的书（单独一张卡，不能因为「只看目录」就丢掉它们） */
-  const rootBucketStat = useMemo(() => buildRootBucketStat(sourceBooks), [sourceBooks])
+  const rootBucketStat = useMemo(() => buildRootBucketStat(libraryBooks), [libraryBooks])
 
   /**
    * 目录卡排序：与书架「标题」排序**同一条规则**（`packages/core/src/util/shelfSort.ts`）
@@ -275,14 +334,14 @@ function ShelfScreen(): JSX.Element {
    */
   const folderCoverBooks = useMemo(() => {
     const map = new Map<string, BookItem[]>()
-    for (const book of sourceBooks) {
+    for (const book of libraryBooks) {
       const key = topLevelDirOf(book.groupPath)
       const list = map.get(key)
       if (list === undefined) map.set(key, [book])
       else list.push(book)
     }
     return map
-  }, [sourceBooks])
+  }, [libraryBooks])
 
   /** 取某个目录下的书（给目录卡挑随机封面用） */
   const coverCandidatesOf = useCallback(
@@ -295,9 +354,9 @@ function ShelfScreen(): JSX.Element {
    * 第一层不按目录收窄（此时渲染的是目录卡，不走书卡）；第二层取该目录子树。
    */
   const browsedBooks = useMemo(() => {
-    if (browsingDir === null) return sourceBooks
-    return sourceBooks.filter((book) => isInBrowsingDir(book.groupPath, browsingDir))
-  }, [browsingDir, sourceBooks])
+    if (browsingDir === null) return libraryBooks
+    return libraryBooks.filter((book) => isInBrowsingDir(book.groupPath, browsingDir))
+  }, [browsingDir, libraryBooks])
 
   /**
    * 目录视图第二层的组标题统计。
@@ -430,18 +489,18 @@ function ShelfScreen(): JSX.Element {
 
   const kindCounts = useMemo(() => {
     const counts: Record<KindFilter, number> = {
-      all: sourceBooks.length,
+      all: libraryBooks.length,
       comic: 0,
       novel: 0,
       unsupported: 0
     }
-    for (const book of sourceBooks) {
+    for (const book of libraryBooks) {
       if (book.kind === 'comic') counts.comic += 1
       else if (book.kind === 'novel') counts.novel += 1
       else counts.unsupported += 1
     }
     return counts
-  }, [sourceBooks])
+  }, [libraryBooks])
 
   /** 标签 id → 完整路径（`父 / 子`），分组标题与筛选都用它 */
   const tagPaths = useMemo(() => buildTagPaths(tags), [tags])
@@ -462,7 +521,7 @@ function ShelfScreen(): JSX.Element {
   const tagChips = useMemo(() => {
     const counts = new Map<string, number>()
     const display = new Map<string, string>()
-    for (const book of sourceBooks) {
+    for (const book of libraryBooks) {
       if (book.kind === 'unsupported') continue
       for (const id of book.tagIds) {
         const key = `tag:${id}`
@@ -480,7 +539,7 @@ function ShelfScreen(): JSX.Element {
       .sort(
         (a, b) => b.count - a.count || compareNames(a.name, b.name)
       )
-  }, [sourceBooks, tagPaths])
+  }, [libraryBooks, tagPaths])
 
   /**
    * 标签筛选：选中多级标签时连带命中它的所有后代标签。
@@ -601,22 +660,43 @@ function ShelfScreen(): JSX.Element {
   ])
 
   /**
+   * B9：拖拽排序。只在「手动排序」下出现拖拽手柄。
+   *
+   * 先把**全库**按当前 manualOrder 排成一条基准序列（不能只拿 visibleBooks：
+   * 筛选/归档隐藏掉的书不在里面，只给子集写 0..n-1 会和它们撞号），
+   * 再把拖动项摘出来插到目标项前面，整串 id 交给主进程重写序号。
+   */
+  const handleShelfReorder = useCallback(
+    (draggedId: string, targetId: string): void => {
+      const ids = sortBooks(books, 'manual', 'asc', () => '').map((book) => book.id)
+      const from = ids.indexOf(draggedId)
+      const to = ids.indexOf(targetId)
+      if (from < 0 || to < 0 || from === to) return
+      const next = [...ids]
+      next.splice(from, 1)
+      next.splice(to, 0, draggedId)
+      void reorderBooks(next)
+    },
+    [books, reorderBooks]
+  )
+
+  /**
    * 胶囊计数（收藏数、各格式数）：口径是「当前源的全部书」，
    * **不受其它筛选影响** —— 胶囊回答的是「库里有多少」，不是「筛完剩多少」。
    */
   const favoriteCount = useMemo(
-    () => sourceBooks.filter((book) => book.favorite === true).length,
-    [sourceBooks]
+    () => libraryBooks.filter((book) => book.favorite === true).length,
+    [libraryBooks]
   )
 
   const formatCounts = useMemo(() => {
     const counts: Partial<Record<BookFormat, number>> = {}
-    for (const book of sourceBooks) {
+    for (const book of libraryBooks) {
       const key = book.format === 'azw3' ? 'mobi' : book.format
       counts[key] = (counts[key] ?? 0) + 1
     }
     return counts
-  }, [sourceBooks])
+  }, [libraryBooks])
 
   /**
    * 首页「继续阅读」条：只取读过、且不在搜索/筛选中的书。
@@ -707,7 +787,7 @@ function ShelfScreen(): JSX.Element {
   const scopeCount =
     kind === 'all' ? browsedBooks.length : activeTag === null ? browsedKindCount : visibleBooks.length
 
-  const pendingCount = sourceBooks.filter(
+  const pendingCount = libraryBooks.filter(
     (book) => book.needsConfirm && book.kind !== 'unsupported'
   ).length
 
@@ -735,8 +815,46 @@ function ShelfScreen(): JSX.Element {
     [markKind, openBook, pushToast]
   )
 
-  const handleRescan = useCallback(() => {
-    if (currentSourceId) void scanSource(currentSourceId)
+  /** 体检弹窗里点书名：按 id 取回完整书目再走正常打开流程，避免把精简的健康数据塞给阅读器 */
+  const openBookFromHealth = useCallback(
+    (bookId: string) => {
+      void window.reader.library
+        .get(bookId)
+        .then((book) => {
+          if (book === null) {
+            pushToast(t('health.book-missing'), 'error')
+            return
+          }
+          void openBook(book)
+        })
+        .catch((reason: unknown) => {
+          pushToast(reason instanceof Error ? reason.message : String(reason), 'error')
+        })
+    },
+    [openBook, pushToast],
+  )
+
+  /** 标注页里点「打开书」：与体检弹窗同一套按 id 取书再打开的流程 */
+  const openBookFromAnnotations = useCallback(
+    (bookId: string) => {
+      void window.reader.library
+        .get(bookId)
+        .then((book) => {
+          if (book === null) {
+            pushToast(t('annotations.book-missing'), 'error')
+            return
+          }
+          setAnnotationsOpen(false)
+          void openBook(book)
+        })
+        .catch((reason: unknown) => {
+          pushToast(reason instanceof Error ? reason.message : String(reason), 'error')
+        })
+    },
+    [openBook, pushToast]
+  )
+
+  const handleRescan = useCallback(() => {    if (currentSourceId) void scanSource(currentSourceId)
   }, [currentSourceId, scanSource])
 
   /** 选择模式下点卡片只切换选中，不打开阅读器 */
@@ -813,11 +931,23 @@ function ShelfScreen(): JSX.Element {
    * 用户会以为筛选没生效。
    */
   const hasSubdirectories = folderCards.some((entry) => entry.path !== '')
+  /**
+   * 目录卡只在「真的在看目录」时出现。
+   *
+   * 搜索 / 标签筛选是**跨目录**的：命中结果可能就在某个子目录里，
+   * 如果还盖着一层目录卡，用户只会看到一排文件夹、看不到任何一本书，
+   * 明明标题写着「1 / 10 本」却像搜索失灵。筛选一开就让位给书卡。
+   *
+   * 类型（漫画 / 小说）筛选不隐藏目录卡：它只是缩小每层目录里的书，
+   * 目录结构和统计仍然有效，用户还要靠目录卡继续往下钻。
+   */
   const showFolderLayer =
     shelfView === 'directory' &&
     browsingDir === null &&
     hasSubdirectories &&
     !loading &&
+    deferredQuery.trim() === '' &&
+    activeTag === null &&
     !onlyFavorites &&
     formatFilter === null
 
@@ -921,6 +1051,24 @@ function ShelfScreen(): JSX.Element {
                     {t('book.unfavorite')}</button>
                   <button
                     type="button"
+                    data-testid="bulk-archive"
+                    onClick={() => {
+                      void setArchivedMany([...selectedIds], !showArchived)
+                      setSelectMode(false)
+                      setSelectedIds(new Set<string>())
+                    }}
+                    className="rounded-full bg-surface px-2.5 py-1 text-[11.5px] font-medium text-ink-700 transition-colors hover:bg-paper-100"
+                  >
+                    {showArchived ? t('book.unarchive') : t('book.archive')}</button>
+                  <button
+                    type="button"
+                    data-testid="bulk-tag"
+                    onClick={() => setBulkTagOpen(true)}
+                    className="rounded-full bg-surface px-2.5 py-1 text-[11.5px] font-medium text-ink-700 transition-colors hover:bg-paper-100"
+                  >
+                    {t('shelf.bulk.tag')}</button>
+                  <button
+                    type="button"
                     data-testid="bulk-move"
                     onClick={() => openBatchOps('move')}
                     className="rounded-full bg-surface px-2.5 py-1 text-[11.5px] font-medium text-ink-700 transition-colors hover:bg-paper-100"
@@ -941,6 +1089,13 @@ function ShelfScreen(): JSX.Element {
                     {t('shelf.bulk.clear')}</button>
                   <span className="text-[10.5px] text-ink-300">{t('shelf.bulk.hint')}</span>
                 </div>
+              ) : null}
+
+              {bulkTagOpen ? (
+                <BulkTagDialog
+                  bookIds={[...selectedIds]}
+                  onClose={() => setBulkTagOpen(false)}
+                />
               ) : null}
 
               <div className="mt-3.5">
@@ -975,6 +1130,16 @@ function ShelfScreen(): JSX.Element {
                   showLayoutToggle
                   shelfCardScale={shelfCardScale}
                   onShelfCardScaleChange={setShelfCardScale}
+                  onOpenStats={() => setView('stats')}
+                  onOpenHealth={() => setView('health')}
+                  onOpenAnnotations={() => setAnnotationsOpen(true)}
+                  onOpenGlobalSearch={() => setGlobalSearchOpen(true)}
+                  showArchived={showArchived}
+                  onShowArchivedChange={(enabled) => {
+                    setShowArchived(enabled)
+                    setBrowsingDir(null)
+                  }}
+                  archivedCount={archivedCount}
                 />
               </div>
             </div>
@@ -1026,7 +1191,7 @@ function ShelfScreen(): JSX.Element {
                   loading={loading}
                   totalCount={scopeCount}
                   query={query}
-                  resetKey={`${currentSourceId ?? 'all'}|${deferredQuery.trim().toLowerCase()}|${kind}|${sortKey}|${sortDir}|${shelfView}|${activeTag ?? ''}|${formatFilter ?? ''}|${onlyFavorites ? '★' : ''}|${browsingDir === null ? '∅' : browsingDir}`}
+                  resetKey={`${currentSourceId ?? 'all'}|${deferredQuery.trim().toLowerCase()}|${kind}|${sortKey}|${sortDir}|${shelfView}|${activeTag ?? ''}|${formatFilter ?? ''}|${onlyFavorites ? '★' : ''}|${showArchived ? '▣' : ''}|${browsingDir === null ? '∅' : browsingDir}`}
                   groupKeyOf={groupKeyOf}
                   labelOf={labelOf}
                   showSectionHeaders={shelfView !== 'flat'}
@@ -1042,23 +1207,27 @@ function ShelfScreen(): JSX.Element {
                   onDrill={handleDrill}
                   emptyTitle={
                     // 空态文案按「最可能是原因」的那个筛选取，一句说清为什么空
-                    onlyFavorites && favoriteCount === 0
-                      ? t('shelf.empty.favorites')
-                      : kind !== 'all'
-                        ? t('shelf.empty.kind', { kind: KIND_LABELS[kind] })
-                        : activeTag !== null
-                          ? t('shelf.empty.tag')
-                          : formatFilter !== null
-                            ? t('shelf.empty.format', { find: SHELF_FORMAT_FILTERS.find((item) => item.key === formatFilter)?.label ?? formatFilter })
-                            : onlyFavorites
-                              ? t('shelf.empty.favorites-filtered')
-                              : undefined
+                    showArchived
+                      ? t('shelf.empty.archived')
+                      : onlyFavorites && favoriteCount === 0
+                        ? t('shelf.empty.favorites')
+                        : kind !== 'all'
+                          ? t('shelf.empty.kind', { kind: KIND_LABELS[kind] })
+                          : activeTag !== null
+                            ? t('shelf.empty.tag')
+                            : formatFilter !== null
+                              ? t('shelf.empty.format', { find: SHELF_FORMAT_FILTERS.find((item) => item.key === formatFilter)?.label ?? formatFilter })
+                              : onlyFavorites
+                                ? t('shelf.empty.favorites-filtered')
+                                : undefined
                   }
                   onOpen={handleShelfOpen}
                   onMenu={handleMenu}
                   onClearQuery={() => setQuery('')}
                   selectMode={selectMode}
                   selectedIds={selectedIds}
+                  reorderable={sortKey === 'manual' && !selectMode}
+                  onReorder={handleShelfReorder}
                 />
               )}
             </div>
@@ -1107,6 +1276,23 @@ function ShelfScreen(): JSX.Element {
           }}
         />
       ) : null}
+      {annotationsOpen ? (
+        <AnnotationsDialog
+          onClose={() => setAnnotationsOpen(false)}
+          onOpenBook={openBookFromAnnotations}
+        />
+      ) : null}
+      {globalSearchOpen ? (
+        <GlobalSearchDialog
+          onClose={() => setGlobalSearchOpen(false)}
+          onOpenBook={(bookId) => {
+            const book = books.find((item) => item.id === bookId)
+            if (book === undefined) return
+            setGlobalSearchOpen(false)
+            void openBook(book)
+          }}
+        />
+      ) : null}
     </div>
   )
 }
@@ -1115,8 +1301,14 @@ export default function App(): JSX.Element {
   const view = useAppStore((state) => state.view)
   const session = useAppStore((state) => state.session)
   const load = useAppStore((state) => state.load)
+  const openBook = useAppStore((state) => state.openBook)
+  const pushGlobalToast = useAppStore((state) => state.pushToast)
+  const setView = useAppStore((state) => state.setView)
   const hydrateEnhance = useAppStore((state) => state.hydrateEnhance)
   const locale = useAppStore((state) => state.locale)
+  /** B7：应用锁状态。null = 还在问主进程；查询失败按未锁定降级，不能把人挡在门外。 */
+  const [lockStatus, setLockStatus] = useState<AppLockStatus | null>(null)
+  const [lockChecked, setLockChecked] = useState(false)
   /*
    * 订阅 i18n 运行时本身（而不只是 store 里的 locale）：
    * 组件里的 `t()` 是普通函数、不会自己订阅；根组件挂一个订阅后，任何一次
@@ -1141,6 +1333,29 @@ export default function App(): JSX.Element {
   }, [locale])
 
   /*
+   * 应用锁状态必须在首屏内容之前问一次：
+   * 锁屏只挡住 UI，load() 仍然可以并行跑（数据留在内存里不渲染，不会露出书名）。
+   * IPC 失败时按未锁定处理 —— 凭据/服务异常不能演变成「用户永远进不去」。
+   */
+  useEffect(() => {
+    let alive = true
+    void window.reader.appLock
+      .status()
+      .then((status) => {
+        if (alive) setLockStatus(status)
+      })
+      .catch(() => {
+        if (alive) setLockStatus(null)
+      })
+      .finally(() => {
+        if (alive) setLockChecked(true)
+      })
+    return () => {
+      alive = false
+    }
+  }, [])
+
+  /*
    * 启动时一次拿齐两样东西：
    *  - 书库 / 设置（load）；
    *  - 增强镜像（hydrateEnhance）—— 它不是 settings.json 的字段，而是插件宿主那边
@@ -1154,6 +1369,47 @@ export default function App(): JSX.Element {
     void hydrateEnhance()
   }, [load, hydrateEnhance])
 
+  const openBookFromHealthPage = useCallback(
+    (bookId: string) => {
+      void window.reader.library
+        .get(bookId)
+        .then((book) => {
+          if (book === null) {
+            pushGlobalToast(t('health.book-missing'), 'error')
+            return
+          }
+          void openBook(book)
+        })
+        .catch((reason: unknown) => {
+          pushGlobalToast(reason instanceof Error ? reason.message : String(reason), 'error')
+        })
+    },
+    [openBook, pushGlobalToast]
+  )
+
+  // 锁屏检查完成前不渲染书架内容，避免应用锁开启时首帧闪出书名。
+  if (!lockChecked) {
+    return (
+      <div className="flex h-full flex-col overflow-hidden bg-paper-50 text-ink-900">
+        <TitleBar />
+        <div className="min-h-0 flex-1">
+          <BootSkeleton />
+        </div>
+      </div>
+    )
+  }
+
+  if (lockStatus?.locked === true) {
+    return (
+      <div className="flex h-full flex-col overflow-hidden bg-paper-50 text-ink-900">
+        <TitleBar />
+        <div className="min-h-0 flex-1">
+          <LockScreen initialStatus={lockStatus} onUnlocked={setLockStatus} />
+        </div>
+      </div>
+    )
+  }
+
   return (
     <div className="flex h-full flex-col overflow-hidden bg-paper-50 text-ink-900">
       <TitleBar />
@@ -1165,8 +1421,38 @@ export default function App(): JSX.Element {
         <div className={view === 'shelf' ? 'h-full' : 'hidden'}>
           <ShelfScreen />
         </div>
-        {view === 'settings' ? <SettingsView /> : null}
-        {view === 'reader' && session ? <ReaderView /> : null}
+        <Suspense
+          fallback={
+            <div className="grid h-full place-items-center bg-paper-50 text-sm text-ink-400">
+              {t('common.loading')}
+            </div>
+          }
+        >
+          {view === 'settings' ? (
+            <div className="lp-view-enter h-full">
+              <SettingsView />
+            </div>
+          ) : null}
+          {view === 'stats' ? (
+            <div className="lp-view-enter h-full">
+              <ReadingStatsDialog variant="page" onClose={() => setView('shelf')} />
+            </div>
+          ) : null}
+          {view === 'health' ? (
+            <div className="lp-view-enter h-full">
+              <LibraryHealthDialog
+                variant="page"
+                onClose={() => setView('shelf')}
+                onOpenBook={openBookFromHealthPage}
+              />
+            </div>
+          ) : null}
+          {view === 'reader' && session ? (
+            <div className="lp-view-enter h-full">
+              <ReaderView />
+            </div>
+          ) : null}
+        </Suspense>
       </div>
       <ToastHost />
       {view !== 'reader' ? <ScanToast /> : null}

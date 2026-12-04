@@ -28,6 +28,8 @@ interface ShelfListRowProps {
   /** 批量选择模式：单击只切换选中 */
   selectMode?: boolean
   selected?: boolean
+  /** 与网格共用的卡宽，列表缩略图跟着书库滑块一起缩放 */
+  cardWidthPx?: number
   onOpen(book: BookItem): void
   onMenu(book: BookItem, x: number, y: number): void
 }
@@ -58,6 +60,7 @@ export function ShelfListRow({
   compact,
   selectMode = false,
   selected = false,
+  cardWidthPx,
   onOpen,
   onMenu
 }: ShelfListRowProps): JSX.Element {
@@ -65,6 +68,8 @@ export function ShelfListRow({
   const pages = book.pageCount === null ? EMPTY : t('common.pages', { count: book.pageCount })
   const size = formatBytes(book.sizeBytes)
   const author = book.author ?? EMPTY
+  const thumbWidth = Math.round(Math.max(28, Math.min(92, (cardWidthPx ?? 158) * 0.22)))
+  const thumbHeight = Math.round(thumbWidth * 1.36)
 
   return (
     <div
@@ -132,10 +137,14 @@ export function ShelfListRow({
       {/* 缩略图：固定 28×38，永不参与 flex 收缩（否则长标题会把它压成一条线） */}
       <span
         data-testid="list-cell-thumb"
-        data-w="28"
-        data-h="38"
-        className="relative flex h-[38px] w-[28px] shrink-0 items-center justify-center overflow-hidden rounded-[4px] text-[11px] font-semibold text-white/85"
-        style={{ backgroundImage: `linear-gradient(150deg, ${gradient.from}, ${gradient.to})` }}
+        data-w={String(thumbWidth)}
+        data-h={String(thumbHeight)}
+        className="relative flex shrink-0 items-center justify-center overflow-hidden rounded-[4px] text-[11px] font-semibold text-white/85"
+        style={{
+          width: `${thumbWidth}px`,
+          height: `${thumbHeight}px`,
+          backgroundImage: `linear-gradient(150deg, ${gradient.from}, ${gradient.to})`
+        }}
         aria-hidden="true"
       >
         {coverInitial(book.title)}

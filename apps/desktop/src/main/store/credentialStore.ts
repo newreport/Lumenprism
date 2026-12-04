@@ -21,6 +21,16 @@ import * as path from 'node:path'
 
 const CREDENTIALS_FILE = 'credentials.json'
 const CREDENTIALS_VERSION = 1
+/** AI key 与远程挂载共用同一个 safeStorage 库，用固定 id 隔离。 */
+const AI_CREDENTIAL_ID = 'ai.openai'
+/** B7：应用锁 PIN 哈希。只存哈希，不存 PIN 明文。 */
+const APP_LOCK_CREDENTIAL_ID = 'app.lock'
+/** B12：Edge/OpenAI TTS key */
+const TTS_OPENAI_CREDENTIAL_ID = 'tts.openai'
+/** B12：OPDS Basic 口令 */
+const OPDS_CREDENTIAL_ID = 'opds.auth'
+/** B12：Notion integration token */
+const NOTION_CREDENTIAL_ID = 'notes.notion'
 
 export interface RemoteCredential {
   username?: string
@@ -106,20 +116,128 @@ export class CredentialStore {
     }
   }
 
-  remove(sourceId: string): void {
-    if (!(sourceId in this.entries)) return
+  remove(sourceId: string): boolean {
+    if (!(sourceId in this.entries)) return true
     delete this.entries[sourceId]
-    this.save()
+    return this.save()
   }
 
-  private save(): void {
+  /**
+   * B6：AI API key。
+   *
+   * 只存 password 字段，复用同一条 safeStorage 加密路径；**绝不**把 key 写进
+   * settings、同步载荷、日志或 IPC 返回值。渲染层只能拿到 hasKey。
+   */
+  getAiApiKey(): string | null {
+    return this.get(AI_CREDENTIAL_ID)?.password ?? null
+  }
+
+  setAiApiKey(key: string): boolean {
+    const trimmed = key.trim()
+    if (trimmed.length === 0) {
+      this.clearAiApiKey()
+      return false
+    }
+    this.set(AI_CREDENTIAL_ID, { password: trimmed })
+    return this.getAiApiKey() === trimmed
+  }
+
+  clearAiApiKey(): void {
+    this.remove(AI_CREDENTIAL_ID)
+  }
+
+  hasAiApiKey(): boolean {
+    return this.getAiApiKey() !== null
+  }
+
+  /**
+   * B7：应用锁 PIN 哈希。
+   *
+   * 存进系统安全存储的是 `pinHash.ts` 产出的 `v1$salt$hash`，不是 PIN 本身；
+   * 渲染层永远拿不到它。set 返回 false 表示系统安全存储不可用或写入后读不回，
+   * 调用方必须按失败处理，不能假装已启用。
+   */
+  getAppLockHash(): string | null {
+    return this.get(APP_LOCK_CREDENTIAL_ID)?.password ?? null
+  }
+
+  setAppLockHash(hash: string): boolean {
+    this.set(APP_LOCK_CREDENTIAL_ID, { password: hash })
+    return this.getAppLockHash() === hash
+  }
+
+  clearAppLockHash(): boolean {
+    return this.remove(APP_LOCK_CREDENTIAL_ID)
+  }
+
+  hasAppLockHash(): boolean {
+    return this.getAppLockHash() !== null
+  }
+
+  /** B12：OpenAI 兼容 TTS key；只写不读给渲染层。 */
+  getTtsOpenAiKey(): string | null {
+    return this.get(TTS_OPENAI_CREDENTIAL_ID)?.password ?? null
+  }
+
+  setTtsOpenAiKey(key: string): boolean {
+    const trimmed = key.trim()
+    if (trimmed.length === 0) {
+      this.remove(TTS_OPENAI_CREDENTIAL_ID)
+      return false
+    }
+    this.set(TTS_OPENAI_CREDENTIAL_ID, { password: trimmed })
+    return this.getTtsOpenAiKey() === trimmed
+  }
+
+  clearTtsOpenAiKey(): void {
+    this.remove(TTS_OPENAI_CREDENTIAL_ID)
+  }
+
+  getOpdsPassword(): string | null {
+    return this.get(OPDS_CREDENTIAL_ID)?.password ?? null
+  }
+
+  setOpdsPassword(password: string): boolean {
+    if (password.length === 0) {
+      this.remove(OPDS_CREDENTIAL_ID)
+      return false
+    }
+    this.set(OPDS_CREDENTIAL_ID, { password })
+    return this.getOpdsPassword() === password
+  }
+
+  clearOpdsPassword(): void {
+    this.remove(OPDS_CREDENTIAL_ID)
+  }
+
+  getNotionToken(): string | null {
+    return this.get(NOTION_CREDENTIAL_ID)?.password ?? null
+  }
+
+  setNotionToken(token: string): boolean {
+    const trimmed = token.trim()
+    if (trimmed.length === 0) {
+      this.remove(NOTION_CREDENTIAL_ID)
+      return false
+    }
+    this.set(NOTION_CREDENTIAL_ID, { password: trimmed })
+    return this.getNotionToken() === trimmed
+  }
+
+  clearNotionToken(): void {
+    this.remove(NOTION_CREDENTIAL_ID)
+  }
+
+  private save(): boolean {
     try {
       fs.mkdirSync(path.dirname(this.filePath), { recursive: true })
       const payload: CredentialsFile = { version: CREDENTIALS_VERSION, entries: this.entries }
       fs.writeFileSync(this.tempPath, JSON.stringify(payload), 'utf8')
       fs.renameSync(this.tempPath, this.filePath)
+      return true
     } catch (error) {
       console.warn('[credential] 写入凭据文件失败：', error)
+      return false
     }
   }
 }

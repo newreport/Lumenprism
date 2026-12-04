@@ -3,6 +3,7 @@ import {
   useCallback,
   useEffect,
   useImperativeHandle,
+  useLayoutEffect,
   useRef,
   useState
 } from 'react'
@@ -11,16 +12,21 @@ import {
   AUTO_READ_MIN_INTERVAL_MS,
   autoReadScrollDurationMs,
   autoReadScrollProgress,
+  comicDisplayHeight,
+  comicSplitHalfHeight,
   easedScrollTop,
   edgeAwayCounts,
+  isComicSpread,
   nextAutoPage
 } from '@reader/core'
 import { cn } from '@/lib/cn'
 import { useElementWidth, useZoomAnchor, readableError } from '../shared/hooks'
-import { useComicPageSource, type PageEntry } from './comicPageSource'
+import { useComicPageSizes, useComicPageSource, type PageEntry } from './comicPageSource'
 import { FALLBACK_ASPECT, type ReaderCommonProps, type ReaderHandle } from '../shared/types'
 import { COMIC_WIDTH_MODE_OPTIONS, type ComicWidthMode } from '../shared/preferences'
 import { t } from '@/lib/i18n'
+import { useAppStore } from '@/store/appStore'
+import { ComicOcrDialog } from '../shared/ComicOcrDialog'
 
 const PREFETCH_RADIUS = 3
 /** 上下页间距默认值；设置页 / 顶栏的滑杆会把它变成 -40–40 的任意整数。 */
@@ -58,12 +64,16 @@ function ComicPage({
   load,
   zoom,
   baseWidth,
+  splitSpreads,
+  panorama,
   onAspect
 }: {
   index: number
   load(index: number): Promise<PageEntry>
   zoom: number
   baseWidth: number
+  splitSpreads: boolean
+  panorama: boolean
   /** 上报真实页比例：父层用固定估算高度，不再依赖 DOM 测量（避免页交界重排卡顿） */
   onAspect?(index: number, aspect: number): void
 }): JSX.Element {
@@ -93,7 +103,9 @@ function ComicPage({
 
   const width = Math.max(1, baseWidth || 720)
   const aspect = entry?.aspect ?? FALLBACK_ASPECT
-  const baseHeight = width / aspect
+  const splitActive = splitSpreads && isComicSpread(aspect)
+  const displayHeight = comicDisplayHeight(width, aspect, splitSpreads, zoom)
+  const halfHeight = comicSplitHalfHeight(width, aspect, zoom)
 
   if (failed) {
     return (
@@ -117,19 +129,82 @@ function ComicPage({
     return (
       <div
         className="mx-auto w-full max-w-[900px] animate-pulse rounded-sm bg-white/[0.06]"
-        style={{ height: Math.round(baseHeight * zoom) }}
+        style={{ height: displayHeight }}
       />
     )
   }
 
+  if (splitActive) {
+    const fullWidth = width * 2
+    const fullHeight = Math.round(fullWidth / aspect)
+    return (
+      <div
+        data-lp-comic-page={index}
+        data-lp-comic-split="true"
+        data-lp-animated={entry.animated ? 'true' : 'false'}
+        className="relative mx-auto flex w-full flex-col overflow-hidden"
+        style={{ height: displayHeight, maxWidth: panorama ? 'none' : 900 }}
+      >
+        {(['left', 'right'] as const).map((half) => (
+          <div
+            key={half}
+            data-lp-comic-split-half={half}
+            className="relative overflow-hidden"
+            style={{ width, height: halfHeight, flex: '0 0 auto' }}
+          >
+            <img
+              src={entry.url}
+              alt={t('image.page-number-index', { index: index + 1 })}
+              draggable={false}
+              loading="eager"
+              decoding="async"
+              data-testid="comic-page-image"
+              data-media-type={entry.mediaType}
+              data-animated={entry.animated ? 'true' : 'false'}
+              onLoad={() => setLoaded(true)}
+              onError={() => setFailed(t('image.decode-failed'))}
+              className={cn(
+                'lp-page-image absolute left-0 top-0 block max-w-none select-none transition-opacity duration-300',
+                loaded ? 'opacity-100' : 'opacity-0'
+              )}
+              style={{
+                width: fullWidth,
+                height: fullHeight,
+                left: half === 'left' ? 0 : -width,
+                transform: `scale(${zoom})`,
+                transformOrigin: 'top left'
+              }}
+            />
+          </div>
+        ))}
+        {entry.animated ? (
+          <span
+            data-testid="comic-animated-badge"
+            className="pointer-events-none absolute right-3 top-20 rounded-full bg-black/60 px-2 py-0.5 text-[10px] text-white/70 backdrop-blur"
+          >
+            {t('comic.animated')}
+          </span>
+        ) : null}
+      </div>
+    )
+  }
+
   return (
-    <div className="flex justify-center" style={{ height: Math.round(baseHeight * zoom) }}>
+    <div
+      className={cn('relative flex justify-center', panorama ? 'w-full' : 'mx-auto max-w-[900px]')}
+      data-lp-comic-page={index}
+      data-lp-comic-split="false"
+      style={{ height: displayHeight }}
+    >
       <img
         src={entry.url}
         alt={t('image.page-number-index', { index: index + 1 })}
         draggable={false}
         loading="eager"
         decoding="async"
+        data-testid="comic-page-image"
+        data-media-type={entry.mediaType}
+        data-animated={entry.animated ? 'true' : 'false'}
         onLoad={() => setLoaded(true)}
         onError={() => setFailed(t('image.decode-failed'))}
         className={cn(
@@ -138,11 +213,19 @@ function ComicPage({
         )}
         style={{
           width,
-          height: Math.round(baseHeight),
+          height: Math.round(width / aspect),
           transform: `scale(${zoom})`,
           transformOrigin: 'top center'
         }}
       />
+      {entry.animated ? (
+        <span
+          data-testid="comic-animated-badge"
+          className="pointer-events-none absolute right-3 top-3 rounded-full bg-black/60 px-2 py-0.5 text-[10px] text-white/70 backdrop-blur"
+        >
+          {t('comic.animated')}
+        </span>
+      ) : null}
     </div>
   )
 }
@@ -182,6 +265,8 @@ function Sentinel({
  * 只跟 ttb 滚动有关的参数不该塞进去。所以就地扩展，别改 `types.ts`。
  */
 export interface ComicScrollReaderProps extends ReaderCommonProps {
+  /** 书文件身份（体积 + mtime + 页数）；进 lpcomic 地址，文件替换后缓存换一代 */
+  fileRevision: string
   /**
    * 上下页间距（px），与双页中缝同一套 -40–40 档位。
    * 算进虚拟项高度：正值留白，负值让相邻页轻微重叠。
@@ -189,6 +274,10 @@ export interface ComicScrollReaderProps extends ReaderCommonProps {
   pageGap?: number
   /** 单页宽度档位：完整 / 适中 / 满屏（只影响 ttb 滚动） */
   widthMode?: ComicWidthMode
+  /** T47：宽幅双页扫描拆成上下两屏（左半 → 右半） */
+  splitSpreads?: boolean
+  /** T47：全景沉浸，铺满宽度、页间无缝 */
+  panorama?: boolean
   /** 自动阅读当前间隔（毫秒）；连续滚动速度按「一页 ≈ 一个间隔」换算 */
   autoReadIntervalMs?: number
   /**
@@ -224,11 +313,14 @@ interface AutoScrollAnim {
 export const ComicScrollReader = forwardRef<ReaderHandle, ComicScrollReaderProps>(function ComicScrollReader(
   {
     bookId,
+    fileRevision,
     pageCount,
     initialPage,
     zoom,
     pageGap = DEFAULT_PAGE_GAP_PX,
     widthMode = 'wide',
+    splitSpreads = false,
+    panorama = false,
     onPageChange,
     onReachEnd,
     onReachStart,
@@ -245,9 +337,11 @@ export const ComicScrollReader = forwardRef<ReaderHandle, ComicScrollReaderProps
   const usableWidth = width > 0 ? width - 24 : 720
   const widthLimit =
     COMIC_WIDTH_MODE_OPTIONS.find((option) => option.key === widthMode)?.max ?? null
+  /** 全景：忽略宽度档位，直接铺满；页间也不留缝 */
+  const effectivePageGap = panorama ? 0 : pageGap
   const baseWidth = Math.max(
     1,
-    Math.min(usableWidth, widthLimit ?? Number.POSITIVE_INFINITY)
+    panorama ? usableWidth : Math.min(usableWidth, widthLimit ?? Number.POSITIVE_INFINITY)
   )
 
   /*
@@ -261,7 +355,8 @@ export const ComicScrollReader = forwardRef<ReaderHandle, ComicScrollReaderProps
    * `load` 的函数标识会随「换书 / 增强参数变更」变化，下面 ComicPage 的 effect
    * 依赖它，所以已渲染的页会自动重取 —— 这正是参数改完立刻看到新图的那条链路。
    */
-  const load = useComicPageSource(bookId)
+  const pageSizes = useComicPageSizes(bookId, fileRevision)
+  const load = useComicPageSource(bookId, pageSizes, fileRevision)
 
   /*
    * 真实页比例缓存。
@@ -286,6 +381,25 @@ export const ComicScrollReader = forwardRef<ReaderHandle, ComicScrollReaderProps
       setAspectTick((value) => value + 1)
     })
   }, [])
+  /**
+   * 预解析尺寸一到，先一次性填满比例表，再让虚拟列表重算。
+   *
+   * 这一步用 `useLayoutEffect`：第二次打开同一本书时，SQLite 的尺寸数组通常在
+   * 首帧前就回来；如果放到普通 effect，用户会先看到按 2:3 估算的滚动条，
+   * 下一帧再跳成真实长度 —— 正是本轮要消掉的变化。
+   */
+  useLayoutEffect(() => {
+    if (pageSizes === null) return
+    let changed = false
+    pageSizes.forEach((size, index) => {
+      if (size === null || size.width <= 0 || size.height <= 0) return
+      const aspect = size.width / size.height
+      if (Math.abs((aspectsRef.current.get(index) ?? 0) - aspect) < 0.001) return
+      aspectsRef.current.set(index, aspect)
+      changed = true
+    })
+    if (changed) setAspectTick((value) => value + 1)
+  }, [pageSizes])
   useEffect(
     () => () => {
       if (aspectTickRaf.current !== null) window.cancelAnimationFrame(aspectTickRaf.current)
@@ -313,7 +427,8 @@ export const ComicScrollReader = forwardRef<ReaderHandle, ComicScrollReaderProps
       const aspect = aspectsRef.current.get(index - 1) ?? FALLBACK_ASPECT
       return Math.max(
         1,
-        Math.round((baseWidth / (aspect > 0 ? aspect : FALLBACK_ASPECT)) * zoom) + pageGap
+        comicDisplayHeight(baseWidth, aspect > 0 ? aspect : FALLBACK_ASPECT, splitSpreads, zoom) +
+          effectivePageGap
       )
     },
     /*
@@ -326,10 +441,12 @@ export const ComicScrollReader = forwardRef<ReaderHandle, ComicScrollReaderProps
     )
   })
 
-  // 比例补齐后重算总高；item 高度是估算值，不再依赖 DOM 测量，重算不会改滚动位置
-  useEffect(() => {
+  // 比例补齐后重算总高；item 高度是估算值，不再依赖 DOM 测量，重算不会改滚动位置。
+  // 必须用 layout effect：预解析尺寸在首帧前到达时，等 paint 后再 measure 会先画出
+  // 一屏错误高度、下一帧再跳；这正是本轮要消掉的现象。
+  useLayoutEffect(() => {
     virtualizer.measure()
-  }, [aspectTick, zoom, baseWidth, pageGap, virtualizer])
+  }, [aspectTick, zoom, baseWidth, effectivePageGap, splitSpreads, virtualizer])
 
   // 图片高度由内联样式显式给出，缩放后 ResizeObserver 会自己重新测量，
   // 这里不需要重置虚拟列表的缓存，否则会短暂用过时的估算高度还原滚动位置。
@@ -1083,7 +1200,7 @@ export const ComicScrollReader = forwardRef<ReaderHandle, ComicScrollReaderProps
       stopContinuousAutoScroll()
       return
     }
-    const pageHeight = Math.max(320, baseWidth * 1.4) * zoom + pageGap
+    const pageHeight = Math.max(320, baseWidth * 1.4) * zoom + effectivePageGap
     const interval = Math.max(AUTO_READ_MIN_INTERVAL_MS, autoReadIntervalMs ?? 3000)
     const speed = Math.max(1, (Math.max(1, pageHeight) / interval) * 1000)
     startContinuousAutoScroll(speed)
@@ -1094,26 +1211,47 @@ export const ComicScrollReader = forwardRef<ReaderHandle, ComicScrollReaderProps
     pageCount,
     baseWidth,
     zoom,
-    pageGap,
+    effectivePageGap,
     autoReadIntervalMs,
     startContinuousAutoScroll,
     stopContinuousAutoScroll
   ])
 
+  const comicOcrEnabled = useAppStore((state) => state.comicOcrEnabled)
+  const [ocrOpen, setOcrOpen] = useState(false)
+  /**
+   * 有预解析尺寸时，等 `aspectTick` 走过一轮再宣告 ready。
+   *
+   * `pageSizes` 非空只代表 IPC 回来了；虚拟列表还要在 layout effect 里
+   * `measure()` 一次才会把 fallback 高度换成真实比例。提前把 ready 置 true，
+   * 外部量到的就是旧的 2:3 总高（实测 15955 → 8247）。
+   */
+  const hasPrecomputed = pageSizes?.some((size) => size !== null) ?? false
+  const layoutSettled = !hasPrecomputed || aspectTick > 0
   return (
-    <div
-      ref={scrollRef}
-      onScroll={handleScroll}
+      <>
+      <div
+        ref={scrollRef}
+        onScroll={handleScroll}
       data-lp-comic-scroll
       data-page-count={pageCount}
-      data-lp-page-gap={pageGap}
+      data-lp-page-gap={effectivePageGap}
       data-lp-comic-width-mode={widthMode}
-      data-lp-comic-ready={ready ? 'true' : 'false'}
+      data-lp-comic-split={splitSpreads ? 'true' : 'false'}
+      data-lp-comic-panorama={panorama ? 'true' : 'false'}
+      data-lp-comic-ready={ready && pageSizes !== null && layoutSettled ? 'true' : 'false'}
       data-lp-auto-scroll-animating={animatingUi ? 'true' : 'false'}
       data-lp-auto-scrolling={continuousUi ? 'true' : 'false'}
       className="lp-hide-scrollbar h-full w-full overflow-y-auto overflow-x-auto overscroll-contain bg-[#0e0e12]"
+      style={{ visibility: pageSizes === null ? 'hidden' : 'visible' }}
     >
-      <div className="relative w-full px-3" style={{ height: virtualizer.getTotalSize() }}>
+      <div
+        className={cn('relative w-full', panorama ? 'px-0' : 'px-3')}
+        // 虚拟列表的总高只该在测量后立刻生效，不能参与任何 CSS 过渡：
+        // 实测首帧会被外面的 transition:all 以 150ms 从旧总高（15955）补间到真实值（8247），
+        // 滚动条因此在首屏可见地缩一次。
+        style={{ height: virtualizer.getTotalSize(), transition: 'none' }}
+      >
         {virtualizer.getVirtualItems().map((item) => {
           if (item.index === 0) {
             return (
@@ -1155,6 +1293,8 @@ export const ComicScrollReader = forwardRef<ReaderHandle, ComicScrollReaderProps
                 load={load}
                 zoom={zoom}
                 baseWidth={baseWidth}
+                splitSpreads={splitSpreads}
+                panorama={panorama}
                 onAspect={reportAspect}
               />
             </div>
@@ -1162,5 +1302,25 @@ export const ComicScrollReader = forwardRef<ReaderHandle, ComicScrollReaderProps
         })}
       </div>
     </div>
+      {comicOcrEnabled ? (
+        <button
+          type="button"
+          data-testid="comic-ocr-open"
+          onClick={() => setOcrOpen(true)}
+          className="fixed bottom-5 right-5 z-40 h-9 rounded-full border border-white/20 bg-black/65 px-3 text-[11px] text-white/80 backdrop-blur hover:bg-black/80"
+        >
+          {t('comic-ocr.action')}
+        </button>
+      ) : null}
+      {ocrOpen ? (
+        <ComicOcrDialog
+          bookId={bookId}
+          fileRevision={fileRevision}
+          pageIndex={current}
+          pageLabel={t('comic-ocr.page', { page: current + 1 })}
+          onClose={() => setOcrOpen(false)}
+        />
+      ) : null}
+      </>
   )
 })

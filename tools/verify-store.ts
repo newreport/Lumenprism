@@ -175,6 +175,34 @@ check('编辑挂载源：旧索引被清空', removedByEdit.length === 1 && stor
 check('编辑挂载源：旧书从书库消失', store.getBook('book-edit-test') === null)
 check('编辑挂载源：lastScanAt 归零（等待重扫）', edited?.lastScanAt === undefined, String(edited?.lastScanAt))
 
+// 3e) 漫画页尺寸缓存：写入带文件身份，换文件后整本作废
+const sizeBookId = firstBook.id
+store.writePageSizes(sizeBookId, 'rev-a', [
+  { pageIndex: 0, width: 1200, height: 1800 },
+  { pageIndex: 1, width: 1200, height: 1800 },
+])
+const cachedSizes = store.readPageSizes(sizeBookId)
+check(
+  '页尺寸缓存：写入后可读且带 revision',
+  cachedSizes.revision === 'rev-a' && cachedSizes.sizes.length === 2,
+  JSON.stringify(cachedSizes)
+)
+store.writePageSizes(sizeBookId, 'rev-b', [{ pageIndex: 0, width: 800, height: 600 }])
+const replacedSizes = store.readPageSizes(sizeBookId)
+check(
+  '页尺寸缓存：revision 变化时旧页整本清掉',
+  replacedSizes.revision === 'rev-b' &&
+    replacedSizes.sizes.length === 1 &&
+    replacedSizes.sizes[0]?.width === 800,
+  JSON.stringify(replacedSizes)
+)
+store.deletePageSizes([sizeBookId])
+check(
+  '页尺寸缓存：删书 / 换文件可整本清理',
+  store.readPageSizes(sizeBookId).sizes.length === 0,
+  JSON.stringify(store.readPageSizes(sizeBookId))
+)
+
 // 4) 迁移 A -> B
 let lastPhase = ''
 const result = await migrateDataRoot({

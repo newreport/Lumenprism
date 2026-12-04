@@ -7,7 +7,7 @@
 
 import type { PageSource, RangeReader } from '../provider'
 import type { PageBlob } from '../types'
-import { extractZipEntry, imageEntries, readZipDirectory, type ZipEntry } from '../archive/zipDirectory'
+import { extractZipEntry, extractZipEntryHead, imageEntries, readZipDirectory, type ZipEntry } from '../archive/zipDirectory'
 import { mediaTypeForName } from '../internal/media'
 
 export interface ZipPageSourceOptions {
@@ -42,6 +42,14 @@ export async function createZipPageSource(options: ZipPageSourceOptions): Promis
     pageCount,
     format: 'zip',
     getPage: loadPage,
+    async getPageHeader(index: number, maxBytes: number): Promise<Uint8Array> {
+      if (!Number.isInteger(index) || index < 0 || index >= pageCount) {
+        throw new RangeError(`页码 ${index} 越界（共 ${pageCount} 页）`)
+      }
+      const entry = pages[index]
+      if (entry === undefined) throw new RangeError(`页码 ${index} 越界（共 ${pageCount} 页）`)
+      return extractZipEntryHead(entry, options.range, maxBytes)
+    },
     async warmup(count: number): Promise<void> {
       const limit = Math.min(Math.max(0, Math.trunc(count)), pageCount)
       for (let index = 0; index < limit; index += 1) {

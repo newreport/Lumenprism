@@ -7,7 +7,7 @@ import { promises as fsp } from 'node:fs'
 import * as path from 'node:path'
 import type { IpcContext, IpcHandle } from './shared'
 import { extensionForMediaType, requireBytes, requireIndex, requireString } from './shared'
-import { IPC } from '../../shared/ipc'
+import { comicRevision, IPC } from '../../shared/ipc'
 import { BOOKMARK_TITLE_MAX } from '@reader/core'
 import { t } from '../../shared/i18n'
 
@@ -32,14 +32,22 @@ async function readImageFile(file: string): Promise<Uint8Array | null> {
 }
 
 export function registerReadingHandlers(context: IpcContext, ipc: IpcHandle): void {
-  const { store, reader, novel, covers, getProvider } = context
-  const { handle } = ipc
+  const { store, reader, comicSizes, pdf, novel, covers, getProvider } = context
+  const { handle, handleWithEvent } = ipc
+  /** 进行中的小说搜索：key = webContents.id + requestId，取消与窗口销毁都要能停。 */
+  const searches = new Map<string, AbortController>()
 
   // ── pages ─────────────────────────────────────────────────────────────
 
-  handle(IPC.pagesOpen, (bookIdArg) => {
+  handle(IPC.pagesOpen, async (bookIdArg) => {
     const bookId = requireString(bookIdArg, 'bookId')
-    return reader.open(bookId)
+    const open = await reader.open(bookId)
+    // 打开即后台懒算：先当前进度前后十几页，再全书补齐，不阻塞渲染层。
+    // 用刚打开的页数生成文件身份，避免再 open 一次拿同一个结果。
+    if (open.kind === 'comic' && open.pageCount > 0) {
+      comicSizes.prefetch(bookId, reader.revisionOf(bookId) ?? comicRevision(0, 0, open.pageCount))
+    }
+    return open
   })
 
   handle(IPC.pagesGet, (bookIdArg, indexArg) => {
@@ -47,9 +55,101 @@ export function registerReadingHandlers(context: IpcContext, ipc: IpcHandle): vo
     return reader.getPage(bookId, requireIndex(indexArg))
   })
 
+  handle(IPC.pagesSizes, (bookIdArg) => {
+    const bookId = requireString(bookIdArg, 'bookId')
+    return comicSizes.read(bookId)
+  })
+
   handle(IPC.pagesFile, (bookIdArg) => {
     const bookId = requireString(bookIdArg, 'bookId')
     return reader.getFile(bookId)
+  })
+
+  // ── PDF 专项：标注 / 编排副本 ──────────────────────────────────────────
+
+  handle(IPC.pdfMarksLoad, (bookIdArg) => {
+    const bookId = requireString(bookIdArg, 'bookId')
+    return pdf.loadMarks(bookId)
+  })
+
+  handle(IPC.pdfMarksSave, (bookIdArg, marksArg) => {
+    const bookId = requireString(bookIdArg, 'bookId')
+    if (!Array.isArray(marksArg)) throw new Error('参数 marks 必须是数组')
+    return pdf.saveMarks(bookId, marksArg as never)
+  })
+
+  handle(IPC.pdfExportOrganized, (bookIdArg, planArg) => {
+    const bookId = requireString(bookIdArg, 'bookId')
+    if (planArg === null || typeof planArg !== 'object' || !Array.isArray((planArg as { items?: unknown }).items)) {
+      throw new Error('参数 plan 无效')
+    }
+    return pdf.exportOrganized(bookId, planArg as never)
+  })
+
+  handle(IPC.pdfExportAnnotated, (bookIdArg, marksArg) => {
+    const bookId = requireString(bookIdArg, 'bookId')
+    if (!Array.isArray(marksArg)) throw new Error('参数 marks 必须是数组')
+    return pdf.exportAnnotated(bookId, marksArg as never)
+  })
+
+  handle(IPC.pdfExportMarkdown, (bookIdArg, pagesArg) => {
+    const bookId = requireString(bookIdArg, 'bookId')
+    if (pagesArg !== undefined && !Array.isArray(pagesArg)) throw new Error('参数 pages 必须是数组')
+    const pages =
+      pagesArg === undefined
+        ? undefined
+        : (pagesArg as unknown[]).map((value) => {
+            if (!Number.isInteger(value) || (value as number) < 0) throw new Error('页索引无效')
+            return value as number
+          })
+    return pdf.exportMarkdown(bookId, pages)
+  })
+
+  handle(IPC.pdfOptimize, (bookIdArg) => {
+    return pdf.optimize(requireString(bookIdArg, 'bookId'))
+  })
+
+  handle(IPC.pdfImageBegin, (bookIdArg, formatArg) => {
+    const bookId = requireString(bookIdArg, 'bookId')
+    if (formatArg !== 'png' && formatArg !== 'jpg') throw new Error('图片格式只支持 PNG / JPG')
+    return pdf.beginImageExport(bookId, formatArg)
+  })
+
+  handle(IPC.pdfImageWrite, (tokenArg, pageIndexArg, dataArg) => {
+    const token = requireString(tokenArg, 'token')
+    const pageIndex = requireIndex(pageIndexArg)
+    if (typeof dataArg !== 'string' || dataArg.length === 0) throw new Error('图片数据为空')
+    return pdf.writeImageExport(token, pageIndex, dataArg)
+  })
+
+  handle(IPC.pdfImageFinish, (tokenArg) => {
+    return pdf.finishImageExport(requireString(tokenArg, 'token'))
+  })
+
+  handle(IPC.pdfImageAbort, (tokenArg) => {
+    return pdf.abortImageExport(requireString(tokenArg, 'token'))
+  })
+
+  handle(IPC.pdfInsertPick, async () => {
+    const result = await dialog.showOpenDialog({
+      properties: ['openFile'],
+      filters: [
+        {
+          get name() {
+            return t('pdf.insert.filter')
+          },
+          extensions: ['pdf', 'png', 'jpg', 'jpeg']
+        }
+      ]
+    })
+    if (result.canceled || result.filePaths.length === 0) return null
+    return pdf.registerInsertFile(result.filePaths[0]!)
+  })
+
+  handle(IPC.pdfInsertApply, (bookIdArg, afterArg, tokenArg) => {
+    const bookId = requireString(bookIdArg, 'bookId')
+    if (!Number.isInteger(afterArg) || (afterArg as number) < -1) throw new Error('插入位置无效')
+    return pdf.insertFile(bookId, afterArg as number, requireString(tokenArg, 'token'))
   })
 
   // ── bookmarks（页书签，按书持久化） ────────────────────────────────────
@@ -82,10 +182,61 @@ export function registerReadingHandlers(context: IpcContext, ipc: IpcHandle): vo
     return novel.chapter(bookId, requireIndex(indexArg))
   })
 
+  handle(IPC.novelBookText, (bookIdArg, maxCharsArg) => {
+    const bookId = requireString(bookIdArg, 'bookId')
+    const maxChars =
+      typeof maxCharsArg === 'number' && Number.isFinite(maxCharsArg)
+        ? Math.max(1_000, Math.min(160_000, Math.trunc(maxCharsArg)))
+        : 120_000
+    return novel.bookText(bookId, maxChars)
+  })
+
   handle(IPC.novelResource, (bookIdArg, nameArg) => {
     const bookId = requireString(bookIdArg, 'bookId')
     const name = requireString(nameArg, 'name')
     return novel.resource(bookId, name)
+  })
+
+  handleWithEvent(IPC.novelSearch, async (event, bookIdArg, queryArg, limitArg, requestIdArg, budgetArg) => {
+    const bookId = requireString(bookIdArg, 'bookId')
+    const query = requireString(queryArg, 'query')
+    const limit =
+      typeof limitArg === 'number' && Number.isFinite(limitArg)
+        ? Math.max(1, Math.min(500, Math.round(limitArg)))
+        : 200
+    const requestId =
+      typeof requestIdArg === 'string' && requestIdArg.length > 0
+        ? requestIdArg.slice(0, 80)
+        : `search-${Date.now()}`
+    const timeBudgetMs =
+      typeof budgetArg === 'number' && Number.isFinite(budgetArg)
+        ? Math.max(500, Math.min(30_000, Math.round(budgetArg)))
+        : undefined
+    const key = `${event.sender.id}:${requestId}`
+    searches.get(key)?.abort()
+    const controller = new AbortController()
+    searches.set(key, controller)
+    try {
+      return await novel.search(bookId, query, limit, {
+        signal: controller.signal,
+        timeBudgetMs,
+        onProgress: (progress) => {
+          if (event.sender.isDestroyed()) return
+          event.sender.send(IPC.novelSearchProgress, { requestId, ...progress })
+        }
+      })
+    } finally {
+      if (searches.get(key) === controller) searches.delete(key)
+    }
+  })
+
+  handleWithEvent(IPC.novelSearchCancel, (event, requestIdArg) => {
+    const requestId = requireString(requestIdArg, 'requestId').slice(0, 80)
+    const controller = searches.get(`${event.sender.id}:${requestId}`)
+    if (controller === undefined) return false
+    controller.abort()
+    searches.delete(`${event.sender.id}:${requestId}`)
+    return true
   })
 
   // ── covers ────────────────────────────────────────────────────────────
@@ -182,5 +333,56 @@ export function registerReadingHandlers(context: IpcContext, ipc: IpcHandle): vo
     const aspect = await covers.aspectOf(bookId)
     if (aspect !== null) store.updateBookCoverAspect(bookId, aspect)
     return store.getBook(bookId)
+  })
+
+  // ── 阅读统计（v7）──────────────────────────────────────────────────────
+
+  handle(IPC.readingStats, () => store.readingStats())
+
+  handle(IPC.readingGoal, () => store.readingGoal())
+
+  handle(IPC.readingSetGoal, (minutesArg) => {
+    const minutes = Number(minutesArg)
+    if (!Number.isFinite(minutes)) throw new Error('每日目标必须是数字（分钟）')
+    return store.setReadingGoal(minutes)
+  })
+
+  handle(IPC.readingAchievements, () => store.readingAchievements())
+
+  /**
+   * 记录一次阅读会话。
+   *
+   * 渲染层在「打开阅读器 → 关闭 / 切后台」之间累计有效秒数，每 60 秒兜底上报一次，
+   * 关闭时再补最后一段。主进程只做范围校验，时钟以渲染层给的起止为准
+   * （跨设备统计要能对上用户实际读的那段时间）。
+   */
+  handle(IPC.readingRecordSession, (inputArg) => {
+    if (typeof inputArg !== 'object' || inputArg === null) throw new Error('参数 input 无效')
+    const input = inputArg as Record<string, unknown>
+    const bookId = requireString(input['bookId'], 'bookId')
+    const seconds = Number(input['seconds'])
+    if (!Number.isFinite(seconds) || seconds <= 0) return false
+    const now = Date.now()
+    const startedAt = Number.isFinite(Number(input['startedAt']))
+      ? Number(input['startedAt'])
+      : now - Math.round(seconds) * 1000
+    const endedAt = Number.isFinite(Number(input['endedAt'])) ? Number(input['endedAt']) : now
+    const pagesRead = Number.isFinite(Number(input['pagesRead'])) ? Number(input['pagesRead']) : 0
+    const recorded = store.recordReadingSession({
+      bookId,
+      startedAt,
+      endedAt,
+      seconds,
+      pagesRead,
+      deviceId: store.getDeviceId()
+    })
+    const goal = store.readingGoal()
+    const stats = store.readingStats()
+    return {
+      recorded,
+      goalMet: stats.todaySeconds >= goal.dailyMinutes * 60,
+      todaySeconds: stats.todaySeconds,
+      dailyMinutes: goal.dailyMinutes
+    }
   })
 }

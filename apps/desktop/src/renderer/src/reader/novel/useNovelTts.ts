@@ -11,6 +11,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { NovelBlock } from '@reader/core'
 import { t } from '../../../../shared/i18n'
+import { useAppStore } from '@/store/appStore'
 
 const HIGHLIGHT_NAME = 'lp-tts'
 const DEFAULT_RATE = 1
@@ -38,6 +39,10 @@ export interface NovelTtsController {
   voices: SpeechSynthesisVoice[]
   highlight: boolean
   engineLabel: string
+  /** 当前实际引擎：system 走 Web Speech；edge / openai 走主进程合成 */
+  engineKind: 'system' | 'edge' | 'openai'
+  /** 合成失败等可展示错误；没有错误为 null */
+  lastError: string | null
   toggle(): void
   startAt(blockIndex: number, charOffset?: number): void
   stop(): void
@@ -111,6 +116,24 @@ export function useNovelTts(options: NovelTtsOptions): NovelTtsController {
   const { bookId, chapterIndex, blocks, scrollerRef, onAdvancePage, onNextChapter, onUserAction } =
     options
   const supported = typeof window !== 'undefined' && 'speechSynthesis' in window
+  const engineKind = useAppStore((state) => state.ttsEngine)
+  const [engineLabel, setEngineLabel] = useState(
+    engineKind === 'system' ? t('novel.tts.voice-system') : engineKind === 'edge' ? 'Edge TTS' : 'OpenAI TTS'
+  )
+  const [lastError, setLastError] = useState<string | null>(null)
+  /**
+   * Chromium 在部分 Windows 机器上完全不暴露 SAPI：getVoices() 恒为空，
+   * speak() 直接报 synthesis-failed。此时保持“系统语音”选项不变，但实际
+   * 改走 Edge 在线合成，并在错误条里说明，避免整条听书链路看起来是坏的。
+   */
+  const [systemDown, setSystemDown] = useState(false)
+  const systemDownRef = useRef(false)
+  const markSystemDown = useCallback(() => {
+    if (systemDownRef.current) return
+    systemDownRef.current = true
+    setSystemDown(true)
+    setLastError(t('novel.tts.system-fallback'))
+  }, [])
 
   const [speaking, setSpeaking] = useState(false)
   const [paused, setPaused] = useState(false)
@@ -141,6 +164,31 @@ export function useNovelTts(options: NovelTtsOptions): NovelTtsController {
   const fallbackTimer = useRef<number | null>(null)
   const followRaf = useRef<number | null>(null)
   const lastBoundaryRef = useRef(performance.now())
+  const engineRef = useRef(engineKind)
+  engineRef.current = engineKind
+  const audioRef = useRef<HTMLAudioElement | null>(null)
+  const synthTokenRef = useRef(0)
+  /** 系统语音的取消/开始令牌：cancel 与 speak 同 tick 会偶发静音 */
+  const speechTokenRef = useRef(0)
+  const utteranceRef = useRef<SpeechSynthesisUtterance | null>(null)
+  const serverTimerRef = useRef<number | null>(null)
+
+  useEffect(() => {
+    let cancelled = false
+    window.reader.tts
+      .status()
+      .then((status) => {
+        if (!cancelled) setEngineLabel(status.message)
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setEngineLabel(engineKind === 'system' ? t('novel.tts.voice-system') : engineKind === 'edge' ? 'Edge TTS' : 'OpenAI TTS')
+        }
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [engineKind])
 
   const voicesMemo = useMemo(() => {
     if (!supported) return []
@@ -202,9 +250,117 @@ export function useNovelTts(options: NovelTtsOptions): NovelTtsController {
     [onAdvancePage, scrollerRef]
   )
 
+  const speakServerBlock = useCallback(
+    (index: number, fromChar = 0, engineOverride?: 'system' | 'edge' | 'openai') => {
+      const list = blocksRef.current
+      if (list === null) return
+      if (index >= list.length) {
+        setSpeaking(false)
+        speakingRef.current = false
+        stopTimers()
+        clearHighlight()
+        if (onNextChapter()) {
+          pendingNextRef.current = true
+          setSpeaking(true)
+          speakingRef.current = true
+        }
+        return
+      }
+      const text = list[index]?.text ?? ''
+      if (text.trim().length === 0) {
+        window.setTimeout(() => speakServerBlock(index + 1), 0)
+        return
+      }
+      blockRef.current = index
+      const token = synthTokenRef.current + 1
+      synthTokenRef.current = token
+      setLastError(null)
+      setSpeaking(true)
+      speakingRef.current = true
+      if (serverTimerRef.current !== null) {
+        window.clearInterval(serverTimerRef.current)
+        serverTimerRef.current = null
+      }
+      audioRef.current?.pause()
+      audioRef.current = null
+      const engine =
+        engineOverride ?? (engineRef.current === 'openai' ? 'openai' : 'edge')
+      void window.reader.tts
+        .synthesize(text.slice(fromChar), engine)
+        .then((result) => {
+          if (token !== synthTokenRef.current || !speakingRef.current) return
+          const audio = new Audio(result.audio)
+          audio.playbackRate = rateRef.current
+          audioRef.current = audio
+          const startedAt = performance.now()
+          const total = Math.max(1, text.length - fromChar)
+          const markTimer = window.setInterval(() => {
+            if (!speakingRef.current || audioRef.current !== audio) return
+            const duration = Number.isFinite(audio.duration) ? audio.duration : 0
+            const ratio = duration > 0 ? audio.currentTime / duration : (performance.now() - startedAt) / Math.max(1000, total * 75)
+            if (highlightRef.current) mark(index, fromChar + Math.min(total - 1, Math.floor(ratio * total)))
+          }, 120)
+          serverTimerRef.current = markTimer
+          const finish = (): void => {
+            window.clearInterval(markTimer)
+            if (serverTimerRef.current === markTimer) serverTimerRef.current = null
+            if (audioRef.current === audio) audioRef.current = null
+            if (highlightRef.current) clearHighlight()
+            if (!speakingRef.current) return
+            speakServerBlock(index + 1)
+          }
+          audio.onended = finish
+          audio.onerror = () => {
+            window.clearInterval(markTimer)
+            setLastError(t('novel.tts.synth-play-failed'))
+            setSpeaking(false)
+            speakingRef.current = false
+          }
+          if (highlightRef.current) mark(index, fromChar)
+          void audio.play().catch((reason: unknown) => {
+            setLastError(reason instanceof Error ? reason.message : String(reason))
+            setSpeaking(false)
+            speakingRef.current = false
+          })
+        })
+        .catch((reason: unknown) => {
+          if (token !== synthTokenRef.current) return
+          if (engine === 'system' && !systemDownRef.current) {
+            // 系统 SAPI 在非 Windows / 精简系统上可能没有声音，降级到 Edge，
+            // 保留同一个朗读位置，不让听书停在这一段。
+            markSystemDown()
+            speakServerBlockRef.current(index, fromChar, 'edge')
+            return
+          }
+          setLastError(reason instanceof Error ? reason.message : String(reason))
+          setSpeaking(false)
+          speakingRef.current = false
+          stopTimers()
+          clearHighlight()
+        })
+    },
+    [mark, markSystemDown, onNextChapter, stopTimers]
+  )
+  const speakServerBlockRef = useRef(speakServerBlock)
+  speakServerBlockRef.current = speakServerBlock
+
   const speakBlock = useCallback(
     (index: number, fromChar = 0) => {
-      if (!supported) return
+      if (engineRef.current === 'system' && !systemDownRef.current) {
+        // Chromium 的 speechSynthesis 在这台 Windows 上拿不到 SAPI voice，
+        // 系统语音改由主进程直接调 System.Speech 合成 WAV（仍然是本机离线声音）。
+        speakServerBlock(index, fromChar, 'system')
+        return
+      }
+      if (engineRef.current !== 'system' || systemDownRef.current) {
+        speakServerBlock(index, fromChar)
+        return
+      }
+      if (!supported) {
+        markSystemDown()
+        speakServerBlock(index, fromChar)
+        return
+      }
       const list = blocksRef.current
       if (list === null) return
       if (index >= list.length) {
@@ -225,18 +381,41 @@ export function useNovelTts(options: NovelTtsOptions): NovelTtsController {
         window.setTimeout(() => speakBlock(index + 1), 0)
         return
       }
+      const speechToken = speechTokenRef.current + 1
+      speechTokenRef.current = speechToken
       window.speechSynthesis.cancel()
       blockRef.current = index
       const utterance = new SpeechSynthesisUtterance(text.slice(fromChar))
       utterance.rate = rateRef.current
-      const selected = window.speechSynthesis
-        .getVoices()
-        .find((voice) => voice.voiceURI === voiceRef.current)
-      if (selected !== undefined) utterance.voice = selected
+      utterance.volume = 1
+      const voices = window.speechSynthesis.getVoices()
+      if (voices.length === 0) {
+        markSystemDown()
+        speakServerBlock(index, fromChar)
+        return
+      }
+      const selected =
+        voices.find((voice) => voice.voiceURI === voiceRef.current) ??
+        voices.find((voice) => /zh|cmn|Chinese/i.test(voice.lang)) ??
+        voices[0]
+      if (selected !== undefined) {
+        utterance.voice = selected
+        utterance.lang = selected.lang
+      } else {
+        utterance.lang = document.documentElement.lang.length > 0 ? document.documentElement.lang : 'zh-CN'
+      }
+      utteranceRef.current = utterance
       lastBoundaryRef.current = performance.now()
       let boundarySeen = false
+      let started = false
+      let startTimer: number | null = null
 
       utterance.onstart = () => {
+        started = true
+        if (startTimer !== null) {
+          window.clearTimeout(startTimer)
+          startTimer = null
+        }
         if (!highlightRef.current) return
         mark(index, fromChar)
       }
@@ -247,6 +426,11 @@ export function useNovelTts(options: NovelTtsOptions): NovelTtsController {
         mark(index, Math.min(text.length - 1, fromChar + event.charIndex))
       }
       utterance.onend = () => {
+        if (startTimer !== null) {
+          window.clearTimeout(startTimer)
+          startTimer = null
+        }
+        if (speechToken !== speechTokenRef.current) return
         if (!speakingRef.current) return
         if (fallbackTimer.current !== null) {
           window.clearInterval(fallbackTimer.current)
@@ -255,7 +439,21 @@ export function useNovelTts(options: NovelTtsOptions): NovelTtsController {
         if (highlightRef.current) clearHighlight()
         speakBlock(index + 1)
       }
-      utterance.onerror = () => {
+      utterance.onerror = (event) => {
+        if (startTimer !== null) {
+          window.clearTimeout(startTimer)
+          startTimer = null
+        }
+        if (speechToken !== speechTokenRef.current) return
+        // 系统语音整条链路不可用（synthesis-failed / 无 voice / 根本不开始）时
+        // 自动改走 Edge，而不是把听书停在一个看不懂的错误上。
+        if (event.error === 'synthesis-failed' || event.error === 'not-allowed' || !started) {
+          window.speechSynthesis.cancel()
+          markSystemDown()
+          speakServerBlock(index, fromChar)
+          return
+        }
+        setLastError(t('novel.tts.synth-play-failed') + ` (${event.error ?? 'unknown'})`)
         setSpeaking(false)
         speakingRef.current = false
         stopTimers()
@@ -278,18 +476,37 @@ export function useNovelTts(options: NovelTtsOptions): NovelTtsController {
         mark(index, fromChar + Math.max(0, chars))
       }, 45)
 
-      window.speechSynthesis.speak(utterance)
+      /*
+       * cancel 与 speak 同一 tick 时，Chromium 有已知的「speak 被吞掉」问题：
+       * 句柄在念，音频不出，也不报错。把 speak 挪到下一拍，并 resume 一次；
+       * 令牌保证用户快速停止 / 切换段时，迟到的 speak 不会再响。
+       */
+      window.setTimeout(() => {
+        if (speechToken !== speechTokenRef.current || !speakingRef.current) return
+        window.speechSynthesis.speak(utterance)
+        window.speechSynthesis.resume()
+      }, 20)
+      // 有的环境 speak() 不报错也不出声；1.8s 没收到 onstart 就判定系统语音不可用。
+      startTimer = window.setTimeout(() => {
+        startTimer = null
+        if (started || speechToken !== speechTokenRef.current || !speakingRef.current) return
+        window.speechSynthesis.cancel()
+        markSystemDown()
+        speakServerBlock(index, fromChar)
+      }, 1800)
       void boundarySeen
+      void started
       followRaf.current = window.requestAnimationFrame(() => {
         followRaf.current = null
         if (highlightRef.current) mark(index, fromChar)
       })
     },
-    [mark, onNextChapter, stopTimers, supported]
+    [mark, markSystemDown, onNextChapter, stopTimers, supported, speakServerBlock]
   )
 
   const start = useCallback(() => {
     if (!supported || blocksRef.current === null) return
+    speechTokenRef.current += 1
     window.speechSynthesis.cancel()
     pendingNextRef.current = false
     blockRef.current = 0
@@ -312,6 +529,7 @@ export function useNovelTts(options: NovelTtsOptions): NovelTtsController {
         Math.max(0, charOffset),
         Math.max(0, (list[safeBlock]?.text.length ?? 0) - 1)
       )
+      speechTokenRef.current += 1
       window.speechSynthesis.cancel()
       pendingNextRef.current = false
       blockRef.current = safeBlock
@@ -324,7 +542,19 @@ export function useNovelTts(options: NovelTtsOptions): NovelTtsController {
   )
 
   const stop = useCallback(() => {
+    synthTokenRef.current += 1
+    speechTokenRef.current += 1
+    utteranceRef.current = null
     if (supported) window.speechSynthesis.cancel()
+    if (serverTimerRef.current !== null) {
+      window.clearInterval(serverTimerRef.current)
+      serverTimerRef.current = null
+    }
+    if (audioRef.current !== null) {
+      audioRef.current.pause()
+      audioRef.current.removeAttribute('src')
+      audioRef.current = null
+    }
     speakingRef.current = false
     pendingNextRef.current = false
     setSpeaking(false)
@@ -334,9 +564,15 @@ export function useNovelTts(options: NovelTtsOptions): NovelTtsController {
   }, [stopTimers, supported])
 
   const resume = useCallback(() => {
-    if (!supported) return
+    if (!supported && audioRef.current === null) return
     if (pendingNextRef.current || !speakingRef.current) {
       start()
+      return
+    }
+    if (audioRef.current !== null) {
+      void audioRef.current.play().catch(() => undefined)
+      setPaused(false)
+      speakingRef.current = true
       return
     }
     window.speechSynthesis.resume()
@@ -347,7 +583,8 @@ export function useNovelTts(options: NovelTtsOptions): NovelTtsController {
   const toggle = useCallback(() => {
     onUserAction?.()
     if (speakingRef.current) {
-      window.speechSynthesis.pause()
+      if (audioRef.current !== null) audioRef.current.pause()
+      else window.speechSynthesis.pause()
       setPaused(true)
       speakingRef.current = false
       stopTimers()
@@ -363,7 +600,15 @@ export function useNovelTts(options: NovelTtsOptions): NovelTtsController {
   /* 换书 / 卸载：立刻停声，避免上一本继续念 */
   useEffect(() => {
     return () => {
+      synthTokenRef.current += 1
+      speechTokenRef.current += 1
+      utteranceRef.current = null
       if (supported) window.speechSynthesis.cancel()
+      if (serverTimerRef.current !== null) window.clearInterval(serverTimerRef.current)
+      if (audioRef.current !== null) {
+        audioRef.current.pause()
+        audioRef.current = null
+      }
       stopTimers()
       clearHighlight()
     }
@@ -392,6 +637,7 @@ export function useNovelTts(options: NovelTtsOptions): NovelTtsController {
   const setRate = useCallback((value: number) => {
     const next = Math.min(2, Math.max(0.5, Math.round(value * 10) / 10))
     setRateState(next)
+    if (audioRef.current !== null) audioRef.current.playbackRate = next
     write('lumenprism.tts.rate', String(next))
   }, [])
 
@@ -415,7 +661,9 @@ export function useNovelTts(options: NovelTtsOptions): NovelTtsController {
     voiceUri,
     voices: voicesMemo,
     highlight,
-    engineLabel: supported ? t('novel.tts.voice-system') : t('novel.tts.unsupported'),
+    engineLabel: systemDown ? t('novel.tts.system-fallback-label') : engineLabel,
+    engineKind,
+    lastError,
     toggle,
     startAt,
     stop,
