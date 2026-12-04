@@ -16,10 +16,46 @@
  * 用户认位置靠的是标题，不是这 28px。
  */
 
-import type { BookItem } from '@reader/core'
+import type { BookItem, ShelfSortKey } from '@reader/core'
 import { cn } from '@/lib/cn'
 import { coverGradient, coverInitial, formatBytes } from '@/lib/format'
 import { t } from '@/lib/i18n'
+
+export interface ShelfListHeaderProps {
+  sortKey: ShelfSortKey
+  sortDir: 'asc' | 'desc'
+  onSort(key: ShelfSortKey): void
+}
+
+/** 列表列头：可点排序，当前列显示方向。 */
+export function ShelfListHeader({ sortKey, sortDir, onSort }: ShelfListHeaderProps): JSX.Element {
+  const columns: Array<{ key: ShelfSortKey; label: string; className: string }> = [
+    { key: 'title', label: t('shelf.list.book'), className: 'min-w-0 flex-1 text-left' },
+    { key: 'pages', label: t('shelf.list.pages'), className: 'w-[58px] text-right' },
+    { key: 'size', label: t('common.size'), className: 'w-[68px] text-right' },
+    { key: 'author', label: t('common.author'), className: 'w-[96px] text-right' }
+  ]
+  return (
+    <div
+      data-testid="shelf-list-header"
+      className="col-span-full flex h-8 items-center gap-3 border-b border-separator px-3 text-caption text-ink-400"
+    >
+      <span className="w-8 shrink-0" aria-hidden />
+      {columns.map((column) => (
+        <button
+          key={column.key}
+          type="button"
+          data-sort-key={column.key}
+          onClick={() => onSort(column.key)}
+          className={cn('shrink-0 transition-colors hover:text-ink-700', column.className)}
+        >
+          {column.label}
+          {sortKey === column.key ? (sortDir === 'asc' ? ' ↑' : ' ↓') : ''}
+        </button>
+      ))}
+    </div>
+  )
+}
 
 interface ShelfListRowProps {
   book: BookItem
@@ -30,7 +66,9 @@ interface ShelfListRowProps {
   selected?: boolean
   /** 与网格共用的卡宽，列表缩略图跟着书库滑块一起缩放 */
   cardWidthPx?: number
-  onOpen(book: BookItem): void
+  /** roving tabindex：同一列表只有一行进 Tab 序列 */
+  tabIndex?: number
+  onOpen(book: BookItem, modifiers?: { ctrlKey: boolean; shiftKey: boolean }): void
   onMenu(book: BookItem, x: number, y: number): void
 }
 
@@ -60,7 +98,7 @@ export function ShelfListRow({
   compact,
   selectMode = false,
   selected = false,
-  cardWidthPx,
+  tabIndex = 0,
   onOpen,
   onMenu
 }: ShelfListRowProps): JSX.Element {
@@ -68,8 +106,8 @@ export function ShelfListRow({
   const pages = book.pageCount === null ? EMPTY : t('common.pages', { count: book.pageCount })
   const size = formatBytes(book.sizeBytes)
   const author = book.author ?? EMPTY
-  const thumbWidth = Math.round(Math.max(28, Math.min(92, (cardWidthPx ?? 158) * 0.22)))
-  const thumbHeight = Math.round(thumbWidth * 1.36)
+  const thumbWidth = 32
+  const thumbHeight = 44
 
   return (
     <div
@@ -83,8 +121,9 @@ export function ShelfListRow({
       data-meta-author={book.author ?? ''}
       data-meta-author-empty={book.author === null || book.author === undefined ? 'true' : 'false'}
       data-selected={selected ? 'true' : 'false'}
-      role="button"
-      tabIndex={0}
+      role="option"
+      aria-selected={selected}
+      tabIndex={tabIndex}
       // 窄屏隐藏三列后，整行 hover 仍能看到原值（PRD：隐藏 ≠ 丢信息）
       title={compact ? `${book.title} · ${metaLineOf(book)}` : undefined}
       aria-label={
@@ -94,11 +133,13 @@ export function ShelfListRow({
             ? t('shelf.card.unrecognized-title', { title: book.title })
             : t('shelf.card.open-title', { title: book.title })
       }
-      onClick={() => onOpen(book)}
+      onClick={(event) =>
+        onOpen(book, { ctrlKey: event.ctrlKey || event.metaKey, shiftKey: event.shiftKey })
+      }
       onKeyDown={(event) => {
         if (event.key === 'Enter' || event.key === ' ') {
           event.preventDefault()
-          onOpen(book)
+          onOpen(book, { ctrlKey: event.ctrlKey || event.metaKey, shiftKey: event.shiftKey })
         }
       }}
       onContextMenu={(event) => {
@@ -106,8 +147,8 @@ export function ShelfListRow({
         onMenu(book, event.clientX, event.clientY)
       }}
       className={cn(
-        'lp-pressable flex w-full cursor-pointer items-center gap-3 rounded-lg border border-ink-900/[0.04] bg-surface',
-        'px-2.5 py-1.5 text-left transition-colors duration-200 hover:border-accent/30 hover:bg-surface',
+        'lp-pressable flex h-14 w-full cursor-pointer items-center gap-3 rounded-control border border-ink-900/[0.04] bg-surface',
+        'px-3 py-0 text-left transition-colors duration-200 hover:border-accent/30 hover:bg-surface',
         book.kind === 'unsupported' && 'bg-paper-200/50',
         selected && 'border-accent/60 bg-accent-soft/30'
       )}
@@ -116,7 +157,7 @@ export function ShelfListRow({
         <span
           data-testid="book-select-mark"
           className={cn(
-            'flex h-4 w-4 shrink-0 items-center justify-center rounded-full border text-white',
+            'flex h-4 w-4 shrink-0 items-center justify-center rounded-full border text-paper-50',
             selected ? 'border-accent bg-accent' : 'border-ink-900/15 bg-surface'
           )}
         >
@@ -139,7 +180,7 @@ export function ShelfListRow({
         data-testid="list-cell-thumb"
         data-w={String(thumbWidth)}
         data-h={String(thumbHeight)}
-        className="relative flex shrink-0 items-center justify-center overflow-hidden rounded-[4px] text-[11px] font-semibold text-white/85"
+        className="relative flex shrink-0 items-center justify-center overflow-hidden rounded-control text-caption font-semibold text-paper-50/85"
         style={{
           width: `${thumbWidth}px`,
           height: `${thumbHeight}px`,
@@ -155,7 +196,7 @@ export function ShelfListRow({
       <span
         data-testid="list-cell-title"
         data-title={book.title}
-        className="min-w-0 flex-1 truncate text-[13px] font-medium text-ink-700"
+        className="min-w-0 flex-1 truncate text-callout font-medium text-ink-700"
       >
         {book.title}
       </span>
@@ -168,7 +209,7 @@ export function ShelfListRow({
             data-testid="list-cell-pages"
             data-pages={book.pageCount === null ? 'null' : String(book.pageCount)}
             title={pages}
-            className="w-[58px] shrink-0 text-right text-[11.5px] tabular-nums text-ink-400"
+            className="w-[58px] shrink-0 text-right text-caption tabular-nums text-ink-400"
           >
             {pages}
           </span>
@@ -176,7 +217,7 @@ export function ShelfListRow({
             data-testid="list-cell-size"
             data-bytes={book.sizeBytes}
             title={size}
-            className="w-[68px] shrink-0 text-right text-[11.5px] tabular-nums text-ink-400"
+            className="w-[68px] shrink-0 text-right text-caption tabular-nums text-ink-400"
           >
             {size}
           </span>
@@ -185,7 +226,7 @@ export function ShelfListRow({
             data-author={book.author ?? ''}
             data-empty={book.author === null || book.author === undefined ? 'true' : 'false'}
             title={author}
-            className="w-[96px] shrink-0 truncate text-[11.5px] text-ink-400"
+            className="w-[96px] shrink-0 truncate text-caption text-ink-400"
           >
             {author}
           </span>
@@ -194,3 +235,5 @@ export function ShelfListRow({
     </div>
   )
 }
+
+

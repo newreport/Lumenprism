@@ -43,7 +43,23 @@ export function Toast({ toast, onDismiss }: ToastProps): JSX.Element {
         <Icon name={TONE_ICON[toast.tone ?? 'neutral']} size={16} />
       </span>
       <span className="min-w-0 flex-1 text-callout text-ink-700">{toast.message}</span>
-      {toast.action ? (
+      {toast.actions?.length ? (
+        <span className="flex shrink-0 items-center gap-1">
+          {toast.actions.map((action) => (
+            <Button
+              key={action.label}
+              size="sm"
+              variant="quiet"
+              onClick={() => {
+                action.onAction()
+                onDismiss(toast.id)
+              }}
+            >
+              {action.label}
+            </Button>
+          ))}
+        </span>
+      ) : toast.action ? (
         <Button
           size="sm"
           variant="quiet"

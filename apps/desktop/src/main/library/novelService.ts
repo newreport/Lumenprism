@@ -311,6 +311,10 @@ export class NovelService {
     }
 
     const cache = entry.searchChapters ?? []
+    // 先让出一个宏任务：调用方常在发起搜索后立刻取消，缓存命中时整轮扫描可能在一个 tick 内跑完，
+    // 不先让出就永远看不到取消信号。
+    await new Promise<void>((resolve) => setImmediate(resolve))
+    abortIfNeeded()
     const { rules } = this.currentRules()
     let buildTimedOut = false
     if (!entry.searchCacheComplete && !entry.searchCacheTruncated) {
@@ -401,6 +405,9 @@ export class NovelService {
         }
       }
     }
+    // 末章扫描后可能正好停在上面的让出点：再让出一个宏任务，让排队中的取消信号有机会落地。
+    await new Promise<void>((resolve) => setImmediate(resolve))
+    abortIfNeeded()
     report()
 
     return {

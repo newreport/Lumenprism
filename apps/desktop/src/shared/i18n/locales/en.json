@@ -593,6 +593,7 @@
   "continuous.first-book": "This is the first book",
   "continuous.last-book": "This is the last book",
   "continuous.switch-to-queue": "Continue with the whole queue",
+  "coverflow.label": "Cover Flow",
   "coverflow.next": "Next",
   "coverflow.prev": "Previous",
   "coverflow.slider": "Drag to change cover",
@@ -1431,6 +1432,8 @@
   "settings.cover.quality-hint": "Smaller is faster and uses less memory; larger is sharper. 280–360px / 60–100KB is recommended. Cached settings are not re-encoded, so switching back reuses them immediately.",
   "settings.cover.summary-first-page": "Fit first page: the cover frame follows the first page's ratio, shown in full without cropping.",
   "settings.cover.summary-uniform": "Uniform: default. Every cover is cropped to the same ratio, so placeholders match.",
+  "settings.motion.reduce": "Reduce motion",
+  "settings.motion.reduce-desc": "Turn off most transitions and spring animations. Combined with the system reduced-motion setting.",
   "settings.cover.title": "Cover size",
   "settings.cover.uniform": "Uniform",
   "settings.cover.uniform-hint": "Default. Every cover is cropped to 2:3 to fill the frame, keeping the shelf visually tidy",
@@ -1727,6 +1730,10 @@
   "shelf.view.directory-hint": "Group by the original folder structure",
   "shelf.view.flat": "Flat",
   "shelf.view.flat-hint": "All books in one flat list",
+  "shelf.view.tags": "Tags",
+  "shelf.view.collections": "Collections",
+  "shelf.view.label": "View",
+
   "shelf.view.tags-hint": "Group by tag",
   "shell.add-folder": "Add folder",
   "shell.add-remote": "Mount remote",
@@ -1915,5 +1922,12 @@
   "theme.system": "Follow system",
   "window.maximize": "Maximize",
   "window.minimize": "Minimize",
-  "window.restore": "Restore"
+  "window.restore": "Restore",
+  "shelf.list.book": "Title",
+  "shelf.list.pages": "Pages",
+  "shelf.empty.drop-hint": "Drop a folder here, or add a library folder",
+  "shelf.empty.choose-folder": "Choose folder"
 }
+
+
+

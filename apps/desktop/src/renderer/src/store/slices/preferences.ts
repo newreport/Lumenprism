@@ -84,6 +84,8 @@ export interface PreferencesSlice {
   coverSizeMode: CoverSizeMode
   /** 目录卡是否使用组内随机封面（REQ-20） */
   folderCardCover: boolean
+  /** 应用内「减弱动效」 */
+  reduceMotion: boolean
   /** 自动阅读总开关（REQ-21）；每本覆盖只在会话内叠加（见 reader/autoRead.tsx） */
   autoReadEnabled: boolean
   /** 漫画自动翻页间隔（整数毫秒，1000–60000） */
@@ -184,6 +186,8 @@ export interface PreferencesSlice {
   setCoverSizeMode(mode: CoverSizeMode): void
   /** 目录卡随机封面开关（REQ-20） */
   setFolderCardCover(enabled: boolean): void
+  /** 应用内「减弱动效」开关 */
+  setReduceMotion(enabled: boolean): void
   /** 自动阅读总开关（REQ-21） */
   setAutoReadEnabled(enabled: boolean): void
   /** 漫画自动翻页间隔（毫秒，内部按 core 的 1.0–60.0s 归一化） */
@@ -216,6 +220,7 @@ export const PREFERENCE_KEYS = [
   'shelfCardScale',
   'coverSizeMode',
   'folderCardCover',
+  'reduceMotion',
   'autoReadEnabled',
   'autoReadComicIntervalMs',
   'autoReadNovelIntervalMs',
@@ -282,6 +287,7 @@ export const PREFERENCE_DEFAULTS: StoredPreferences = {
   shelfCardScale: SHELF_SCALE_DEFAULT,
   coverSizeMode: 'uniform',
   folderCardCover: true,
+  reduceMotion: false,
   autoReadEnabled: false,
   autoReadComicIntervalMs: AUTO_READ_DEFAULT_COMIC_MS,
   autoReadNovelIntervalMs: AUTO_READ_DEFAULT_NOVEL_MS,
@@ -345,6 +351,7 @@ export function settingsIntoStore(settings: AppSettingsPayload): StoredPreferenc
     shelfCardScale: settings.shelfCardScale,
     coverSizeMode: settings.coverSizeMode,
     folderCardCover: settings.folderCardCover,
+    reduceMotion: settings.reduceMotion,
     autoReadEnabled: settings.autoReadEnabled,
     autoReadComicIntervalMs: settings.autoReadComicIntervalMs,
     autoReadNovelIntervalMs: settings.autoReadNovelIntervalMs,
@@ -578,6 +585,11 @@ export const createPreferencesSlice: StateCreator<AppState, [], [], PreferencesS
     void window.reader.settings.set({ folderCardCover: enabled })
   },
 
+  setReduceMotion(enabled) {
+    set({ reduceMotion: enabled })
+    void window.reader.settings.set({ reduceMotion: enabled })
+  },
+
   setAutoReadEnabled(enabled) {
     set({ autoReadEnabled: enabled })
     void window.reader.settings.set({ autoReadEnabled: enabled })
@@ -597,3 +609,4 @@ export const createPreferencesSlice: StateCreator<AppState, [], [], PreferencesS
     void window.reader.settings.set({ autoReadNovelIntervalMs: next })
   }
 })
+

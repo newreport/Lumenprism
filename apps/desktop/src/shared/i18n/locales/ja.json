@@ -593,6 +593,7 @@
   "continuous.first-book": "最初の本です",
   "continuous.last-book": "最後の本です",
   "continuous.switch-to-queue": "キュー全体で続ける",
+  "coverflow.label": "カバーフロー",
   "coverflow.next": "次へ",
   "coverflow.prev": "前へ",
   "coverflow.slider": "ドラッグして表紙を切り替え",
@@ -1431,6 +1432,8 @@
   "settings.cover.quality-hint": "小さくすると速くメモリも節約、大きくするとくっきりします。280〜360px / 60〜100KB がおすすめです。キャッシュ済みの設定は再エンコードせず、戻せばすぐ再利用します。",
   "settings.cover.summary-first-page": "先頭ページ準拠: カバー枠を先頭ページの比率に合わせ、切らずに全体表示します。",
   "settings.cover.summary-uniform": "統一サイズ: 既定。すべてのカバーを同じ比率で切り抜くため、枠の大きさが揃います。",
+  "settings.motion.reduce": "モーションを減らす",
+  "settings.motion.reduce-desc": "トランジションとスプリングアニメーションの多くを無効にします。システムの「視差効果を減らす」設定と組み合わせて有効になります。",
   "settings.cover.title": "カバーの大きさ",
   "settings.cover.uniform": "統一サイズ",
   "settings.cover.uniform-hint": "既定。すべてのカバーを 2:3 で切り抜いて埋め、本棚の見た目を揃えます",
@@ -1727,6 +1730,10 @@
   "shelf.view.directory-hint": "元のフォルダー構成で分類",
   "shelf.view.flat": "フラット",
   "shelf.view.flat-hint": "すべてをまとめて表示",
+  "shelf.view.tags": "タグ",
+  "shelf.view.collections": "コレクション",
+  "shelf.view.label": "表示",
+
   "shelf.view.tags-hint": "タグで分類",
   "shell.add-folder": "フォルダーを追加",
   "shell.add-remote": "リモートをマウント",
@@ -1915,5 +1922,12 @@
   "theme.system": "システムに合わせる",
   "window.maximize": "最大化",
   "window.minimize": "最小化",
-  "window.restore": "元に戻す"
+  "window.restore": "元に戻す",
+  "shelf.list.book": "書名",
+  "shelf.list.pages": "ページ数",
+  "shelf.empty.drop-hint": "フォルダーをここにドロップするか、ライブラリフォルダーを追加",
+  "shelf.empty.choose-folder": "フォルダーを選択"
 }
+
+
+

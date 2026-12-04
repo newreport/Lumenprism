@@ -1,0 +1,1116 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>棱光 · 阅读 — 重构线框原型 v2</title>
+<style>
+  :root {
+    --bg: #FBF5E9; --paper: #FFFFFF; --cream: #F3EAD8; --ink: #141414; --ink2: #55524D; --ink3: #8C877E; --dash: #E6DCC8;
+    --c1: #FF6B6B; --c2: #FFD23F; --c3: #3BCEAC; --c4: #4D96FF; --c5: #C77DFF; --c6: #FF9F1C;
+    --sh: 4px 4px 0 #141414; --sh2: 2px 2px 0 #141414;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { font: 14px/1.55 "MiSans", "HarmonyOS Sans SC", "PingFang SC", "Microsoft YaHei UI", "Segoe UI", system-ui, sans-serif; color: var(--ink); background: var(--bg); -webkit-font-smoothing: antialiased; }
+  button, input, select, textarea { font-family: inherit; color: inherit; }
+  button { cursor: pointer; }
+  h1, h2, h3, p { margin: 0; }
+  .num { font-variant-numeric: tabular-nums; }
+
+  /* ---------- 框架 ---------- */
+  .app { display: grid; grid-template-columns: 78px 236px minmax(0, 1fr); grid-template-rows: 48px 1fr; height: 100vh; overflow: hidden; }
+  .tb { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; padding: 0 0 0 16px; border-bottom: 2px solid var(--ink); background: var(--paper); }
+  .tb .logo { position: relative; width: 28px; height: 28px; }
+  .tb .logo i { position: absolute; border: 2px solid var(--ink); }
+  .tb .logo .a { left: 0; top: 2px; width: 20px; height: 20px; border-radius: 50%; background: var(--c2); }
+  .tb .logo .b { right: 0; bottom: 0; width: 14px; height: 14px; border-radius: 3px; background: var(--c1); transform: rotate(18deg); }
+  .tb b { font-size: 14px; font-weight: 800; letter-spacing: .5px; }
+  .tb .drag { flex: 1; height: 100%; -webkit-app-region: drag; }
+  .tb .win { display: flex; height: 100%; }
+  .tb .win button { width: 46px; border: 0; background: none; font-size: 14px; color: var(--ink2); display: grid; place-items: center; }
+  .tb .win button:hover { background: var(--cream); }
+  .tb .win button.x:hover { background: var(--c1); color: #fff; }
+
+  .rail { grid-row: 2; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 14px 0; border-right: 2px solid var(--ink); background-color: var(--cream);
+    background-image: radial-gradient(rgba(20,20,20,.10) 1.5px, transparent 1.6px); background-size: 12px 12px; }
+  .rail .it { width: 60px; height: 62px; border: 2px solid transparent; border-radius: 18px; background: transparent; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: 11px; font-weight: 700; color: var(--ink2); transition: transform .12s; }
+  .rail .it .ic { width: 30px; height: 30px; border-radius: 10px; display: grid; place-items: center; background: var(--paper); border: 2px solid var(--ink); }
+  .rail .it:hover { transform: translateY(-2px); }
+  .rail .it.on { background: var(--paper); border-color: var(--ink); box-shadow: 3px 3px 0 var(--ink); color: var(--ink); }
+  .t1 { background: var(--c1) !important; color: #fff; } .t2 { background: var(--c2) !important; } .t3 { background: var(--c3) !important; } .t4 { background: var(--c4) !important; color: #fff; } .t5 { background: var(--c5) !important; }
+  .rail .sp { flex: 1; }
+  .rail .help { width: 38px; height: 38px; border-radius: 50%; border: 2px solid var(--ink); background: var(--c2); font-weight: 800; font-size: 15px; box-shadow: var(--sh2); display: grid; place-items: center; }
+
+  .sec { grid-row: 2; width: 236px; border-right: 2px solid var(--ink); background: var(--paper); padding: 8px 10px 20px; overflow: auto; }
+  .sec .cap { display: flex; align-items: center; gap: 8px; padding: 12px 10px 6px; font-size: 12px; font-weight: 800; color: var(--ink3); letter-spacing: 1px; }
+  .sec .cap:before { content: ""; width: 10px; height: 10px; border: 2px solid var(--ink); }
+  .sec .cap.r:before { border-radius: 50%; } .sec .cap.y:before { background: var(--c2); transform: rotate(45deg); } .sec .cap.b:before { background: var(--c4); border-radius: 50%; } .sec .cap.p:before { background: var(--c5); border-radius: 2px; transform: rotate(45deg) scale(.8); }
+  .sec .li { display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 10px; margin: 2px 0; border: 2px solid transparent; border-radius: 12px; background: none; width: 100%; text-align: left; font-size: 14px; color: var(--ink); }
+  .sec .li:hover { background: var(--cream); }
+  .sec .li.on { background: var(--c2); border-color: var(--ink); box-shadow: var(--sh2); font-weight: 700; }
+  .sec .li .n { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sec .li .ct { font-size: 12px; color: var(--ink3); font-weight: 600; }
+  .sec .li.on .ct { color: var(--ink); }
+  .sec .li.sub { padding-left: 30px; font-size: 13px; height: 34px; }
+  .sec .li .dot { width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--ink); }
+  .sec .badge { min-width: 22px; height: 22px; padding: 0 7px; border-radius: 999px; border: 2px solid var(--ink); background: var(--c1); color: #fff; font-size: 12px; font-weight: 800; display: inline-grid; place-items: center; }
+  .sec .badge.m { background: var(--c2); color: var(--ink); }
+  .sec .add { margin: 8px 6px; width: calc(100% - 12px); justify-content: center; }
+  .sec .tw { margin-left: auto; color: var(--ink3); display: inline-flex; }
+  .sec .tree .cap { cursor: pointer; }
+  .sec .tree .cap:after { content: ""; margin-left: auto; width: 8px; height: 8px; border-right: 2px solid var(--ink3); border-bottom: 2px solid var(--ink3); transform: rotate(-45deg); transition: transform .15s; }
+  .sec .tree.cl .cap:after { transform: rotate(45deg); }
+  .sec .tree.cl .kids { display: none; }
+
+  .main { grid-row: 2; min-width: 0; overflow: auto; padding: 26px 30px 90px; background-color: var(--bg); position: relative;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Ccircle cx='26' cy='34' r='3' fill='%23FF6B6B' fill-opacity='.38'/%3E%3Cpath d='M128 24l9 15h-18z' fill='%23FFD23F' fill-opacity='.6'/%3E%3Cpath d='M64 128h12M70 122v12' stroke='%234D96FF' stroke-opacity='.32' stroke-width='2.5'/%3E%3Crect x='160' y='168' width='9' height='9' rx='2' transform='rotate(24 164 172)' fill='%23C77DFF' fill-opacity='.38'/%3E%3Ccircle cx='34' cy='170' r='7' fill='none' stroke='%233BCEAC' stroke-opacity='.42' stroke-width='2.5'/%3E%3C/svg%3E"); }
+
+  /* ---------- 通用控件 ---------- */
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 36px; padding: 0 14px; border: 2px solid var(--ink); border-radius: 999px; background: var(--paper); color: var(--ink); font-size: 13px; font-weight: 700; white-space: nowrap; transition: transform .12s, box-shadow .12s; }
+  .btn:hover { box-shadow: 3px 3px 0 var(--ink); transform: translate(-1px, -1px); }
+  .btn:active { box-shadow: none; transform: translate(1px, 1px); }
+  .btn.pri { background: var(--ink); color: #fff; } .btn.y { background: var(--c2); } .btn.m { background: var(--c3); } .btn.b { background: var(--c4); color: #fff; } .btn.r { background: var(--c1); color: #fff; }
+  .btn.sm { height: 30px; padding: 0 12px; font-size: 12px; }
+  .ib { width: 36px; height: 36px; border-radius: 50%; border: 2px solid transparent; background: none; display: inline-grid; place-items: center; color: var(--ink); flex: none; }
+  .ib:hover { background: var(--cream); } .ib.on { background: var(--ink); color: #fff; }
+  .seg { display: inline-flex; border: 2px solid var(--ink); border-radius: 999px; background: var(--paper); overflow: hidden; max-width: 100%; }
+  .seg button { height: 34px; padding: 0 13px; border: 0; border-right: 2px solid var(--ink); background: none; display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; white-space: nowrap; color: var(--ink); }
+  .seg button:last-child { border-right: 0; } .seg button.on { background: var(--ink); color: #fff; } .seg button:not(.on):hover { background: var(--cream); }
+  .seg.s button { height: 28px; padding: 0 10px; font-size: 12px; }
+  .in { height: 36px; border: 2px solid var(--ink); border-radius: 999px; padding: 0 12px; background: var(--paper); font-size: 13px; display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .in input { border: 0; outline: 0; background: none; font-size: 13px; width: 100%; min-width: 0; }
+  .in.sq { border-radius: 10px; height: 38px; }
+  .in textarea { border: 0; outline: 0; resize: vertical; width: 100%; font-size: 13px; min-height: 70px; background: none; font-family: inherit; }
+  .sel { height: 36px; border: 2px solid var(--ink); border-radius: 999px; padding: 0 12px; background: var(--paper); font-size: 13px; font-weight: 600; outline: 0; }
+  .tg { width: 48px; height: 26px; border: 2px solid var(--ink); border-radius: 999px; background: #E9E2D3; position: relative; flex: none; cursor: pointer; }
+  .tg i { position: absolute; top: 2px; left: 2px; width: 18px; height: 18px; border-radius: 50%; background: #fff; border: 2px solid var(--ink); transition: left .15s; box-sizing: border-box; }
+  .tg.on { background: var(--c3); } .tg.on i { left: 22px; }
+  .rng { -webkit-appearance: none; appearance: none; width: 100%; max-width: 280px; height: 12px; border: 2px solid var(--ink); border-radius: 99px; background: linear-gradient(90deg, var(--c2) var(--v, 50%), #F1E9D8 var(--v, 50%)); outline: 0; }
+  .rng::-webkit-slider-thumb { -webkit-appearance: none; width: 24px; height: 24px; border-radius: 50%; background: #fff; border: 2px solid var(--ink); box-shadow: 2px 2px 0 var(--ink); cursor: pointer; }
+  .sw { display: flex; gap: 12px; flex-wrap: wrap; }
+  .sw i { width: 30px; height: 30px; border-radius: 50%; border: 2px solid var(--ink); box-shadow: var(--sh2); cursor: pointer; }
+  .sw i.on { outline: 3px solid var(--ink); outline-offset: 3px; }
+  .pk { display: flex; gap: 8px; flex-wrap: wrap; }
+  .pk button { height: 32px; padding: 0 12px; border: 2px solid var(--ink); border-radius: 999px; background: var(--paper); font-size: 13px; font-weight: 600; }
+  .pk button.on { background: var(--c5); }
+  .card { background: var(--paper); border: 2px solid var(--ink); border-radius: 18px; box-shadow: var(--sh); }
+  .grow { flex: 1; }
+  .muted { color: var(--ink3); }
+
+  /* ---------- 页头 ---------- */
+  .ph { display: flex; align-items: flex-start; gap: 16px; margin-bottom: 18px; }
+  .ph h1 { font-size: 28px; font-weight: 800; line-height: 1.2; display: flex; align-items: center; gap: 12px; letter-spacing: -.3px; }
+  .ph h1 .sticker { width: 22px; height: 22px; display: inline-block; border: 2px solid var(--ink); background: var(--c1); border-radius: 50%; transform: translateY(-9px) rotate(-12deg); }
+  .ph h1 .sticker.t { background: var(--c2); border-radius: 3px; transform: translateY(-6px) rotate(14deg); }
+  .ph h1 .sticker.d { background: var(--c3); border-radius: 3px; transform: rotate(45deg) scale(.82); }
+  .ph .sub { margin-top: 4px; color: var(--ink2); font-size: 13px; }
+  .ph .r { margin-left: auto; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: flex-end; }
+  .ph .in { width: 260px; }
+  .st { display: flex; align-items: center; gap: 10px; margin: 26px 0 14px; font-size: 17px; font-weight: 800; }
+  .st .shp { width: 16px; height: 16px; border: 2px solid var(--ink); background: var(--c2); border-radius: 50%; flex: none; }
+  .st .shp.sq { border-radius: 3px; transform: rotate(12deg); background: var(--c1); } .st .shp.tr { background: var(--c3); border: 0; clip-path: polygon(50% 0, 100% 100%, 0 100%); } .st .shp.hf { border-radius: 16px 16px 0 0; background: var(--c4); } .st .shp.di { border-radius: 2px; transform: rotate(45deg) scale(.85); background: var(--c5); }
+  .st small { font-size: 13px; font-weight: 500; color: var(--ink3); }
+  .st .r { margin-left: auto; display: flex; gap: 8px; align-items: center; }
+
+  /* ---------- 书库 ---------- */
+  .tools { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 18px; }
+  .chips { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .chip { height: 34px; padding: 0 12px 0 14px; border: 2px solid var(--ink); border-radius: 999px; background: var(--paper); font-size: 13px; font-weight: 600; display: inline-flex; align-items: center; gap: 6px; }
+  .chip:hover { background: var(--cream); } .chip.on { background: var(--c3); }
+  .tok { height: 30px; padding: 0 6px 0 12px; border: 2px solid var(--ink); border-radius: 999px; background: var(--c5); font-size: 13px; font-weight: 700; display: inline-flex; align-items: center; gap: 6px; }
+  .tok span { width: 20px; height: 20px; border-radius: 50%; display: inline-grid; place-items: center; background: #fff; border: 2px solid var(--ink); font-size: 11px; }
+  .strip { display: grid; grid-auto-flow: column; grid-auto-columns: 304px; gap: 16px; overflow-x: auto; padding: 4px 4px 14px; }
+  .cc { display: flex; gap: 12px; padding: 10px; cursor: pointer; transition: transform .15s; }
+  .cc:hover { transform: translateY(-3px); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)); gap: 26px 18px; padding: 4px 4px 0; }
+  .bc { cursor: pointer; }
+  .cv { position: relative; aspect-ratio: 3 / 4; border: 2px solid var(--ink); border-radius: 14px 14px 14px 4px; box-shadow: var(--sh); overflow: hidden; transition: transform .15s; }
+  .bc:hover .cv { transform: translate(-2px, -3px) rotate(-1deg); }
+  .cv .no { position: absolute; left: 10px; top: 4px; font-size: 34px; font-weight: 800; color: #fff; -webkit-text-stroke: 2px var(--ink); letter-spacing: -2px; line-height: 1.1; }
+  .cv .k { position: absolute; right: 8px; bottom: 8px; padding: 1px 8px; border: 2px solid var(--ink); border-radius: 999px; background: #fff; font-size: 11px; font-weight: 800; }
+  .cv .fav { position: absolute; right: 8px; top: 8px; width: 24px; height: 24px; border-radius: 50%; background: var(--c1); color: #fff; border: 2px solid var(--ink); display: grid; place-items: center; }
+  .cv.p0:after, .cv.p1:after, .cv.p2:after, .cv.p3:after, .cv.p4:after, .cv.p5:after { content: ""; position: absolute; inset: 0; pointer-events: none; }
+  .cv.p0:after { background-image: radial-gradient(rgba(255,255,255,.55) 2px, transparent 2.4px); background-size: 14px 14px; }
+  .cv.p1:after { background: repeating-linear-gradient(135deg, rgba(255,255,255,.32) 0 8px, transparent 8px 20px); }
+  .cv.p2:after { background: linear-gradient(135deg, rgba(255,255,255,.30) 25%, transparent 25%) 0 0 / 18px 18px, linear-gradient(225deg, rgba(255,255,255,.30) 25%, transparent 25%) 0 0 / 18px 18px; }
+  .cv.p3:after { background: radial-gradient(circle at 72% 26%, transparent 0 18px, rgba(255,255,255,.42) 18px 24px, transparent 24px 42px, rgba(255,255,255,.42) 42px 48px, transparent 48px); }
+  .cv.p4:after { background: conic-gradient(rgba(255,255,255,.20) 25%, transparent 0 50%, rgba(255,255,255,.20) 0 75%, transparent 0) 0 0 / 20px 20px; }
+  .cv.p5:after { background: radial-gradient(circle at 30% 78%, rgba(255,255,255,.40) 0 22%, transparent 23%), linear-gradient(0deg, rgba(20,20,20,.18), transparent 50%); }
+  .bc .nm { margin-top: 10px; font-size: 14px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .bc .mt { display: flex; justify-content: space-between; gap: 6px; font-size: 12px; color: var(--ink3); margin-top: 2px; }
+  .pg { height: 8px; margin-top: 7px; border: 2px solid var(--ink); border-radius: 99px; background: #fff; overflow: hidden; }
+  .pg i { display: block; height: 100%; background: var(--c3); }
+  .cc .cv { width: 80px; flex: none; aspect-ratio: 3 / 4; border-radius: 10px 10px 10px 3px; box-shadow: var(--sh2); }
+  .cc .cv .no { font-size: 18px; -webkit-text-stroke-width: 1.2px; }
+  .cc .b { min-width: 0; flex: 1; }
+  .cc .b .t { font-size: 14px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cc .b .m { font-size: 12px; color: var(--ink3); margin: 2px 0 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  table.tbl { width: 100%; border-collapse: separate; border-spacing: 0; }
+  .tblwrap { padding: 0; overflow: hidden; }
+  .tbl th { text-align: left; font-size: 12px; font-weight: 800; color: var(--ink3); letter-spacing: .5px; padding: 12px 14px; background: var(--cream); border-bottom: 2px solid var(--ink); white-space: nowrap; }
+  .tbl td { padding: 9px 14px; border-bottom: 2px dashed var(--dash); font-size: 13px; vertical-align: middle; }
+  .tbl tr:last-child td { border-bottom: 0; }
+  .tbl tbody tr:hover td { background: #FFF8E1; }
+  .tbl th.r, .tbl td.r { text-align: right; }
+  .thumb { width: 30px; height: 40px; border: 2px solid var(--ink); border-radius: 6px 6px 6px 2px; display: inline-block; vertical-align: middle; }
+  .minibar { display: inline-block; width: 70px; height: 8px; border: 2px solid var(--ink); border-radius: 99px; background: #fff; vertical-align: middle; margin-right: 8px; overflow: hidden; }
+  .minibar i { display: block; height: 100%; background: var(--c3); }
+  .glabel { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; margin: 14px 0 -4px; font-size: 16px; font-weight: 800; }
+  .glabel .shp { width: 14px; height: 14px; border: 2px solid var(--ink); background: var(--c6); border-radius: 3px; transform: rotate(10deg); }
+  .glabel small { font-size: 12px; font-weight: 600; color: var(--ink3); }
+
+  .scene { position: relative; height: calc(100vh - 272px); min-height: 400px; border: 2px solid var(--ink); border-radius: 22px; box-shadow: var(--sh); overflow: hidden; background: linear-gradient(180deg, #FFE9D2 0%, #FBF5E9 62%); }
+  .scene .sun { position: absolute; right: 6%; top: 7%; width: 170px; height: 170px; border-radius: 50%; border: 3px solid var(--ink); background: repeating-linear-gradient(0deg, var(--c2) 0 16px, var(--c1) 16px 32px); box-shadow: 6px 6px 0 var(--ink); }
+  .scene .cam { position: absolute; right: 16px; top: 14px; z-index: 5; }
+  .scene .note { position: absolute; left: 16px; bottom: 14px; z-index: 5; padding: 6px 12px; border: 2px solid var(--ink); border-radius: 999px; background: #fff; font-size: 12px; box-shadow: var(--sh2); }
+  .stage { position: absolute; inset: 30px 40px 28px 40px; display: flex; flex-direction: column; justify-content: flex-end; transform: perspective(1600px) rotateX(7deg); transform-style: preserve-3d; }
+  .row3 { position: relative; height: 124px; margin-top: 40px; margin-left: 112px; display: flex; align-items: flex-end; gap: 3px; }
+  .spine { position: relative; flex: none; border: 2px solid var(--ink); border-radius: 5px 5px 0 0; display: flex; justify-content: center; padding-top: 8px; color: #fff; font-size: 11px; font-weight: 700; writing-mode: vertical-rl; letter-spacing: 1px; text-shadow: 0 1px 0 var(--ink); transition: transform .15s; cursor: pointer; }
+  .spine:hover { transform: translateZ(22px) translateY(-6px); z-index: 3; }
+  .board { position: absolute; left: -8px; right: -8px; bottom: -12px; height: 12px; border: 2px solid var(--ink); border-radius: 4px; background: var(--paper); box-shadow: 3px 3px 0 var(--ink); }
+  .plate { position: absolute; left: -112px; top: -30px; white-space: nowrap; padding: 1px 9px; border: 2px solid var(--ink); border-radius: 999px; background: var(--c2); font-size: 12px; font-weight: 800; box-shadow: var(--sh2); }
+  .cf { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; transform-style: preserve-3d; }
+  .cf .face { position: absolute; width: 200px; height: 300px; border: 3px solid var(--ink); border-radius: 16px 16px 16px 4px; box-shadow: 8px 8px 0 rgba(20,20,20,.85); display: flex; align-items: flex-end; overflow: hidden; }
+  .cf .face span { margin: 0 10px 10px; padding: 2px 10px; border: 2px solid var(--ink); border-radius: 999px; background: #fff; font-size: 13px; font-weight: 800; }
+  .clus { position: absolute; transform: translate(-50%, -50%); text-align: center; cursor: pointer; }
+  .clus .blob { position: relative; margin: 0 auto; border: 3px solid var(--ink); box-shadow: 5px 5px 0 var(--ink); transition: transform .15s; }
+  .clus:hover .blob { transform: translateY(-4px) rotate(-2deg); }
+  .clus .n { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); padding: 2px 10px; border: 2px solid var(--ink); border-radius: 999px; background: #fff; font-size: 15px; font-weight: 800; }
+  .clus .lb { display: inline-block; margin-top: 8px; padding: 1px 9px; border: 2px solid var(--ink); border-radius: 999px; background: var(--paper); font-size: 12px; font-weight: 700; box-shadow: var(--sh2); }
+  .dim { display: flex; align-items: center; gap: 10px; margin-bottom: 18px; flex-wrap: wrap; }
+  .dim .lbl { font-size: 13px; font-weight: 700; color: var(--ink2); }
+
+  /* ---------- 列表卡片页 ---------- */
+  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 18px; }
+  .itc { padding: 16px 18px; display: flex; flex-direction: column; gap: 8px; }
+  .itc .h { display: flex; align-items: center; gap: 12px; }
+  .itc .av { width: 44px; height: 44px; border-radius: 14px; border: 2px solid var(--ink); display: grid; place-items: center; color: #fff; flex: none; box-shadow: var(--sh2); }
+  .itc .h b { font-size: 15px; display: block; }
+  .itc .h small { color: var(--ink3); font-size: 12px; word-break: break-all; }
+  .itc .f { display: flex; gap: 8px; align-items: center; margin-top: 4px; flex-wrap: wrap; }
+  .stt { display: inline-flex; align-items: center; gap: 6px; padding: 1px 9px; border: 2px solid var(--ink); border-radius: 999px; font-size: 12px; font-weight: 700; background: var(--c3); }
+  .stt.w { background: var(--c2); } .stt.g { background: #E9E2D3; } .stt.r { background: var(--c1); color: #fff; }
+  .note-c { padding: 16px 18px; display: flex; flex-direction: column; gap: 8px; cursor: pointer; }
+  .note-c .q { font-family: Georgia, "Songti SC", "SimSun", serif; font-size: 15px; line-height: 1.7; padding: 8px 12px; border-left: 4px solid var(--c2); background: #FFF8E1; border-radius: 0 10px 10px 0; }
+  .note-c .my { font-size: 13px; color: var(--ink2); }
+  .note-c .m { display: flex; gap: 8px; align-items: center; font-size: 12px; color: var(--ink3); flex-wrap: wrap; }
+  .cbar { width: 14px; height: 14px; border: 2px solid var(--ink); border-radius: 4px; display: inline-block; }
+
+  /* ---------- 统计 / 体检 ---------- */
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 16px; }
+  .kpi { padding: 16px 18px; position: relative; overflow: hidden; }
+  .kpi .l { font-size: 13px; font-weight: 600; color: var(--ink2); }
+  .kpi .n { font-size: 32px; font-weight: 800; line-height: 1.15; margin-top: 2px; letter-spacing: -1px; }
+  .kpi .n small { font-size: 14px; font-weight: 700; margin-left: 3px; letter-spacing: 0; color: var(--ink2); }
+  .kpi .d { font-size: 12px; color: var(--ink3); }
+  .kpi .bg { position: absolute; right: -18px; top: -18px; width: 70px; height: 70px; border: 2px solid var(--ink); transform: rotate(18deg); opacity: .9; }
+  .kpi.c1 .bg { background: var(--c1); border-radius: 50%; } .kpi.c2 .bg { background: var(--c2); border-radius: 12px; } .kpi.c3 .bg { background: var(--c3); clip-path: polygon(50% 0, 100% 100%, 0 100%); border: 0; } .kpi.c4 .bg { background: var(--c4); border-radius: 30px 30px 0 0; } .kpi.c5 .bg { background: var(--c5); transform: rotate(45deg); }
+  .two { display: grid; grid-template-columns: 1.5fr 1fr; gap: 18px; }
+  .pad { padding: 18px 20px; }
+  .ct { font-size: 15px; font-weight: 800; margin-bottom: 12px; display: flex; align-items: center; gap: 8px; }
+  .ct .r { margin-left: auto; }
+  .hm { display: grid; grid-auto-flow: column; grid-template-rows: repeat(7, 15px); gap: 4px; }
+  .hm i { width: 15px; height: 15px; border-radius: 4px; border: 2px solid var(--ink); background: #F1E9D8; }
+  .hm i.l1 { background: #FFE27A; } .hm i.l2 { background: #FFC43D; } .hm i.l3 { background: var(--c6); } .hm i.l4 { background: var(--c1); }
+  .bars { display: flex; align-items: flex-end; gap: 7px; height: 150px; padding-top: 6px; }
+  .bars i { flex: 1; min-width: 0; border: 2px solid var(--ink); border-radius: 8px 8px 0 0; background: var(--c4); box-shadow: 2px 2px 0 var(--ink); }
+  .bars i.alt { background: var(--c3); } .bars i.hot { background: var(--c1); }
+  .ring { display: flex; align-items: center; gap: 16px; }
+  .ring .in2 b { font-size: 22px; font-weight: 800; display: block; }
+  .ach { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 14px; }
+  .ach .a { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 2px solid var(--ink); border-radius: 16px; background: var(--paper); box-shadow: var(--sh2); }
+  .ach .a.lock { opacity: .5; box-shadow: none; border-style: dashed; background: transparent; }
+  .ach .md { width: 46px; height: 46px; flex: none; border: 2px solid var(--ink); border-radius: 50%; display: grid; place-items: center; background: var(--c2); color: var(--ink); box-shadow: var(--sh2); }
+  .ach .a:nth-child(2n) .md { background: var(--c1); border-radius: 12px; color: #fff; } .ach .a:nth-child(3n) .md { background: var(--c3); color: var(--ink); } .ach .a:nth-child(5n) .md { background: var(--c5); clip-path: polygon(50% 0, 100% 100%, 0 100%); border: 0; border-radius: 0; }
+  .ach b { font-size: 13px; display: block; } .ach small { font-size: 12px; color: var(--ink3); }
+  .iss { display: flex; gap: 14px; align-items: center; padding: 14px 0; border-bottom: 2px dashed var(--dash); }
+  .iss:last-child { border-bottom: 0; }
+  .iss .ic2 { width: 40px; height: 40px; border-radius: 12px; border: 2px solid var(--ink); display: grid; place-items: center; flex: none; background: var(--c2); }
+  .iss .l { flex: 1; min-width: 0; }
+  .iss b { font-size: 15px; display: block; } .iss small { color: var(--ink3); font-size: 12px; }
+  .big-n { font-size: 56px; font-weight: 800; line-height: 1; letter-spacing: -2px; }
+
+  /* ---------- 设置 ---------- */
+  .set-head { margin-bottom: 14px; }
+  .set-head h1 { font-size: 26px; font-weight: 800; }
+  .set-head p { color: var(--ink2); margin-top: 4px; max-width: 640px; }
+  .breadcrumb { display: inline-flex; align-items: center; gap: 6px; margin-bottom: 8px; font-size: 12px; font-weight: 700; color: var(--ink3); }
+  .breadcrumb span.on { color: var(--ink); padding: 1px 9px; border: 2px solid var(--ink); border-radius: 999px; background: var(--c2); }
+  .scard { padding: 4px 22px; margin-bottom: 18px; max-width: 920px; }
+  .scard h3 { padding: 14px 0 4px; font-size: 15px; font-weight: 800; display: flex; align-items: center; gap: 10px; }
+  .scard h3 .shp { width: 12px; height: 12px; border: 2px solid var(--ink); background: var(--c3); border-radius: 50%; flex: none; }
+  .scard h3 small { font-size: 12px; font-weight: 500; color: var(--ink3); }
+  .row { display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 16px; align-items: center; padding: 13px 0; border-bottom: 2px dashed var(--dash); }
+  .row:last-child { border-bottom: 0; }
+  .row .lab b { display: block; font-size: 14px; font-weight: 700; }
+  .row .lab small { font-size: 12px; color: var(--ink3); display: block; margin-top: 2px; line-height: 1.5; }
+  .row .ctl { display: flex; align-items: center; gap: 12px; min-width: 0; flex-wrap: wrap; }
+  .row .ctl .val { font-size: 13px; font-weight: 800; min-width: 62px; }
+  .callout { grid-column: 1 / -1; margin: 8px 0 10px; padding: 10px 14px; border: 2px solid var(--ink); border-radius: 12px; background: #FFF8E1; font-size: 13px; display: flex; gap: 10px; align-items: flex-start; }
+  .callout:before { content: ""; flex: none; width: 14px; height: 14px; margin-top: 3px; border: 2px solid var(--ink); background: var(--c2); border-radius: 50%; }
+  .callout.b { background: #EAF2FF; } .callout.b:before { background: var(--c4); }
+  .lst { grid-column: 1 / -1; border: 2px solid var(--ink); border-radius: 14px; overflow: hidden; margin: 6px 0 10px; background: var(--paper); }
+  .lst .li { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-bottom: 2px dashed var(--dash); font-size: 13px; }
+  .lst .li:last-child { border-bottom: 0; }
+  .lst .li .t { flex: 1; min-width: 0; } .lst .li b { display: block; } .lst .li small { color: var(--ink3); font-size: 12px; }
+  .pre { margin: 0; padding: 12px 14px; font: 12px/1.7 Consolas, monospace; background: #141414; color: #D8D2C4; max-height: 170px; overflow: auto; border-radius: 12px; grid-column: 1 / -1; }
+
+  /* ---------- 弹层 ---------- */
+  .pop { position: fixed; z-index: 60; background: #fff; border: 2px solid var(--ink); border-radius: 16px; box-shadow: var(--sh); padding: 6px; min-width: 220px; max-height: 70vh; overflow: auto; }
+  .pop .cap2 { padding: 8px 12px 4px; font-size: 11px; font-weight: 800; color: var(--ink3); letter-spacing: 1px; }
+  .pop button { display: flex; width: 100%; gap: 10px; align-items: center; min-height: 38px; padding: 0 12px; border: 0; border-radius: 10px; background: none; font-size: 14px; text-align: left; color: var(--ink); }
+  .pop button:hover { background: #FFF1C9; }
+  .pop button small { margin-left: auto; color: var(--ink3); font-size: 12px; }
+  .pop .hr { height: 2px; margin: 6px 4px; background: var(--dash); }
+  .ov { position: fixed; inset: 0; z-index: 80; background: rgba(20,20,20,.38); display: flex; align-items: center; justify-content: center; }
+  .dlg { width: 760px; max-width: 94vw; max-height: 88vh; overflow: auto; background: #fff; border: 3px solid var(--ink); border-radius: 24px; box-shadow: 8px 8px 0 var(--ink); }
+  .dlg .band { height: 16px; background: repeating-linear-gradient(135deg, var(--c2) 0 18px, var(--ink) 18px 22px, var(--c1) 22px 40px, var(--ink) 40px 44px); }
+  .dlg .h { display: flex; align-items: center; gap: 12px; padding: 16px 22px 8px; }
+  .dlg .h h2 { font-size: 20px; font-weight: 800; }
+  .dlg .b { padding: 8px 22px 22px; }
+  .dlg .ft { display: flex; justify-content: flex-end; gap: 10px; padding: 0 22px 20px; }
+  .fgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 18px; margin-top: 10px; }
+  .ff { display: flex; flex-direction: column; gap: 6px; }
+  .ff.w { grid-column: 1 / -1; }
+  .ff label { font-size: 13px; font-weight: 700; } .ff label small { color: var(--ink3); font-weight: 500; }
+  .stars { display: inline-flex; gap: 4px; }
+  .stars i { width: 26px; height: 26px; border: 2px solid var(--ink); display: inline-grid; place-items: center; background: #fff; border-radius: 8px; color: var(--ink); clip-path: polygon(50% 0, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%); }
+  .stars i.on { background: var(--c2); }
+
+  /* ---------- 阅读器 ---------- */
+  .rd { position: fixed; inset: 0; z-index: 20; display: flex; flex-direction: column; background: #1E1D1B; color: #fff; }
+  .rd.novel { background: #FFF9EC; color: #141414; }
+  .dock { height: 58px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 14px; background: #fff; color: #141414; border-bottom: 2px solid #141414; transition: height .18s, opacity .18s; }
+  .rd.immersive .dock.top, .rd.immersive .dock.bot { height: 0; opacity: 0; overflow: hidden; border: 0; padding: 0; }
+  .dock .ttl { display: flex; flex-direction: column; line-height: 1.25; margin-left: 4px; min-width: 0; }
+  .dock .ttl b { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 360px; }
+  .dock .ttl small { font-size: 12px; color: #6F6A62; }
+  .dock .ib { border-color: #141414; width: 38px; height: 38px; }
+  .dock .ib.on { background: #FFD23F; color: #141414; }
+  .rd-body { flex: 1; min-height: 0; display: flex; }
+  .rd-main { flex: 1; min-width: 0; position: relative; display: flex; justify-content: center; overflow: hidden; cursor: pointer; }
+  .pgs { width: min(760px, 86%); padding: 14px 0; display: flex; flex-direction: column; gap: 12px; }
+  .pgs .pg2 { height: 470px; border-radius: 6px; background: #4A4845; border: 2px solid #5B5955; position: relative; overflow: hidden; display: flex; flex-direction: column; gap: 10px; padding: 22px; flex: none; }
+  .pgs .pg2.cur { border-color: #FFD23F; box-shadow: 0 0 0 3px rgba(255,210,63,.35); }
+  .pgs .pg2.tall { height: 620px; } .pgs .pg2.short { height: 300px; }
+  .pgs .pg2 i { display: block; background: #595753; border-radius: 4px; height: 44%; width: 100%; flex: none; } .pgs .pg2 i.s { width: 48%; height: 30%; }
+  .pgs.wide { width: 92%; max-width: 1100px; } .pgs.wide .pg2 { height: 560px; }
+  .paper { width: min(700px, 88%); padding: 56px 0 120px; font-family: Georgia, "Songti SC", "SimSun", serif; font-size: 18px; line-height: 2; }
+  .paper h2 { font-size: 26px; text-align: center; margin-bottom: 30px; font-weight: 600; letter-spacing: 2px; }
+  .paper p { text-indent: 2em; margin: 0 0 1.1em; }
+  .paper p.al { text-align: justify; }
+  .paper .hl { background: rgba(255,210,63,.55); padding: 2px 0; }
+  .paper .ul { border-bottom: 2px solid var(--c4); }
+  .paper .nt { text-indent: 0; margin: 14px 0; padding: 8px 14px; border-left: 4px solid var(--c1); background: #FFF1C9; font-size: 15px; border-radius: 0 10px 10px 0; }
+  .dock.bot { height: 56px; border-bottom: 0; border-top: 2px solid #141414; }
+  .dock.bot .pgn { font-size: 13px; font-weight: 800; min-width: 86px; text-align: center; }
+  .dock.bot .rng { flex: 1; max-width: none; background: linear-gradient(90deg, #FFD23F var(--v, 8%), #F1E9D8 var(--v, 8%)); }
+  .dock.bot .zoom { display: inline-flex; align-items: center; gap: 2px; }
+  .side { width: 320px; flex: none; background: #fff; color: #141414; display: flex; flex-direction: column; min-height: 0; }
+  .side.l { border-right: 2px solid #141414; } .side.r { border-left: 2px solid #141414; }
+  .side .sh { flex: none; display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 2px solid #141414; }
+  .side .sb { flex: 1; min-height: 0; overflow: auto; padding: 12px 16px 16px; }
+  .side .row { grid-template-columns: 1fr; gap: 8px; }
+  .side .ft { flex: none; display: flex; align-items: center; gap: 8px; padding: 10px 16px; border-top: 2px dashed #D9D2C3; font-size: 13px; }
+  .toc .c { display: flex; align-items: center; gap: 10px; height: 38px; padding: 0 12px; border-radius: 10px; font-size: 14px; cursor: pointer; border: 2px solid transparent; }
+  .toc .c:hover { background: #FFF8E1; } .toc .c.on { background: #FFD23F; border-color: #141414; font-weight: 800; box-shadow: var(--sh2); }
+  .toc .c small { margin-left: auto; color: #6F6A62; font-size: 12px; }
+  .toc .vol { margin: 10px 12px 4px; font-size: 12px; font-weight: 800; color: #6F6A62; letter-spacing: 1px; }
+  .toc .c.subc { padding-left: 28px; font-size: 13px; height: 32px; }
+  .thumbs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .thumbs i { display: block; aspect-ratio: 3 / 4; border: 2px solid #141414; border-radius: 6px; background: #E4DED0; }
+  .thumbs i.on { background: #FFD23F; box-shadow: 0 0 0 2px #141414; }
+  .pdfpg { width: min(820px, 90%); padding: 16px 0; }
+  .pdfpg .pp { height: calc(100vh - 170px); border-radius: 4px; background: #fff; border: 1px solid #555; padding: 40px 48px; font-family: Georgia, serif; font-size: 13px; line-height: 1.7; color: #222; box-shadow: 0 6px 24px rgba(0,0,0,.4); overflow: hidden; }
+  .pdfpg .pp h3 { font-size: 18px; margin-bottom: 14px; } .pdfpg .pp i { display: block; height: 8px; background: #DAD5CA; margin: 8px 0; border-radius: 4px; } .pdfpg .pp i.w60 { width: 60%; }
+  .pdfpg .pp .ann { background: rgba(255,210,63,.55); } .pdfpg .pp .box { border: 2px solid var(--c1); height: 60px; border-radius: 4px; margin: 10px 0; position: relative; } .pdfpg .pp .box:after { content: "批注"; position: absolute; right: -2px; top: -24px; padding: 1px 8px; background: var(--c1); color: #fff; border: 2px solid #141414; border-radius: 8px; font-size: 11px; font-weight: 700; }
+  @media (max-width: 1180px) { .two { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+(function () {
+  'use strict';
+
+  /* ===================== 数据 ===================== */
+  var PALETTE = ['#FF6B6B', '#FF9F1C', '#3BCEAC', '#4D96FF', '#C77DFF', '#2EC4B6', '#F06292', '#7CB518'];
+  var GROUPS = ['热血冒险', '恋爱日常', '科幻悬疑', '纪实文学'];
+  var TAGS = [['热血', '热血冒险'], ['运动', '热血冒险'], ['恋爱', '恋爱日常'], ['日常', '恋爱日常'], ['治愈', '恋爱日常'], ['科幻', '科幻悬疑'], ['推理', '科幻悬疑'], ['历史', '纪实文学'], ['传记', '纪实文学']];
+  var COLS = [['2026 年度待读', '手动挑选 · 38 本'], ['周末重看', '手动挑选 · 12 本'], ['作者：作者甲', '按作者 · 自动 · 26 本'], ['已读完', '阅读状态 · 自动 · 212 本']];
+  var SRCS = [
+    { id: 's1', n: '我的书库', t: '本地目录', p: 'D:\\library', c: 1102, st: 'ok', ic: 'folder', cl: 'var(--c2)' },
+    { id: 's2', n: '家庭 NAS', t: 'SMB 共享', p: '//192.168.1.10/share/books', c: 980, st: 'ok', ic: 'globe', cl: 'var(--c3)' },
+    { id: 's3', n: '云端目录', t: 'WebDAV', p: '/books', c: 156, st: 'wip', ic: 'cloud', cl: 'var(--c5)' },
+    { id: 's4', n: '工作室 FTP', t: 'FTP', p: '/comics', c: 86, st: 'err', ic: 'link', cl: 'var(--c1)' }
+  ];
+  function hash(s) { var h = 9; for (var i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 387420489); return Math.abs(h); }
+  var BOOKS = [];
+  (function () {
+    for (var i = 1; i <= 30; i++) {
+      var h = hash('b' + i), k = h % 3 === 2 ? 'novel' : 'comic';
+      BOOKS.push({ id: i, t: '样例书名 ' + (i < 10 ? '0' + i : i), a: ['作者甲', '作者乙', '作者丙', '作者丁', '作者戊'][h % 5], k: k, g: GROUPS[h % 4], p: 80 + h % 380, sz: 20 + h % 420, prog: i <= 6 ? [64, 95, 55, 82, 12, 88][i - 1] : (h % 5 === 0 ? 100 : h % 3 === 0 ? 0 : h % 100), rec: h % 60, fmt: k === 'comic' ? ['CBZ', '图片目录', 'PDF'][h % 3] : ['EPUB', 'TXT', 'MOBI'][h % 3], src: 's' + (1 + h % 3), fav: h % 7 === 1, col: h % PALETTE.length, pat: h % 6 });
+    }
+  })();
+  function covCls(c) { return 'cv p' + c.pat; }
+  function covStyle(c) { return 'background-color:' + PALETTE[c.col]; }
+  function covOf(id) { var h = hash('c' + id); return { col: h % PALETTE.length, pat: h % 6 }; }
+
+  var RAIL = [
+    ['library', '书库', 'book', 't1'], ['continue', '续读', 'play', 't2'], ['notes', '笔记', 'note', 't3'], ['stats', '统计', 'chart', 't4'], ['settings', '设置', 'sliders', 't5']
+  ];
+  var S = { rail: 'library', sub: 'all', view: 'grid', grouped: true, filters: ['连载中'], q: '',
+    notesTab: 'all', statsTab: 'overview', healthTab: 0, sg: 'read', leaf: 'read.comic', tw: [],
+    reader: null, chrome: 'tools', panel: null, navTab: 'toc', dispTab: 0, dir: 'ttb', cam: 'front', dim: '目录', ptab: 'organize',
+    pop: null, modal: null, help: false, sel: false };
+
+  /* ===================== 基础工具 ===================== */
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  var IC = {
+    book: '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>',
+    play: '<polygon points="5 3 19 12 5 21 5 3"/>',
+    note: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/>',
+    chart: '<line x1="12" y1="20" x2="12" y2="10"/><line x1="18" y1="20" x2="18" y2="4"/><line x1="6" y1="20" x2="6" y2="16"/>',
+    sliders: '<line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/>',
+    grid: '<rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/>',
+    list: '<line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/>',
+    cube: '<path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/>',
+    boom: '<circle cx="12" cy="14" r="6"/><line x1="12" y1="6" x2="12" y2="2"/><line x1="17" y1="8" x2="20" y2="5"/><line x1="7" y1="8" x2="4" y2="5"/>',
+    search: '<circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>',
+    plus: '<line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>',
+    chev: '<polyline points="9 18 15 12 9 6"/>',
+    chevd: '<polyline points="6 9 12 15 18 9"/>',
+    back: '<line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/>',
+    toc: '<line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/>',
+    font: '<polyline points="4 7 4 4 20 4 20 7"/><line x1="9" y1="20" x2="15" y2="20"/><line x1="12" y1="4" x2="12" y2="20"/>',
+    more: '<circle cx="12" cy="12" r="1.6" fill="currentColor"/><circle cx="5" cy="12" r="1.6" fill="currentColor"/><circle cx="19" cy="12" r="1.6" fill="currentColor"/>',
+    close: '<line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>',
+    star: '<polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>',
+    heart: '<path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/>',
+    bookmark: '<path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/>',
+    check: '<polyline points="20 6 9 17 4 12"/>',
+    folder: '<path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>',
+    cloud: '<path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/>',
+    tag: '<path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/>',
+    layers: '<polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/>',
+    shield: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>',
+    sync: '<polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>',
+    mic: '<path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/>',
+    spark: '<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/>',
+    dl: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>',
+    refresh: '<polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/>',
+    edit: '<path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.12 2.12 0 0 1 3 3L12 15l-4 1 1-4z"/>',
+    expand: '<path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/>',
+    sort: '<line x1="12" y1="5" x2="12" y2="19"/><polyline points="19 12 12 19 5 12"/>',
+    link: '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
+    key: '<path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/>',
+    trash: '<polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>',
+    img: '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/>',
+    globe: '<circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>',
+    pin: '<line x1="12" y1="17" x2="12" y2="22"/><path d="M5 17h14v-1.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6h1a2 2 0 0 0 0-4H8a2 2 0 0 0 0 4h1v4.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24z"/>',
+    clock: '<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>',
+    help: '<circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/>',
+    db: '<ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/>',
+    zap: '<polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>',
+    target: '<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/>',
+    map: '<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/>',
+    wrench: '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>',
+    select: '<polyline points="9 11 3 17 9 23"/><path d="M15 3h6a2 2 0 0 1 2 2v6"/><line x1="21" y1="3" x2="14" y2="10"/>',
+    crop: '<path d="M6.5 6.5v10a1 1 0 0 0 1 1h10"/><path d="M4 4l16 16"/>'
+  };
+  function ic(n, s) { return '<svg width="' + (s || 18) + '" height="' + (s || 18) + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (IC[n] || '') + '</svg>'; }
+  function seg(opts, on, act, extra) {
+    return '<div class="seg ' + (extra || '') + '">' + opts.map(function (o) {
+      var v = Array.isArray(o) ? o[0] : o, l = Array.isArray(o) ? o[1] : o, i2 = Array.isArray(o) ? o[2] : null;
+      return '<button data-act="' + act + '" data-v="' + esc(v) + '" class="' + (String(on) === String(v) ? 'on' : '') + '">' + (i2 ? ic(i2, 16) : '') + esc(l) + '</button>';
+    }).join('') + '</div>';
+  }
+  function btn(label, act, v, cls, icon) { return '<button class="btn ' + (cls || '') + '" data-act="' + act + '"' + (v ? ' data-v="' + esc(v) + '"' : '') + '>' + (icon ? ic(icon, 16) : '') + esc(label) + '</button>'; }
+
+  /* ===================== 框架：顶栏 / 一级 / 二级 ===================== */
+  function titlebar() {
+    return '<div class="tb"><div class="logo"><i class="a"></i><i class="b"></i></div><b>棱光 · 阅读</b><div class="drag"></div><div class="win"><button title="最小化">—</button><button title="最大化">▢</button><button class="x" title="关闭">✕</button></div></div>';
+  }
+  function railHtml() {
+    return '<nav class="rail">' + RAIL.map(function (r) {
+      return '<button class="it ' + (S.rail === r[0] ? 'on' : '') + '" data-act="rail" data-v="' + r[0] + '" title="' + r[1] + '"><span class="ic ' + r[3] + '">' + ic(r[2], 17) + '</span><span>' + r[1] + '</span></button>';
+    }).join('') + '<div class="sp"></div><button class="help" data-act="help" title="原型导览">?</button></nav>';
+  }
+  function li(sub, n, badge, cls) {
+    var b = badge ? (String(badge).charAt(0) === '<' ? badge : '<span class="ct num">' + badge + '</span>') : '';
+    return '<button class="li ' + (S.sub === sub ? 'on ' : '') + (cls || '') + '" data-act="sub" data-v="' + esc(sub) + '"><span class="n">' + n + '</span>' + b + '</button>';
+  }
+  function cap(t, c) { return '<div class="cap ' + (c || '') + '">' + t + '</div>'; }
+  function tree(open, capHtml, kids, key, color) {
+    return '<div class="tree ' + (open ? '' : 'cl') + '"><div class="cap ' + (color || '') + '" data-act="tw" data-v="' + key + '">' + capHtml + '</div><div class="kids">' + kids + '</div></div>';
+  }
+  function twOpen(k) { return S.tw.indexOf(k) >= 0; }
+  function secLibrary() {
+    var h = cap('浏览', 'r') + li('all', '全部书籍', '1,284') + li('comic', '漫画', '980') + li('novel', '小说', '304') + li('fav', '收藏', '41') + li('archived', '已归档', '12');
+    h += cap('整理', 'y');
+    h += tree(twOpen('tags'), '标签 <span class="ct num">9</span>', TAGS.map(function (t) { return li('tag:' + t[0], t[0], t[1], 'sub'); }).join('') + '<button class="btn sm add" data-act="modal" data-v="tag">' + ic('plus', 14) + '新建标签</button>', 'tags', 'y');
+    h += tree(twOpen('cols'), '合集 <span class="ct num">4</span>', COLS.map(function (c) { return li('col:' + c[0], c[0], c[1].split(' · ')[1], 'sub'); }).join('') + '<button class="btn sm add" data-act="modal" data-v="col">' + ic('plus', 14) + '新建合集</button>', 'cols', 'y');
+    h += cap('来源', 'b') + SRCS.map(function (s) { return li('src:' + s.id, s.n, s.c, 'sub'); }).join('') + li('sources', '管理书源', '') + li('netcat', '网络书库', '');
+    h += cap('维护', 'p') + li('health', '书库体检', '<span class="badge">12</span>');
+    return h;
+  }
+  function secondary() {
+    if (S.rail === 'library') return secLibrary();
+    if (S.rail === 'continue') {
+      return cap('续读', 'r') + li('reading', '在读', '6') + li('queue', '连续阅读队列', '') + li('done', '最近读完', '18') +
+        cap('小提示', 'y') + '<p style="padding:6px 12px;font-size:12px;color:var(--ink3);line-height:1.7">读完一本会按队列自动接下一本；队列范围在「设置 → 阅读 → 通用」里改。</p>';
+    }
+    if (S.rail === 'notes') {
+      return cap('查看', 'r') + li('all', '全部标注', '326') + li('hl', '高亮 / 下划线', '212') + li('nt', '笔记', '74') + li('pn', '页批注', '40') + li('card', '摘录卡', '') +
+        cap('导出到', 'y') + li('export', 'Notion / Obsidian / Anki', '');
+    }
+    if (S.rail === 'stats') {
+      return cap('统计', 'r') + li('overview', '概览', '') + li('goals', '阅读目标', '1 / 60') + li('ach', '成就', '4 / 12') + li('sessions', '阅读记录', '');
+    }
+    return secSettings();
+  }
+
+  /* ===================== 书库 ===================== */
+  function titleOf(sub) {
+    if (sub.indexOf('tag:') === 0) return '标签 · ' + sub.slice(4);
+    if (sub.indexOf('col:') === 0) return '合集 · ' + sub.slice(4);
+    if (sub.indexOf('src:') === 0) { var s = SRCS.filter(function (x) { return x.id === sub.slice(4); })[0]; return s ? '书源 · ' + s.n : '全部书籍'; }
+    return { all: '全部书籍', comic: '漫画', novel: '小说', fav: '收藏', archived: '已归档' }[sub] || '全部书籍';
+  }
+  function booksFor(sub) {
+    if (sub === 'comic' || sub === 'novel') return BOOKS.filter(function (b) { return b.k === sub; });
+    if (sub === 'fav') return BOOKS.filter(function (b) { return b.fav; });
+    if (sub === 'archived') return BOOKS.slice(7, 12);
+    if (sub.indexOf('tag:') === 0) { var t = TAGS.filter(function (x) { return x[0] === sub.slice(4); })[0]; return BOOKS.filter(function (b) { return b.g === (t ? t[1] : ''); }); }
+    if (sub.indexOf('col:') === 0) return BOOKS.slice(0, 12);
+    if (sub.indexOf('src:') === 0) return BOOKS.filter(function (b) { return b.src === sub.slice(4); });
+    return BOOKS;
+  }
+  function card(b) {
+    return '<div class="bc" data-act="open" data-v="' + b.id + '" title="单击打开 · 右键更多">' +
+      '<div class="' + covCls(b) + '" style="' + covStyle(b) + '"><span class="no">' + (b.id < 10 ? '0' + b.id : b.id) + '</span>' + (b.fav ? '<span class="fav">' + ic('heart', 12) + '</span>' : '') + '<span class="k">' + b.fmt + '</span></div>' +
+      '<div class="nm">' + esc(b.t) + '</div><div class="mt"><span>' + esc(b.a) + '</span><span class="num">' + b.p + 'P</span></div><div class="pg"><i style="width:' + b.prog + '%"></i></div></div>';
+  }
+  function ccard(b, i) {
+    return '<div class="card cc" data-act="open" data-v="' + b.id + '"><div class="' + covCls(b) + '" style="' + covStyle(b) + '"><span class="no">' + (b.id < 10 ? '0' + b.id : b.id) + '</span></div><div class="b"><div class="t">' + esc(b.t) + '</div><div class="m">' + esc(b.a) + ' · ' + b.p + ' 页 · ' + b.rec + ' 天前</div><div class="pg"><i style="width:' + b.prog + '%"></i></div><div class="m" style="margin:4px 0 0">第 ' + Math.round(b.p * b.prog / 100) + ' / ' + b.p + ' 页 · <span class="link">继续阅读</span></div></div></div>';
+  }
+  function pageHead(title, sticker, sub, right) {
+    return '<div class="ph"><div><h1>' + title + (sticker ? '<span class="sticker ' + sticker + '"></span>' : '') + '</h1>' + (sub ? '<p class="sub">' + sub + '</p>' : '') + '</div><div class="r">' + (right || '') + '</div></div>';
+  }
+  function searchBox(ph) { return '<div class="in">' + ic('search', 16) + '<input placeholder="' + ph + '" value="' + esc(S.q) + '" data-in="q"></div>'; }
+  function libHead() {
+    var right = searchBox('搜索书名、作者、标签') +
+      '<select class="sel"><option>最近阅读</option><option>书名</option><option>作者</option><option>添加时间</option><option>页数</option><option>手动排序</option></select>' +
+      seg([['grid', '网格', 'grid'], ['list', '列表', 'list'], ['3d', '3D', 'cube'], ['boom', '爆炸', 'boom']], S.view, 'view') +
+      '<button class="ib" data-act="pop" data-v="libmore" title="更多操作">' + ic('more') + '</button>';
+    return pageHead(titleOf(S.sub), S.rail === 'library' && S.sub === 'all' ? '' : 't', S.sub === 'all' ? '共 1,284 本 · 86.4 GB · 3 本待确认类型' : '共 ' + booksFor(S.sub).length + ' 本（示意）', right);
+  }
+  function libTools() {
+    var chips = ['类型', '标签', '合集', '书源', '格式'].map(function (c) { return '<button class="chip" data-act="pop" data-v="chip:' + c + '">' + c + ic('chevd', 14) + '</button>'; }).join('');
+    var toks = S.filters.map(function (f) { return '<span class="tok">' + esc(f) + '<span data-act="untok" data-v="' + esc(f) + '" role="button">✕</span></span>'; }).join('');
+    return '<div class="tools"><div class="chips">' + chips + toks + '</div></div>';
+  }
+  function listView(bs) {
+    var rows = bs.map(function (b) {
+      var c = covOf(b.id);
+      return '<tr data-act="open" data-v="' + b.id + '"><td><span class="thumb" style="' + covStyle(c) + '"></span> <b>' + esc(b.t) + '</b></td><td>' + esc(b.a) + '</td><td class="muted">' + b.g + '</td><td class="muted">' + b.fmt + '</td><td class="r num">' + b.p + '</td><td class="r num">' + b.sz + ' MB</td><td class="muted num">' + b.rec + ' 天前</td><td class="r"><span class="minibar"><i style="width:' + b.prog + '%"></i></span><span class="num">' + b.prog + '%</span></td><td class="r"><span class="link">打开</span></td></tr>';
+    }).join('');
+    return '<div class="card tblwrap"><table class="tbl"><thead><tr><th>书名</th><th>作者</th><th>分组</th><th>格式</th><th class="r">页数</th><th class="r">大小</th><th>最近阅读</th><th class="r">进度</th><th class="r">操作</th></tr></thead><tbody>' + rows + '</tbody></table></div>';
+  }
+  function gridView(bs) {
+    if (!S.grouped) return '<div class="grid">' + bs.map(card).join('') + '</div>';
+    return '<div class="grid">' + GROUPS.map(function (g) {
+      var gb = bs.filter(function (b) { return b.g === g; });
+      return '<div class="glabel"><span class="shp"></span>' + g + '<small>' + gb.length + ' 本 · 点击折叠</small></div>' + gb.map(card).join('');
+    }).join('') + '</div>';
+  }
+  function scene3d() {
+    var inner = '';
+    if (S.cam === 'flow') {
+      inner = '<div class="cf">' + [0, 1, 2, 3, 4].map(function (i) {
+        var b = BOOKS[[1, 2, 3, 4, 5][i]], off = i - 2, c = covOf(b.id);
+        var tf = off === 0 ? 'z-index:3' : 'transform:translateX(' + off * 170 + 'px) rotateY(' + (off < 0 ? 52 : -52) + 'deg);opacity:' + (Math.abs(off) === 2 ? .6 : .85);
+        return '<div class="face" style="' + covStyle(c) + ';' + tf + '" data-act="open" data-v="' + b.id + '"><span>' + esc(b.t) + (off === 0 ? ' · 已读 ' + b.prog + '%' : '') + '</span></div>';
+      }).join('') + '</div>';
+    } else {
+      inner = GROUPS.slice(0, 3).map(function (g, r) {
+        var books = BOOKS.slice(r * 7, r * 7 + 7), sp = '';
+        for (var k = 0; k < 34; k++) {
+          var b = books[k % books.length], h = hash('s' + r + ':' + k), w = 26 + h % 22, hh = 96 + h % 28;
+          sp += '<div class="spine" style="width:' + w + 'px;height:' + hh + 'px;background-color:' + PALETTE[(h + k) % 8] + '" data-act="open" data-v="' + b.id + '" title="' + esc(b.t) + '">' + b.t.slice(-2) + '</div>';
+        }
+        return '<div class="row3"><div class="plate">' + g + ' · ' + [342, 385, 346][r] + ' 本</div>' + sp + '<div class="board"></div></div>';
+      }).join('');
+    }
+    return '<div class="scene">' + (S.cam === 'front' ? '<div class="sun"></div>' : '') + '<div class="stage">' + inner + '</div>' +
+      '<div class="cam">' + seg([['front', '平视'], ['flow', '封面流']], S.cam, 'cam', 's') + '</div>' +
+      '<div class="note">' + (S.cam === 'front' ? '滚轮 / 拖拽横向移动，Ctrl + 滚轮缩放，悬停抽出，单击打开，右键更多' : '← → 切换，Enter 打开，Esc 回书架') + '</div></div>';
+  }
+  var CLUS = [[24, 24], [58, 17], [82, 38], [42, 43], [16, 52], [64, 60], [34, 69], [84, 73], [56, 80], [12, 82]];
+  function sceneBoom() {
+    var dims = { '目录': '按原始目录结构分组', '标签': '按标签分组', '合集': '按合集分组', '作者': '按作者分组', '系列': '按系列分组' };
+    var names = { '目录': ['漫画/热血', '小说/日常', '漫画/科幻', '小说/纪实', '短篇', '画集', '杂志', '同人', '连载中', '单行本'], '标签': TAGS.map(function (t) { return t[0]; }).concat(['未打标签']), '合集': COLS.map(function (c) { return c[0]; }).concat(['未归入合集', '作者：作者丙', '作者：作者戊', '在读', '搁置', '未读']), '作者': ['作者甲', '作者乙', '作者丙', '作者丁', '作者戊', '未知作者', '多人合著', '工作室', '原作者', '改编'], '系列': ['系列一', '系列二', '系列三', '系列四', '系列五', '系列六', '系列七', '系列八', '系列九', '单本'] };
+    var ns = [348, 385, 145, 157, 103, 96, 88, 64, 42, 28];
+    var cl = CLUS.map(function (p, i) {
+      var n = ns[i], w = Math.round(74 + Math.sqrt(n) * 9), hgt = Math.round(60 + Math.sqrt(n) * 7), hh = hash('cl' + i);
+      var rad = ['58% 42% 55% 45% / 50% 60% 40% 50%', '45% 55% 60% 40% / 55% 45% 55% 45%', '52% 48% 40% 60% / 60% 40% 60% 40%', '40% 60% 55% 45% / 45% 55% 45% 55%'][hh % 4];
+      return '<div class="clus" style="left:' + p[0] + '%;top:' + p[1] + '%" data-act="noop" title="滚轮拉近展开成单本，Esc 收起"><div class="blob" style="width:' + w + 'px;height:' + hgt + 'px;border-radius:' + rad + ';background-color:' + PALETTE[(hh + i) % 8] + '"><span class="n num">' + n + '</span></div><div><span class="lb">' + names[S.dim][i] + '</span></div></div>';
+    }).join('');
+    return '<div class="dim"><span class="lbl">聚合维度</span>' + seg(Object.keys(dims).map(function (k) { return [k, k]; }), S.dim, 'dim') + '<span class="muted" style="font-size:12px">' + dims[S.dim] + '</span><span class="grow"></span><button class="btn sm" data-act="noop">全部展开</button><button class="btn sm" data-act="noop">全部收起</button></div>' +
+      '<div class="scene">' + cl + '<div class="note">滚轮拉近：书堆炸开成单本 · 拖拽平移 · 单击书堆 = 筛选 · 双击 = 进入</div></div>';
+  }
+  function libraryPage() {
+    var bs = booksFor(S.sub), h = libHead() + libTools();
+    if (S.sub === 'all' && (S.view === 'grid' || S.view === 'list')) {
+      h += '<div class="st"><span class="shp"></span>继续阅读<small>在读 6 本</small><span class="r"><button class="btn sm" data-act="rail" data-v="continue">全部</button></span></div><div class="strip">' + BOOKS.slice(0, 6).map(ccard).join('') + '</div>';
+      h += '<div class="st"><span class="shp sq"></span>全部书籍<small>按目录分组 · ' + bs.length + ' 本</small><span class="r"><button class="btn sm" data-act="grouped">' + (S.grouped ? '平铺' : '分组') + '</button></span></div>';
+    } else if (S.view === 'grid' || S.view === 'list') {
+      h += '<div class="st"><span class="shp sq"></span>列表<small>' + bs.length + ' 本</small><span class="r"><button class="btn sm" data-act="grouped">' + (S.grouped ? '平铺' : '分组') + '</button></span></div>';
+    }
+    if (S.view === 'grid') h += gridView(bs);
+    else if (S.view === 'list') h += listView(bs);
+    else if (S.view === '3d') h += scene3d();
+    else h += sceneBoom();
+    return h;
+  }
+  function sourcesPage() {
+    var st = { ok: ['stt', '在线'], wip: ['stt w', '扫描中 412 / 980'], err: ['stt r', '连接失败 · 重试'] };
+    var cards = SRCS.map(function (s) {
+      var a = s.st === 'ok' ? '<button class="btn sm" data-act="noop">' + ic('refresh', 14) + '重新扫描</button><button class="btn sm" data-act="modal" data-v="source">修改</button>'
+        : s.st === 'wip' ? '<button class="btn sm y" data-act="noop">暂停扫描</button><button class="btn sm" data-act="modal" data-v="source">修改</button>'
+        : '<button class="btn sm y" data-act="noop">重试连接</button><button class="btn sm" data-act="modal" data-v="source">修改</button>';
+      return '<div class="card itc"><div class="h"><span class="av" style="background:' + s.cl + '">' + ic(s.ic, 20) + '</span><div style="min-width:0;flex:1"><b>' + s.n + '</b><small>' + s.t + ' · ' + esc(s.p) + '</small></div><span class="' + st[s.st][0] + '">' + st[s.st][1] + '</span></div>' +
+        '<div class="f"><span class="muted num">' + s.c + ' 本</span><span class="muted">上次扫描：2 小时前</span></div><div class="f">' + a + '<button class="btn sm" data-act="sub" data-v="src:' + s.id + '">浏览</button><button class="ib" data-act="pop" data-v="srcmore" title="更多">' + ic('more') + '</button></div></div>';
+    }).join('');
+    cards += '<div class="card itc" style="border-style:dashed;box-shadow:none;align-items:center;justify-content:center;text-align:center;min-height:150px;background:transparent;cursor:pointer" data-act="pop" data-v="addsrc"><div style="width:44px;height:44px;border-radius:50%;border:2px solid var(--ink);background:var(--c2);display:grid;place-items:center;margin-bottom:8px">' + ic('plus', 20) + '</div><b>添加书源</b><small class="muted">本地目录 / SMB / FTP / WebDAV</small></div>';
+    return pageHead('管理书源', 't', '书库从哪里来。挂载成功后自动扫描分类；凭据走系统安全存储，不落明文。', '<button class="btn" data-act="modal" data-v="source">' + ic('folder', 16) + '挂载本地目录</button><button class="btn pri" data-act="modal" data-v="source">' + ic('cloud', 16) + '挂载远程目录</button>') + '<div class="cards">' + cards + '</div>';
+  }
+  var NETS = [['Komga', 'http://192.168.1.20:8080', '漫画 · 2,140 本', 'ok'], ['Kavita', 'http://192.168.1.21:5000', '小说 · 860 本', 'ok'], ['OPDS', 'https://opds.example.com', '混合 · 412 本', 'ok'], ['LANraragi', 'http://192.168.1.22:3000', '漫画档案 · 3,980 本', 'wip'], ['Suwayomi', 'http://192.168.1.23:4567', '订阅源 · 漫画', 'err']];
+  function netcatPage() {
+    var left = '<div class="st"><span class="shp"></span>已添加的网络书库</div><div class="cards">' + NETS.map(function (n) {
+      return '<div class="card itc"><div class="h"><span class="av" style="background:var(--c4)">' + ic('globe', 20) + '</span><div style="min-width:0;flex:1"><b>' + n[0] + '</b><small>' + n[1] + '</small></div><span class="' + (n[3] === 'ok' ? 'stt' : n[3] === 'wip' ? 'stt w' : 'stt r') + '">' + (n[3] === 'ok' ? '在线' : n[3] === 'wip' ? '正在连接' : '失败') + '</span></div><div class="f"><span class="muted">' + n[2] + '</span></div><div class="f"><button class="btn sm y" data-act="pop" data-v="browse">浏览目录</button><button class="btn sm" data-act="pop" data-v="netmore">移除记录</button></div></div>';
+    }).join('') + '<div class="card itc" style="border-style:dashed;box-shadow:none;align-items:center;justify-content:center;text-align:center;min-height:150px;background:transparent" data-act="modal" data-v="netcat"><div style="width:44px;height:44px;border-radius:50%;border:2px solid var(--ink);background:var(--c3);display:grid;place-items:center;margin-bottom:8px">' + ic('plus', 20) + '</div><b>添加网络书库</b><small class="muted">OPDS / Komga / Kavita / LANraragi / Suwayomi</small></div></div>';
+    var q = [['样例书名 31', '排队中', 'g'], ['样例书名 32', '下载中 62%', 'w'], ['样例书名 33', '已暂停', 'g'], ['样例书名 34', '失败 · 重试', 'r'], ['样例书名 35', '已完成', '']];
+    var right = '<div class="st"><span class="shp tr"></span>下载队列<small>下载到：本地 · 我的书库</small></div><div class="card"><div class="lst" style="border:0;margin:0">' + q.map(function (r) {
+      return '<div class="li"><span class="thumb" style="' + covStyle(covOf(r[0].length)) + '"></span><div class="t"><b>' + r[0] + '</b><small>来自 Komga · 3 卷 · 186 MB</small></div><span class="' + (r[2] ? 'stt ' + r[2] : 'stt') + '">' + r[1] + '</span>' + (r[2] === 'g' ? '<button class="ib" data-act="noop" title="继续">' + ic('play', 15) + '</button><button class="ib" data-act="noop" title="移除">' + ic('close', 15) + '</button>' : '<button class="ib" data-act="noop" title="暂停">' + ic('clock', 15) + '</button>') + '</div>';
+    }).join('') + '</div></div>';
+    return pageHead('网络书库', 'd', '订阅在线书库，在线阅读或下载到本地书源。', '<button class="btn" data-act="sub" data-v="all">打开书库</button><button class="btn pri" data-act="modal" data-v="netcat">' + ic('plus', 16) + '添加网络书库</button>') + '<div class="two" style="grid-template-columns:1.3fr 1fr"><div>' + left + '</div><div>' + right + '</div></div>';
+  }
+  function mainLibrary() {
+    if (S.sub === 'sources') return sourcesPage();
+    if (S.sub === 'netcat') return netcatPage();
+    if (S.sub === 'health') return healthPage();
+    return libraryPage();
+  }
+  function mainContinue() {
+    var bs = S.sub === 'done' ? BOOKS.slice(10, 20) : S.sub === 'queue' ? BOOKS.slice(0, 9) : BOOKS.slice(0, 6);
+    var h = pageHead({ reading: '在读', queue: '连续阅读队列', done: '最近读完' }[S.sub] || '在读', '', S.sub === 'queue' ? '读完一本自动接下一本。顺序在这里拖拽调整，打开书时冻结。' : '', searchBox('搜索在读的书'));
+    if (S.sub === 'queue') {
+      h += '<div class="tools"><span class="muted" style="font-size:13px">队列范围</span>' + seg(['仅同分组', '整个队列'], 1, 'noop', 's') + '<span class="grow"></span><button class="btn sm" data-act="noop">清空队列</button></div>';
+      h += '<div class="card" style="max-width:860px"><div class="lst" style="border:0;margin:0">' + bs.map(function (b, i) {
+        return '<div class="li" style="padding:12px 14px"><span class="muted" style="width:18px;text-align:center">⠿</span><span class="num" style="font-weight:800;width:28px">' + (i + 1) + '</span><span class="thumb" style="' + covStyle(covOf(b.id)) + '"></span><div class="t"><b>' + esc(b.t) + '</b><small>' + esc(b.a) + ' · 第 ' + Math.round(b.p * b.prog / 100) + ' / ' + b.p + ' 页</small></div><span class="pg" style="width:120px;margin:0"><i style="width:' + b.prog + '%"></i></span><button class="ib" data-act="open" data-v="' + b.id + '" title="打开">' + ic('play', 16) + '</button><button class="ib" data-act="noop" title="移出队列">' + ic('close', 15) + '</button></div>';
+      }).join('') + '</div></div>';
+      return h;
+    }
+    return h + '<div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:16px">' + bs.map(ccard).join('') + '</div>';
+  }
+  function main() {
+    if (S.rail === 'continue') return mainContinue();
+    if (S.rail === 'notes') return mainNotes();
+    if (S.rail === 'stats') return mainStats();
+    if (S.rail === 'settings') return mainSettings();
+    return mainLibrary();
+  }
+
+  /* ===================== 笔记 ===================== */
+  var NOTES = [
+    [3, 128, '高亮', '#FFD23F', '字号、行距、页边距都可以在右侧的「显示」面板里调整，被标注的句子会以高亮显示。', '这条设计原则可以沿用到下一个项目。'],
+    [3, 64, '下划线', '#4D96FF', '面板停靠在左侧，正文区域相应收窄，不会被遮挡。', ''],
+    [7, 12, '页批注', '#3BCEAC', '', '这一页的构图很好：留白集中在左下，视线自然落到人物脸上。'],
+    [11, 45, '笔记', '#C77DFF', '', '第三章风起：伏笔是窗边的那封信，注意后文回收。'],
+    [4, 210, '高亮', '#FF6B6B', '连续阅读的队列顺序在打开那刻冻结，读完自动接下一本。', ''],
+    [15, 88, '高亮', '#FF9F1C', '读完判定：末页进入视野并停留超过 800 毫秒。', '实现细节，回头核对一下。']
+  ];
+  function mainNotes() {
+    if (S.sub === 'export') return exportPage();
+    var h = pageHead({ all: '全部标注', hl: '高亮 / 下划线', nt: '笔记', pn: '页批注', card: '摘录卡' }[S.sub] || '全部标注', '', '共 326 条 · 自动保存 · 可随多设备同步', searchBox('搜索书名、原文或笔记'));
+    h += '<div class="tools">' + seg([['all', '全部'], ['hl', '高亮'], ['ul', '下划线'], ['nt', '笔记'], ['pn', '页批注']], S.notesTab, 'notestab', 's') +
+      '<span style="display:inline-flex;gap:8px;align-items:center">' + ['#FFD23F', '#FF6B6B', '#3BCEAC', '#4D96FF', '#C77DFF'].map(function (c) { return '<span class="cbar" style="background:' + c + ';cursor:pointer" title="按颜色筛选"></span>'; }).join('') + '</span>' +
+      '<select class="sel"><option>全部书籍</option><option>样例书名 03</option><option>样例书名 07</option></select><select class="sel"><option>全部章节</option></select><span class="grow"></span>' +
+      '<button class="btn sm" data-act="sub" data-v="export">导出</button></div>';
+    if (S.sub === 'card') return h + '<div class="callout" style="margin-bottom:16px">选中一段文字 → 右键 → 「生成摘录卡」。卡片模板在「导出到」里配置，可保存 PNG 或复制到剪贴板。</div>' + '<div class="cards">' + NOTES.slice(0, 3).map(function (n, i) {
+      return '<div class="card" style="padding:18px;background:' + ['#FFF3C4', '#E7F5EF', '#F3E8FF'][i] + '"><div style="border:2px solid var(--ink);border-radius:14px;background:#fff;padding:22px 20px;box-shadow:var(--sh2)"><div style="font:600 12px/1.4 sans-serif;color:var(--ink3);letter-spacing:2px">摘录 · 第 ' + n[1] + ' 页</div><p style="font-family:Georgia,serif;font-size:17px;line-height:1.8;margin:12px 0">' + esc(n[4]) + '</p><div style="font-size:12px;color:var(--ink3)">—— 样例书名 ' + (n[0] < 10 ? '0' + n[0] : n[0]) + '</div></div><div style="display:flex;gap:8px;margin-top:12px"><button class="btn sm" data-act="noop">保存 PNG</button><button class="btn sm" data-act="noop">复制图片</button></div></div>';
+    }).join('') + '</div>';
+    return h + '<div class="cards">' + NOTES.map(function (n) {
+      return '<div class="card note-c" data-act="reader" data-v="' + (n[0] % 3 === 2 ? 'novel' : 'comic') + '" title="跳到原文"><div class="m"><span class="stt" style="background:' + n[3] + '">' + n[2] + '</span><span>样例书名 ' + (n[0] < 10 ? '0' + n[0] : n[0]) + '</span><span>第 ' + n[1] + ' 页</span><span style="margin-left:auto">3 天前</span></div>' + (n[4] ? '<div class="q">' + esc(n[4]) + '</div>' : '') + (n[5] ? '<div class="my">' + ic('note', 14) + ' ' + esc(n[5]) + '</div>' : '') + '<div class="m"><span class="link">跳到原文</span><span class="link">编辑笔记</span><span class="link">生成摘录卡</span></div></div>';
+    }).join('') + '</div>';
+  }
+  function exportPage() {
+    var H = function (t, d, body) { return '<div class="scard"><h3><span class="shp"></span>' + t + '<small>' + d + '</small></h3>' + body + '</div>'; };
+    return pageHead('导出标注', 't', '把高亮与笔记送到你常用的工具。每次导出都会询问目标，不会静默上传。', '') +
+      H('Notion', '按书建页面，标注作为块写入', ctl(['tg', '启用 Notion 导出', 0, '关闭后 Token 仍保留在本机安全存储中']) + ctl(['in', 'Notion Token', '', '粘贴 Token', '', 'key', 'password']) + ctl(['in', '父页面 ID', '', '选择一个父页面', '']) + ctl(['act', '立即导出', '导出全部书籍或只导出当前这本', [['导出全部', 'pri', '', 'dl'], ['导出当前书', '', '']]])) +
+      H('Obsidian', '以 Markdown 文件写入你的库目录', ctl(['in', 'Obsidian 库目录', '', '选择目录', '打开 Vault 下的文件夹', 'folder']) + ctl(['tg', '导出时附带原文链接', 1]) + ctl(['sel', '文件组织', ['按书一个文件', '按章节分文件', '按日期'], 0]) + ctl(['act', '立即导出', '', [['导出', 'pri', '', 'dl']]])) +
+      H('Anki / Yomitan', '生词与例句做成卡片', ctl(['sel', '格式', ['Anki TSV', 'Yomitan JSON'], 0]) + ctl(['act', '字段', '显示名、字段键、格式都可调整', [['添加字段', '', 'plus'], ['预览', '']]]) + ctl(['act', '导出', '', [['导出', 'pri', '', 'dl']]])) +
+      H('摘录卡模板', '选中文字生成的图片卡片', ctl(['sel', '模板', ['简约', '纸感', '报纸', '深色'], 1]) + ctl(['sel', '尺寸', ['方形 1080', '竖版 1080×1440', '横版 1200×675'], 0]) + ctl(['tg', '自动附上书名与页码', 1]) + ctl(['act', '预览', '', [['预览卡片', 'pri', '', 'img']]]));
+  }
+
+  /* ===================== 统计 ===================== */
+  function ringSvg(p, color) {
+    var r = 42, c = 2 * Math.PI * r;
+    return '<svg width="104" height="104" viewBox="0 0 104 104"><circle cx="52" cy="52" r="' + r + '" fill="none" stroke="#141414" stroke-width="14"/><circle cx="52" cy="52" r="' + r + '" fill="none" stroke="' + color + '" stroke-width="8" stroke-linecap="round" stroke-dasharray="' + (c * p).toFixed(1) + ' ' + c.toFixed(1) + '" transform="rotate(-90 52 52)"/></svg>';
+  }
+  function kpi(cls, l, n, unit, d) { return '<div class="card kpi ' + cls + '"><div class="bg"></div><div class="l">' + l + '</div><div class="n num">' + n + (unit ? '<small>' + unit + '</small>' : '') + '</div><div class="d">' + d + '</div></div>'; }
+  var ACH = [['第一本读完', '读完任意一本书', 1, 'book'], ['1000 条标注', '累计高亮与笔记', 0, 'note'], ['100 小时', '累计阅读 100 小时', 1, 'clock'], ['连续 7 天', '连续 7 天有阅读记录', 1, 'flame'], ['连续 30 天', '连续 30 天有阅读记录', 0, 'flame'], ['百本俱乐部', '累计读完 100 本', 0, 'book'], ['早起读书', '早上 6 点前开始阅读', 1, 'target'], ['夜猫子', '深夜 0 点后仍在阅读', 0, 'clock'], ['百科全书', '读完 10 个不同系列', 0, 'layers'], ['速读王', '一天读完一本 300 页', 0, 'zap'], ['长篇坚守', '读完一本 1000 页以上', 0, 'map'], ['全勤月', '一个月每天都有阅读', 0, 'star']];
+  ['flame', 'layers', 'zap', 'target', 'map', 'star', 'book', 'note', 'clock'].forEach(function (k) { if (!IC[k]) IC[k] = IC.spark; });
+  function mainStats() {
+    if (S.sub === 'ach') {
+      return pageHead('成就', '', '已解锁 4 / 12', '') + '<div class="ach">' + ACH.map(function (a) { return '<div class="a ' + (a[2] ? '' : 'lock') + '"><div class="md">' + ic(a[3], 20) + '</div><div><b>' + a[0] + '</b><small>' + a[1] + '</small></div>' + (a[2] ? ic('check', 16) : '') + '</div>'; }).join('') + '</div>';
+    }
+    if (S.sub === 'goals') {
+      var wk = [['一', 1], ['二', 1], ['三', 0], ['四', 1], ['五', 0], ['六', 0], ['日', 0]];
+      return pageHead('阅读目标', '', '只和自己比。目标按天、按周统计，跨设备合并。', '') +
+        '<div class="kpis" style="margin-bottom:18px">' + kpi('c2', '今日目标', '42', '/ 60 分钟', '已完成 70%') + kpi('c4', '本周目标', '3.1', '/ 5 小时', '还差 1 小时 54 分钟') + kpi('c1', '连续达标', '9', '天', '最长纪录 21 天') + '</div>' +
+        '<div class="two"><div class="card pad"><div class="ct">每日目标</div><div class="row"><div class="lab"><b>每天阅读</b><small>只统计前台阅读时间，锁屏与挂起不计</small></div><div class="ctl"><input class="rng" type="range" min="15" max="180" value="60" style="--v:27%" data-in="rng"><span class="val num">60 分钟</span></div></div>' +
+        '<div class="row"><div class="lab"><b>每周目标</b></div><div class="ctl"><input class="rng" type="range" min="1" max="20" value="5" style="--v:21%" data-in="rng"><span class="val num">5 小时</span></div></div>' +
+        '<div class="row"><div class="lab"><b>提醒</b><small>当天快结束还没读时提醒一次</small></div><div class="ctl"><div class="tg on" data-act="tg"><i></i></div></div></div>' +
+        '<div style="margin-top:16px;text-align:right"><button class="btn pri" data-act="noop">保存目标</button></div></div>' +
+        '<div class="card pad"><div class="ct">本周打卡</div><div class="ring" style="justify-content:center;margin:8px 0 16px">' + ringSvg(0.62, '#FF6B6B') + '<div class="in2"><b class="num">62%</b><span class="muted" style="font-size:13px">3.1 / 5 小时</span></div></div>' +
+        wk.map(function (d) { return '<div style="display:flex;align-items:center;gap:10px;padding:6px 0;font-size:14px"><span style="width:28px;height:28px;border-radius:50%;border:2px solid var(--ink);display:grid;place-items:center;font-size:12px;font-weight:800;background:' + (d[1] ? 'var(--c3)' : '#fff') + '">' + (d[1] ? ic('check', 14) : '') + '</span>周' + d[0] + (d[1] ? '<span class="muted" style="margin-left:auto;font-size:12px">已读</span>' : '') + '</div>'; }).join('') + '</div></div>';
+    }
+    if (S.sub === 'sessions') {
+      var rows = [['今天', '样例书名 03', '42 分钟', '18 页', '本机'], ['昨天', '样例书名 03', '65 分钟', '31 页', '本机'], ['昨天', '样例书名 11', '23 分钟', '4 章', '平板'], ['12 月 3 日', '样例书名 04', '96 分钟', '52 页', '本机'], ['12 月 2 日', '样例书名 15', '31 分钟', '9 页', '手机'], ['12 月 1 日', '样例书名 07', '58 分钟', '24 页', '本机']];
+      return pageHead('阅读记录', '', '每一次阅读会话，跨设备合并后按时间倒序。', searchBox('搜索书名')) + '<div class="card tblwrap"><table class="tbl"><thead><tr><th>日期</th><th>书名</th><th class="r">时长</th><th class="r">读了多少</th><th>设备</th></tr></thead><tbody>' + rows.map(function (r) { return '<tr>' + r.map(function (c, i) { return '<td' + (i === 2 || i === 3 ? ' class="r num"' : '') + '>' + (i === 0 ? '<b>' + c + '</b>' : i === 1 ? '<span class="thumb" style="' + covStyle(covOf(r[1].length)) + '"></span> ' + c : i > 1 ? '<span class="' + (i === 4 ? 'stt g' : '') + '">' + c + '</span>' : '') + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody></table></div>';
+    }
+    var hm = ''; for (var i = 0; i < 182; i++) { var hv = hash('h' + i) % 9; hm += '<i class="' + (hv < 3 ? '' : hv < 5 ? 'l1' : hv < 7 ? 'l2' : hv === 7 ? 'l3' : 'l4') + '"></i>'; }
+    var bars = ''; for (var j = 0; j < 14; j++) { var bh = 22 + hash('b' + j) % 78; bars += '<i style="height:' + bh + '%" class="' + (j === 13 ? 'hot' : j % 2 ? 'alt' : '') + '" title="第 ' + (j + 1) + ' 周"></i>'; }
+    return pageHead('阅读统计', '', '只统计真实阅读时间，一眼看清习惯。', seg([['7', '近 7 天'], ['30', '近 30 天'], ['365', '近 12 个月']], 365, 'noop', 's')) +
+      '<div class="kpis" style="margin-bottom:18px">' + kpi('c1', '今日阅读', '42', '分钟', '目标 60 分钟') + kpi('c2', '累计阅读', '286.5', '小时', '比上月 +12%') + kpi('c3', '连续阅读', '9', '天', '最长 21 天') + kpi('c4', '已读完', '137', '本', '今年 41 本') + kpi('c5', '标注与笔记', '326', '条', '来自 58 本') + '</div>' +
+      '<div class="card pad" style="margin-bottom:18px;overflow:auto"><div class="ct">阅读热力图<span class="r muted" style="font-size:12px;font-weight:500">少 <span class="cbar" style="background:#F1E9D8"></span><span class="cbar" style="background:#FFE27A"></span><span class="cbar" style="background:#FFC43D"></span><span class="cbar" style="background:#FF9F1C"></span><span class="cbar" style="background:#FF6B6B"></span> 多</span></div><div class="hm">' + hm + '</div></div>' +
+      '<div class="two" style="margin-bottom:18px"><div class="card pad"><div class="ct">每周阅读时长<span class="r muted" style="font-size:12px;font-weight:500">近 14 周 · 单位小时</span></div><div class="bars">' + bars + '</div><div style="display:flex;justify-content:space-between;margin-top:8px;font-size:12px;color:var(--ink3)" class="num"><span>第 1 周</span><span>第 5 周</span><span>第 9 周</span><span>第 13 周</span><span>本周</span></div></div>' +
+      '<div class="card pad"><div class="ct">今日目标</div><div class="ring" style="justify-content:center;margin:10px 0 14px">' + ringSvg(0.7, '#3BCEAC') + '<div class="in2"><b class="num">42</b><span class="muted" style="font-size:13px">/ 60 分钟</span></div></div>' + '<div style="font-size:13px;color:var(--ink2);line-height:1.8" class="num">读得最多的一天<br><b style="color:var(--ink)">周六 · 平均 58 分钟</b><br>最常读的时段<br><b style="color:var(--ink)">21:00 – 23:00</b><br>读得最多的书<br><b style="color:var(--ink)">样例书名 04 · 12.4 小时</b></div></div></div>' +
+      '<div class="two"><div class="card pad"><div class="ct">按类型分布<span class="r"><button class="btn sm" data-act="sub" data-v="ach">查看成就</button></span></div>' + [['漫画', 62, 'var(--c4)'], ['小说', 28, 'var(--c1)'], ['PDF', 7, 'var(--c3)'], ['其他', 3, 'var(--c5)']].map(function (r) { return '<div style="display:grid;grid-template-columns:56px 1fr 44px;gap:10px;align-items:center;margin:8px 0;font-size:13px"><span>' + r[0] + '</span><span class="pg" style="margin:0"><i style="width:' + r[1] + '%;background:' + r[2] + '"></i></span><b class="num" style="text-align:right">' + r[1] + '%</b></div>'; }).join('') + '</div>' +
+      '<div class="card pad"><div class="ct">最近阅读会话<span class="r"><button class="btn sm" data-act="sub" data-v="sessions">全部</button></span></div>' + [['样例书名 03', '42 分钟 · 刚刚'], ['样例书名 11', '23 分钟 · 昨天'], ['样例书名 04', '96 分钟 · 12 月 3 日']].map(function (r) { return '<div style="display:flex;align-items:center;gap:10px;padding:7px 0;font-size:13px;border-bottom:2px dashed var(--dash)"><span class="stt">' + r[1].split(' · ')[0] + '</span><span style="flex:1">' + r[0] + '</span><span class="muted">' + r[1].split(' · ')[1] + '</span></div>'; }).join('') + '</div></div>';
+  }
+
+  /* ===================== 书库体检 ===================== */
+  var ISS = [
+    ['疑似重复', '同名同作者 / 同系列同卷 / 内容相同（MD5）', 4, '同名同签名 · 内容相同', 'var(--c2)', 'layers', '选择这本书', true],
+    ['文件缺失', '本地源中已无法访问', 3, '路径已失效', 'var(--c1)', 'link', '重新定位', false],
+    ['不支持的文件', '文件头与扩展名均无法识别', 3, 'UMD / MHTML / 单张图片', 'var(--c5)', 'zap', '标记为不支持', false],
+    ['元数据缺口', '缺作者 / 缺封面 / 缺系列', 2, '可在详情页补全', 'var(--c3)', 'edit', '去补全', false]
+  ];
+  function healthPage() {
+    var tabs = ['全部 12', '疑似重复 4', '文件缺失 3', '不支持的文件 3', '元数据缺口 2'];
+    var list = ISS.filter(function (x) { return S.healthTab === 0 || x[0] === tabs[S.healthTab].split(' ')[0]; }).map(function (x) {
+      var k = x[0] === '疑似重复' ? '重复组' : x[0] === '文件缺失' ? '缺文件' : x[0] === '不支持的文件' ? '未识别' : '元数据';
+      return '<div class="st"><span class="shp di"></span>' + x[0] + '<small>' + x[1] + '</small><span class="r">' + btn('全选本组', 'noop', '', 'sm') + '</span></div><div class="card">' + Array.apply(null, Array(x[2])).map(function (_, i) {
+        var b = BOOKS[(hash(k) + i * 3) % BOOKS.length];
+        return '<div class="iss" style="padding:12px 18px"><span class="ic2" style="background:' + x[4] + '">' + ic(x[5], 18) + '</span><span class="thumb" style="' + covStyle(covOf(b.id)) + '"></span><div class="l"><b>' + esc(b.t) + (x[0] === '疑似重复' ? '  /  ' + esc(b.t) + '（副本）' : '') + '</b><small>' + x[3] + ' · ' + b.p + ' 页 · ' + b.sz + ' MB</small></div><button class="btn sm" data-act="modal" data-v="edit">' + ic('edit', 14) + '编辑信息</button><button class="btn sm y" data-act="noop">' + x[6] + '</button>' + (x[7] ? '<button class="btn sm r" data-act="pop" data-v="del">删除</button>' : '') + '</div>';
+      }).join('') + '</div>';
+    }).join('');
+    return pageHead('书库体检', '', '找出重复、缺文件、读不了的条目和缺失的信息，逐组处理。', '<button class="btn" data-act="noop">' + ic('refresh', 16) + '重新体检</button>') +
+      '<div class="kpis" style="margin-bottom:18px">' + kpi('c4', '书目总数', '1,284', '本', '来自 4 个书源') + kpi('c1', '待处理问题', '12', '项', '比上次少 5 项') + kpi('c2', '元数据缺口', '38', '项', '缺作者 21 · 缺封面 9') + kpi('c3', '可释放空间', '2.1', 'GB', '缓存与重复文件') + '</div>' +
+      '<div class="tools">' + seg(tabs.map(function (t, i) { return [i, t]; }), S.healthTab, 'htab', 's') + '</div>' + list;
+  }
+
+  /* ===================== 设置 ===================== */
+  var THEME_COLORS = [['红色', '#E5484D'], ['橙色', '#F76B15'], ['琥珀', '#FFB224'], ['绿色', '#30A46C'], ['青色', '#12A594'], ['蓝色', '#0090FF'], ['靛蓝', '#3E63DD'], ['紫色', '#8E4EC6'], ['粉色', '#E93D82'], ['石墨', '#57534E']];
+  var FONT_LIST = [['楷体', '内置'], ['圆体', '内置'], ['宋体', '内置'], ['方体', '内置'], ['霞鹜文楷（自定义）', '已导入'], ['思源宋体（自定义）', '已导入']];
+  var SNAP = [['2026-12-05 01:00', '本地 · 自动', '48 MB', '2 小时前'], ['2026-12-04 01:00', '本地 · 自动 + WebDAV 快照', '48 MB', '昨天'], ['2026-12-01 21:30', '本地 · 手动', '46 MB', '4 天前']];
+  var LEAF = {
+    'look.theme': ['主题与颜色', '整个应用只有这一处管颜色。阅读器、书库、设置页全部跟随。', [
+      ['明暗', [['seg', '明暗', ['跟随系统', '浅色', '米黄', '深色', '纯黑'], 0, '「米黄」是默认值，长时间阅读不刺眼'], ['sw', '主题色', THEME_COLORS, 5], ['tg', '阅读器跟随主题色', 1, '关闭后阅读器始终用纸色背景']]],
+      ['强调色', [['seg', '强调色用途', ['按钮与选中态', '仅选中态'], 0], ['tg', '进度条使用主题色', 1]]]
+    ]],
+    'look.font': ['字体与语言', '界面语言，以及小说阅读可用的字体。', [
+      ['界面', [['sel', '界面语言', ['跟随系统', '简体中文', '繁體中文', 'English', '日本語'], 0]]],
+      ['阅读字体', [['list', FONT_LIST.map(function (f) { return [f[0], f[1], f[1] === '内置' ? '<span class="stt g">内置</span>' : '<button class="btn sm" data-act="noop">移除</button>']; })], ['act', '字体库', '把 .ttf / .otf 拖进来即可，只对本应用生效', [['导入字体', 'pri', '', 'plus']]]]]
+    ]],
+    'look.shelf': ['书库显示', '进书库时默认长什么样，以及封面有多大。', [
+      ['默认呈现', [['seg', '默认视图', ['网格', '列表', '3D 书架', '爆炸书库'], 0], ['seg', '分组方式', ['不分组', '按目录', '按标签', '按合集'], 1], ['sld', '书架卡片大小', 120, 50, 200, '%', '也可以在书库用 +/− 随时调'], ['tg', '记住每种视图各自的排序', 1]]],
+      ['封面', [['seg', '封面清晰度', ['按第一页大小', '统一大小', '自定义'], 0], ['sld', '封面显示宽度上限', 400, 160, 800, 'px'], ['sld', '封面单张体积上限', 512, 64, 2048, 'KB'], ['tg', '远程源用第一页做封面', 1, '缓存可随时重建，不会拖慢扫描']]],
+      ['3D 书架', [['seg', '3D 画质', ['低', '中', '高'], 1, '低画质关闭阴影与抗锯齿'], ['tg', '进入时播放相机动画', 1], ['call', '3D 与爆炸书库在集显上会自动降级为网格，不影响使用。']]]
+    ]],
+    'look.motion': ['动效', '全应用的动画开关。', [
+      ['翻页', [['seg', '翻页动画', ['无动画', '滑动', '淡入', '仿真'], 1, '仅左右翻页生效，上下滚动不使用'], ['tg', '翻页粒子特效', 0]]],
+      ['界面', [['tg', '减弱动效', 0, '同时关闭书架进场动画与 3D 惯性'], ['tg', '书架进场动画', 1], ['tg', '侧栏展开动画', 1]]]
+    ]],
+    'read.common': ['通用', '对所有格式生效的阅读行为。格式专属的设置在各自页面。', [
+      ['连续阅读', [['seg', '跨本连续阅读范围', ['仅同分组', '整个队列'], 0], ['tg', '读完自动接下一本', 1, '队列顺序在打开书的那刻冻结'], ['tg', '已是最后一本时提示', 1]]],
+      ['进度', [['tg', '自动记住阅读位置', 1], ['sel', '读完判定', ['自动（按进度）', '手动标记'], 0, '自动：末页进入视野并停留 0.8 秒'], ['tg', '读完的书保留在「在读」3 天', 1]]],
+      ['快捷键', [['act', '快捷键', '阅读器里的全部按键，可在这里重设', [['查看快捷键一览', 'pri', '', 'toc']]]]]
+    ]],
+    'read.comic': ['漫画', '图片类内容：方向、单双页、间距和画面。', [
+      ['方向与页数', [['seg', '阅读方向', ['上下滚动', '从左向右', '从右向左'], 0, 'rtl 在数据层反转页序，页码保持不变'], ['seg', '单页或双页', ['单页', '双页'], 0], ['tg', '首页单独成页', 1], ['tg', '跨页拆分', 1, '把一张跨页图切成两页']]],
+      ['间距', [['sld', '上下滚动页间距', 0, -40, 40, 'px', '双击归零；仅上下滚动模式生效'], ['sld', '双页中缝间距', 0, -40, 40, 'px']]],
+      ['画面', [['seg', '纵向阅读宽度', ['适中', '宽', '满屏'], 0], ['sld', '亮度', 100, 60, 140, '%'], ['sld', '暖色强度', 0, 0, 100, '%'], ['sld', '自动翻页间隔', 3, 1, 20, '秒', '横向模式下每页停留时间']]]
+    ]],
+    'read.novel': ['小说', '文字类内容的排版。字号、行距、页边距在阅读器里也能改，并可选择只对当前这本书生效。', [
+      ['阅读方式与方向', [['seg', '阅读方式', ['滚动', '分页'], 1], ['seg', '排版方向', ['横排', '竖排'], 0, '竖排时按列横向翻页'], ['seg', '分页单双页', ['单页', '双页'], 0], ['sel', '小说阅读方式', ['按列横向翻页', '按窗口宽度分页', '一屏一页'], 1]]],
+      ['字号、主题与排版', [['sld', '字号', 18, 12, 40, 'px'], ['sel', '正文字体', ['宋体', '楷体', '圆体', '方体', '自定义字体'], 1], ['seg', '小说主题', ['浅色', '米黄', '护眼绿', '深色'], 1], ['seg', '行距', ['紧凑', '标准', '宽松'], 1], ['seg', '页边距', ['窄', '标准', '宽'], 1], ['seg', '正文对齐', ['左对齐', '两端对齐'], 1]]],
+      ['翻页', [['seg', '翻页动画', ['无动画', '滑动', '淡入', '仿真'], 1], ['sld', '自动滚动间隔', 3, 1, 20, '秒', '仅滚动模式']]]
+    ]],
+    'read.pdf': ['PDF', 'PDF 文档的默认打开方式与批注。', [
+      ['显示', [['sel', '默认缩放', ['适合宽度', '适合页面', '实际大小', '上次缩放'], 0], ['tg', '记住每个文档的缩放', 1], ['tg', '多标签页', 1, '同时打开多份文档']]],
+      ['批注', [['pk', '批注颜色', ['黄色', '绿色', '蓝色', '粉色', '紫色'], [0]], ['tg', '打开时显示批注列表', 0]]],
+      ['工具', [['act', 'PDF 工具', '整理页面、工作流（合并 / 拆分 / 导出）在阅读器的「更多」里', [['打开 PDF 工具', 'pri', '', 'crop']]]]]
+    ]],
+    'read.audio': ['朗读与有声', '系统语音朗读，或者跟随有声书的音轨。', [
+      ['朗读', [['seg', '朗读方式', ['系统语音', '本地音频', '在线合成'], 0], ['sel', '朗读音色', ['系统默认', '女声 · 晓晓', '男声 · 云健'], 0], ['sld', '朗读语速', 1.0, 0.5, 3.0, '×', '步进 0.1，可用 +/− 键调节']]],
+      ['有声轨', [['tg', '自动查找同目录的有声轨', 1, '匹配文件名或 book 目录'], ['list', [['第 1 章 · 风起.mp3', '32:14 · 已关联', '<span class="stt">已关联</span>'], ['第 2 章 · 潮涌.mp3', '28:40 · 已关联', '<span class="stt">已关联</span>'], ['第 3 章', '没有找到音轨', '<button class="btn sm" data-act="noop">添加本地音频</button>']]]]]
+    ]],
+    'read.auto': ['自动阅读', '让内容自己往下走。', [
+      ['自动阅读', [['tg', '启用自动阅读', 1, '快捷键：F5 开关'], ['sld', '自动滚动间隔', 3, 0.5, 20, '秒'], ['tg', '到底自动进入下一章', 1]]],
+      ['提示', [['call', '只有上下滚动模式支持「平滑滚页 → 预读下一本 → 无缝切书」。横向翻页模式只按页翻，不会跨书。']]]
+    ]],
+    'read.aids': ['辅助阅读', '划词查词、仿生阅读、段落聚焦与阅读标尺。', [
+      ['本地词典', [['tg', '划词查词', 1, '选中文字即弹出词典'], ['tg', '划词翻译', 0, '需要先在「AI 助手」里配置模型'], ['list', [['本地词典目录', 'D:\\library\\dictionaries · 12 本', '<button class="btn sm" data-act="noop">重新加载</button>']]], ['call', '词典查询完全离线，不会联网。支持 StarDict 与 MDX。']]],
+      ['阅读辅助', [['tg', '仿生阅读', 0, '加粗单词前半段，帮助眼睛更快定位'], ['tg', '段落聚焦', 0, '只高亮当前段落，其余变淡'], ['tg', '阅读标尺', 0, '在当前行下方显示一条引导线']]]
+    ]],
+    'read.rules': ['文本与目录规则', '净化正文、识别章节、从目录名猜书名。规则按顺序执行。', [
+      ['替换净化', [['list', [['全局', '清除推广文字：命中 \"关注.*公众号\" → 替换为空', '<span class="stt">启用</span> <button class="btn sm" data-act="noop">编辑</button>'], ['仅本书 · 样例书名 11', '把「你」统一替换为「您」', '<span class="stt">启用</span> <button class="btn sm" data-act="noop">编辑</button>']]], ['act', '', '支持正则；作用域可选全局或仅本书', [['新增规则', 'pri', '', 'plus']]]]],
+      ['目录识别规则', [['sel', '章节匹配', ['内置（括号标题 / 中文数字 / 数字开头）', '自定义'], 0], ['list', [['自定义规则 · web 小说', '^第[一二三四五六七八九十百千0-9]+[章节回]', '<span class="stt">启用</span> <button class="btn sm" data-act="noop">编辑</button>']]], ['act', '', '目录识别失败的书，可以单独指定规则', [['新增规则', '', 'plus'], ['填入示例规则', '']]]]],
+      ['目录名识别', [['pk', '从目录名猜', ['书名', '作者', '卷号'], [0, 1]], ['list', [['作者： {count} 条', '形如「[作者甲] 书名」的目录自动填作者', '<span class="stt">启用</span>']]], ['act', '', '改动后需要重新扫描才生效', [['保存并重新扫描', 'pri', '', 'refresh']]]]]
+    ]],
+    'smart.ai': ['AI 助手', '问答、摘要、翻译。需要你自己提供接口。', [
+      ['接口', [['sel', '接口协议', ['OpenAI 兼容', 'Anthropic', 'Ollama（本地）'], 0], ['in', '接口地址', '', 'https://api.example.com/v1', 'Ollama 可留空', 'link'], ['in', '模型', '', '填写模型名', '', ''], ['in', 'API Key', '••••••••', '粘贴 API Key', '已保存，留空则不修改', 'key', 'password']]],
+      ['使用', [['tg', '启用 AI 助手', 1, '未启用时不会把算法结果冒充 AI'], ['tg', '发送内容到外部服务前询问', 1], ['sld', '批量翻译预算', 4000, 200, 20000, '字符'], ['call', 'AI 未开启时，翻译、摘要、问答入口会显示「AI 未开启」，不会静默失败。', 'b']]]
+    ]],
+    'smart.img': ['图像增强', '放大与降噪。原图先显示，增强结果在后台算好后替换。', [
+      ['增强', [['tg', '启用图像增强', 1], ['sel', '增强模式', ['算法增强', 'AI 增强'], 0], ['sel', '算法', ['双三次放大 + 降噪锐化', 'waifu2x'], 0], ['sel', '放大', ['1x（只降噪锐化）', '2x（放大一倍）'], 0], ['sel', '降噪强度', ['0 · 关闭', '1 · 标准', '2 · 强力'], 1]]],
+      ['检查', [['call', '当前不滤镜，按原图显示。后端检测：WebGPU 可用。'], ['act', '效果对照', '用当前页生成一张前后对比', [['重新对照', 'pri', '', 'img']]]]]
+    ]],
+    'smart.ocr': ['文字识别', '漫画气泡里的文字识别与翻译。', [
+      ['', [['tg', '启用漫画 OCR', 1], ['pk', '识别语言', ['简体中文', '繁體中文', 'English', '日本語'], [0, 2]], ['tg', '识别后自动翻译气泡', 1, '需要 AI 助手已配置'], ['call', 'OCR 走本地模型，识别在后台进行，不阻塞翻页。']]]
+    ]],
+    'smart.plugins': ['插件', '漫画插件、小说插件、订阅源插件。目录名必须等于 plugin.json 的 id。', [
+      ['已安装', [['plug', [['漫画解码增强', '漫画插件', 1, 'v1.4.0'], ['EPUB 排版修正', '小说插件', 1, 'v0.9.2'], ['在线订阅源', '订阅源插件', 0, 'v0.3.1']]]]],
+      ['权限', [['pk', '九项权限（首次使用时逐项询问）', ['读取插件目录', '写入插件目录', '解码图片数据', '读取书架与书籍信息', '发起网络请求', '启动后台线程', '读写笔记', '调用 AI', '访问剪贴板'], [0, 2, 3]]]],
+      ['操作', [['act', '', '', [['打开插件目录', 'pri', '', 'folder'], ['重新加载', '', 'refresh']]], ['call', '插件源码以沙箱方式运行；路径穿越会先解码再判断。']]]
+    ]],
+    'smart.export': ['笔记导出', 'Notion、Obsidian、Anki 的详细配置在「笔记 → 导出到」里。', [
+      ['', [['act', '打开导出设置', '标注、笔记、摘录卡的导出目标', [['前往笔记导出', 'pri', '', 'note']]]]]
+    ]],
+    'lib.scan': ['扫描与分类', '新增书源后怎么识别、怎么归类。', [
+      ['书源', [['call', '挂载、修改、移除书源在「书库 → 管理书源」里。这里只管扫描与识别。', 'b']]],
+      ['识别', [['tg', '自动识别漫画 / 小说', 1], ['tg', '识别存疑的书先进「待确认」', 1], ['sel', '分类器版本', ['v9（当前）'], 0], ['act', '', '分类规则升级后会自动重判所有书', [['全部重新扫描', 'pri', '', 'refresh']]]]]
+    ]],
+    'lib.net': ['网络书库', '订阅、在线阅读与下载的默认行为。添加书库在「书库 → 网络书库」。', [
+      ['下载', [['in', '下载到', '本地 · 我的书库', '选择书源', '先挂载一个本地文件夹', 'folder'], ['sel', '同时下载数', ['1', '2', '3', '5'], 1], ['tg', '下载完成后自动扫描', 1]]],
+      ['阅读', [['tg', '在线优先，不自动下载', 1], ['sld', '在线阅读预缓存页数', 5, 0, 20, '页']]]
+    ]],
+    'lib.share': ['共享服务', '把本地书库以只读 OPDS 暴露给局域网里的其他阅读器。', [
+      ['', [['tg', '启用只读 OPDS 服务端', 0], ['in', '绑定地址', '192.168.1.x', '', '留空则只监听本机', 'link'], ['in', '端口', '8080', '', '', ''], ['in', '用户名', '', '可选', '', ''], ['in', '口令', '••••••', '留空沿用已保存口令', '未设置口令', 'key', 'password'], ['act', '', '状态：未运行', [['启动服务', 'pri', '', 'play']]]]]
+    ]],
+    'lib.files': ['文件操作', '删除、移动、导入时怎么对待磁盘上的文件。', [
+      ['删除', [['tg', '删除时连磁盘上的原文件一起删', 0, '关闭时只从书库移除记录'], ['tg', '批量删除需要输入数量二次确认', 1]]],
+      ['移动与导入', [['tg', '移动仅限同一个挂载点内', 1, '跨书源移动会复制一份文件'], ['sel', '拖拽导入到', ['最后使用的书源', '每次询问'], 1], ['tg', '导入压缩包后保留原文件', 1]]]]
+    ],
+    'data.loc': ['数据位置', '数据库、进度、标注都在这里。迁移只改指针，旧目录不会被删。', [
+      ['', [['list', [['当前位置', '系统目录 · 由环境变量覆盖', '<button class="btn sm" data-act="noop">打开目录</button>'], ['程序目录', '迁移前的旧数据仍保留在这里', '<button class="btn sm" data-act="noop">搬回程序目录</button>']]], ['act', '', '切换后重启生效；迁移过程中会校验副本', [['更换数据位置', 'pri', '', 'folder']]]]]
+    ]],
+    'data.cache': ['缓存', '封面缩略图、远程页缓存。都可以随时重建。', [
+      ['', [['list', [['封面缓存', '可再生 · 340 MB', '<button class="btn sm" data-act="noop">清理</button>'], ['远程第一页缓存', '可再生 · 1.2 GB', '<button class="btn sm" data-act="noop">清理</button>'], ['数据库', '不可删 · 48 MB', ''], ['缓存目录', '默认位置', '<button class="btn sm" data-act="noop">更换位置</button>']]], ['act', '', '', [['刷新占用', '', 'refresh']]]]]
+    ]],
+    'data.backup': ['备份与恢复', '整库快照。可留在本地，也可上传到 WebDAV。', [
+      ['快照', [['list', SNAP.map(function (s) { return [s[0] + ' · ' + s[1], s[2] + ' · ' + s[3], '<button class="btn sm y" data-act="noop">恢复</button> <button class="btn sm" data-act="noop">下载到本地</button> <button class="btn sm r" data-act="noop">删除</button>']; })], ['act', '', '恢复会重启应用', [['立即备份', 'pri', '', 'db'], ['上传快照', '', 'dl']]]]],
+      ['保留策略', [['sel', '本地保留份数', ['3', '5', '10', '全部'], 1], ['tg', '按保留份数清理云端快照', 1]]]
+    ]],
+    'data.sync': ['多设备同步', '通过 WebDAV 同步进度、书签和标注。', [
+      ['WebDAV', [['tg', '启用自动同步', 0], ['in', 'WebDAV 根地址', '', 'https://dav.example.com', '', 'link'], ['in', '用户名', '', '', '', ''], ['in', '密码', '••••••', '留空沿用已保存密码', '已保存，留空则不修改', 'key', 'password'], ['in', '相对根地址', '/Lumenprism', '', '留空则用根目录', 'folder']]],
+      ['同步内容', [['pk', '同步哪些', ['进度', '书签', '标注', '阅读记录', '偏好'], [0, 1, 2, 3, 4]], ['tg', '启动后同步一次', 1], ['act', '上次同步：昨天 23:10 · 平板 → 本机', '', [['立即同步', 'pri', '', 'sync'], ['测试连接', '', 'link']]]]]
+    ]],
+    'data.lock': ['应用锁', '启动时用 PIN 锁住，4–8 位数字。', [
+      ['', [['tg', '启动 PIN 锁', 1], ['in', '当前 PIN', '', '请先输入当前 PIN', '', '', 'password'], ['in', '新 PIN', '', '4–8 位数字', '', '', 'password'], ['in', '确认 PIN', '', '再输一遍', '', '', 'password'], ['act', '', '', [['修改 PIN', 'pri', '', 'key'], ['立即锁定', '', 'shield'], ['关闭应用锁', '', '']]]]]
+    ]],
+    'data.logs': ['运行日志', '主进程与界面的运行记录，只保留在本机。', [
+      ['筛选', [['tg', '只看警告 / 错误', 1], ['tg', '自动刷新', 0]]],
+      ['日志', [['pre', '[10:12:04] [startup] 主进程装配完成 (412ms)\n[10:12:04] [startup] 窗口首帧就绪 (603ms)\n[10:12:09] [warn] 源「工作室 FTP」连接超时，60 秒后重试\n[10:12:11] [scan] 源「家庭 NAS」已识别 120 本'], ['act', '', '', [['导出日志', 'pri', '', 'dl'], ['打开日志目录', '', 'folder'], ['清空日志', '', 'trash']]]]]
+    ]],
+    'data.about': ['关于', '版本与兼容信息。', [
+      ['', [['list', [['棱光 · 阅读', '桌面端 · 版本以 package.json 为准', ''], ['数据库 schema', '与移动端共用同一份，以桌面端为准', ''], ['分类器', 'v9', ''], ['移动端', 'Android / iOS 为独立仓库', '<span class="stt w">规划中</span>']]], ['act', '', '', [['快捷键一览', 'pri', '', 'toc'], ['检查更新', '', 'refresh']]]]]
+    ]]
+  };
+  var TREE = [
+    ['look', '外观', ['look.theme', 'look.font', 'look.shelf', 'look.motion']],
+    ['read', '阅读', ['read.common', 'read.comic', 'read.novel', 'read.pdf', 'read.audio', 'read.auto', 'read.aids', 'read.rules']],
+    ['smart', '智能与扩展', ['smart.ai', 'smart.img', 'smart.ocr', 'smart.plugins', 'smart.export']],
+    ['lib', '书库', ['lib.scan', 'lib.net', 'lib.share', 'lib.files']],
+    ['data', '数据与安全', ['data.loc', 'data.cache', 'data.backup', 'data.sync', 'data.lock', 'data.logs', 'data.about']]
+  ];
+  function groupOf(leaf) { var g = leaf.split('.')[0]; return TREE.filter(function (t) { return t[0] === g; })[0] || TREE[0]; }
+  function ctl(c) {
+    var k = c[0], lab = c[1], v = '', help = '', i, pc;
+    function L() { return '<div class="lab"><b>' + lab + '</b>' + (help ? '<small>' + help + '</small>' : '') + '</div>'; }
+    if (k === 'seg') { help = c[4] || ''; v = seg(c[2], c[3], 'noop', 's'); }
+    else if (k === 'tg') { help = c[3] || ''; v = '<div class="tg ' + (c[2] ? 'on' : '') + '" data-act="tg"><i></i></div>'; }
+    else if (k === 'sld') { help = c[6] || ''; pc = Math.round((c[2] - c[3]) / (c[4] - c[3]) * 100); v = '<input class="rng" type="range" min="' + c[3] + '" max="' + c[4] + '" value="' + c[2] + '" style="--v:' + pc + '%" data-in="rng"><span class="val num">' + c[2] + ' ' + c[5] + '</span>'; }
+    else if (k === 'sel') { help = c[4] || ''; v = '<select class="sel">' + c[2].map(function (o, j) { return '<option' + (j === c[3] ? ' selected' : '') + '>' + o + '</option>'; }).join('') + '</select>'; }
+    else if (k === 'in') { help = c[4] || ''; v = '<div class="in sq" style="min-width:240px;flex:1;max-width:420px">' + (c[5] ? ic(c[5], 16) : '') + '<input type="' + (c[6] || 'text') + '" value="' + esc(c[2] || '') + '" placeholder="' + esc(c[3] || '') + '"></div>'; }
+    else if (k === 'sw') { v = '<div class="sw">' + c[2].map(function (s, j) { return '<i class="' + (j === c[3] ? 'on' : '') + '" style="background:' + s[1] + '" title="' + s[0] + '"></i>'; }).join('') + '</div><span class="muted" style="font-size:13px">' + c[2][c[3]][0] + '</span>'; }
+    else if (k === 'pk') { help = c[4] || ''; v = '<div class="pk">' + c[2].map(function (o, j) { return '<button class="' + (c[3].indexOf(j) >= 0 ? 'on' : '') + '">' + o + '</button>'; }).join('') + '</div>'; }
+    else if (k === 'act') { help = c[2] || ''; v = c[3].map(function (b) { return btn(b[0], b[1] || 'noop', b[2] || '', b[3] || '', b[4] || ''); }).join(''); }
+    else if (k === 'call') return '<div class="callout ' + (c[2] || '') + '">' + c[1] + '</div>';
+    else if (k === 'list') return '<div class="lst">' + c[1].map(function (it) { return '<div class="li"><div class="t"><b>' + it[0] + '</b>' + (it[1] ? '<small>' + it[1] + '</small>' : '') + '</div>' + (it[2] || '') + '</div>'; }).join('') + '</div>';
+    else if (k === 'pre') return '<pre class="pre">' + esc(c[1]) + '</pre>';
+    else if (k === 'plug') return '<div class="lst">' + c[1].map(function (p) { return '<div class="li"><span class="av" style="width:36px;height:36px;border-radius:10px;border:2px solid var(--ink);display:grid;place-items:center;background:var(--c5);color:#fff">' + ic('zap', 16) + '</span><div class="t"><b>' + p[0] + '</b><small>' + p[1] + ' · ' + p[3] + '</small></div><div class="tg ' + (p[2] ? 'on' : '') + '" data-act="tg"><i></i></div><button class="btn sm" data-act="noop">设置</button><button class="btn sm" data-act="noop">权限</button></div>'; }).join('') + '</div>';
+    return '<div class="row">' + L() + '<div class="ctl">' + v + '</div></div>';
+  }
+  function secSettings() {
+    return '<div style="padding:10px 10px 2px"><div class="in">' + ic('search', 16) + '<input placeholder="搜索设置项" data-in="q"></div></div>' + TREE.map(function (g) {
+      var open = groupOf(S.leaf)[0] === g[0] || twOpen('sg:' + g[0]);
+      return '<div class="tree ' + (open ? '' : 'cl') + '"><div class="cap ' + { look: 'r', read: 'y', smart: 'b', lib: 'p', data: '' }[g[0]] + '" data-act="tw" data-v="sg:' + g[0] + '">' + g[1] + '</div><div class="kids">' + g[2].map(function (l) { return li(l, LEAF[l][0], ''); }).join('') + '</div></div>';
+    }).join('');
+  }
+  function mainSettings() {
+    var lf = LEAF[S.leaf] || LEAF['look.theme'], g = groupOf(S.leaf);
+    return '<div class="breadcrumb">设置<span>›</span>' + g[1] + '<span>›</span><span class="on">' + lf[0] + '</span></div>' +
+      '<div class="set-head"><h1>' + lf[0] + '</h1><p>' + lf[1] + '</p></div>' +
+      lf[2].map(function (cd) { return '<div class="card scard">' + (cd[0] ? '<h3><span class="shp"></span>' + cd[0] + '</h3>' : '') + cd[1].map(ctl).join('') + '</div>'; }).join('');
+  }
+
+  /* ===================== 阅读器 ===================== */
+  var RTOOLS = { comic: ['search', 'ann', 'bm', 'fs', 'ocr', 'img', 'card', 'ai', 'tr'], novel: ['search', 'ann', 'bm', 'fs', 'tts', 'dict', 'ai', 'card', 'map', 'tr', 'anki'], pdf: ['ann', 'bm', 'fs', 'crop', 'flow', 'ai', 'card'] };
+  var RTOOL = { search: ['书内搜索', 'search', 'left'], ann: ['标注与笔记', 'note', 'left'], bm: ['书签当前页', 'bookmark', null], fs: ['全屏', 'expand', null], ocr: ['文字识别（本页）', 'img', 'right'], img: ['图像增强', 'spark', 'right'], card: ['生成摘录卡', 'crop', null], ai: ['AI 助手', 'spark', 'right'], tr: ['批量翻译', 'sync', 'right'], tts: ['朗读', 'mic', 'right'], dict: ['词典', 'note', 'right'], map: ['章节思维导图', 'map', 'right'], anki: ['导出到 Anki', 'dl', null], crop: ['整理页面', 'crop', null], flow: ['工作流（合并 / 拆分）', 'layers', null] };
+  var LT = [['toc', '目录', 'toc'], ['th', '缩略图', 'grid'], ['bm', '书签', 'bookmark'], ['ann', '标注', 'note'], ['se', '搜索', 'search']];
+  function dispBody(comic, novel) {
+    if (S.rtab === 'ai') return '<div class="callout b">AI 助手已就绪 · 模型：示例模型</div><div class="lst"><div class="li" style="display:block"><b>针对这本书提问…</b><small style="display:block;margin-top:4px">选中一段文字后可以问、摘要或翻译。</small></div><div class="li" style="display:block;background:#FFF8E1"><small>你</small><b style="display:block">第三章的伏笔是什么？</b></div><div class="li" style="display:block"><small>AI</small><span style="display:block;margin-top:4px">窗边的那封信，后文第四章会回收。</span></div></div><div class="in sq" style="margin-top:8px"><input placeholder="提问、摘要或翻译"><button class="btn sm pri" data-act="noop">发送</button></div>';
+    if (S.rtab === 'dict') return '<div class="in sq">' + ic('search', 16) + '<input placeholder="输入单词或短语"></div><div class="lst"><div class="li" style="display:block"><b>棱</b><small>léng · 名词</small><span style="display:block">物体的尖角或边缘。</span></div></div><p class="muted" style="font-size:12px;margin-top:8px">本地词典 · 完全离线，不会联网</p>';
+    if (S.rtab === 'tts') return ctl(['sld', '朗读语速', 1.0, 0.5, 3.0, '×', '可用 +/− 键调节']) + ctl(['sel', '音色', ['系统默认', '女声 · 晓晓', '男声 · 云健'], 0]) + '<div style="display:flex;gap:8px"><button class="btn pri" data-act="noop" style="flex:1">' + ic('play', 15) + '从此处开始朗读</button><button class="btn" data-act="noop">暂停</button></div><div class="callout" style="margin-top:12px">正在朗读 · 点一下暂停</div>';
+    if (S.rtab === 'ocr') return ctl(['pk', '识别语言', ['简体中文', '繁體中文', 'English', '日本語'], [0, 2]]) + ctl(['tg', '翻译气泡', 1, '需要 AI 助手已配置']) + '<div class="callout b">识别完成：本页 14 处文字</div><div class="lst"><div class="li" style="display:block"><small>第 1 处</small><span style="display:block">今天的风有点大。</span></div><div class="li" style="display:block"><small>第 2 处</small><span style="display:block">把窗户关上吧。</span></div></div><button class="btn" data-act="noop" style="margin-top:8px">' + ic('refresh', 15) + '识别本页</button>';
+    if (S.rtab === 'img') return ctl(['tg', '启用图像增强', 1]) + ctl(['sel', '增强模式', ['算法增强', 'AI 增强'], 0]) + ctl(['sel', '放大', ['1x（只降噪锐化）', '2x（放大一倍）'], 0]) + ctl(['sel', '降噪强度', ['0 · 关闭', '1 · 标准', '2 · 强力'], 1]) + '<div class="callout" style="margin-top:8px">原图先显示，增强结果在后台算好后替换。</div>' + btn('生成效果对照', 'noop', '', 'pri', 'img');
+    if (S.rtab === 'map') return '<p class="muted" style="font-size:13px;margin-bottom:10px">按章节标题生成的结构图，可复制 Markdown。</p><div style="position:relative;height:230px;border:2px solid var(--ink);border-radius:14px;background:#FFF8E1;overflow:hidden"><svg width="100%" height="100%" viewBox="0 0 280 230"><path d="M140 36v40M140 76l-80 50M140 76l0 60M140 76l80 50M60 126l-20 50M60 126l30 50M220 126l-30 50M220 126l30 50" stroke="#141414" stroke-width="2" fill="none"/><g font-size="11" font-weight="700">' + [[140, 36, '第三章', '#FFD23F', 22], [140, 76, '风起', '#FF6B6B', 18], [60, 126, '窗边的信', '#3BCEAC', 20], [140, 136, '潮声', '#4D96FF', 18], [220, 126, '夜访', '#C77DFF', 20], [40, 176, '伏笔', '#FFF', 13], [90, 176, '人物', '#FFF', 13], [190, 176, '冲突', '#FFF', 13], [250, 176, '悬念', '#FFF', 13]].map(function (n) { return '<circle cx="' + n[0] + '" cy="' + n[1] + '" r="' + n[4] + '" fill="' + n[3] + '" stroke="#141414" stroke-width="2"/><text x="' + n[0] + '" y="' + (n[1] + 4) + '" text-anchor="middle">' + n[2] + '</text>'; }).join('') + '</g></svg></div><div style="display:flex;gap:8px;margin-top:10px"><button class="btn" data-act="noop">复制 Markdown</button><button class="btn" data-act="noop">下载 .md</button></div>';
+    if (S.rtab === 'tr') return ctl(['sel', '翻译范围', ['全书', '当前章', '不限'], 1]) + '<div class="lst">' + [['第 1 章 风起', '已译', 'stt'], ['第 2 章 潮声', '已译', 'stt'], ['第 3 章 夜访', '未译', ''], ['第 4 章', '未译', '']].map(function (r) { return '<div class="li"><div class="t"><b>' + r[0] + '</b><small>' + (r[2] ? '' : '约 3,200 字') + '</small></div>' + (r[2] ? '<span class="' + r[2] + '">已译</span>' : '') + '</div>'; }).join('') + '</div><div style="display:flex;gap:8px"><button class="btn pri" data-act="noop" style="flex:1">开始</button><button class="btn" data-act="noop">停止</button></div><p class="muted" style="font-size:12px;margin-top:8px">受「AI 助手」里的批量翻译预算限制</p>';
+    if (S.rtab === 'ann') return '<div class="lst">' + [['第 4 页 · 高亮', '黄色'], ['第 9 页 · 批注框', '红色'], ['第 15 页 · 下划线', '蓝色']].map(function (r) { return '<div class="li"><div class="t"><b>' + r[0] + '</b><small>' + r[1] + '</small></div><span class="cbar" style="background:' + { '黄色': '#FFD23F', '红色': '#FF6B6B', '蓝色': '#4D96FF' }[r[1]] + '"></span></div>'; }).join('') + '</div>';
+    if (S.rtab === 'crop') return '<p class="muted" style="font-size:13px;margin-bottom:10px">拖动缩略图调整顺序，右键旋转 / 删除 / 拆分。</p><div class="thumbs">' + [1, 2, 3, 4, 5, 6].map(function (i) { return '<i class="' + (i === 2 ? 'on' : '') + '" style="display:grid;place-items:center;font-style:normal;font-weight:800;font-size:12px">' + i + '</i>'; }).join('') + '</div><div style="display:flex;gap:8px;margin-top:12px"><button class="btn pri" data-act="noop" style="flex:1">保存副本</button><button class="btn" data-act="noop">导出</button></div>';
+    if (S.rtab === 'flow') return ctl(['sel', '工作流', ['合并多个 PDF', '拆分成单页', '导出选中页', '压缩'], 0]) + ctl(['tg', '覆盖原文件', 0, '关闭时另存副本']) + '<button class="btn pri" data-act="noop" style="width:100%">开始</button>';
+    if (comic) {
+      if (S.dispTab === 0) return ctl(['seg', '阅读方向', ['上下滚动', '从左向右', '从右向左'], ['ttb', 'ltr', 'rtl'].indexOf(S.dir), 'rtl 在数据层反转页序，页码保持不变']);
+      if (S.dispTab === 1) return ctl(['seg', '宽度', ['适中', '宽', '满屏'], 0]) + ctl(['seg', '页数', ['单页', '双页'], S.dir === 'ttb' ? 0 : 1]) + ctl(['sld', '双页中缝间距', 0, -40, 40, 'px']) + ctl(['sld', '页间距（仅上下滚动）', 0, -40, 40, 'px', '双击归零']) + ctl(['tg', '首页单独成页', 1]) + ctl(['tg', '跨页拆分', 1]);
+      return ctl(['sld', '亮度', 100, 60, 140, '%']) + ctl(['sld', '暖色强度', 0, 0, 100, '%']) + ctl(['act', '图像增强', '原图先显示，增强结果后台替换', [['打开', 'rtool', 'img']]]) + ctl(['act', '文字识别', '对当前页做本地识别', [['识别本页', 'rtool', 'ocr']]]);
+    }
+    if (novel) {
+      if (S.dispTab === 0) return ctl(['seg', '字号预设', ['小', '中', '大', '特大'], 1]) + ctl(['sld', '字号', 18, 12, 40, 'px']) + ctl(['sel', '字体', ['宋体', '楷体', '圆体', '方体', '自定义字体'], 1]) + ctl(['act', '字体库', '已导入 3 款', [['管理', 'noop', '', '', 'font']]]);
+      if (S.dispTab === 1) return ctl(['seg', '排版方向', ['横排', '竖排'], 0]) + ctl(['seg', '行距', ['紧凑', '标准', '宽松'], 1]) + ctl(['seg', '页边距', ['窄', '标准', '宽'], 1]) + ctl(['seg', '正文对齐', ['左对齐', '两端对齐'], 1]) + ctl(['seg', '页数（分页模式）', ['单页', '双页'], 0]);
+      if (S.dispTab === 2) return ctl(['seg', '主题', ['浅色', '米黄', '护眼绿', '深色'], 1]);
+      return ctl(['seg', '阅读方式', ['滚动', '分页'], 1]) + ctl(['seg', '翻页动画', ['无动画', '滑动', '淡入', '仿真'], 1, '仅左右翻页生效']) + ctl(['sld', '自动滚动间隔', 3, 1, 20, '秒']);
+    }
+    if (S.dispTab === 0) return ctl(['seg', '缩放', ['适合宽度', '适合页面', '实际大小'], 0]) + ctl(['tg', '多标签页', 1]) + ctl(['tg', '显示批注列表', 0]);
+    if (S.dispTab === 1) return ctl(['pk', '批注颜色', ['黄色', '绿色', '蓝色', '粉色', '紫色'], [0]]) + ctl(['tg', '打开时显示批注列表', 0]);
+    return ctl(['act', '整理页面', '调整顺序、旋转、拆分', [['打开', 'rtool', 'crop']]]) + ctl(['act', '工作流', '合并 / 拆分 / 导出', [['打开', 'rtool', 'flow']]]);
+  }
+  function readerView() {
+    var k = S.reader, novel = k === 'novel', pdf = k === 'pdf', comic = !novel && !pdf;
+    var cur = comic ? 12 : novel ? 3 : 4, total = comic ? 186 : novel ? 42 : 24, unit = comic || pdf ? '页' : '章';
+    var title = novel ? '样例书名 11' : pdf ? '样例书名 05' : '样例书名 03';
+    var rdcls = 'rd' + (novel ? ' novel' : '') + (S.chrome === 'immersive' && !S.panel ? ' immersive' : '');
+    var L = S.panel === 'left', R = S.panel === 'right';
+    var top = '<div class="dock top"><button class="ib" data-act="rback" title="返回书架">' + ic('back') + '</button><div class="ttl"><b>' + title + '</b><small>第 ' + cur + ' / ' + total + ' ' + unit + ' · 已读 6%</small></div><span class="grow"></span>' +
+      '<button class="ib" data-act="noop" title="书签当前页 (B)">' + ic('bookmark') + '</button><div class="grp">' +
+      (pdf ? '<button class="ib ' + (R ? 'on' : '') + '" data-act="rpanel" data-v="right" title="工具">' + ic('crop') + '</button>' : '<button class="ib ' + (L ? 'on' : '') + '" data-act="rpanel" data-v="left" title="目录 / 书签 / 标注">' + ic('toc') + '</button><button class="ib ' + (R && S.rtab === 'disp' ? 'on' : '') + '" data-act="rdisp" title="显示设置" style="font-weight:800;font-size:13px">Aa</button>') +
+      '<button class="ib" data-act="pop" data-v="rdmore" title="更多">' + ic('more') + '</button></div></div>';
+    var bot = '<div class="dock bot"><button class="ib" data-act="noop" title="上一页">' + ic('back') + '</button><span class="pgn num">' + cur + ' / ' + total + '</span><input class="rng" type="range" min="1" max="' + total + '" value="' + cur + '" style="--v:' + Math.round(cur / total * 100) + '%" data-in="rng"><button class="ib" data-act="noop" title="下一页" style="transform:scaleX(-1)">' + ic('back') + '</button>' +
+      (novel ? '<button class="btn sm" data-act="rtool" data-v="tts" style="margin-left:12px">' + ic('play', 14) + '朗读</button>' : '') +
+      '<div class="zoom" style="margin-left:12px"><button class="ib" data-act="noop">−</button><b class="num" style="font-size:13px;min-width:46px;text-align:center">100%</b><button class="ib" data-act="noop">+</button></div><span class="muted" style="font-size:12px;margin-left:10px">点击画面显隐工具栏</span></div>';
+    var canvas;
+    if (novel) {
+      canvas = '<div class="paper" data-act="rchrome"><h2>第 3 章 风起</h2><p class="al">这是一段用于示意排版效果的正文。面板停靠在侧边时，正文区域向内收窄，正在读的位置保持不变，不会被任何浮层遮挡。</p><p class="al"><span class="hl">字号、行距、页边距都可以在右侧的「显示」面板里调整</span>，被标注的句子会以高亮显示；也可以只对当前这本书生效。</p><div class="nt">' + ic('note', 14) + ' 我的笔记：伏笔是窗边的那封信，注意后文回收。</div><p class="al">底部工具栏只保留章节进度、朗读和缩放。目录、搜索、标注在左侧面板；AI、词典、思维导图、批量翻译都在右侧，从「更多」进入。</p><p class="al"><span class="ul">不常用的功能全部收进「更多」菜单</span>，工具栏上只留返回、书签、目录、显示四个常用入口。再往下是更多示例正文，用来撑起可滚动的篇幅，以便观察切换状态时的表现。</p><p class="al">这一段同样是示意文字。竖排、分页、双页、仿真翻页等阅读方式，都在右侧「显示 → 翻页」里切换。</p></div>';
+    } else if (pdf) {
+      canvas = '<div class="pdfpg" data-act="rchrome"><div class="pp"><h3>第 4 页 · 示例文档</h3><i class="w60"></i><i></i><i class="ann"></i><i></i><div class="box"></div><i></i><i class="w60"></i><i></i><i></i><i></i><i class="w60"></i></div></div>';
+    } else if (S.dir === 'ttb') {
+      canvas = '<div class="pgs" data-act="rchrome">' + [10, 11, 12, 13, 14].map(function (p) { return '<div class="pg2 ' + (p === 12 ? 'cur ' : '') + (p % 2 ? 'short' : '') + '"><i></i><i class="s"></i></div>'; }).join('') + '</div>';
+    } else {
+      canvas = '<div class="pgs wide" style="flex-direction:row;align-items:center;justify-content:center;gap:10px" data-act="rchrome">' + (S.dir === 'rtl' ? '<div class="pg2 cur" style="flex:1"></div><div class="pg2" style="flex:1"></div>' : '<div class="pg2" style="flex:1"></div><div class="pg2 cur" style="flex:1"></div>') + '</div>';
+    }
+    var left = '';
+    if (L) {
+      var lb;
+      if (S.navTab === 'th') { lb = '<div class="thumbs" style="grid-template-columns:repeat(4,1fr)">'; for (var i = 1; i <= 24; i++) lb += '<i class="' + (i === 12 ? 'on' : '') + '" style="display:grid;place-items:center;font-style:normal;font-weight:800;font-size:11px">' + i + '</i>'; lb += '</div>'; }
+      else if (S.navTab === 'bm') lb = '<div class="toc">' + [['第 5 页', '开场'], ['第 44 页', '转折'], ['第 120 页', '']].map(function (b) { return '<div class="c">' + ic('bookmark', 15) + b[0] + '<small>' + b[1] + '</small><span class="muted" style="font-size:12px">删除</span></div>'; }).join('') + '</div>';
+      else if (S.navTab === 'ann') lb = '<div class="lst">' + NOTES.filter(function (n) { return n[0] === 3 || n[0] === 7; }).map(function (n) { return '<div class="li" style="display:block"><small>' + n[2] + ' · 第 ' + n[1] + ' 页</small><span style="display:block;margin-top:2px">' + esc(n[4]) + '</span></div>'; }).join('') + '</div>';
+      else if (S.navTab === 'se') lb = '<div class="in sq">' + ic('search', 16) + '<input placeholder="输入关键词，回车搜索"></div><p class="muted" style="font-size:12px;margin:10px 0">3 条命中 · Enter 下一处</p><div class="toc">' + ['风从窗缝里钻了进来', '风把信吹到了地上', '风停了'].map(function (q, j) { return '<div class="c ' + (j === 0 ? 'on' : '') + '" style="font-size:13px;white-space:normal;height:auto;padding:8px 12px;line-height:1.5">' + q + '<small>第 ' + [86, 128, 150][j] + ' 页</small></div>'; }).join('') + '</div>';
+      else {
+        var chs = novel ? ['第 1 章 归来', '第 2 章 潮声', '第 3 章 风起', '第 4 章 夜访', '第 5 章 来信'] : ['第 1 话', '第 2 话', '第 3 话', '第 4 话', '第 5 话', '第 6 话'];
+        lb = '<div class="toc"><div class="vol">第 1 卷</div>' + chs.map(function (c, j) { return '<div class="c ' + (j === 2 ? 'on' : '') + '">' + c + '<small>' + (novel ? '32 页' : (24 + j * 2) + ' 页') + '</small></div>'; }).join('') + '</div><div class="toc"><div class="vol">第 2 卷</div>' + chs.slice(0, 4).map(function (c, j) { return '<div class="c">' + c.replace(/[1-6]/, String(j + 6)) + '<small>' + (30 + j * 3) + ' 页</small></div>'; }).join('') + '</div>';
+      }
+      left = '<aside class="side l"><div class="sh">' + LT.map(function (t) { return '<button class="ib ' + (S.navTab === t[0] ? 'on' : '') + '" data-act="navtab" data-v="' + t[0] + '" title="' + t[1] + '">' + ic(t[2], 17) + '</button>'; }).join('') + '<span class="grow"></span><button class="ib" data-act="rpanel" data-v="left" title="收起 (Esc)">' + ic('close', 16) + '</button></div><div class="sb">' + lb + '</div><div class="ft">阅读进度<b class="num">6%</b><span class="grow"></span><span class="muted num">已读 11 / 186</span></div></aside>';
+    }
+    var right = '';
+    if (R) {
+      var tabs = pdf ? [['disp', '显示'], ['ann', '批注'], ['crop', '整理'], ['flow', '工作流']] : novel ? [['disp', '显示'], ['ai', 'AI'], ['dict', '词典'], ['tts', '朗读']] : [['disp', '显示'], ['ocr', '识别'], ['img', '增强']];
+      if (S.rtab === 'map' || S.rtab === 'tr') tabs = novel ? tabs.concat([[S.rtab, S.rtab === 'map' ? '导图' : '翻译']]) : tabs;
+      var hb = '<div class="sh">' + seg(tabs.map(function (t) { return [t[0], t[1]]; }), S.rtab, 'rtab', 's') + '<span class="grow"></span><button class="ib" data-act="noop" title="固定面板">' + ic('pin', 16) + '</button><button class="ib" data-act="rpanel" data-v="right" title="收起 (Esc)">' + ic('close', 16) + '</button></div>';
+      if (S.rtab === 'disp') {
+        var dt = pdf ? [['view', '显示'], ['ann', '批注'], ['tool', '工具']] : comic ? [['dir', '方向'], ['layout', '版式'], ['image', '画面']] : [['font', '字体'], ['layout', '排版'], ['theme', '主题'], ['turn', '翻页']];
+        if (S.dispTab >= dt.length) S.dispTab = 0;
+        hb = '<div class="sh" style="border-bottom:0;padding-bottom:0">' + ic('font', 16) + '<b style="font-size:14px">显示</b><span class="grow"></span><button class="ib" data-act="rpanel" data-v="right" title="收起 (Esc)">' + ic('close', 16) + '</button></div><div class="sh" style="border-bottom:2px solid #141414;padding-top:0">' + seg(dt.map(function (t) { return [t[0], t[1]]; }), dt[S.dispTab][0], 'disptab', 's') + '</div>';
+      }
+      var body = dispBody(comic, novel);
+      right = '<aside class="side r">' + hb + '<div class="sb">' + body + '</div>' + (novel && S.rtab === 'disp' ? '<div class="ft">仅对这本书生效<div class="tg ' + (S.onlyThis ? 'on' : '') + '" data-act="only"><i></i></div><span class="grow"></span><button class="btn sm" data-act="noop">设为默认</button></div>' : '') + '</aside>';
+    }
+    return '<div class="' + rdcls + '">' + top + '<div class="rd-body">' + left + '<div class="rd-main">' + canvas + '</div>' + right + '</div>' + bot + '</div>';
+  }
+
+  /* ===================== 弹窗 / 弹出菜单 ===================== */
+  var CHIP_OPTS = { '类型': ['漫画', '小说', 'PDF', '图片目录', '压缩包'], '标签': TAGS.map(function (t) { return t[0]; }), '合集': COLS.map(function (c) { return c[0]; }), '书源': SRCS.map(function (s) { return s.n; }), '格式': ['CBZ', 'PDF', 'EPUB', 'MOBI', 'TXT'] };
+  function popHtml() {
+    var k = S.pop, at = S.popAt || [12, 60], h = '';
+    var item = function (icon, label, act, v, tail) { return '<button data-act="' + (act || 'noop') + '"' + (v ? ' data-v="' + esc(v) + '"' : '') + '>' + (icon ? ic(icon, 16) : '<span style="width:16px"></span>') + label + (tail ? '<small>' + tail + '</small>' : '') + '</button>'; };
+    if (k === 'libmore') h = '<div class="cap2">书库</div>' + item('select', '选择（批量操作）', 'sel') + item('dl', '导入文件…') + item('search', '全库搜索') + item('refresh', '重新扫描全部书源', 'sub', 'sources') + '<div class="hr"></div>' + item('wrench', '书库体检', 'sub', 'health', '12 项') + item('sliders', '管理书源', 'sub', 'sources');
+    else if (k === 'rdmore') h = '<div class="cap2">常用</div>' + RTOOLS[S.reader].slice(0, 4).map(function (t) { var d = RTOOL[t]; return item(d[1], d[0], 'rtool', t, d[3] || ''); }).join('') + '<div class="cap2">更多</div>' + RTOOLS[S.reader].slice(4).map(function (t) { var d = RTOOL[t]; return item(d[1], d[0], 'rtool', t, d[3] || ''); }).join('') + '<div class="hr"></div>' + item('sliders', '阅读设置', 'sub', 'read.' + (S.reader === 'novel' ? 'novel' : S.reader === 'pdf' ? 'pdf' : 'comic'));
+    else if (k === 'help') h = '<div class="cap2">原型导览 · 点一下直达</div>' + TOUR.map(function (t) { return '<button data-act="go" data-v="' + t[1] + '">' + t[0] + '</button>'; }).join('');
+    else if (k.indexOf('chip:') === 0) { var c = k.slice(5); h = '<div class="cap2">按' + c + '筛选</div>' + CHIP_OPTS[c].map(function (o) { return item(null, o, 'filter', o); }).join(''); }
+    else if (k === 'addsrc') h = item('folder', '挂载本地目录', 'modal', 'source') + item('cloud', '挂载远程目录', 'modal', 'source') + item('globe', '添加网络书库', 'modal', 'netcat');
+    else if (k === 'srcmore') h = item('folder', '打开目录') + item('refresh', '重新扫描') + item('edit', '修改挂载源', 'modal', 'source') + '<div class="hr"></div>' + item('trash', '移除书源');
+    else if (k === 'book') h = '<div class="cap2">' + esc(S.popBook || '') + '</div>' + item('play', '打开', 'noop') + item('edit', '编辑信息', 'modal', 'book') + item('heart', '收藏 / 取消收藏') + '<div class="hr"></div>' + item('book', '改判为漫画') + item('note', '改判为小说') + item('folder', '移动到…') + item('crop', '换一张封面…') + '<div class="hr"></div>' + item('db', '归档') + item('trash', '删除…', 'pop', 'del');
+    else if (k === 'del') h = '<div class="cap2">确认删除</div><p style="padding:4px 12px 10px;font-size:13px">连磁盘上的原文件一起删，无法恢复。</p><div style="display:flex;gap:8px;padding:0 6px 6px"><button class="btn sm" data-act="noop" style="flex:1">取消</button><button class="btn sm r" data-act="noop" style="flex:1">确认删除</button></div>';
+    else h = item('folder', '打开目录');
+    var w = k === 'help' ? 300 : 240;
+    return '<div class="pop" style="right:' + Math.max(12, Math.round(window.innerWidth - at[0] - w)) + 'px;top:' + Math.round(at[1] + 8) + 'px;width:' + w + 'px">' + h + '</div>';
+  }
+  function modalHtml() {
+    var m = S.modal; if (!m) return '';
+    var h = '<div class="band"></div>', f = '<button class="btn" data-act="modaloff">取消</button>';
+    var fld = function (l, v, ph, w, extra) { return '<div class="ff' + (w ? ' w' : '') + '"><label>' + l + (extra ? ' <small>' + extra + '</small>' : '') + '</label><div class="in sq"><input value="' + esc(v || '') + '" placeholder="' + esc(ph || '') + '"></div></div>'; };
+    if (m === 'book') {
+      h += '<div class="h"><span class="thumb" style="width:44px;height:58px;' + covStyle(covOf(3)) + '"></span><h2>编辑信息</h2><span class="grow"></span><button class="btn sm" data-act="noop">换一张封面…</button><button class="ib" data-act="modaloff">' + ic('close') + '</button></div><div class="b"><div class="fgrid">' +
+        fld('书名', '样例书名 03', '') + fld('作者', '作者丙', '') + fld('系列 / 合集', '热血冒险', '可留空') + fld('卷号', '3', '系列内排序用，可留空') +
+        '<div class="ff"><label>类型</label><div class="pk"><button class="on">漫画</button><button>小说</button><button>不支持</button><button>恢复自动判定</button></div></div>' +
+        '<div class="ff"><label>阅读状态</label><div class="pk"><button>未读</button><button class="on">在读</button><button>已读完</button><button>搁置</button></div></div>' +
+        '<div class="ff"><label>评分</label><span class="stars">' + [1, 2, 3, 0, 0].map(function (x) { return '<i class="' + (x ? 'on' : '') + '">' + ic('star', 13) + '</i>'; }).join('') + '</span></div>' +
+        '<div class="ff"><label>标签</label><div class="pk"><button class="on">热血</button><button>连载中</button><button>+ 新建标签</button></div></div>' +
+        '<div class="ff w"><label>路径 <small>识别有误？可在这里改判</small></label><div class="in sq mono"><span class="muted">D:\library\热血冒险\样例书名 03\</span></div></div></div></div>';
+      f = '<button class="btn sm r" data-act="pop" data-v="del" style="margin-right:auto">删除文件…</button><button class="btn" data-act="modaloff">取消</button><button class="btn pri" data-act="modaloff">保存</button>';
+    } else if (m === 'source') {
+      h += '<div class="h"><h2>挂载书源</h2><span class="grow"></span><button class="ib" data-act="modaloff">' + ic('close') + '</button></div><div class="b">' + seg([['local', '本地目录'], ['smb', 'SMB 共享'], ['ftp', 'FTP'], ['dav', 'WebDAV']], 0, 'noop', 's') + '<div class="fgrid">' + fld('显示名称', '', '可留空，例如 NAS 漫画库') + fld('服务器地址', '', '例如 192.168.1.x') + fld('共享名 / 基础路径', 'books', '可留空') + fld('用户名', '', '留空则以访客身份登录') + '<div class="ff"><label>密码</label><div class="in sq"><input type="password" placeholder="留空沿用已保存密码"></div></div><div class="ff"><label>域 / 工作组</label><div class="in sq"><input placeholder="可留空"></div></div><div class="w"><div class="callout">将挂载到：<b>我的书库 / 家庭 NAS</b>。凭据只走系统安全存储，不落明文、不进日志。</div></div></div></div>';
+      f = '<button class="btn" data-act="noop" style="margin-right:auto">测试连接</button><button class="btn" data-act="modaloff">取消</button><button class="btn pri" data-act="modaloff">连接并添加</button>';
+    } else if (m === 'netcat') {
+      h += '<div class="h"><h2>添加网络书库</h2><span class="grow"></span><button class="ib" data-act="modaloff">' + ic('close') + '</button></div><div class="b"><div class="fgrid">' + '<div class="ff"><label>类型</label><div class="pk"><button class="on">OPDS</button><button>Komga</button><button>Kavita</button><button>LANraragi</button><button>Suwayomi</button></div></div>' + fld('名称', '', '') + fld('地址', '', 'https://…') + fld('用户名（可选）', '', '') + '<div class="ff"><label>密码（可选）</label><div class="in sq"><input type="password"></div></div><div class="w"><div class="callout b">下载到：<b>本地 · 我的书库</b>（可在「设置 → 书库 → 网络书库」更改）</div></div></div></div>';
+      f = '<button class="btn" data-act="noop" style="margin-right:auto">测试连接</button><button class="btn" data-act="modaloff">取消</button><button class="btn pri" data-act="modaloff">连接并保存</button>';
+    } else if (m === 'tag') {
+      h += '<div class="h"><h2>新建标签</h2><span class="grow"></span><button class="ib" data-act="modaloff">' + ic('close') + '</button></div><div class="b"><div class="fgrid">' + fld('标签名', '', '') + '<div class="ff"><label>挂在谁下面</label><div class="in sq"><span class="muted">顶级（不挂靠）▾</span></div></div></div></div>';
+      f = '<button class="btn" data-act="modaloff">取消</button><button class="btn pri" data-act="modaloff">创建标签</button>';
+    } else {
+      h += '<div class="h"><h2>新建合集</h2><span class="grow"></span><button class="ib" data-act="modaloff">' + ic('close') + '</button></div><div class="b"><div class="fgrid">' + fld('合集名称', '', '') + '<div class="ff"><label>收集方式</label><div class="pk"><button class="on">手动挑选</button><button>按作者</button><button>按标签</button><button>按类型</button><button>按阅读状态</button><button>按评分</button></div></div><div class="ff"><label>上级合集</label><div class="in sq"><span class="muted">顶层（不挂靠）▾</span></div></div></div></div>';
+      f = '<button class="btn" data-act="modaloff">取消</button><button class="btn pri" data-act="modaloff">创建合集</button>';
+    }
+    return '<div class="ov" data-act="ov"><div class="dlg">' + h + '<div class="ft">' + f + '</div></div></div>';
+  }
+
+  /* ===================== 渲染 ===================== */
+  function render() {
+    var app = document.getElementById('app');
+    if (S.reader) { app.innerHTML = readerView() + popHtml0(); return; }
+    app.innerHTML = '<div class="app">' + titlebar() + railHtml() + '<aside class="sec">' + secondary() + '</aside><main class="main">' + main() + '</main></div>' + popHtml0();
+  }
+  function popHtml0() { return (S.pop || S.help) ? popHtml() : modalHtml(); }
+  function fixPop() {
+    if (!S.pop && !S.help) return;
+    var p = document.querySelector('.pop'); if (!p) return;
+    var r = p.getBoundingClientRect();
+    if (r.bottom > window.innerHeight - 12) p.style.top = Math.max(12, window.innerHeight - r.height - 12) + 'px';
+    if (r.right > window.innerWidth - 12) p.style.right = '12px';
+    if (r.left < 12) p.style.right = (window.innerWidth - 12 - r.width) + 'px';
+  }
+
+  /* ===================== 事件 ===================== */
+  var TOUR = [
+    ['书库 · 网格', 'rail=library&sub=all&view=grid'], ['书库 · 列表', 'rail=library&sub=all&view=list'], ['书库 · 3D 书架', 'rail=library&sub=all&view=3d'], ['书库 · 爆炸书库', 'rail=library&sub=all&view=boom'],
+    ['管理书源', 'rail=library&sub=sources'], ['网络书库', 'rail=library&sub=netcat'], ['书库体检', 'rail=library&sub=health'],
+    ['续读 · 在读', 'rail=continue&sub=reading'], ['连续阅读队列', 'rail=continue&sub=queue'],
+    ['笔记', 'rail=notes&sub=all'], ['摘录卡', 'rail=notes&sub=card'], ['笔记导出', 'rail=notes&sub=export'],
+    ['统计 · 概览', 'rail=stats&sub=overview'], ['阅读目标', 'rail=stats&sub=goals'], ['成就', 'rail=stats&sub=ach'], ['阅读记录', 'rail=stats&sub=sessions'],
+    ['设置', 'rail=settings&leaf=look.theme&sub=look.theme']
+  ];
+  [['comic', '漫画'], ['novel', '小说'], ['pdf', 'PDF']].forEach(function (k) {
+    TOUR.push(['阅读器 · ' + k[1] + ' · 工具态', 'reader=' + k[0] + '&chrome=tools'], ['阅读器 · ' + k[1] + ' · 沉浸', 'reader=' + k[0] + '&chrome=immersive'], ['阅读器 · ' + k[1] + ' · 左侧目录', 'reader=' + k[0] + '&panel=left&navtab=toc'], ['阅读器 · ' + k[1] + ' · 右侧显示', 'reader=' + k[0] + '&panel=right&rtab=disp']);
+  });
+  function go(spec) {
+    S.pop = null; S.help = false; S.modal = null; S.reader = null;
+    spec.split('&').forEach(function (kv) {
+      var p = kv.split('='), k = decodeURIComponent(p[0]), v = decodeURIComponent(p[1] || '');
+      S[k] = (v === 'true' || v === 'false') ? v === 'true' : /^\d+$/.test(v) ? +v : v;
+    });
+    render();
+  }
+  function openBook(id) {
+    var b = BOOKS.filter(function (x) { return x.id === +id; })[0];
+    S.reader = b && b.k === 'novel' ? 'novel' : 'comic';
+    if (b && b.fmt === 'PDF') S.reader = 'pdf';
+    S.chrome = 'tools'; S.panel = null; S.navTab = 'toc'; S.dispTab = 0; S.rtab = 'disp'; S.pop = null;
+    render();
+  }
+  document.addEventListener('click', function (e) {
+    var dlg = e.target.closest('.dlg'), el = e.target.closest('[data-act]');
+    if (!el) { if (S.modal && !dlg) { S.modal = null; render(); } else if (S.pop || S.help) { S.pop = null; S.help = false; render(); } return; }
+    var a = el.dataset.act, v = el.dataset.v;
+    if (a === 'ov') return;
+    if (a === 'noop') {
+      var segP = el.closest('.seg'), pkP = el.closest('.pk'), swP = el.closest('.sw');
+      if (segP || pkP || swP) {
+        if (pkP) { el.classList.toggle('on'); return; }
+        if (segP || swP) { Array.prototype.forEach.call((segP || swP).children, function (c) { c.classList.remove('on'); }); el.classList.add('on'); return; } }
+      if (el.closest('.pop')) { S.pop = null; render(); } return;
+    }
+    if (a === 'tg') { el.classList.toggle('on'); return; }
+    if (a === 'only') { S.onlyThis = !S.onlyThis; render(); return; }
+    S.modal = null; S.pop = null; S.help = false;
+    if (a === 'rail') { S.rail = v; S.sub = { continue: 'reading', notes: 'all', stats: 'overview' }[v] || (v === 'settings' ? S.leaf : 'all'); S.view = S.view || 'grid'; }
+    else if (a === 'sub') { if (/^[a-z]+\.[a-z]+$/.test(v)) { S.rail = 'settings'; S.reader = null; S.leaf = v; } if (S.rail === 'settings') S.leaf = v; S.sub = v; if (v === 'health' || v === 'sources' || v === 'netcat') S.rail = 'library'; }
+    else if (a === 'tw') { var i = S.tw.indexOf(v); if (i >= 0) S.tw.splice(i, 1); else S.tw.push(v); }
+    else if (a === 'view') S.view = v;
+    else if (a === 'grouped') S.grouped = !S.grouped;
+    else if (a === 'cam') S.cam = v;
+    else if (a === 'dim') S.dim = v;
+    else if (a === 'htab') S.healthTab = +v;
+    else if (a === 'notestab') S.notesTab = v;
+    else if (a === 'untok') S.filters = S.filters.filter(function (f) { return f !== v; });
+    else if (a === 'filter') { if (S.filters.indexOf(v) < 0) S.filters.push(v); }
+    else if (a === 'open') return openBook(v);
+    else if (a === 'reader') { S.reader = v; S.chrome = 'tools'; S.panel = null; S.navTab = 'toc'; S.dispTab = 0; S.rtab = 'disp'; }
+    else if (a === 'rback') S.reader = null;
+    else if (a === 'rchrome') { S.chrome = S.chrome === 'immersive' ? 'tools' : 'immersive'; S.panel = null; }
+    else if (a === 'rpanel') { S.panel = S.panel === v ? null : v; if (S.panel === 'right') S.rtab = 'disp'; }
+    else if (a === 'rdisp') { S.panel = S.panel === 'right' && S.rtab === 'disp' ? null : 'right'; S.rtab = 'disp'; }
+    else if (a === 'navtab') S.navTab = v;
+    else if (a === 'disptab') S.dispTab = +v;
+    else if (a === 'rtab') S.rtab = v;
+    else if (a === 'rtool') { var d = RTOOL[v]; if (d[2] === 'left') { S.panel = 'left'; S.navTab = v === 'search' ? 'se' : 'ann'; } else if (d[2] === 'right') { S.panel = 'right'; S.rtab = v; } }
+    else if (a === 'pop') { var r = el.getBoundingClientRect(); S.pop = v; S.popAt = [r.left, r.bottom]; }
+    else if (a === 'modal') { S.modal = v; S.pop = null; }
+    else if (a === 'modaloff') S.modal = null;
+    else if (a === 'help') { S.help = true; }
+    else if (a === 'sel') { S.sel = !S.sel; }
+    else if (a === 'go') return go(v);
+    render(); fixPop();
+  });
+  document.addEventListener('contextmenu', function (e) {
+    var c = e.target.closest('.bc, .cc, tbody tr'); if (!c) return;
+    e.preventDefault();
+    var b = BOOKS.filter(function (x) { return x.id === +c.dataset.v; })[0];
+    S.pop = 'book'; S.popBook = b ? b.t : '';
+    S.popAt = [Math.min(e.clientX, window.innerWidth - 260), e.clientY];
+    render(); fixPop();
+  });
+  document.addEventListener('input', function (e) {
+    var t = e.target; if (t.dataset.in !== 'rng') return;
+    var pc = (t.value - t.min) / (t.max - t.min) * 100;
+    t.style.setProperty('--v', pc + '%');
+    var val = t.parentElement.querySelector('.val'); if (val) val.textContent = Math.round(t.value) + ' ' + (val.textContent.split(' ')[1] || '');
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== 'Escape') return;
+    if (S.modal) { S.modal = null; } else if (S.pop || S.help) { S.pop = null; S.help = false; } else if (S.reader && S.panel) { S.panel = null; } else if (S.reader) { S.reader = null; }
+    render();
+  });
+  window.addEventListener('resize', function () { if (S.pop || S.help) render(); });
+
+  (function init() {
+    var m = /#(.+)$/.exec(location.hash);
+    if (m) go(m[1]); else render();
+  })();
+})();
+</script>
+</body>
+</html>

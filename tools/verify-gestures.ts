@@ -138,7 +138,10 @@ check('D7 preload 与主进程用同一个私有通道', preload.includes("'lp:w
 
 section('E 静态接线')
 
-const readerView = read('apps/desktop/src/renderer/src/reader/ReaderView.tsx')
+const readerView = [
+  read('apps/desktop/src/renderer/src/reader/ReaderView.tsx'),
+  read('apps/desktop/src/renderer/src/features/reader-shell/ReaderShell.tsx')
+].join('\n')
 const pager = read('apps/desktop/src/renderer/src/reader/comic/ComicPagerReader.tsx')
 
 check('E1 点击分区走 tapZoneAction（不再写死 1/3）', /const action = tapZoneAction\(ratio, semantics\.rightStep\)/.test(readerView) && !/ratio < 1 \/ 3/.test(readerView) && !/ratio > 2 \/ 3/.test(readerView))

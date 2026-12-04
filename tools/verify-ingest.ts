@@ -236,7 +236,10 @@ check('D7 装配：ingest 域被注册、日志与导入器在 bootstrap 里建'
 check('D8 日志在 bootstrap 第一步就装（后面的启动日志都能留下）', /const userDataDir = app\.getPath\('userData'\)\n\s*\/\/[^\n]*\n\s*const runtimeLog = new RuntimeLog/.test(read('apps/desktop/src/main/index.ts')))
 
 /* ── E 静态接线 ────────────────────────────────────────────────────────── */
-const appSrc = read('apps/desktop/src/renderer/src/App.tsx')
+const appSrc =
+  read('apps/desktop/src/renderer/src/App.tsx') +
+  '\n' +
+  read('apps/desktop/src/renderer/src/features/shell/AppShell.tsx')
 const dropSrc = read('apps/desktop/src/renderer/src/components/DropImportZone.tsx')
 check('E1 拖放蒙层挂在应用根上（阅读器里也生效）', appSrc.includes('<DropImportZone />'))
 check('E2 drop / dragover 都 preventDefault（否则 Electron 会导航到被拖进来的文件）', /const onDrop = async \(event: DragEvent\): Promise<void> => \{[\s\S]{0,200}event\.preventDefault\(\)/.test(dropSrc) && /const onDragOver = \(event: DragEvent\): void => \{[\s\S]{0,200}event\.preventDefault\(\)/.test(dropSrc))

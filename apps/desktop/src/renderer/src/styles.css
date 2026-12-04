@@ -154,67 +154,9 @@
   --lp-dur-toolbar-in: 160ms;
   --lp-dur-toolbar-out: 200ms;
   --lp-ease: cubic-bezier(0.32, 0.72, 0, 1);
-  --lp-spring-menu: linear(
-    0,
-    0.009,
-    0.035 2.1%,
-    0.141,
-    0.281 6.7%,
-    0.723 12.9%,
-    0.938 16.7%,
-    1.017,
-    1.077,
-    1.121,
-    1.149 24.3%,
-    1.159,
-    1.163,
-    1.161,
-    1.154 29.9%,
-    1.129 32.8%,
-    1.051 39.6%,
-    1.017 43.1%,
-    0.991,
-    0.977 51%,
-    0.974 53.8%,
-    0.975 57.1%,
-    0.997 69.8%,
-    1.003 76.9%,
-    1 100%
-  );
-  --lp-spring-sheet: linear(
-    0,
-    0.006,
-    0.025 2.8%,
-    0.101 6.6%,
-    0.539 18.9%,
-    0.721 25.3%,
-    0.849 31.5%,
-    0.937 38.1%,
-    0.968 41.8%,
-    0.991 45.7%,
-    1.006 50.1%,
-    1.015 55%,
-    1.017 63.9%,
-    1.001 85.9%,
-    1 100%
-  );
-  --lp-spring-nav: linear(
-    0,
-    0.004,
-    0.016 2.2%,
-    0.067 5.4%,
-    0.415 17.2%,
-    0.623 23.9%,
-    0.771 30.5%,
-    0.872 37.1%,
-    0.929 43.7%,
-    0.965 50.3%,
-    0.987 57.5%,
-    0.998 65.3%,
-    1.003 73.1%,
-    1.002 86.1%,
-    1 100%
-  );
+  --lp-spring-menu: linear(0.150 4%, 0.411 8%, 0.640 13%, 0.803 17%, 0.903 21%, 0.958 25%, 0.986 29%, 0.998 33%, 1.003 38%, 1.003 42%, 1.003 46%, 1.002 50%, 1.001 54%, 1.001 58%, 1.000 63%, 1.000 67%, 1.000 71%, 1.000 75%, 1.000 79%, 1.000 83%, 1.000 88%, 1.000 92%, 1.000 96%, 1.000); /* spring 520 / 40 */
+  --lp-spring-sheet: linear(0.116 4%, 0.336 8%, 0.550 13%, 0.719 17%, 0.838 21%, 0.915 25%, 0.960 29%, 0.985 33%, 0.997 38%, 1.002 42%, 1.004 46%, 1.003 50%, 1.003 54%, 1.002 58%, 1.001 63%, 1.001 67%, 1.000 71%, 1.000 75%, 1.000 79%, 1.000 83%, 1.000 88%, 1.000 92%, 1.000 96%, 1.000); /* spring 380 / 34 */
+  --lp-spring-nav: linear(0.100 4%, 0.295 8%, 0.494 13%, 0.659 17%, 0.784 21%, 0.870 25%, 0.926 29%, 0.961 33%, 0.982 38%, 0.993 42%, 0.999 46%, 1.001 50%, 1.002 54%, 1.002 58%, 1.001 63%, 1.001 67%, 1.001 71%, 1.000 75%, 1.000 79%, 1.000 83%, 1.000 88%, 1.000 92%, 1.000 96%, 1.000); /* spring 320 / 32 */
 }
 
 /* 深色 / 纯黑：语义填充、材质与阴影随纸面一起降级，不靠组件写 dark: 变体。 */
@@ -640,6 +582,16 @@ html[lang='ja'] body {
   background: transparent;
 }
 
+/* 书架：滚动时显形，停 800ms 后淡出（由 data-scrolling 控制） */
+.lp-shelf-scroller::-webkit-scrollbar-thumb {
+  background-color: transparent;
+  transition: background-color var(--lp-dur) var(--lp-ease);
+}
+
+.lp-shelf-scroller[data-scrolling='true']::-webkit-scrollbar-thumb {
+  background-color: var(--lp-fill-strong);
+}
+
 /* 阅读器滚动容器不显示滚动条，保留滚动能力 */
 .lp-hide-scrollbar {
   scrollbar-width: none;
@@ -884,3 +836,36 @@ html[lang='ja'] body {
   border-radius: 6px;
   transition: background-color 160ms ease-out;
 }
+
+/* Cover Flow: transform-only, durations from tokens */
+.lp-coverflow-card {
+  transition:
+    transform var(--lp-dur-page) var(--lp-ease),
+    opacity var(--lp-dur-page) var(--lp-ease),
+    filter var(--lp-dur-page) var(--lp-ease);
+  will-change: transform;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lp-coverflow-card { transition: opacity 100ms linear; }
+}
+
+.lp-reader-toolbar-fade {
+  transition-duration: var(--lp-dur-page);
+  transition-timing-function: var(--lp-ease);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lp-reader-toolbar-fade { transition-duration: 100ms; }
+}
+
+.lp-coverflow-stage {
+  background: radial-gradient(ellipse at 50% 42%, rgb(var(--paper-50)) 0%, rgb(var(--paper-100)) 58%, rgb(var(--paper-200)) 100%);
+}
+.lp-coverflow-reflection {
+  -webkit-mask-image: linear-gradient(to top, transparent 4%, rgb(0 0 0 / 0.72) 86%);
+  mask-image: linear-gradient(to top, transparent 4%, rgb(0 0 0 / 0.72) 86%);
+}
+.lp-coverflow-shadow-active { box-shadow: var(--lp-shadow-l3); transition: box-shadow var(--lp-dur-page) var(--lp-ease); }
+.lp-coverflow-shadow-side { box-shadow: var(--lp-shadow-l2); transition: box-shadow var(--lp-dur-page) var(--lp-ease); }
+

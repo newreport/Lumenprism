@@ -1574,6 +1574,8 @@ export interface AppSettingsPayload {
   coverSizeMode: CoverSizeMode
   /** 目录卡是否使用组内随机封面（REQ-20）；false = 只画文件夹图标 */
   folderCardCover: boolean
+  /** 应用内「减弱动效」；与系统 prefers-reduced-motion 取或 */
+  reduceMotion: boolean
   /** 自动阅读总开关（REQ-21）；每本覆盖只在会话内叠加，不落盘 */
   autoReadEnabled: boolean
   /** 漫画自动翻页间隔（整数毫秒，1000–60000） */
@@ -1691,3 +1693,4 @@ export interface CacheMoveResult {
   copiedBytes: number
   warnings: string[]
 }
+

@@ -1,14 +1,15 @@
-import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import type { AppLockStatus } from '../../../../shared/ipc'
 import { applyLocale, t, useLocale } from '@/lib/i18n'
 import { useAppStore } from '@/store/appStore'
 import { LockScreen } from '@/components/LockScreen'
-import { ToastHost } from '@/components/ToastHost'
 import { ScanToast } from '@/components/ScanToast'
 import { DropImportZone } from '@/components/DropImportZone'
 import { ReadingStatsDialog } from '@/components/ReadingStatsDialog'
 import { LibraryHealthDialog } from '@/components/LibraryHealthDialog'
 import { LibraryScreen } from '@/screens/LibraryScreen'
+import { motion } from 'framer-motion'
+import { motionTransition, setAppReducedMotion } from '@/lib/motion'
 import { AppTitleBar } from './AppTitleBar'
 import { AppSidebar } from './AppSidebar'
 
@@ -31,17 +32,26 @@ export function AppShell(): JSX.Element {
   const load = useAppStore((state) => state.load)
   const openBook = useAppStore((state) => state.openBook)
   const setView = useAppStore((state) => state.setView)
+  const replaceRoute = useAppStore((state) => state.replaceRoute)
   const pushGlobalToast = useAppStore((state) => state.pushToast)
   const hydrateEnhance = useAppStore((state) => state.hydrateEnhance)
   const locale = useAppStore((state) => state.locale)
+  const reduceMotion = useAppStore((state) => state.reduceMotion)
   const [lockStatus, setLockStatus] = useState<AppLockStatus | null>(null)
   const [lockChecked, setLockChecked] = useState(false)
+  const reopeningRef = useRef<string | null>(null)
+  const [reopening, setReopening] = useState<string | null>(null)
 
   useLocale()
 
   useEffect(() => {
     applyLocale(locale)
   }, [locale])
+
+  // 设置页开关写进动效模块：运行中切换立即生效，不用重启。
+  useEffect(() => {
+    setAppReducedMotion(reduceMotion)
+  }, [reduceMotion])
 
   useEffect(() => {
     let alive = true
@@ -65,6 +75,44 @@ export function AppShell(): JSX.Element {
     void load()
     void hydrateEnhance()
   }, [load, hydrateEnhance])
+
+  /**
+   * 路由进了 reader，但会话还是旧书 / 没有会话时，按 route.bookId 重开。
+   * 典型场景：关书后点标题栏「前进」，历史里的 reader 路由指向一本已关闭的书。
+   */
+  useEffect(() => {
+    if (route.name !== 'reader') return
+    if (session?.book.id === route.bookId) return
+    const bookId = route.bookId
+    if (reopeningRef.current === bookId) return
+    reopeningRef.current = bookId
+    setReopening(bookId)
+    let alive = true
+    void window.reader.library
+      .get(bookId)
+      .then(async (book) => {
+        if (!alive) return
+        if (book === null) {
+          pushGlobalToast(t('health.book-missing'), 'error')
+          replaceRoute({ name: 'library' })
+          return
+        }
+        const opened = await openBook(book)
+        if (!opened && alive) replaceRoute({ name: 'library' })
+      })
+      .catch((reason: unknown) => {
+        if (!alive) return
+        pushGlobalToast(reason instanceof Error ? reason.message : String(reason), 'error')
+        replaceRoute({ name: 'library' })
+      })
+      .finally(() => {
+        if (reopeningRef.current === bookId) reopeningRef.current = null
+        if (alive) setReopening((current) => (current === bookId ? null : current))
+      })
+    return () => {
+      alive = false
+    }
+  }, [openBook, pushGlobalToast, replaceRoute, route, session?.book.id])
 
   const openBookFromHealthPage = useCallback(
     (bookId: string) => {
@@ -104,18 +152,43 @@ export function AppShell(): JSX.Element {
     )
   }
 
-  const reading = route.name === 'reader' && session !== null
+  const readerPending =
+    route.name === 'reader' && (reopening !== null || session?.book.id !== route.bookId)
+  const reading = route.name === 'reader' && session !== null && !readerPending
+  const shellHidden = reading || readerPending
 
   return (
     <div className="h-full overflow-hidden bg-paper-50 text-ink-900">
-      <div className={reading ? 'hidden' : 'flex h-full flex-col overflow-hidden'}>
+      {!shellHidden ? (
+      <div className="flex h-full flex-col overflow-hidden">
         <AppTitleBar />
         <div className="flex min-h-0 flex-1">
           <AppSidebar />
           <main className="relative min-w-0 flex-1">
-            <div className={route.name === 'library' ? 'h-full' : 'hidden'}>
-              <LibraryScreen />
-            </div>
+            {route.name === 'library' || route.name === 'settings' ? (
+              <motion.div
+                className="h-full"
+                animate={route.name === 'settings' ? { x: '-30%', scale: 0.985 } : { x: 0, scale: 1 }}
+                transition={motionTransition('nav')}
+              >
+                <LibraryScreen />
+              </motion.div>
+            ) : null}
+            {/* 压暗只动遮罩 opacity：不拿 filter 作用在整棵书架（会强制重绘、也糊掉文字） */}
+            <motion.div
+              aria-hidden
+              className="pointer-events-none absolute inset-0 z-30 bg-ink-900"
+              initial={false}
+              animate={{ opacity: route.name === 'settings' ? 0.28 : 0 }}
+              transition={motionTransition('nav')}
+            />
+            {route.name === 'settings' ? (
+            <motion.div
+              className="absolute inset-0 bg-paper-50 shadow-l3"
+              initial={{ x: '100%' }}
+              animate={{ x: 0 }}
+              transition={motionTransition('nav')}
+            >
             <Suspense
               fallback={
                 <div className="grid h-full place-items-center bg-paper-50 text-callout text-ink-400">
@@ -143,12 +216,25 @@ export function AppShell(): JSX.Element {
                 </div>
               ) : null}
             </Suspense>
+            </motion.div>
+            ) : null}
           </main>
         </div>
         <ScanToast />
       </div>
+      ) : null}
 
-      <ToastHost />
+      {readerPending ? (
+        <div className="flex h-full flex-col bg-paper-50">
+          <AppTitleBar />
+          <div
+            className="grid min-h-0 flex-1 place-items-center text-callout text-ink-400"
+            data-testid="reader-reopening"
+          >
+            {t('common.loading')}
+          </div>
+        </div>
+      ) : null}
 
       {reading ? (
         <div className="h-full">

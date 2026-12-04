@@ -217,8 +217,14 @@ check('preload 暴露 setFavorite / pickCustom', preloadText.includes('IPC.libra
 // ── 渲染层接线（静态）：收藏 / 格式筛选进筛选链，封面换图走缓存穿透 ──────────
 const renderer = (relPath: string): string =>
   fs.readFileSync(path.join(REPO, 'apps/desktop/src/renderer/src', relPath), 'utf8')
-// App.tsx 已拆成壳层，书架主体在 screens/LibraryScreen.tsx；两处一起读，断言不变。
-const appText = [renderer('App.tsx'), renderer('screens/LibraryScreen.tsx')].join('\n')
+// App.tsx 已拆成壳层，书架主体在 features/library/LibraryWorkspace.tsx；两处一起读，断言不变。
+const appText = [
+  renderer('App.tsx'),
+  renderer('features/library/LibraryWorkspace.tsx'),
+  renderer('features/library/libraryView.ts'),
+  renderer('features/library/LibraryFilterBar.tsx'),
+  renderer('features/library/LibraryBulkBar.tsx')
+].join('\n')
 check('书架筛选链接入 onlyFavorites', appText.includes('book.favorite === true') && appText.includes('state.onlyFavorites'))
 check('书架筛选链接入格式筛选', appText.includes('matchesFormatFilter(book, formatFilter)') && appText.includes('state.formatFilter'))
 check('收藏 / 格式筛选时目录卡让位给书卡', /!onlyFavorites\s*&&\s*\n\s*formatFilter === null/.test(appText))
@@ -227,17 +233,21 @@ const toolbarText = renderer('components/Toolbar.tsx')
 check('工具栏有收藏胶囊', toolbarText.includes('data-testid="filter-favorites"') && toolbarText.includes('favoriteCount'))
 check('工具栏格式胶囊与 SHELF_FORMAT_FILTERS 同源', toolbarText.includes('SHELF_FORMAT_FILTERS') && toolbarText.includes('data-testid="format-chips"'))
 const menuText = renderer('components/BookMenu.tsx')
-check('右键菜单有收藏 / 设封面 / 恢复原封面', menuText.includes("data-menu-action={favorite ? 'unfavorite' : 'favorite'}") && menuText.includes('data-menu-action="cover-pick"') && menuText.includes('data-menu-action="cover-reset"'))
+check('右键菜单有收藏 / 设封面 / 恢复原封面', menuText.includes("id: favorite ? 'unfavorite' : 'favorite'") && menuText.includes("id: 'cover-pick'") && menuText.includes("id: 'cover-reset'"))
 const cardText = renderer('components/BookCard.tsx')
 check('卡片封面 URL 带 coverCustom 穿透参数', cardText.includes('coverSrcWithDisplay(window.reader.coverUrl(book.id), coverCustom)'))
 check('卡片有收藏角标', cardText.includes('data-testid="book-favorite-mark"'))
 check('自定义封面可替代抽不出的原封面', /book\.coverPath != null \|\| book\.coverCustom != null/.test(cardText))
-const shelfGridText = renderer('components/ShelfGrid.tsx')
+const shelfGridText = [
+  renderer('features/library/ShelfGrid.tsx'),
+  renderer('features/library/ShelfCoverFlow.tsx'),
+  renderer('features/library/ShelfSpine.tsx')
+].join('\n')
 check('书架网格卡片外框启用 content-visibility', shelfGridText.includes("contentVisibility: 'auto'"))
 check('书架网格卡片外框写 contain-intrinsic-size', shelfGridText.includes('containIntrinsicSize:') && shelfGridText.includes('data-lp-card-box'))
 check('封面卡接收外层固定高（不再靠文字撑高）', cardText.includes('cardHeightPx') && cardText.includes('coverHeightPx') && cardText.includes("fixedBox && 'flex h-full flex-col overflow-hidden'"))
 check('书脊卡保留 content-visibility + intrinsic size', shelfGridText.includes("contentVisibility: 'auto'") && shelfGridText.includes("containIntrinsicSize: `${width}px ${height}px`"))
-check('漫画顶栏有收藏星标', renderer('reader/ReaderView.tsx').includes('<FavoriteButton'))
+check('漫画顶栏有收藏星标', [renderer('reader/ReaderView.tsx'), renderer('features/reader-shell/ReaderShell.tsx')].join('\n').includes('<FavoriteButton'))
 check('小说顶栏有收藏星标', renderer('reader/novel/NovelReaderChrome.tsx').includes('<FavoriteButton'))
 const collectionText = renderer('components/CollectionPanel.tsx')
 check('合集面板支持挂靠上级 / 移动', collectionText.includes('createParentId') && collectionText.includes('updateCollection(collection.id, { parentId })'))
@@ -248,3 +258,4 @@ fs.rmSync(TEMP, { recursive: true, force: true })
 console.log(`\n═══ 结果：${passes} 通过 / ${failures} 失败 ═══`)
 if (failures > 0) process.exit(1)
 console.log('全部通过')
+

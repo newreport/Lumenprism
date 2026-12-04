@@ -146,6 +146,8 @@ export function SettingsView(): JSX.Element {
   /** 封面尺寸模式（REQ-18）：统一大小 / 按第一页大小 */
   const coverSizeMode = useAppStore((state) => state.coverSizeMode)
   const setCoverSizeMode = useAppStore((state) => state.setCoverSizeMode)
+  const reduceMotion = useAppStore((state) => state.reduceMotion)
+  const setReduceMotion = useAppStore((state) => state.setReduceMotion)
   const updateSettings = useAppStore((state) => state.updateSettings)
   /** 外观主题（明暗 / 主题色 / 漫画滤镜） */
   const appTheme = useAppStore((state) => state.appTheme)
@@ -407,6 +409,37 @@ export function SettingsView(): JSX.Element {
                 ? t('settings.cover.summary-uniform')
                 : t('settings.cover.summary-first-page')}
             </p>
+          </SettingCard>
+
+          <SettingCard>
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="text-[13.5px] font-semibold tracking-tight text-ink-900">
+                  {t('settings.motion.reduce')}
+                </p>
+                <p className="mt-1 text-[11.5px] leading-relaxed text-ink-500">
+                  {t('settings.motion.reduce-desc')}
+                </p>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={reduceMotion}
+                data-testid="reduce-motion-toggle"
+                onClick={() => setReduceMotion(!reduceMotion)}
+                className={cn(
+                  'relative h-6 w-11 shrink-0 rounded-full transition-colors',
+                  reduceMotion ? 'bg-ink-900' : 'bg-ink-200'
+                )}
+              >
+                <span
+                  className={cn(
+                    'absolute top-0.5 h-5 w-5 rounded-full bg-surface shadow-sm transition-transform',
+                    reduceMotion ? 'translate-x-[22px]' : 'translate-x-0.5'
+                  )}
+                />
+              </button>
+            </div>
           </SettingCard>
 
           <SettingCard>

@@ -1,0 +1,159 @@
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useVirtualizer } from '@tanstack/react-virtual'
+import type { BookItem, CoverSizeMode } from '@reader/core'
+import { isDegradedCardWidth } from '@reader/core'
+import { BookCard } from '@/components/BookCard'
+import { shelfCardBoxSize } from './shelfGridLayout'
+
+export const VIRTUAL_THRESHOLD = 300
+const ROW_GAP = 24
+const COLUMN_GAP = 20
+
+interface ShelfVirtualGridProps {
+  books: BookItem[]
+  cardWidthPx: number
+  cardBoxWidthPx: number
+  coverSizeMode: CoverSizeMode
+  tagNamesOf(book: BookItem): string[]
+  selectMode: boolean
+  selectedIds?: ReadonlySet<string>
+  onOpen(book: BookItem): void
+  onMenu(book: BookItem, x: number, y: number): void
+}
+
+function findScrollParent(start: HTMLElement | null): HTMLElement | null {
+  let node = start?.parentElement ?? null
+  while (node) {
+    const style = window.getComputedStyle(node)
+    if (/(auto|scroll)/.test(style.overflowY) && node.scrollHeight > node.clientHeight) return node
+    node = node.parentElement
+  }
+  return null
+}
+
+/**
+ * 超过 300 张的网格走虚拟化：只挂当前视口附近的行。
+ * 行容器只用 transform 定位；卡片自身的 content-visibility 外框保留。
+ */
+export function ShelfVirtualGrid({
+  books,
+  cardWidthPx,
+  cardBoxWidthPx,
+  coverSizeMode,
+  tagNamesOf,
+  selectMode,
+  selectedIds,
+  onOpen,
+  onMenu
+}: ShelfVirtualGridProps): JSX.Element {
+  const ref = useRef<HTMLDivElement | null>(null)
+  const [scrollElement, setScrollElement] = useState<HTMLElement | null>(null)
+  const [width, setWidth] = useState(900)
+
+  useLayoutEffect(() => {
+    const node = ref.current
+    if (!node) return
+    setScrollElement(findScrollParent(node))
+    const observer = new ResizeObserver((entries) => {
+      const next = entries[0]?.contentRect.width ?? 0
+      if (next > 0) setWidth(Math.round(next))
+    })
+    observer.observe(node)
+    setWidth(Math.round(node.getBoundingClientRect().width))
+    return () => observer.disconnect()
+  }, [])
+
+  const columns = Math.max(1, Math.floor((width + COLUMN_GAP) / (cardBoxWidthPx + COLUMN_GAP)))
+  const rows = Math.ceil(books.length / columns)
+  const sample = books[0]
+  const sampleHeight =
+    sample !== undefined
+      ? shelfCardBoxSize(
+          sample,
+          cardBoxWidthPx,
+          coverSizeMode,
+          tagNamesOf(sample),
+          isDegradedCardWidth(cardWidthPx)
+        ).height
+      : 320
+  const rowSize = sampleHeight + ROW_GAP
+
+  const virtualizer = useVirtualizer({
+    count: rows,
+    getScrollElement: () => scrollElement,
+    estimateSize: () => rowSize,
+    overscan: 3
+  })
+
+  useEffect(() => {
+    virtualizer.measure()
+  }, [columns, virtualizer])
+
+  return (
+    <div ref={ref} style={{ position: 'relative', height: virtualizer.getTotalSize() }}>
+      {virtualizer.getVirtualItems().map((row) => {
+        const start = row.index * columns
+        const slice = books.slice(start, start + columns)
+        return (
+          <div
+            key={row.key}
+            ref={virtualizer.measureElement}
+            data-index={row.index}
+            data-virtual-row={row.index}
+            style={{
+              position: 'absolute',
+              left: 0,
+              right: 0,
+              top: 0,
+              transform: `translateY(${row.start}px)`,
+              display: 'grid',
+              gridTemplateColumns: `repeat(${columns}, minmax(0, ${cardBoxWidthPx}px))`,
+              columnGap: COLUMN_GAP,
+              rowGap: ROW_GAP
+            }}
+          >
+            {slice.map((book) => {
+              const tagNames = tagNamesOf(book)
+              const box = shelfCardBoxSize(
+                book,
+                cardBoxWidthPx,
+                coverSizeMode,
+                tagNames,
+                isDegradedCardWidth(cardWidthPx)
+              )
+              return (
+                <div
+                  key={book.id}
+                  data-lp-card-box="true"
+                  data-lp-card-cv="true"
+                  className="relative min-w-0"
+                  style={{
+                    height: box.height,
+                    contentVisibility: 'auto',
+                    containIntrinsicSize: `auto ${box.width.toFixed(2)}px ${box.height}px`
+                  }}
+                >
+                  <BookCard
+                    book={book}
+                    tagNames={tagNames}
+                    coverSizeMode={coverSizeMode}
+                    cardWidthPx={cardWidthPx}
+                    cardHeightPx={box.height}
+                    coverHeightPx={box.coverHeight}
+                    selectMode={selectMode}
+                    selected={selectedIds?.has(book.id) === true}
+                    onOpen={onOpen}
+                    onMenu={onMenu}
+                  />
+                </div>
+              )
+            })}
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
+
+

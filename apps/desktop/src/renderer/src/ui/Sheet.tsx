@@ -1,4 +1,4 @@
-import { useRef } from 'react'
+import { useEffect, useRef } from 'react'
 import type { ReactNode } from 'react'
 import { cn } from '@/lib/cn'
 import { useFocusTrap } from './focus'
@@ -13,6 +13,10 @@ export interface SheetProps {
   footer?: ReactNode
   /** 允许点遮罩关闭；默认 true。有未保存内容时由调用方传 false。 */
   dismissOnBackdrop?: boolean
+  /** 右抽屉宽度；详情面板按规格书用 360。 */
+  width?: number
+  /** 栈下层保持挂载但不可交互；只有栈顶为 true。 */
+  interactive?: boolean
 }
 
 /**
@@ -27,15 +31,24 @@ export function Sheet({
   side = 'bottom',
   children,
   footer,
-  dismissOnBackdrop = true
+  dismissOnBackdrop = true,
+  width,
+  interactive = true
 }: SheetProps): JSX.Element | null {
   const panel = useRef<HTMLDivElement>(null)
-  useFocusTrap({ active: open, containerRef: panel, onEscape: onClose })
+  const root = useRef<HTMLDivElement>(null)
+  useFocusTrap({ active: open && interactive, containerRef: panel, onEscape: onClose })
+
+  useEffect(() => {
+    if (!root.current) return
+    if (interactive) root.current.removeAttribute('inert')
+    else root.current.setAttribute('inert', '')
+  }, [interactive])
 
   if (!open) return null
 
   return (
-    <div className="fixed inset-0 z-40">
+    <div ref={root} aria-hidden={!interactive || undefined} className="fixed inset-0 z-40">
       <button
         type="button"
         aria-label={title}
@@ -52,6 +65,7 @@ export function Sheet({
         aria-label={title}
         aria-describedby={description ? `${title}-sheet-desc` : undefined}
         tabIndex={-1}
+        style={side === 'right' && width ? { width } : undefined}
         className={cn(
           'lp-sheet-enter absolute flex flex-col border-separator bg-surface shadow-l3 focus-visible:outline-none',
           side === 'bottom'

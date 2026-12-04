@@ -17,7 +17,10 @@ const CSS = join(ROOT, 'apps/desktop/src/renderer/src/styles.css')
 const TAILWIND = join(ROOT, 'apps/desktop/tailwind.config.js')
 const SCAN_ROOTS = [
   join(ROOT, 'apps/desktop/src/renderer/src/ui'),
-  join(ROOT, 'apps/desktop/src/renderer/src/features/shell')
+  join(ROOT, 'apps/desktop/src/renderer/src/features/shell'),
+  join(ROOT, 'apps/desktop/src/renderer/src/features/library'),
+  join(ROOT, 'apps/desktop/src/renderer/src/features/reader-shell'),
+  join(ROOT, 'apps/desktop/src/renderer/src/lib/motion')
 ]
 
 let failures = 0

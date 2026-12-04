@@ -593,6 +593,7 @@
   "continuous.first-book": "已是第一本",
   "continuous.last-book": "已是最後一本",
   "continuous.switch-to-queue": "切換到整個佇列繼續",
+  "coverflow.label": "封面流",
   "coverflow.next": "下一本",
   "coverflow.prev": "上一本",
   "coverflow.slider": "拖動切換封面",
@@ -1431,6 +1432,8 @@
   "settings.cover.quality-hint": "調小更快、更省記憶體；調大更清晰。建議 280–360px / 60–100KB。 已快取的檔位不會重複編碼，改回來立即重用。",
   "settings.cover.summary-first-page": "依第一頁大小：封面框按第一頁比例撐開，完整顯示、不裁切。",
   "settings.cover.summary-uniform": "統一大小：預設。所有封面按同一比例裁切，佔位一致。",
+  "settings.motion.reduce": "減弱動效",
+  "settings.motion.reduce-desc": "關閉大部分過場與彈簧動畫；與系統「減少動態效果」設定取或。",
   "settings.cover.title": "封面尺寸",
   "settings.cover.uniform": "統一大小",
   "settings.cover.uniform-hint": "預設。所有封面按 2:3 裁切填滿，整架書視覺齊整",
@@ -1727,6 +1730,10 @@
   "shelf.view.directory-hint": "依原始目錄結構分組",
   "shelf.view.flat": "平鋪",
   "shelf.view.flat-hint": "全部平鋪，不分組",
+  "shelf.view.tags": "標籤",
+  "shelf.view.collections": "合集",
+  "shelf.view.label": "檢視",
+
   "shelf.view.tags-hint": "依標籤分組",
   "shell.add-folder": "新增資料夾",
   "shell.add-remote": "掛載遠端",
@@ -1915,5 +1922,12 @@
   "theme.system": "跟隨系統",
   "window.maximize": "最大化",
   "window.minimize": "最小化",
-  "window.restore": "還原視窗"
+  "window.restore": "還原視窗",
+  "shelf.list.book": "書名",
+  "shelf.list.pages": "頁數",
+  "shelf.empty.drop-hint": "把資料夾拖到這裡，或加入書庫資料夾",
+  "shelf.empty.choose-folder": "選擇資料夾"
 }
+
+
+

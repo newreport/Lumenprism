@@ -1,4 +1,4 @@
-import { useRef } from 'react'
+import { useEffect, useRef } from 'react'
 import type { ReactNode } from 'react'
 import { cn } from '@/lib/cn'
 import { IconButton } from './IconButton'
@@ -15,6 +15,9 @@ export interface DialogProps {
   tone?: 'default' | 'danger'
   closeLabel: string
   dismissOnBackdrop?: boolean
+  /** 栈下层保持挂载但不可交互；只有栈顶为 true。 */
+  interactive?: boolean
+  testId?: string
 }
 
 /**
@@ -30,15 +33,24 @@ export function Dialog({
   actions,
   tone = 'default',
   closeLabel = 'Close',
-  dismissOnBackdrop = true
+  dismissOnBackdrop = true,
+  interactive = true,
+  testId
 }: DialogProps): JSX.Element | null {
   const panel = useRef<HTMLDivElement>(null)
-  useFocusTrap({ active: open, containerRef: panel, onEscape: onClose })
+  const root = useRef<HTMLDivElement>(null)
+  useFocusTrap({ active: open && interactive, containerRef: panel, onEscape: onClose })
+
+  useEffect(() => {
+    if (!root.current) return
+    if (interactive) root.current.removeAttribute('inert')
+    else root.current.setAttribute('inert', '')
+  }, [interactive])
 
   if (!open) return null
 
   return (
-    <div className="fixed inset-0 z-40 grid place-items-center p-page">
+    <div ref={root} aria-hidden={!interactive || undefined} className="fixed inset-0 z-40 grid place-items-center p-page">
       <button
         type="button"
         aria-label={closeLabel}
@@ -50,6 +62,7 @@ export function Dialog({
       />
       <div
         ref={panel}
+        data-testid={testId}
         role={tone === 'danger' ? 'alertdialog' : 'dialog'}
         aria-modal="true"
         aria-labelledby={`${title}-dialog-title`}

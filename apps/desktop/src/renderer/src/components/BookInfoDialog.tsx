@@ -271,21 +271,35 @@ export function BookInfoDialog({ book, onClose }: BookInfoDialogProps): JSX.Elem
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-ink-900/20 p-6 backdrop-blur-[2px]"
+      className="fixed inset-y-0 right-0 z-50 flex"
       onPointerDown={onClose}
     >
-      <div
-        className="max-h-[86vh] w-full max-w-[440px] overflow-y-auto rounded-xl3 border border-surface/70 bg-surface/95 p-5 shadow-lift"
+      <aside
+        data-testid="book-info-panel"
+        aria-label={live.title}
+        className="lp-sheet-enter flex h-full w-[360px] max-w-full flex-col overflow-y-auto border-l border-separator bg-surface p-5 shadow-l3"
         onPointerDown={(event) => event.stopPropagation()}
       >
-        <h2 className="truncate text-[15px] font-semibold text-ink-900" title={live.title}>
-          {live.title}
-        </h2>
-        <p className="mt-1 truncate text-[11px] text-ink-300" title={live.relPath}>
-          {formatFormat(live.format)}
-          {live.pageCount !== null && live.pageCount > 0 ? ` · ${live.pageCount}P` : ''} ·{' '}
-          {formatBytes(live.sizeBytes)} · {live.relPath}
-        </p>
+        <div className="mb-4 flex items-start gap-3">
+          <img
+            src={window.reader.coverUrl(live.id)}
+            alt=""
+            className="h-36 w-24 shrink-0 rounded-card bg-paper-100 object-cover shadow-l1"
+            onError={(event) => {
+              event.currentTarget.style.visibility = 'hidden'
+            }}
+          />
+          <div className="min-w-0 flex-1 pt-1">
+            <h2 className="line-clamp-3 text-title-3 font-semibold text-ink-900" title={live.title}>
+              {live.title}
+            </h2>
+            <p className="mt-1.5 line-clamp-2 text-caption text-ink-300" title={live.relPath}>
+              {formatFormat(live.format)}
+              {live.pageCount !== null && live.pageCount > 0 ? ` · ${live.pageCount}P` : ''} ·{' '}
+              {formatBytes(live.sizeBytes)}
+            </p>
+          </div>
+        </div>
 
         {/* ── B9：个人评分 / 阅读状态 / 书评 ───────────────────────── */}
         <div className="mt-4 space-y-3 rounded-xl border border-ink-900/[0.06] bg-paper-50/60 p-3">
@@ -571,7 +585,8 @@ export function BookInfoDialog({ book, onClose }: BookInfoDialogProps): JSX.Elem
             {saving ? t('book.info.saving') : t('common.save')}
           </button>
         </div>
-      </div>
+      </aside>
     </div>
   )
 }
+

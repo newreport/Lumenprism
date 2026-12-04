@@ -71,6 +71,8 @@ export interface ToastMessage {
   message: string
   tone?: ToastTone
   action?: ToastAction
+  /** 兼容旧 pushToast：一条提示可以带多个动作。 */
+  actions?: ToastAction[]
   /** 毫秒；0 表示不自动消失。 */
   duration?: number
 }

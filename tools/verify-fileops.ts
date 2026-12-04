@@ -192,7 +192,11 @@ async function main(): Promise<void> {
   )
 
   // ⑤ 静态接线：UI/IPC/preload 三端都必须真的接上
-  const appText = fs.readFileSync(path.join(REPO, 'apps/desktop/src/renderer/src/App.tsx'), 'utf8')
+  const appText = [
+    fs.readFileSync(path.join(REPO, 'apps/desktop/src/renderer/src/App.tsx'), 'utf8'),
+    fs.readFileSync(path.join(REPO, 'apps/desktop/src/renderer/src/features/library/LibraryWorkspace.tsx'), 'utf8'),
+    fs.readFileSync(path.join(REPO, 'apps/desktop/src/renderer/src/features/library/LibraryBulkBar.tsx'), 'utf8')
+  ].join('\n')
   check('书架有批量删除按钮', appText.includes('data-testid="bulk-delete"'))
   check('书架有批量移动按钮', appText.includes('data-testid="bulk-move"'))
   check('批量删除弹窗单独存在', fs.existsSync(path.join(REPO, 'apps/desktop/src/renderer/src/components/BatchFileOpsDialog.tsx')))

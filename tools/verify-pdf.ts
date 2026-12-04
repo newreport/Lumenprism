@@ -221,7 +221,10 @@ check('D7 整体重写主库不碰 page_bookmarks', !writeLibraryBody.includes('
 
 section('E 静态接线：ReaderView / PdfReader / 侧栏')
 
-const readerView = read('apps/desktop/src/renderer/src/reader/ReaderView.tsx')
+const readerView = [
+  read('apps/desktop/src/renderer/src/reader/ReaderView.tsx'),
+  read('apps/desktop/src/renderer/src/features/reader-shell/ReaderShell.tsx')
+].join('\n')
 const pdfReader = read('apps/desktop/src/renderer/src/reader/PdfReader.tsx')
 const panel = read('apps/desktop/src/renderer/src/reader/pdf/PdfSidePanel.tsx')
 const thumb = read('apps/desktop/src/renderer/src/reader/pdf/PdfThumbnail.tsx')

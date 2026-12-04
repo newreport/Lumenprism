@@ -45,7 +45,7 @@ interface BookCardProps {
   selectMode?: boolean
   /** 当前是否被选中 */
   selected?: boolean
-  onOpen(book: BookItem): void
+  onOpen(book: BookItem, modifiers?: { ctrlKey: boolean; shiftKey: boolean }): void
   onMenu(book: BookItem, x: number, y: number): void
 }
 
@@ -278,12 +278,12 @@ export function BookCard({
     [book, clearTimer, onMenu]
   )
 
-  const handleClick = useCallback(() => {
+  const handleClick = useCallback((event: React.MouseEvent) => {
     if (longPressed.current) {
       longPressed.current = false
       return
     }
-    onOpen(book)
+    onOpen(book, { ctrlKey: event.ctrlKey || event.metaKey, shiftKey: event.shiftKey })
   }, [book, onOpen])
 
   const gradient = coverGradient(book.title)

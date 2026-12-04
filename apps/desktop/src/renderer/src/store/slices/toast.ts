@@ -10,30 +10,35 @@ import type { AppState } from '../appStore'
 import type { ToastMessage } from '../types'
 
 export interface ToastSlice {
+  /** 旧字段保留为空数组，读取方无需改；真正渲染统一走 overlayToasts。 */
   toasts: ToastMessage[]
   pushToast(text: string, tone?: ToastMessage['tone'], actions?: ToastMessage['actions']): void
   dismissToast(id: number): void
 }
 
-let toastSeed = 0
-/** 无操作按钮的提示停留时间 */
-const TOAST_TTL_MS = 3200
-/** 带操作按钮（如「改判」）的提示停留久一点，让用户来得及点 */
-const TOAST_ACTION_TTL_MS = 6000
+const TONE_MAP = {
+  info: 'neutral',
+  success: 'success',
+  warning: 'warning',
+  error: 'danger'
+} as const
 
-export const createToastSlice: StateCreator<AppState, [], [], ToastSlice> = (set, get) => ({
+export const createToastSlice: StateCreator<AppState, [], [], ToastSlice> = (_set, get) => ({
   toasts: [],
 
   pushToast(text, tone = 'info', actions) {
-    toastSeed += 1
-    const id = toastSeed
-    set({ toasts: [...get().toasts, { id, text, tone, actions }] })
-    window.setTimeout(() => {
-      get().dismissToast(id)
-    }, actions && actions.length > 0 ? TOAST_ACTION_TTL_MS : TOAST_TTL_MS)
+    const mapped = (actions ?? []).map((action) => ({
+      label: action.label,
+      onAction: action.onSelect
+    }))
+    get().pushOverlayToast(text, {
+      tone: TONE_MAP[tone] ?? 'neutral',
+      duration: mapped.length > 0 ? 6000 : 3200,
+      actions: mapped
+    })
   },
 
   dismissToast(id) {
-    set({ toasts: get().toasts.filter((item) => item.id !== id) })
+    get().dismissOverlayToast(`legacy-toast-${id}`)
   }
 })

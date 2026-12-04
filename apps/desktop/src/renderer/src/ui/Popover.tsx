@@ -11,6 +11,7 @@ export interface PopoverProps {
   onClose: () => void
   children: ReactNode
   returnFocus?: HTMLElement | null
+  interactive?: boolean
   className?: string
 }
 
@@ -25,19 +26,26 @@ export function Popover({
   onClose,
   children,
   returnFocus = null,
+  interactive = true,
   className
 }: PopoverProps): JSX.Element | null {
   const ref = useRef<HTMLDivElement>(null)
-  useDismissable({ active: open, containerRef: ref, onDismiss: onClose })
+  useDismissable({ active: open && interactive, containerRef: ref, onDismiss: onClose })
 
   useEffect(() => {
-    if (!open) return
+    if (!ref.current) return
+    if (interactive) ref.current.removeAttribute('inert')
+    else ref.current.setAttribute('inert', '')
+  }, [interactive])
+
+  useEffect(() => {
+    if (!open || !interactive) return
     const node = ref.current
     if (!node) return
     const first = node.querySelector<HTMLElement>('[data-autofocus]') ?? getFocusable(node)[0] ?? node
     first.focus({ preventScroll: true })
     return () => restoreFocus(returnFocus)
-  }, [open, returnFocus])
+  }, [open, interactive, returnFocus])
 
   if (!open) return null
 
@@ -49,6 +57,7 @@ export function Popover({
       ref={ref}
       role="dialog"
       aria-label={label}
+      aria-hidden={!interactive || undefined}
       tabIndex={-1}
       style={{ top, left }}
       className={cn(

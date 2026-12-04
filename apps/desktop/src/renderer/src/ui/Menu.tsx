@@ -11,6 +11,8 @@ export interface MenuProps {
   onClose: () => void
   label: string
   returnFocus?: HTMLElement | null
+  /** 栈下层保持挂载但不可交互；只有栈顶为 true。 */
+  interactive?: boolean
   className?: string
 }
 
@@ -25,18 +27,25 @@ export function Menu({
   onClose,
   label,
   returnFocus = null,
+  interactive = true,
   className
 }: MenuProps): JSX.Element | null {
   const ref = useRef<HTMLDivElement>(null)
 
-  useDismissable({ active: open, containerRef: ref, onDismiss: onClose })
+  useDismissable({ active: open && interactive, containerRef: ref, onDismiss: onClose })
 
   useEffect(() => {
-    if (!open) return
+    if (!ref.current) return
+    if (interactive) ref.current.removeAttribute('inert')
+    else ref.current.setAttribute('inert', '')
+  }, [interactive])
+
+  useEffect(() => {
+    if (!open || !interactive) return
     const first = ref.current?.querySelector<HTMLElement>('[role="menuitem"]:not([disabled])')
     first?.focus({ preventScroll: true })
     return () => restoreFocus(returnFocus)
-  }, [open, returnFocus])
+  }, [open, interactive, returnFocus])
 
   if (!open) return null
 
@@ -57,6 +66,7 @@ export function Menu({
       ref={ref}
       role="menu"
       aria-label={label}
+      aria-hidden={!interactive || undefined}
       tabIndex={-1}
       style={{ top, left }}
       className={cn(

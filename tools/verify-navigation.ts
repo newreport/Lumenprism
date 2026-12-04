@@ -108,9 +108,16 @@ assert(app.includes('AppShell') && app.includes('OverlayHost'), 'App.tsx 只装�
 const shell = readFileSync(join(ROOT, 'apps/desktop/src/renderer/src/features/shell/AppShell.tsx'), 'utf8')
 assert(shell.includes('AppTitleBar') && shell.includes('AppSidebar') && shell.includes('LibraryScreen'), 'AppShell 含标题栏 / 侧栏 / 书库')
 assert(shell.includes("route.name === 'reader'"), 'AppShell 按 route 切阅读器')
+assert(
+  shell.includes('session?.book.id === route.bookId') &&
+    shell.includes('window.reader.library') &&
+    shell.includes('replaceRoute({ name: \'library\' })') &&
+    shell.includes('reader-reopening'),
+  'reader 路由与会话不一致时按 bookId 重开，失败退回书库并有加载态'
+)
 
 const host = readFileSync(join(ROOT, 'apps/desktop/src/renderer/src/ui/OverlayHost.tsx'), 'utf8')
-assert(host.includes('overlays[overlays.length - 1]'), 'OverlayHost 只渲染栈顶')
+assert(host.includes('overlays.map') && host.includes('interactive'), 'OverlayHost 渲染整个栈并区分栈顶交互')
 assert(host.includes('popOverlay'), 'OverlayHost 关闭走 popOverlay')
 
 const session = readFileSync(join(ROOT, 'apps/desktop/src/renderer/src/store/slices/session.ts'), 'utf8')

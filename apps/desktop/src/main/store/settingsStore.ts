@@ -186,6 +186,8 @@ export interface AppSettings {
    * 反而让目录与书混在一起分不清。
    */
   folderCardCover: boolean
+  /** 应用内「减弱动效」；最终是否减弱还要与系统 prefers-reduced-motion 取或 */
+  reduceMotion: boolean
   /**
    * 自动阅读总开关（REQ-21）。
    *
@@ -303,6 +305,7 @@ export function defaultSettings(): AppSettings {
     coverSizeMode: 'uniform',
     // 目录卡封面：默认开（REQ-20 的核心观感，「一个目录长什么样」一张小图就说清了）
     folderCardCover: true,
+    reduceMotion: false,
     // 自动阅读：默认关。它会自己翻页，默认开启等于替用户做了决定。
     autoReadEnabled: false,
     autoReadComicIntervalMs: AUTO_READ_DEFAULT_COMIC_MS,
@@ -483,6 +486,7 @@ export function sanitizeSettings(raw: unknown): AppSettings {
     shelfCardScale: clampShelfScale(readShelfScaleRaw(raw)),
     coverSizeMode: oneOf(raw['coverSizeMode'], COVER_SIZE_MODES, base.coverSizeMode),
     folderCardCover: boolOr(raw['folderCardCover'], base.folderCardCover),
+    reduceMotion: boolOr(raw['reduceMotion'], base.reduceMotion),
     // REQ-21：布尔类型不符退默认；间隔夹紧到 core 的 1.0–60.0s 并取整到毫秒。
     // 夹紧而不是退默认 —— 与 readerZoom / novelFontSize 同一套口径（见 clampNumber）。
     autoReadEnabled: boolOr(raw['autoReadEnabled'], base.autoReadEnabled),
@@ -813,3 +817,4 @@ export class SettingsStore {
     this.db.close()
   }
 }
+

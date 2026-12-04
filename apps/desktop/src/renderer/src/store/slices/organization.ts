@@ -46,6 +46,13 @@ export interface OrganizationSlice {
   showArchived: boolean
   /** 格式筛选；null = 全部格式 */
   formatFilter: BookFormat | null
+  /** 离开书库前的搜索词 / 类型 / 滚动位置：去掉 hidden 保留 DOM 后靠它恢复现场 */
+  shelfQuery: string
+  shelfKind: 'all' | 'comic' | 'novel' | 'unsupported'
+  shelfScrollTop: number
+  setShelfQuery(query: string): void
+  setShelfKind(kind: 'all' | 'comic' | 'novel' | 'unsupported'): void
+  setShelfScrollTop(top: number): void
   /** 打开 / 关闭右侧管理面板 */
   setPanel(panel: PanelMode): void
   /** 设置标签筛选；null = 清除 */
@@ -88,6 +95,9 @@ export const createOrganizationSlice: StateCreator<AppState, [], [], Organizatio
   onlyFavorites: false,
   showArchived: false,
   formatFilter: null,
+  shelfQuery: '',
+  shelfKind: 'all',
+  shelfScrollTop: 0,
 
   setPanel(panel) {
     set({ panel })
@@ -107,6 +117,18 @@ export const createOrganizationSlice: StateCreator<AppState, [], [], Organizatio
 
   setFormatFilter(format) {
     set({ formatFilter: format })
+  },
+
+  setShelfQuery(query) {
+    set({ shelfQuery: query })
+  },
+
+  setShelfKind(kind) {
+    set({ shelfKind: kind })
+  },
+
+  setShelfScrollTop(top) {
+    set({ shelfScrollTop: Math.max(0, top) })
   },
 
   async refreshTags() {

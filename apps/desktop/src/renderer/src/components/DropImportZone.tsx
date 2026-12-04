@@ -148,13 +148,13 @@ export function DropImportZone(): JSX.Element {
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.18 }}
-            className="fixed inset-0 z-[90] flex items-center justify-center bg-ink-900/35 px-8 backdrop-blur-[3px]"
+            className="fixed left-0 top-0 z-[90] flex h-screen w-screen bg-ink-900/30 p-3 backdrop-blur-[2px]"
           >
             <motion.div
               initial={{ scale: 0.97, y: 8 }}
               animate={{ scale: 1, y: 0 }}
               transition={{ duration: 0.26, ease: EASE }}
-              className="flex w-full max-w-[460px] flex-col items-center gap-4 rounded-xl3 border-2 border-dashed border-accent/60 bg-surface/95 px-8 py-9 text-center shadow-lift"
+              className="lp-material-thick flex h-full w-full flex-col items-center justify-center gap-4 rounded-panel border-2 border-accent px-8 py-9 text-center shadow-l3"
             >
               <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-accent-soft text-accent">
                 <ImportIcon size={26} />
@@ -218,3 +218,4 @@ export function DropImportZone(): JSX.Element {
     </>
   )
 }
+

@@ -24,6 +24,7 @@ export interface OverlayEntry {
   items?: MenuItem[]
   tone?: 'default' | 'danger'
   side?: 'bottom' | 'right'
+  width?: number
   returnFocus?: HTMLElement | null
 }
 
@@ -55,7 +56,7 @@ export interface OverlaySlice {
   pushOverlay(entry: OverlayInput): string
   popOverlay(id?: string): void
   clearOverlays(): void
-  pushOverlayToast(message: string, options?: { tone?: ToastTone; duration?: number; action?: ToastMessage['action'] }): string
+  pushOverlayToast(message: string, options?: { tone?: ToastTone; duration?: number; action?: ToastMessage['action']; actions?: ToastMessage['actions'] }): string
   dismissOverlayToast(id: string): void
 }
 
@@ -91,7 +92,8 @@ export const createOverlaySlice: StateCreator<AppState, [], [], OverlaySlice> = 
       message,
       tone: options?.tone ?? 'neutral',
       duration: options?.duration ?? 4000,
-      action: options?.action
+      action: options?.action,
+      actions: options?.actions
     }
     set({ overlayToasts: [...get().overlayToasts, toast].slice(-MAX_TOASTS) })
     return toast.id

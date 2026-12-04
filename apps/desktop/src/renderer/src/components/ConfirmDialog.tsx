@@ -1,6 +1,5 @@
-import { useEffect } from 'react'
-import { createPortal } from 'react-dom'
-import { cn } from '@/lib/cn'
+import { Button } from '@/ui/Button'
+import { Dialog } from '@/ui/Dialog'
 import { t } from '@/lib/i18n'
 
 interface ConfirmDialogProps {
@@ -15,10 +14,8 @@ interface ConfirmDialogProps {
 }
 
 /**
- * 应用内的确认弹窗。
- *
- * 不要再退回 `window.confirm`：那是 Chromium 的系统模态框，标题会显示
- * `@lumenprism/desktop`，按钮是系统字体和系统配色，跟阅读器完全两套视觉。
+ * 应用内确认框：统一的 ui/Dialog（模态焦点陷阱、Esc、归还焦点），
+ * 不再自己维护一套 fixed inset-0。
  */
 export function ConfirmDialog({
   title,
@@ -30,73 +27,31 @@ export function ConfirmDialog({
   onConfirm,
   onCancel
 }: ConfirmDialogProps): JSX.Element {
-  useEffect(() => {
-    function onKeyDown(event: KeyboardEvent): void {
-      if (event.key === 'Escape') {
-        event.preventDefault()
-        event.stopPropagation()
-        onCancel()
-        return
-      }
-      if (event.key === 'Enter') {
-        event.preventDefault()
-        onConfirm()
-      }
-    }
-    window.addEventListener('keydown', onKeyDown, true)
-    return () => window.removeEventListener('keydown', onKeyDown, true)
-  }, [onCancel, onConfirm])
-
-  return createPortal(
-    <div
-      className="fixed inset-0 z-[120] flex items-center justify-center bg-scrim/25 px-6 backdrop-blur-[2px]"
-      data-testid={`${testId}-mask`}
-      role="presentation"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onCancel()
-      }}
-    >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={`${testId}-title`}
-        data-testid={testId}
-        className="w-full max-w-[360px] overflow-hidden rounded-2xl border border-surface/80 bg-surface/95 shadow-lift backdrop-blur-xl"
-      >
-        <div className="px-5 pb-4 pt-5">
-          <h3
-            id={`${testId}-title`}
-            className="text-[15px] font-semibold tracking-tight text-ink-900"
-          >
-            {title}
-          </h3>
-          <p className="mt-2 whitespace-pre-wrap text-[12.5px] leading-relaxed text-ink-500">
-            {message}
-          </p>
-        </div>
-        <div className="flex items-center justify-end gap-2 border-t border-ink-900/[0.06] bg-ink-900/[0.015] px-4 py-3">
-          <button
-            type="button"
-            data-testid={`${testId}-cancel`}
-            onClick={onCancel}
-            className="lp-pressable h-8 rounded-lg px-3.5 text-[12.5px] font-medium text-ink-500 transition-colors hover:bg-ink-900/[0.05] hover:text-ink-700"
-          >
+  return (
+    <Dialog
+      open
+      onClose={onCancel}
+      title={title}
+      tone={danger ? 'danger' : 'default'}
+      closeLabel={cancelLabel}
+      testId={testId}
+      actions={
+        <>
+          <Button variant="quiet" size="sm" onClick={onCancel} data-testid={`${testId}-cancel`}>
             {cancelLabel}
-          </button>
-          <button
-            type="button"
-            data-testid={`${testId}-confirm`}
+          </Button>
+          <Button
+            variant={danger ? 'danger' : 'primary'}
+            size="sm"
             onClick={onConfirm}
-            className={cn(
-              'lp-pressable h-8 rounded-lg px-3.5 text-[12.5px] font-semibold text-white shadow-card transition-opacity hover:opacity-90',
-              danger ? 'bg-rose' : 'bg-accent'
-            )}
+            data-testid={`${testId}-confirm`}
           >
             {confirmLabel}
-          </button>
-        </div>
-      </div>
-    </div>,
-    document.body
+          </Button>
+        </>
+      }
+    >
+      {message}
+    </Dialog>
   )
 }

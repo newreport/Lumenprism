@@ -593,6 +593,7 @@
   "continuous.first-book": "已是第一本",
   "continuous.last-book": "已是最后一本",
   "continuous.switch-to-queue": "切换到整个队列继续",
+  "coverflow.label": "封面流",
   "coverflow.next": "下一本",
   "coverflow.prev": "上一本",
   "coverflow.slider": "拖动切换封面",
@@ -1431,6 +1432,8 @@
   "settings.cover.quality-hint": "调小更快、更省内存；调大更清晰。建议 280–360px / 60–100KB。 已缓存的档位不会重复编码，改回来立即复用。",
   "settings.cover.summary-first-page": "按第一页大小：封面框按第一页比例撑开，完整显示、不裁切。",
   "settings.cover.summary-uniform": "统一大小：默认。所有封面按同一比例裁切，占位一致。",
+  "settings.motion.reduce": "减弱动效",
+  "settings.motion.reduce-desc": "关闭大部分过渡与弹簧动画；与系统「减少动态效果」设置取或。",
   "settings.cover.title": "封面尺寸",
   "settings.cover.uniform": "统一大小",
   "settings.cover.uniform-hint": "默认。所有封面按 2:3 裁切填满，整架书视觉齐整",
@@ -1727,6 +1730,10 @@
   "shelf.view.directory-hint": "按原始目录结构分组",
   "shelf.view.flat": "平铺",
   "shelf.view.flat-hint": "全部平铺，不分组",
+  "shelf.view.tags": "标签",
+  "shelf.view.collections": "合集",
+  "shelf.view.label": "视图",
+
   "shelf.view.tags-hint": "按标签分组",
   "shell.add-folder": "添加文件夹",
   "shell.add-remote": "挂载远程",
@@ -1915,5 +1922,12 @@
   "theme.system": "跟随系统",
   "window.maximize": "最大化",
   "window.minimize": "最小化",
-  "window.restore": "还原窗口"
+  "window.restore": "还原窗口",
+  "shelf.list.book": "书名",
+  "shelf.list.pages": "页数",
+  "shelf.empty.drop-hint": "把文件夹拖到这里，或添加书库文件夹",
+  "shelf.empty.choose-folder": "选择文件夹"
 }
+
+
+

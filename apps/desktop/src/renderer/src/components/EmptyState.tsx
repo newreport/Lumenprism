@@ -72,13 +72,12 @@ export function EmptyState({ onMount, mounting }: EmptyStateProps): JSX.Element 
       </BlurFade>
       <BlurFade delay={0.14} y={10}>
         <p className="mt-2 max-w-[300px] text-center text-[13px] leading-relaxed text-ink-500">
-          {t('shelf.empty.lead-mount')}<br />
-          {t('shelf.empty.lead-confirm')}</p>
+          {t('shelf.empty.drop-hint')}</p>
       </BlurFade>
       <BlurFade delay={0.2} y={10}>
         <ShimmerButton className="mt-6" onClick={onMount} disabled={mounting}>
           <PlusIcon size={15} />
-          {mounting ? t('shelf.empty.mounting') : t('shelf.empty.mount-local')}
+          {mounting ? t('shelf.empty.mounting') : t('shelf.empty.choose-folder')}
         </ShimmerButton>
       </BlurFade>
       <BlurFade delay={0.26}>

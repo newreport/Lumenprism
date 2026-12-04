@@ -6,24 +6,47 @@ import type { AnchorPoint, MenuItem } from './types'
 export interface ContextMenuProps {
   items: MenuItem[]
   label: string
-  children: ReactNode
+  children?: ReactNode
   className?: string
   disabled?: boolean
+  /** 受控打开（浮层栈里有自己的开合状态时用） */
+  open?: boolean
+  anchor?: AnchorPoint
+  onClose?: () => void
+  returnFocus?: HTMLElement | null
 }
 
 /**
  * 右键菜单。除了鼠标右键，还接受键盘 ContextMenu / Shift+F10 —— 无鼠标用户
  * 也必须能打开；打开后键盘行为交给 Menu。
+ * 传 `open` 即受控：不再自己维护坐标与开合，交给浮层栈。
  */
-export function ContextMenu({ items, label, children, className, disabled = false }: ContextMenuProps): JSX.Element {
-  const [anchor, setAnchor] = useState<AnchorPoint | null>(null)
-  const [returnFocus, setReturnFocus] = useState<HTMLElement | null>(null)
+export function ContextMenu({
+  items,
+  label,
+  children,
+  className,
+  disabled = false,
+  open,
+  anchor,
+  onClose,
+  returnFocus
+}: ContextMenuProps): JSX.Element {
+  const controlled = open !== undefined
+  const [localAnchor, setLocalAnchor] = useState<AnchorPoint | null>(null)
+  const [localReturnFocus, setLocalReturnFocus] = useState<HTMLElement | null>(null)
   const wrapper = useRef<HTMLDivElement>(null)
 
   const openAt = (point: AnchorPoint): void => {
     if (disabled) return
-    setReturnFocus(document.activeElement instanceof HTMLElement ? document.activeElement : wrapper.current)
-    setAnchor(point)
+    setLocalReturnFocus(document.activeElement instanceof HTMLElement ? document.activeElement : wrapper.current)
+    setLocalAnchor(point)
+  }
+
+  const shownAnchor = controlled ? (anchor ?? null) : localAnchor
+  const close = (): void => {
+    if (controlled) onClose?.()
+    else setLocalAnchor(null)
   }
 
   return (
@@ -31,12 +54,12 @@ export function ContextMenu({ items, label, children, className, disabled = fals
       ref={wrapper}
       className={className}
       onContextMenu={(event) => {
-        if (disabled) return
+        if (disabled || controlled) return
         event.preventDefault()
         openAt({ x: event.clientX, y: event.clientY })
       }}
       onKeyDown={(event) => {
-        if (disabled) return
+        if (disabled || controlled) return
         if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
           event.preventDefault()
           const rect = wrapper.current?.getBoundingClientRect()
@@ -46,12 +69,12 @@ export function ContextMenu({ items, label, children, className, disabled = fals
     >
       {children}
       <Menu
-        open={anchor !== null}
-        anchor={anchor ?? { x: 0, y: 0 }}
+        open={disabled ? false : shownAnchor !== null}
+        anchor={shownAnchor ?? { x: 0, y: 0 }}
         items={items}
         label={label}
-        returnFocus={returnFocus}
-        onClose={() => setAnchor(null)}
+        returnFocus={controlled ? (returnFocus ?? null) : localReturnFocus}
+        onClose={close}
       />
     </div>
   )
