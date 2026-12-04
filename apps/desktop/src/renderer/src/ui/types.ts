@@ -1,0 +1,93 @@
+import type { ReactNode } from 'react'
+
+/** 基础层图标名。图形本体在 icons.tsx，类型放这里让纯 TS 工具也能引用。 */
+export type IconName =
+  | 'arrow-left'
+  | 'arrow-right'
+  | 'chevron-left'
+  | 'chevron-right'
+  | 'chevron-down'
+  | 'check'
+  | 'close'
+  | 'search'
+  | 'more'
+  | 'plus'
+  | 'minus'
+  | 'folder'
+  | 'settings'
+  | 'grid'
+  | 'list'
+  | 'book'
+  | 'clock'
+  | 'tag'
+  | 'collection'
+  | 'cloud'
+  | 'server'
+  | 'network'
+  | 'info'
+  | 'warning'
+  | 'star'
+  | 'heart'
+  | 'external'
+  | 'refresh'
+  | 'maximize'
+  | 'restore'
+
+/** 浮层锚点：视口坐标，OverlayHost 与 Menu / Popover 共用。 */
+export interface AnchorPoint {
+  x: number
+  y: number
+  width?: number
+  height?: number
+}
+
+export interface MenuItem {
+  id: string
+  label: string
+  icon?: IconName
+  shortcut?: string
+  disabled?: boolean
+  danger?: boolean
+  checked?: boolean
+  separatorBefore?: boolean
+  onSelect?: () => void
+}
+
+export interface MenuSection {
+  id: string
+  label?: string
+  items: MenuItem[]
+}
+
+export type ToastTone = 'neutral' | 'success' | 'warning' | 'danger'
+
+export interface ToastAction {
+  label: string
+  onAction: () => void
+}
+
+export interface ToastMessage {
+  id: string
+  message: string
+  tone?: ToastTone
+  action?: ToastAction
+  /** 毫秒；0 表示不自动消失。 */
+  duration?: number
+}
+
+export interface SegmentedOption<T extends string = string> {
+  value: T
+  label: string
+  icon?: IconName
+  disabled?: boolean
+}
+
+export interface OverlayRenderContext {
+  close: () => void
+  returnFocus: HTMLElement | null
+}
+
+export interface OverlayContent {
+  id: string
+  render: (context: OverlayRenderContext) => ReactNode
+}

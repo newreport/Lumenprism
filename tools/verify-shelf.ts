@@ -217,7 +217,8 @@ check('preload 暴露 setFavorite / pickCustom', preloadText.includes('IPC.libra
 // ── 渲染层接线（静态）：收藏 / 格式筛选进筛选链，封面换图走缓存穿透 ──────────
 const renderer = (relPath: string): string =>
   fs.readFileSync(path.join(REPO, 'apps/desktop/src/renderer/src', relPath), 'utf8')
-const appText = renderer('App.tsx')
+// App.tsx 已拆成壳层，书架主体在 screens/LibraryScreen.tsx；两处一起读，断言不变。
+const appText = [renderer('App.tsx'), renderer('screens/LibraryScreen.tsx')].join('\n')
 check('书架筛选链接入 onlyFavorites', appText.includes('book.favorite === true') && appText.includes('state.onlyFavorites'))
 check('书架筛选链接入格式筛选', appText.includes('matchesFormatFilter(book, formatFilter)') && appText.includes('state.formatFilter'))
 check('收藏 / 格式筛选时目录卡让位给书卡', /!onlyFavorites\s*&&\s*\n\s*formatFilter === null/.test(appText))

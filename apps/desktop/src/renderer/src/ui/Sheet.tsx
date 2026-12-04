@@ -1,0 +1,78 @@
+import { useRef } from 'react'
+import type { ReactNode } from 'react'
+import { cn } from '@/lib/cn'
+import { useFocusTrap } from './focus'
+
+export interface SheetProps {
+  open: boolean
+  onClose: () => void
+  title: string
+  description?: string
+  side?: 'bottom' | 'right'
+  children: ReactNode
+  footer?: ReactNode
+  /** 允许点遮罩关闭；默认 true。有未保存内容时由调用方传 false。 */
+  dismissOnBackdrop?: boolean
+}
+
+/**
+ * 抽屉：模态语义，打开即锁焦点，Esc 关闭，关闭归还焦点。
+ * 只动 transform / opacity；底角 16，右抽屉右侧不留圆角。
+ */
+export function Sheet({
+  open,
+  onClose,
+  title,
+  description,
+  side = 'bottom',
+  children,
+  footer,
+  dismissOnBackdrop = true
+}: SheetProps): JSX.Element | null {
+  const panel = useRef<HTMLDivElement>(null)
+  useFocusTrap({ active: open, containerRef: panel, onEscape: onClose })
+
+  if (!open) return null
+
+  return (
+    <div className="fixed inset-0 z-40">
+      <button
+        type="button"
+        aria-label={title}
+        tabIndex={-1}
+        onClick={() => {
+          if (dismissOnBackdrop) onClose()
+        }}
+        className="absolute inset-0 bg-scrim/40"
+      />
+      <div
+        ref={panel}
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        aria-describedby={description ? `${title}-sheet-desc` : undefined}
+        tabIndex={-1}
+        className={cn(
+          'lp-sheet-enter absolute flex flex-col border-separator bg-surface shadow-l3 focus-visible:outline-none',
+          side === 'bottom'
+            ? 'inset-x-0 bottom-0 max-h-[85vh] rounded-t-sheet border-t px-page pb-4 pt-3'
+            : 'inset-y-0 right-0 w-80 rounded-l-sheet border-l px-4 py-5'
+        )}
+      >
+        <div className="mx-auto mb-2 h-1 w-9 rounded-full bg-fill-strong" data-side={side} hidden={side === 'right'} />
+        <div className="flex items-start gap-3">
+          <div className="min-w-0 flex-1">
+            <h2 className="lp-type-title-2 text-ink-900">{title}</h2>
+            {description ? (
+              <p id={`${title}-sheet-desc`} className="mt-1 text-callout text-ink-500">
+                {description}
+              </p>
+            ) : null}
+          </div>
+        </div>
+        <div className="mt-3 min-h-0 flex-1 overflow-y-auto lp-scroll">{children}</div>
+        {footer ? <div className="mt-4 flex items-center justify-end gap-2">{footer}</div> : null}
+      </div>
+    </div>
+  )
+}

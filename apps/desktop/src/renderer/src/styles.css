@@ -54,15 +54,185 @@
   --lp-label: var(--ink-900);
   --lp-label-secondary: var(--ink-500);
   --lp-label-tertiary: var(--ink-400);
-  --lp-separator: var(--ink-500);
   --lp-bg: var(--paper-50);
   --lp-surface: var(--surface);
-  --lp-fill: 118 118 128;
 
-  /* 动效时长：iOS 的动画普遍在 250-350ms 之间 */
-  --lp-dur-fast: 160ms;
-  --lp-dur: 260ms;
+  /*
+   * ── 设计令牌 v2 ────────────────────────────────────────────────────────
+   * 这一层是「组件只允许引用令牌」的唯一出口：字号阶梯、4pt 间距、圆角、
+   * 三档阴影、语义填充与材质都在这里定义。Tailwind 只做同名映射，
+   * 不另存第二份数值；改数值只改这一段。
+   */
+  --lp-separator: rgb(var(--ink-900) / 0.08);
+  --lp-fill: rgb(118 118 128 / 0.12);
+  --lp-fill-strong: rgb(118 118 128 / 0.2);
+  --lp-fill-rgb: 118 118 128;
+  --lp-shadow-color: 0 0 0;
+
+  /* 字号阶梯：字号 / 行高 / 字重（对应 sf 的 Large Title → Caption） */
+  --lp-text-large-title: 34px;
+  --lp-leading-large-title: 41px;
+  --lp-weight-large-title: 700;
+  --lp-text-title-1: 22px;
+  --lp-leading-title-1: 28px;
+  --lp-weight-title-1: 700;
+  --lp-text-title-2: 17px;
+  --lp-leading-title-2: 22px;
+  --lp-weight-title-2: 600;
+  --lp-text-title-3: 15px;
+  --lp-leading-title-3: 20px;
+  --lp-weight-title-3: 600;
+  --lp-text-headline: 15px;
+  --lp-leading-headline: 17px;
+  --lp-weight-headline: 600;
+  --lp-text-body: 14px;
+  --lp-leading-body: 21px;
+  --lp-weight-body: 400;
+  --lp-text-callout: 13px;
+  --lp-leading-callout: 18px;
+  --lp-weight-callout: 400;
+  --lp-text-footnote: 12px;
+  --lp-leading-footnote: 16px;
+  --lp-weight-footnote: 400;
+  --lp-text-caption: 11px;
+  --lp-leading-caption: 13px;
+  --lp-weight-caption: 500;
+  --lp-tracking-caption: 0.06em;
+  --lp-font-mono: 'Cascadia Code', 'Cascadia Mono', 'SF Mono', ui-monospace, monospace;
+
+  /* 4pt 基准刻度：2 / 4 / 8 / 12 / 16 / 20 / 24 / 32 / 40 / 48 */
+  --lp-space-0-5: 2px;
+  --lp-space-1: 4px;
+  --lp-space-2: 8px;
+  --lp-space-3: 12px;
+  --lp-space-4: 16px;
+  --lp-space-5: 20px;
+  --lp-space-6: 24px;
+  --lp-space-8: 32px;
+  --lp-space-10: 40px;
+  --lp-space-12: 48px;
+  --lp-page-gutter: 24px;
+  --lp-group-gap: 24px;
+  --lp-group-title-gap: 8px;
+  --lp-row-height: 44px;
+  --lp-row-padding: 12px;
+  --lp-card-padding: 16px;
+  --lp-toolbar-height: 40px;
+  --lp-sidebar-width: 240px;
+  --lp-sidebar-collapsed-width: 64px;
+
+  /* 圆角：控件 8 / 卡片 12 / 面板 14 / 对话框 18 / 抽屉 16 / 胶囊 999 */
+  --lp-radius-control: 8px;
+  --lp-radius-card: 12px;
+  --lp-radius-panel: 14px;
+  --lp-radius-dialog: 18px;
+  --lp-radius-sheet: 16px;
+  --lp-radius-pill: 999px;
+
+  /* 阴影三档：L1 卡片、L2 菜单气泡、L3 对话框 / 抽屉 */
+  --lp-shadow-l1: 0 1px 2px rgb(var(--lp-shadow-color) / 0.05),
+    0 6px 18px -10px rgb(var(--lp-shadow-color) / 0.12);
+  --lp-shadow-l1-hover: 0 2px 4px rgb(var(--lp-shadow-color) / 0.06),
+    0 12px 28px -12px rgb(var(--lp-shadow-color) / 0.18);
+  --lp-shadow-l2: 0 10px 28px -8px rgb(var(--lp-shadow-color) / 0.22),
+    0 2px 6px rgb(var(--lp-shadow-color) / 0.06);
+  --lp-shadow-l3: 0 28px 70px -18px rgb(var(--lp-shadow-color) / 0.32),
+    0 6px 18px -8px rgb(var(--lp-shadow-color) / 0.14);
+
+  /* 材质：厚玻璃 72% 纸面 + 40px 模糊；深色阅读蒙层 55% 黑 + 24px */
+  --lp-material-thick: rgb(var(--paper-100) / 0.72);
+  --lp-material-thick-blur: blur(40px) saturate(1.6);
+  --lp-reader-scrim: rgb(0 0 0 / 0.55);
+  --lp-reader-scrim-blur: blur(24px);
+
+  /* 动效时长：悬停 / 菜单 / 抽屉 / 转场 / 翻页 */
+  --lp-dur-fast: 150ms;
+  --lp-dur: 200ms;
+  --lp-dur-sheet: 280ms;
+  --lp-dur-nav: 420ms;
+  --lp-dur-page: 460ms;
+  --lp-dur-toolbar-in: 160ms;
+  --lp-dur-toolbar-out: 200ms;
   --lp-ease: cubic-bezier(0.32, 0.72, 0, 1);
+  --lp-spring-menu: linear(
+    0,
+    0.009,
+    0.035 2.1%,
+    0.141,
+    0.281 6.7%,
+    0.723 12.9%,
+    0.938 16.7%,
+    1.017,
+    1.077,
+    1.121,
+    1.149 24.3%,
+    1.159,
+    1.163,
+    1.161,
+    1.154 29.9%,
+    1.129 32.8%,
+    1.051 39.6%,
+    1.017 43.1%,
+    0.991,
+    0.977 51%,
+    0.974 53.8%,
+    0.975 57.1%,
+    0.997 69.8%,
+    1.003 76.9%,
+    1 100%
+  );
+  --lp-spring-sheet: linear(
+    0,
+    0.006,
+    0.025 2.8%,
+    0.101 6.6%,
+    0.539 18.9%,
+    0.721 25.3%,
+    0.849 31.5%,
+    0.937 38.1%,
+    0.968 41.8%,
+    0.991 45.7%,
+    1.006 50.1%,
+    1.015 55%,
+    1.017 63.9%,
+    1.001 85.9%,
+    1 100%
+  );
+  --lp-spring-nav: linear(
+    0,
+    0.004,
+    0.016 2.2%,
+    0.067 5.4%,
+    0.415 17.2%,
+    0.623 23.9%,
+    0.771 30.5%,
+    0.872 37.1%,
+    0.929 43.7%,
+    0.965 50.3%,
+    0.987 57.5%,
+    0.998 65.3%,
+    1.003 73.1%,
+    1.002 86.1%,
+    1 100%
+  );
+}
+
+/* 深色 / 纯黑：语义填充、材质与阴影随纸面一起降级，不靠组件写 dark: 变体。 */
+[data-theme='dark'],
+[data-theme='black'] {
+  --lp-separator: rgb(var(--ink-900) / 0.1);
+  --lp-fill: rgb(120 120 128 / 0.24);
+  --lp-fill-strong: rgb(120 120 128 / 0.38);
+  --lp-fill-rgb: 120 120 128;
+  --lp-shadow-color: 0 0 0;
+  --lp-shadow-l1: 0 0 0 0.5px rgb(var(--ink-900) / 0.08);
+  --lp-shadow-l1-hover: 0 0 0 0.5px rgb(var(--ink-900) / 0.12),
+    0 10px 24px -14px rgb(var(--lp-shadow-color) / 0.6);
+  --lp-shadow-l2: 0 0 0 0.5px rgb(var(--ink-900) / 0.12),
+    0 16px 40px -12px rgb(var(--lp-shadow-color) / 0.6);
+  --lp-shadow-l3: 0 0 0 0.5px rgb(var(--ink-900) / 0.14),
+    0 32px 80px -20px rgb(var(--lp-shadow-color) / 0.6);
+  --lp-material-thick: rgb(var(--paper-100) / 0.78);
 }
 
 /* 深色 / 纯黑：文字阶梯反转，纸面压暗。两套只差纸面三档（纯黑 = 0 底）。 */
@@ -86,7 +256,6 @@
   --green: 48 209 88;
   --green-deep: 95 215 154;
   --green-soft: 15 43 28;
-  --lp-fill: 120 120 128;
 }
 
 [data-theme='dark'] {
@@ -164,6 +333,7 @@ body {
     'Segoe UI', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif;
   font-size: 14px;
   line-height: 1.4;
+  font-variant-numeric: tabular-nums;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
@@ -171,6 +341,192 @@ body {
   ::selection {
     background: rgb(var(--lp-accent) / 0.2);
   }
+}
+
+/* ── 排版与材质工具类：组件只引用类名，不写字号 / 圆角 / 阴影字面量 ── */
+.lp-type-large-title {
+  font-size: var(--lp-text-large-title);
+  line-height: var(--lp-leading-large-title);
+  font-weight: var(--lp-weight-large-title);
+  letter-spacing: -0.02em;
+}
+.lp-type-title-1 {
+  font-size: var(--lp-text-title-1);
+  line-height: var(--lp-leading-title-1);
+  font-weight: var(--lp-weight-title-1);
+  letter-spacing: -0.01em;
+}
+.lp-type-title-2 {
+  font-size: var(--lp-text-title-2);
+  line-height: var(--lp-leading-title-2);
+  font-weight: var(--lp-weight-title-2);
+}
+.lp-type-title-3 {
+  font-size: var(--lp-text-title-3);
+  line-height: var(--lp-leading-title-3);
+  font-weight: var(--lp-weight-title-3);
+}
+.lp-type-headline {
+  font-size: var(--lp-text-headline);
+  line-height: var(--lp-leading-headline);
+  font-weight: var(--lp-weight-headline);
+}
+.lp-type-body {
+  font-size: var(--lp-text-body);
+  line-height: var(--lp-leading-body);
+  font-weight: var(--lp-weight-body);
+}
+.lp-type-callout {
+  font-size: var(--lp-text-callout);
+  line-height: var(--lp-leading-callout);
+  font-weight: var(--lp-weight-callout);
+}
+.lp-type-footnote {
+  font-size: var(--lp-text-footnote);
+  line-height: var(--lp-leading-footnote);
+  font-weight: var(--lp-weight-footnote);
+}
+.lp-type-caption {
+  font-size: var(--lp-text-caption);
+  line-height: var(--lp-leading-caption);
+  font-weight: var(--lp-weight-caption);
+  letter-spacing: var(--lp-tracking-caption);
+  text-transform: uppercase;
+}
+.lp-tnum {
+  font-variant-numeric: tabular-nums;
+}
+.lp-mono {
+  font-family: var(--lp-font-mono);
+}
+.lp-material-thick {
+  background-color: var(--lp-material-thick);
+  backdrop-filter: var(--lp-material-thick-blur);
+  -webkit-backdrop-filter: var(--lp-material-thick-blur);
+}
+.lp-material-scrim {
+  background-color: var(--lp-reader-scrim);
+  backdrop-filter: var(--lp-reader-scrim-blur);
+  -webkit-backdrop-filter: var(--lp-reader-scrim-blur);
+}
+.lp-toolbar-scrolling {
+  background-color: rgb(var(--paper-100) / 0.92);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+/* 自绘焦点环跟随父元素圆角，不写 rounded-[inherit] 这种任意值 */
+.lp-focus-ring {
+  border-radius: inherit;
+}
+
+/* ── 浮层入场：只动 opacity / transform，走合成层，可被 Esc 打断 ── */
+@keyframes lp-menu-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, -4px, 0) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+.lp-menu-enter {
+  animation: lp-menu-in var(--lp-dur) var(--lp-spring-menu) both;
+  transform-origin: top left;
+}
+
+@keyframes lp-dialog-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 6px, 0) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+.lp-dialog-enter {
+  animation: lp-dialog-in var(--lp-dur-sheet) var(--lp-spring-sheet) both;
+}
+
+@keyframes lp-sheet-bottom-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 100%, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+@keyframes lp-sheet-right-in {
+  from {
+    opacity: 0;
+    transform: translate3d(100%, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+.lp-sheet-enter {
+  animation: lp-sheet-bottom-in var(--lp-dur-sheet) var(--lp-spring-sheet) both;
+}
+.lp-sheet-enter[class*='right-0'] {
+  animation-name: lp-sheet-right-in;
+}
+
+@keyframes lp-toast-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+.lp-toast-enter {
+  animation: lp-toast-in var(--lp-dur) var(--lp-spring-menu) both;
+}
+
+@keyframes lp-tooltip-in {
+  from {
+    opacity: 0;
+    transform: translate3d(-50%, 3px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+.lp-tooltip-enter {
+  animation: lp-tooltip-in var(--lp-dur-fast) ease-out both;
+}
+
+/* ── 滑杆：填充比例由 --lp-slider-value 驱动，不写内联背景色 ── */
+.lp-slider::-webkit-slider-runnable-track {
+  height: 3px;
+  border-radius: var(--lp-radius-pill);
+  background: linear-gradient(
+    to right,
+    rgb(var(--accent)) 0 var(--lp-slider-value, 0%),
+    var(--lp-fill-strong) var(--lp-slider-value, 0%) 100%
+  );
+}
+.lp-slider::-webkit-slider-thumb {
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  margin-top: -5.5px;
+  border-radius: var(--lp-radius-pill);
+  background: rgb(var(--surface));
+  border: 1px solid rgb(var(--ink-900) / 0.12);
+  box-shadow: var(--lp-shadow-l1);
+}
+.lp-slider:focus-visible::-webkit-slider-thumb {
+  box-shadow: 0 0 0 3px rgb(var(--lp-accent) / 0.35);
 }
 
 /*
@@ -220,9 +576,9 @@ html[lang='ja'] body {
 /* ── 毛玻璃：侧栏与浮层用。性能上只用在**静止**的小面积元素上，
       滚动容器绝不能加 backdrop-filter（每帧重新模糊会掉帧）。 */
 .lp-frosted {
-  background-color: rgb(var(--lp-surface) / 0.72);
-  backdrop-filter: saturate(180%) blur(20px);
-  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  background-color: var(--lp-material-thick);
+  backdrop-filter: var(--lp-material-thick-blur);
+  -webkit-backdrop-filter: var(--lp-material-thick-blur);
 }
 
 .lp-frosted-deep {
@@ -240,7 +596,7 @@ html[lang='ja'] body {
   right: 0;
   bottom: 0;
   height: 1px;
-  background: rgb(var(--lp-separator) / 0.18);
+  background: var(--lp-separator);
   transform: scaleY(0.5);
   transform-origin: bottom;
   pointer-events: none;
@@ -253,7 +609,7 @@ html[lang='ja'] body {
   right: 0;
   top: 0;
   height: 1px;
-  background: rgb(var(--lp-separator) / 0.18);
+  background: var(--lp-separator);
   transform: scaleY(0.5);
   transform-origin: top;
   pointer-events: none;
@@ -270,14 +626,14 @@ html[lang='ja'] body {
 }
 
 ::-webkit-scrollbar-thumb {
-  background-color: rgb(var(--lp-fill) / 0.28);
+  background-color: var(--lp-fill);
   border: 2px solid transparent;
   border-radius: 999px;
   background-clip: content-box;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background-color: rgb(var(--lp-fill) / 0.45);
+  background-color: var(--lp-fill-strong);
 }
 
 ::-webkit-scrollbar-corner {

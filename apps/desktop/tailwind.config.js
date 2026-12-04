@@ -48,24 +48,113 @@ module.exports = {
           DEFAULT: 'rgb(var(--green) / <alpha-value>)',
           soft: 'rgb(var(--green-soft) / <alpha-value>)',
           deep: 'rgb(var(--green-deep) / <alpha-value>)'
+        },
+        // ── 语义令牌：分隔线 / 填充（不随组件另写颜色字面量）──
+        separator: 'var(--lp-separator)',
+        fill: {
+          DEFAULT: 'var(--lp-fill)',
+          strong: 'var(--lp-fill-strong)'
         }
       },
+      fontSize: {
+        // 字号阶梯全部读 CSS 变量：数值只在 styles.css 定义一份
+        'large-title': [
+          'var(--lp-text-large-title)',
+          {
+            lineHeight: 'var(--lp-leading-large-title)',
+            fontWeight: 'var(--lp-weight-large-title)',
+            letterSpacing: '-0.02em'
+          }
+        ],
+        'title-1': [
+          'var(--lp-text-title-1)',
+          {
+            lineHeight: 'var(--lp-leading-title-1)',
+            fontWeight: 'var(--lp-weight-title-1)',
+            letterSpacing: '-0.01em'
+          }
+        ],
+        'title-2': [
+          'var(--lp-text-title-2)',
+          { lineHeight: 'var(--lp-leading-title-2)', fontWeight: 'var(--lp-weight-title-2)' }
+        ],
+        'title-3': [
+          'var(--lp-text-title-3)',
+          { lineHeight: 'var(--lp-leading-title-3)', fontWeight: 'var(--lp-weight-title-3)' }
+        ],
+        headline: [
+          'var(--lp-text-headline)',
+          { lineHeight: 'var(--lp-leading-headline)', fontWeight: 'var(--lp-weight-headline)' }
+        ],
+        body: [
+          'var(--lp-text-body)',
+          { lineHeight: 'var(--lp-leading-body)', fontWeight: 'var(--lp-weight-body)' }
+        ],
+        callout: [
+          'var(--lp-text-callout)',
+          { lineHeight: 'var(--lp-leading-callout)', fontWeight: 'var(--lp-weight-callout)' }
+        ],
+        footnote: [
+          'var(--lp-text-footnote)',
+          { lineHeight: 'var(--lp-leading-footnote)', fontWeight: 'var(--lp-weight-footnote)' }
+        ],
+        caption: [
+          'var(--lp-text-caption)',
+          {
+            lineHeight: 'var(--lp-leading-caption)',
+            fontWeight: 'var(--lp-weight-caption)',
+            letterSpacing: 'var(--lp-tracking-caption)'
+          }
+        ]
+      },
+      spacing: {
+        // 4pt 基准刻度 + 页面/分组/列表的语义间距
+        '0.5': 'var(--lp-space-0-5)',
+        '1': 'var(--lp-space-1)',
+        '2': 'var(--lp-space-2)',
+        '3': 'var(--lp-space-3)',
+        '4': 'var(--lp-space-4)',
+        '5': 'var(--lp-space-5)',
+        '6': 'var(--lp-space-6)',
+        '8': 'var(--lp-space-8)',
+        '10': 'var(--lp-space-10)',
+        '12': 'var(--lp-space-12)',
+        page: 'var(--lp-page-gutter)',
+        group: 'var(--lp-group-gap)',
+        'group-title': 'var(--lp-group-title-gap)',
+        row: 'var(--lp-row-height)',
+        'row-x': 'var(--lp-row-padding)',
+        card: 'var(--lp-card-padding)',
+        'toolbar-h': 'var(--lp-toolbar-height)',
+        sidebar: 'var(--lp-sidebar-width)',
+        'sidebar-collapsed': 'var(--lp-sidebar-collapsed-width)'
+      },
       borderRadius: {
-        // iOS 控件圆角：胶囊（full）、输入框 10px、卡片 16-20px、面板 22px
+        // 旧别名保留（其他页面仍在用），新组件只允许引用语义名
         sm2: '6px',
         sm3: '8px',
         md: '10px',
         lg: '14px',
         xl2: '18px',
         xl3: '22px',
-        xl4: '28px'
+        xl4: '28px',
+        control: 'var(--lp-radius-control)',
+        card: 'var(--lp-radius-card)',
+        panel: 'var(--lp-radius-panel)',
+        dialog: 'var(--lp-radius-dialog)',
+        sheet: 'var(--lp-radius-sheet)',
+        pill: 'var(--lp-radius-pill)'
       },
       boxShadow: {
-        // 极轻的分层阴影：iOS 的 elevation 1~3
+        // 旧别名保留；L1/L2/L3 是 v2 唯一允许新使用的三档
         hairline: '0 0 0 0.5px rgba(60,60,67,0.13)',
-        card: '0 1px 2px rgba(0,0,0,0.04), 0 4px 14px -6px rgba(0,0,0,0.10)',
-        lift: '0 2px 6px rgba(0,0,0,0.06), 0 12px 32px -12px rgba(0,0,0,0.18)',
-        popover: '0 8px 28px -6px rgba(0,0,0,0.20), 0 2px 6px rgba(0,0,0,0.06)'
+        card: 'var(--lp-shadow-l1)',
+        lift: 'var(--lp-shadow-l2)',
+        popover: 'var(--lp-shadow-l2)',
+        l1: 'var(--lp-shadow-l1)',
+        'l1-hover': 'var(--lp-shadow-l1-hover)',
+        l2: 'var(--lp-shadow-l2)',
+        l3: 'var(--lp-shadow-l3)'
       },
       fontFamily: {
         // 优先 SF Pro（macOS/iOS 原生），Windows 回落到 Segoe UI Variable
@@ -80,11 +169,27 @@ module.exports = {
           '"Microsoft YaHei"',
           'system-ui',
           'sans-serif'
-        ]
+        ],
+        mono: ['var(--lp-font-mono)']
+      },
+      letterSpacing: {
+        caption: 'var(--lp-tracking-caption)'
+      },
+      transitionDuration: {
+        hover: 'var(--lp-dur-fast)',
+        menu: 'var(--lp-dur)',
+        sheet: 'var(--lp-dur-sheet)',
+        nav: 'var(--lp-dur-nav)',
+        page: 'var(--lp-dur-page)',
+        'toolbar-in': 'var(--lp-dur-toolbar-in)',
+        'toolbar-out': 'var(--lp-dur-toolbar-out)'
       },
       transitionTimingFunction: {
         // iOS 的标准缓动：起步快、收尾稳
-        ios: 'cubic-bezier(0.32, 0.72, 0, 1)'
+        ios: 'cubic-bezier(0.32, 0.72, 0, 1)',
+        menu: 'var(--lp-spring-menu)',
+        sheet: 'var(--lp-spring-sheet)',
+        nav: 'var(--lp-spring-nav)'
       },
       keyframes: {
         // 视图切换：轻推入，符合 iOS 的空间连续性

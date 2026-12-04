@@ -1,0 +1,132 @@
+/**
+ * verify:navigation
+ *
+ * 导航状态机 + 浮层栈 + 焦点归还的硬门槛：
+ * - push / back / forward 的栈语义与浏览器一致；
+ * - reader 只回退一层，不在历史里堆同页；
+ * - 浮层栈后进先出，Esc 只关栈顶（由 OverlayHost 只渲染栈顶 + useFocusTrap 保证）；
+ * - 关闭浮层后焦点回到打开前的元素；
+ * - App.tsx 只做装配且 ≤ 150 行。
+ */
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import {
+  INITIAL_ROUTE_HISTORY,
+  moveRoute,
+  pushRoute,
+  replaceRoute,
+  routeForView,
+  viewForRoute,
+  type Route,
+  type RouteHistory
+} from '../apps/desktop/src/renderer/src/store/slices/route'
+import { popOverlayEntry, pushOverlayEntry, type OverlayEntry } from '../apps/desktop/src/renderer/src/store/slices/overlay'
+import { restoreFocus } from '../apps/desktop/src/renderer/src/ui/focus'
+
+const ROOT = process.cwd()
+let failures = 0
+function fail(message: string): void {
+  failures += 1
+  console.error(`  ✗ ${message}`)
+}
+function ok(message: string): void {
+  console.log(`  ✓ ${message}`)
+}
+function assert(condition: boolean, message: string): void {
+  if (condition) ok(message)
+  else fail(message)
+}
+
+const library: Route = { name: 'library' }
+const settings: Route = { name: 'settings', section: 'reading' }
+const stats: Route = { name: 'settings', section: 'stats' }
+const reader: Route = { name: 'reader', bookId: 'book-1' }
+
+console.log('navigation: 路由栈')
+let history: RouteHistory = INITIAL_ROUTE_HISTORY
+assert(history.current.name === 'library' && history.back.length === 0 && history.forward.length === 0, '初始在书库，历史为空')
+
+history = pushRoute(history, settings)
+history = pushRoute(history, reader)
+assert(history.current.name === 'reader', 'push 后当前是阅读器')
+assert(history.back.length === 2 && history.back[1]?.name === 'settings', 'back 栈保留书库 → 设置')
+assert(routeForView('reader', 'book-1').name === 'reader', 'ViewMode reader 映射到 reader 路由')
+
+history = moveRoute(history, -1)
+assert(history.current.name === 'settings' && history.forward[0]?.name === 'reader', '后退一层回到设置，阅读器进 forward')
+history = moveRoute(history, -1)
+assert(history.current.name === 'library' && history.back.length === 0, '再后退回到书库')
+history = moveRoute(history, -1)
+assert(history.current.name === 'library' && history.forward.length === 2, '到栈底再后退不变')
+
+history = moveRoute(history, 1)
+assert(history.current.name === 'settings' && history.back[0]?.name === 'library', '前进一层回到设置')
+history = pushRoute(history, stats)
+assert(history.forward.length === 0, 'push 清空 forward')
+assert(history.current.name === 'settings' && (history.current as { section: string }).section === 'stats', 'push 到统计页')
+
+const beforeReplace = history.back.length
+history = replaceRoute(history, { name: 'settings', section: 'health' })
+assert(history.back.length === beforeReplace && history.forward.length === 0, 'replace 不动历史')
+assert((history.current as { section: string }).section === 'health', 'replace 替换当前项')
+
+console.log('navigation: ViewMode 镜像')
+assert(viewForRoute(library) === 'shelf', 'library → shelf')
+assert(viewForRoute(reader) === 'reader', 'reader → reader')
+assert(viewForRoute(settings) === 'settings', 'settings → settings')
+assert(viewForRoute(stats) === 'stats', 'stats → stats')
+assert(viewForRoute({ name: 'settings', section: 'health' }) === 'health', 'health → health')
+assert(routeForView('shelf').name === 'library', 'shelf → library')
+
+console.log('navigation: 浮层栈')
+const entry = (id: string, kind: OverlayEntry['kind']): OverlayEntry => ({ id, kind, content: id })
+let stack = [entry('a', 'menu')]
+stack = pushOverlayEntry(stack, entry('b', 'sheet'))
+stack = pushOverlayEntry(stack, entry('c', 'dialog'))
+assert(stack.length === 3 && stack[2]?.id === 'c', '后进')
+stack = popOverlayEntry(stack)
+assert(stack.length === 2 && stack[1]?.id === 'b', '先出：Esc 只关栈顶')
+stack = popOverlayEntry(stack, 'a')
+assert(stack.length === 1 && stack[0]?.id === 'b', '按 id 移除中间项')
+let capped: OverlayEntry[] = []
+for (let index = 0; index < 12; index += 1) capped = pushOverlayEntry(capped, entry(`x${index}`, 'menu'))
+assert(capped.length === 8 && capped[7]?.id === 'x11', '栈深封顶 8，保留最新')
+
+console.log('navigation: 焦点归还')
+let focused = 0
+const fake = { focus: () => { focused += 1 } } as unknown as HTMLElement
+restoreFocus(fake)
+restoreFocus(null)
+assert(focused === 1, 'restoreFocus 只对有效元素调用 focus')
+
+console.log('navigation: 装配与文件约束')
+const app = readFileSync(join(ROOT, 'apps/desktop/src/renderer/src/App.tsx'), 'utf8')
+const appLines = app.split(/\r?\n/).filter((line) => line.trim().length > 0).length
+assert(appLines <= 150, `App.tsx 非空行 ${appLines} ≤ 150`)
+assert(app.includes('AppShell') && app.includes('OverlayHost'), 'App.tsx 只装配 AppShell / OverlayHost')
+
+const shell = readFileSync(join(ROOT, 'apps/desktop/src/renderer/src/features/shell/AppShell.tsx'), 'utf8')
+assert(shell.includes('AppTitleBar') && shell.includes('AppSidebar') && shell.includes('LibraryScreen'), 'AppShell 含标题栏 / 侧栏 / 书库')
+assert(shell.includes("route.name === 'reader'"), 'AppShell 按 route 切阅读器')
+
+const host = readFileSync(join(ROOT, 'apps/desktop/src/renderer/src/ui/OverlayHost.tsx'), 'utf8')
+assert(host.includes('overlays[overlays.length - 1]'), 'OverlayHost 只渲染栈顶')
+assert(host.includes('popOverlay'), 'OverlayHost 关闭走 popOverlay')
+
+const session = readFileSync(join(ROOT, 'apps/desktop/src/renderer/src/store/slices/session.ts'), 'utf8')
+assert(session.includes('enterReader') && session.includes("pushRoute(route)"), 'openBook 通过 route 进阅读器')
+assert(session.includes('goBack()') && session.includes("replaceRoute({ name: 'library' })"), 'closeBook 后退，栈底兜底回书库')
+
+const route = readFileSync(join(ROOT, 'apps/desktop/src/renderer/src/store/slices/route.ts'), 'utf8')
+assert(route.includes('viewForRoute') && route.includes('routeForView'), 'route 与 view 双向映射')
+assert(!/set\(\{\s*view:/.test(route), 'route slice 不直接写裸 view，必须经 viewForRoute')
+
+const focus = readFileSync(join(ROOT, 'apps/desktop/src/renderer/src/ui/focus.ts'), 'utf8')
+assert(focus.includes("event.key === 'Escape'") && focus.includes('restoreFocus(previous)'), 'Esc 关闭并归还焦点')
+assert(focus.includes("event.key !== 'Tab'") && focus.includes('focusables[0]'), 'Tab 在模态内循环')
+
+if (failures > 0) {
+  console.error(`\nnavigation: ${failures} 项失败`)
+  process.exit(1)
+}
+console.log('\nnavigation: 全部通过')

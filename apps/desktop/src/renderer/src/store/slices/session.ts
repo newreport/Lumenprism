@@ -7,12 +7,11 @@ import { nextInReadingOrder, prevInReadingOrder } from '@reader/core'
 import type { BookItem } from '@reader/core'
 import type { AppState } from '../appStore'
 import { errorText } from '../types'
-import type { ReadingSession, ViewMode } from '../types'
+import type { ReadingSession } from '../types'
 import { t } from '../../../../shared/i18n'
 
 export interface SessionSlice {
   session: ReadingSession | null
-  view: ViewMode
   /**
    * 跨书连续阅读的候选序列（= 书架当前可见且已排序的书）。
    *
@@ -32,7 +31,6 @@ export interface SessionSlice {
    * 由 App.tsx 调用；阅读器用它算「下一本 / 上一本」。
    */
   setReadingContext(sequence: BookItem[], groupKeyOf: (book: BookItem) => string): void
-  setView(view: ViewMode): void
   openBook(
     book: BookItem,
     landing?: 'progress' | 'last',
@@ -61,7 +59,6 @@ export interface SessionSlice {
 
 export const createSessionSlice: StateCreator<AppState, [], [], SessionSlice> = (set, get) => ({
   session: null,
-  view: 'shelf',
   readingSequence: [],
   readingGroupKeyOf: null,
 
@@ -69,11 +66,12 @@ export const createSessionSlice: StateCreator<AppState, [], [], SessionSlice> = 
     set({ readingSequence: sequence, readingGroupKeyOf: groupKeyOf })
   },
 
-  setView(view) {
-    set({ view })
-  },
-
   async openBook(book, landing = 'progress', queueOverride) {
+    const enterReader = (): void => {
+      const route = { name: 'reader' as const, bookId: book.id }
+      if (get().route.name === 'reader') get().replaceRoute(route)
+      else get().pushRoute(route)
+    }
     // 队列顺序**默认**从实时序列捕获；但跨书切换时必须沿用**会话里冻结的那份**
     // —— 否则「最近阅读」排序下读完一本会让它跳到队首，下一本于是变成刚读过的那本，
     // 形成回环（见 orderedQueue 的注释）。
@@ -95,9 +93,9 @@ export const createSessionSlice: StateCreator<AppState, [], [], SessionSlice> = 
           queue,
           queueIndex,
           landing
-        },
-        view: 'reader'
+        }
       })
+      enterReader()
       return true
     }
     if (book.kind !== 'comic' && book.format !== 'pdf') {
@@ -118,7 +116,8 @@ export const createSessionSlice: StateCreator<AppState, [], [], SessionSlice> = 
         get().pushToast(t('reader.toast.unsupported'), 'error')
         return false
       }
-      set({ session: { book, open, queue, queueIndex, landing }, view: 'reader' })
+      set({ session: { book, open, queue, queueIndex, landing } })
+      enterReader()
       return true
     } catch (error) {
       get().pushToast(errorText(error, t('reader.toast.open-failed')), 'error')
@@ -171,6 +170,9 @@ export const createSessionSlice: StateCreator<AppState, [], [], SessionSlice> = 
   },
 
   closeBook() {
-    set({ session: null, view: 'shelf' })
+    set({ session: null })
+    if (get().route.name === 'reader') {
+      if (!get().goBack()) get().replaceRoute({ name: 'library' })
+    }
   }
 })

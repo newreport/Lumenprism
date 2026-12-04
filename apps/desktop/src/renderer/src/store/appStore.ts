@@ -9,6 +9,8 @@
  *   sources       挂载源列表与挂载 / 移除
  *   library       书库 + 改判 / 元信息 / 文件操作 + 首屏 load()
  *   session       阅读会话与跨本连续阅读
+ *   route         导航状态机（唯一的页面真值 + back / forward）
+ *   overlay       浮层栈（Menu / Popover / Sheet / Dialog）
  *   preferences   与 settings.json 对应的偏好
  *   organization  标签树 / 合集 / 面板 / 标签筛选
  *   enhance       waifu2x 运行时镜像
@@ -29,6 +31,10 @@ import type { LibrarySlice } from './slices/library'
 import { createLibrarySlice } from './slices/library'
 import type { SessionSlice } from './slices/session'
 import { createSessionSlice } from './slices/session'
+import type { RouteSlice } from './slices/route'
+import { createRouteSlice } from './slices/route'
+import type { OverlaySlice } from './slices/overlay'
+import { createOverlaySlice } from './slices/overlay'
 import type { PreferencesSlice } from './slices/preferences'
 import { createPreferencesSlice } from './slices/preferences'
 import type { OrganizationSlice } from './slices/organization'
@@ -43,6 +49,8 @@ export type AppState = ToastSlice &
   SourcesSlice &
   LibrarySlice &
   SessionSlice &
+  RouteSlice &
+  OverlaySlice &
   PreferencesSlice &
   OrganizationSlice &
   EnhanceSlice &
@@ -54,6 +62,8 @@ export const useAppStore = create<AppState>()((...a) => ({
   ...createSourcesSlice(...a),
   ...createLibrarySlice(...a),
   ...createSessionSlice(...a),
+  ...createRouteSlice(...a),
+  ...createOverlaySlice(...a),
   ...createPreferencesSlice(...a),
   ...createOrganizationSlice(...a),
   ...createEnhanceSlice(...a),

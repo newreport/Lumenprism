@@ -1,0 +1,56 @@
+import { cn } from '@/lib/cn'
+
+export interface ToggleProps {
+  checked: boolean
+  onChange: (checked: boolean) => void
+  label: string
+  description?: string
+  disabled?: boolean
+  size?: 'sm' | 'md'
+  className?: string
+}
+
+/**
+ * 开关：role=switch + aria-checked。按钮原生支持 Space / Enter，
+ * 不额外拦截键盘；只做 transform 位移，不做宽度动画。
+ */
+export function Toggle({
+  checked,
+  onChange,
+  label,
+  description,
+  disabled = false,
+  size = 'md',
+  className
+}: ToggleProps): JSX.Element {
+  return (
+    <div className={cn('flex items-center justify-between gap-4', disabled && 'opacity-40', className)}>
+      <span className="min-w-0">
+        <span className="block text-callout text-ink-700">{label}</span>
+        {description ? <span className="mt-0.5 block text-footnote text-ink-400">{description}</span> : null}
+      </span>
+      <button
+        type="button"
+        role="switch"
+        aria-checked={checked}
+        aria-label={label}
+        disabled={disabled}
+        onClick={() => onChange(!checked)}
+        className={cn(
+          'relative shrink-0 rounded-full transition-colors duration-hover ease-ios',
+          'focus-visible:outline-none disabled:pointer-events-none',
+          size === 'sm' ? 'h-5 w-9' : 'h-6 w-11',
+          checked ? 'bg-accent' : 'bg-fill-strong'
+        )}
+      >
+        <span
+          className={cn(
+            'absolute left-0.5 top-0.5 rounded-full bg-surface shadow-l1 transition-transform duration-hover ease-ios',
+            size === 'sm' ? 'h-4 w-4' : 'h-5 w-5',
+            checked ? (size === 'sm' ? 'translate-x-4' : 'translate-x-5') : 'translate-x-0'
+          )}
+        />
+      </button>
+    </div>
+  )
+}
