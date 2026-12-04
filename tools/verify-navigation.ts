@@ -11,15 +11,18 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
+  INITIAL_ROUTE,
   INITIAL_ROUTE_HISTORY,
   moveRoute,
   pushRoute,
   replaceRoute,
   routeForView,
+  routeKey,
   viewForRoute,
   type Route,
   type RouteHistory
 } from '../apps/desktop/src/renderer/src/store/slices/route'
+import { LIBRARY_ALL } from '../apps/desktop/src/renderer/src/store/slices/scope'
 import { popOverlayEntry, pushOverlayEntry, type OverlayEntry } from '../apps/desktop/src/renderer/src/store/slices/overlay'
 import { restoreFocus } from '../apps/desktop/src/renderer/src/ui/focus'
 
@@ -37,14 +40,18 @@ function assert(condition: boolean, message: string): void {
   else fail(message)
 }
 
-const library: Route = { name: 'library' }
+const library: Route = { name: 'library', scope: LIBRARY_ALL }
 const settings: Route = { name: 'settings', section: 'reading' }
-const stats: Route = { name: 'settings', section: 'stats' }
+const stats: Route = { name: 'stats', view: 'overview' }
 const reader: Route = { name: 'reader', bookId: 'book-1' }
 
 console.log('navigation: 路由栈')
 let history: RouteHistory = INITIAL_ROUTE_HISTORY
-assert(history.current.name === 'library' && history.back.length === 0 && history.forward.length === 0, '初始在书库，历史为空')
+assert(
+  INITIAL_ROUTE_HISTORY.current.name === 'library' && history.back.length === 0 && history.forward.length === 0,
+  '初始在书库，历史为空'
+)
+assert(routeKey(INITIAL_ROUTE) === 'library:all', '初始 scope 是 all')
 
 history = pushRoute(history, settings)
 history = pushRoute(history, reader)
@@ -63,20 +70,21 @@ history = moveRoute(history, 1)
 assert(history.current.name === 'settings' && history.back[0]?.name === 'library', '前进一层回到设置')
 history = pushRoute(history, stats)
 assert(history.forward.length === 0, 'push 清空 forward')
-assert(history.current.name === 'settings' && (history.current as { section: string }).section === 'stats', 'push 到统计页')
+assert(history.current.name === 'stats', 'push 到统计页')
 
 const beforeReplace = history.back.length
-history = replaceRoute(history, { name: 'settings', section: 'health' })
+history = replaceRoute(history, { name: 'library', scope: { kind: 'health' } })
 assert(history.back.length === beforeReplace && history.forward.length === 0, 'replace 不动历史')
-assert((history.current as { section: string }).section === 'health', 'replace 替换当前项')
+assert(viewForRoute(history.current) === 'health', 'replace 替换当前项（体检）')
 
 console.log('navigation: ViewMode 镜像')
 assert(viewForRoute(library) === 'shelf', 'library → shelf')
 assert(viewForRoute(reader) === 'reader', 'reader → reader')
 assert(viewForRoute(settings) === 'settings', 'settings → settings')
 assert(viewForRoute(stats) === 'stats', 'stats → stats')
-assert(viewForRoute({ name: 'settings', section: 'health' }) === 'health', 'health → health')
+assert(viewForRoute({ name: 'library', scope: { kind: 'health' } }) === 'health', 'library(health) → health')
 assert(routeForView('shelf').name === 'library', 'shelf → library')
+assert(viewForRoute(routeForView('health')) === 'health', 'routeForView(health) 回 library scope health')
 
 console.log('navigation: 浮层栈')
 const entry = (id: string, kind: OverlayEntry['kind']): OverlayEntry => ({ id, kind, content: id })
@@ -106,12 +114,15 @@ assert(appLines <= 150, `App.tsx 非空行 ${appLines} ≤ 150`)
 assert(app.includes('AppShell') && app.includes('OverlayHost'), 'App.tsx 只装配 AppShell / OverlayHost')
 
 const shell = readFileSync(join(ROOT, 'apps/desktop/src/renderer/src/features/shell/AppShell.tsx'), 'utf8')
-assert(shell.includes('AppTitleBar') && shell.includes('AppSidebar') && shell.includes('LibraryScreen'), 'AppShell 含标题栏 / 侧栏 / 书库')
+assert(
+  shell.includes('AppTitleBar') && shell.includes('AppRail') && shell.includes('AppSubSidebar') && shell.includes('LibraryScreen'),
+  'AppShell 含标题栏 / 一级栏 / 二级栏 / 书库'
+)
 assert(shell.includes("route.name === 'reader'"), 'AppShell 按 route 切阅读器')
 assert(
   shell.includes('session?.book.id === route.bookId') &&
     shell.includes('window.reader.library') &&
-    shell.includes('replaceRoute({ name: \'library\' })') &&
+    shell.includes("replaceRoute({ name: 'library'") &&
     shell.includes('reader-reopening'),
   'reader 路由与会话不一致时按 bookId 重开，失败退回书库并有加载态'
 )
@@ -122,7 +133,7 @@ assert(host.includes('popOverlay'), 'OverlayHost 关闭走 popOverlay')
 
 const session = readFileSync(join(ROOT, 'apps/desktop/src/renderer/src/store/slices/session.ts'), 'utf8')
 assert(session.includes('enterReader') && session.includes("pushRoute(route)"), 'openBook 通过 route 进阅读器')
-assert(session.includes('goBack()') && session.includes("replaceRoute({ name: 'library' })"), 'closeBook 后退，栈底兜底回书库')
+assert(session.includes('goBack()') && session.includes("replaceRoute({ name: 'library'"), 'closeBook 后退，栈底兜底回书库')
 
 const route = readFileSync(join(ROOT, 'apps/desktop/src/renderer/src/store/slices/route.ts'), 'utf8')
 assert(route.includes('viewForRoute') && route.includes('routeForView'), 'route 与 view 双向映射')
@@ -137,3 +148,4 @@ if (failures > 0) {
   process.exit(1)
 }
 console.log('\nnavigation: 全部通过')
+

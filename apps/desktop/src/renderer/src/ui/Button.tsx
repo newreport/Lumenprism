@@ -4,7 +4,7 @@ import { cn } from '@/lib/cn'
 import { Icon } from './icons'
 import type { IconName } from './icons'
 
-export type ButtonVariant = 'primary' | 'secondary' | 'quiet' | 'danger'
+export type ButtonVariant = 'primary' | 'secondary' | 'quiet' | 'danger' | 'y' | 'm' | 'b' | 'r'
 export type ButtonSize = 'sm' | 'md' | 'lg'
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
@@ -18,21 +18,26 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 }
 
 const BASE =
-  'inline-flex select-none items-center justify-center gap-2 whitespace-nowrap rounded-control font-medium ' +
-  'transition-[transform,background-color,color,box-shadow] duration-hover ease-ios lp-pressable ' +
+  'inline-flex select-none items-center justify-center gap-2 whitespace-nowrap rounded-pill border-2 border-ink-900 ' +
+  'font-bold transition-[transform,background-color,color,box-shadow] duration-hover ease-ios lp-pressable ' +
+  'hover:-translate-x-px hover:-translate-y-px hover:shadow-hard-sm active:translate-x-0 active:translate-y-0 active:shadow-none ' +
   'focus-visible:outline-none disabled:pointer-events-none disabled:opacity-40'
 
 const VARIANTS: Record<ButtonVariant, string> = {
-  primary: 'bg-accent text-accent-contrast shadow-l1 hover:bg-accent-deep',
-  secondary: 'bg-fill text-ink-900 hover:bg-fill-strong',
-  quiet: 'bg-transparent text-ink-700 hover:bg-fill',
-  danger: 'bg-rose text-accent-contrast shadow-l1 hover:bg-rose-deep'
+  primary: 'bg-ink-900 text-paper-100',
+  secondary: 'bg-surface text-ink-900',
+  quiet: 'border-transparent bg-transparent text-ink-700 hover:bg-cream',
+  danger: 'bg-c1 text-paper-100',
+  y: 'bg-c2 text-ink-900',
+  m: 'bg-c3 text-ink-900',
+  b: 'bg-c4 text-paper-100',
+  r: 'bg-c1 text-paper-100'
 }
 
 const SIZES: Record<ButtonSize, string> = {
-  sm: 'h-7 px-2.5 text-footnote',
-  md: 'h-8 px-3 text-callout',
-  lg: 'h-10 px-4 text-body'
+  sm: 'h-7 px-3 text-footnote',
+  md: 'h-9 px-4 text-callout',
+  lg: 'h-11 px-5 text-body'
 }
 
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(

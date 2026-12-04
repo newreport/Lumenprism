@@ -14,7 +14,7 @@ import {
 } from '@/lib/directoryStats'
 import { t } from '@/lib/i18n'
 import { matchesFormatFilter } from '@/store/slices/organization'
-import type { KindFilter } from '@/components/Toolbar'
+import type { KindFilter } from './shelfControls'
 
 export interface LibraryViewInput {
   books: BookItem[]
@@ -277,4 +277,5 @@ export function buildLibraryView(input: LibraryViewInput) {
 }
 
 export type LibraryView = ReturnType<typeof buildLibraryView>
+
 

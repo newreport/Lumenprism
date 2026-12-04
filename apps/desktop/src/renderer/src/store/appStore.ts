@@ -33,6 +33,8 @@ import type { SessionSlice } from './slices/session'
 import { createSessionSlice } from './slices/session'
 import type { RouteSlice } from './slices/route'
 import { createRouteSlice } from './slices/route'
+import type { ScopeSlice } from './slices/scope'
+import { createScopeSlice } from './slices/scope'
 import type { OverlaySlice } from './slices/overlay'
 import { createOverlaySlice } from './slices/overlay'
 import type { PreferencesSlice } from './slices/preferences'
@@ -50,6 +52,7 @@ export type AppState = ToastSlice &
   LibrarySlice &
   SessionSlice &
   RouteSlice &
+  ScopeSlice &
   OverlaySlice &
   PreferencesSlice &
   OrganizationSlice &
@@ -63,6 +66,7 @@ export const useAppStore = create<AppState>()((...a) => ({
   ...createLibrarySlice(...a),
   ...createSessionSlice(...a),
   ...createRouteSlice(...a),
+  ...createScopeSlice(...a),
   ...createOverlaySlice(...a),
   ...createPreferencesSlice(...a),
   ...createOrganizationSlice(...a),

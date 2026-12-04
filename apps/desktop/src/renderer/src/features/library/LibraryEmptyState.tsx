@@ -2,7 +2,7 @@ import type { BookFormat } from '@reader/core'
 import { EmptyState } from '@/components/EmptyState'
 import { t } from '@/lib/i18n'
 import { SHELF_FORMAT_FILTERS } from '@/store/slices/organization'
-import type { KindFilter } from '@/components/Toolbar'
+import type { KindFilter } from './shelfControls'
 
 export interface ShelfEmptyInput {
   showArchived: boolean
@@ -37,3 +37,4 @@ export function LibraryNoSources({
 }): JSX.Element {
   return <EmptyState onMount={onMount} mounting={mounting} />
 }
+

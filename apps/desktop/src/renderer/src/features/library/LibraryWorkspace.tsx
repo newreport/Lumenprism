@@ -1,11 +1,11 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useState } from 'react'
-import type { BookItem, DirectoryLayout, ShelfViewMode } from '@reader/core'
+import type { BookItem } from '@reader/core'
 import { toggleCollapse, toggleFull, type GroupViewState } from '@/lib/groupCollapse'
 import { cn } from '@/lib/cn'
 import { useNarrowViewport } from '@/lib/useViewport'
 import { t } from '@/lib/i18n'
 import { useAppStore } from '@/store/appStore'
-import type { KindFilter } from '@/components/Toolbar'
+import type { KindFilter } from './shelfControls'
 import type { FileOpsMode } from '@/components/FileOpsDialog'
 import { BulkTagDialog } from '@/components/BulkTagDialog'
 import { LibraryHeader } from './LibraryHeader'
@@ -16,7 +16,9 @@ import { buildLibraryView } from './libraryView'
 import { useLibrarySelection } from './useLibrarySelection'
 import { useShelfScroller } from './useShelfScroller'
 import { LibraryOverlays, type MenuState } from './LibraryOverlays'
+import { LibraryMoreMenu } from './LibraryMoreMenu'
 import { LibraryShelfScene } from './LibraryShelfScene'
+import type { AnchorPoint } from '@/ui'
 
 export function LibraryWorkspace(): JSX.Element {
   const sources = useAppStore((state) => state.sources)
@@ -24,8 +26,6 @@ export function LibraryWorkspace(): JSX.Element {
   const currentSourceId = useAppStore((state) => state.currentSourceId)
   const booted = useAppStore((state) => state.booted)
   const loading = useAppStore((state) => state.loading)
-  const scanning = useAppStore((state) => state.scanning)
-  const setView = useAppStore((state) => state.setView)
   const mountLocal = useAppStore((state) => state.mountLocal)
   const scanSource = useAppStore((state) => state.scanSource)
   const openBook = useAppStore((state) => state.openBook)
@@ -48,16 +48,12 @@ export function LibraryWorkspace(): JSX.Element {
   const coverRerollEpoch = useAppStore((state) => state.coverRerollEpoch)
   const groupCollapse = useAppStore((state) => state.groupCollapse)
   const updateSettings = useAppStore((state) => state.updateSettings)
-  const setShelfCardScale = useAppStore((state) => state.setBookCardScale)
   const setReadingContext = useAppStore((state) => state.setReadingContext)
   const activeTag = useAppStore((state) => state.activeTag)
   const setActiveTag = useAppStore((state) => state.setActiveTag)
   const onlyFavorites = useAppStore((state) => state.onlyFavorites)
   const showArchived = useAppStore((state) => state.showArchived)
-  const setShowArchived = useAppStore((state) => state.setShowArchived)
-  const setOnlyFavorites = useAppStore((state) => state.setOnlyFavorites)
   const formatFilter = useAppStore((state) => state.formatFilter)
-  const setFormatFilter = useAppStore((state) => state.setFormatFilter)
   const setFavorites = useAppStore((state) => state.setFavorites)
   const setArchivedMany = useAppStore((state) => state.setArchivedMany)
   const reorderBooks = useAppStore((state) => state.reorderBooks)
@@ -68,6 +64,7 @@ export function LibraryWorkspace(): JSX.Element {
   const kind = useAppStore((state) => state.shelfKind) as KindFilter
   const setKind = useAppStore((state) => state.setShelfKind)
   const [menu, setMenu] = useState<MenuState | null>(null)
+  const [more, setMore] = useState<{ anchor: AnchorPoint; returnFocus: HTMLElement } | null>(null)
   const [infoBook, setInfoBook] = useState<BookItem | null>(null)
   const [mounting, setMounting] = useState(false)
   const [fileOps, setFileOps] = useState<{ book: BookItem; mode: FileOpsMode } | null>(null)
@@ -141,25 +138,6 @@ export function LibraryWorkspace(): JSX.Element {
     () => ({ groupCollapse, groupFull, viewMode: shelfView }),
     [groupCollapse, groupFull, shelfView]
   )
-
-  useEffect(() => {
-    const onFilter = (event: Event): void => {
-      const detail = (event as CustomEvent<{ kind?: KindFilter; favorites?: boolean }>).detail
-      if (detail?.kind) setKind(detail.kind)
-      if (typeof detail?.favorites === 'boolean') setOnlyFavorites(detail.favorites)
-      setActiveTag(null)
-      setShelfView('flat')
-    }
-    const onSearch = (event: Event): void => {
-      setQuery((event as CustomEvent<string>).detail ?? '')
-    }
-    window.addEventListener('lp:shelf-filter', onFilter)
-    window.addEventListener('lp:shelf-search', onSearch)
-    return () => {
-      window.removeEventListener('lp:shelf-filter', onFilter)
-      window.removeEventListener('lp:shelf-search', onSearch)
-    }
-  }, [setActiveTag, setOnlyFavorites, setQuery, setShelfView, setKind])
 
   useEffect(() => {
     const warm = (): void => {
@@ -248,11 +226,6 @@ export function LibraryWorkspace(): JSX.Element {
     if (currentSourceId) void scanSource(currentSourceId)
   }, [currentSourceId, scanSource])
 
-  const handleDirectoryLayoutChange = useCallback(
-    (value: DirectoryLayout) => updateSettings({ directoryLayout: value }),
-    [updateSettings]
-  )
-
   const handleToggleCollapse = useCallback(
     (groupKey: string) => {
       const next = toggleCollapse(groupState, groupKey)
@@ -305,7 +278,7 @@ export function LibraryWorkspace(): JSX.Element {
 
   return (
     <div className="flex h-full min-h-0">
-      <main className="flex min-w-0 flex-1 flex-col">
+      <main data-shelf-view={shelfView} className="flex min-w-0 flex-1 flex-col">
         {sources.length === 0 ? (
           <div className="min-h-0 flex-1">
             <LibraryNoSources onMount={handleMount} mounting={mounting} />
@@ -320,10 +293,28 @@ export function LibraryWorkspace(): JSX.Element {
               scrollTop={headerScrollTop}
               query={query}
               onQueryChange={setQuery}
-              viewMode={shelfView}
-              onViewModeChange={(mode: ShelfViewMode) => setShelfView(mode)}
-              selectMode={selectMode}
-              onToggleSelectMode={toggleSelectMode}
+              onMore={(anchor, returnFocus) => setMore({ anchor, returnFocus })}
+            />
+
+            <LibraryFilterBar
+              kindCounts={view.kindCounts}
+              tags={view.tagChips}
+              formatCounts={view.formatCounts}
+              favoriteCount={view.favoriteCount}
+              archivedCount={view.archivedCount}
+              total={view.scopeCount}
+              shown={view.visibleBooks.length}
+            />
+
+            <LibraryMoreMenu
+              open={more !== null}
+              anchor={more?.anchor ?? { x: 0, y: 0 }}
+              returnFocus={more?.returnFocus ?? null}
+              onClose={() => setMore(null)}
+              onOpenGlobalSearch={() => setGlobalSearchOpen(true)}
+              onOpenAnnotations={() => setAnnotationsOpen(true)}
+              onRescan={handleRescan}
+              onSelect={toggleSelectMode}
             />
 
             {selectMode ? (
@@ -351,49 +342,6 @@ export function LibraryWorkspace(): JSX.Element {
             ) : null}
 
             {bulkTagOpen ? <BulkTagDialog bookIds={[...selectedIds]} onClose={() => setBulkTagOpen(false)} /> : null}
-
-            <LibraryFilterBar
-              narrow={narrow}
-              query={query}
-              onQueryChange={setQuery}
-              sort={sortKey}
-              onSortChange={setSortKey}
-              sortDir={sortDir}
-              onSortDirChange={setSortDir}
-              viewMode={shelfView}
-              onViewModeChange={setShelfView}
-              kind={kind}
-              onKindChange={setKind}
-              kindCounts={view.kindCounts}
-              tags={view.tagChips}
-              showTagFilters={shelfView !== 'collections'}
-              activeTag={activeTag}
-              onTagChange={setActiveTag}
-              onlyFavorites={onlyFavorites}
-              onOnlyFavoritesChange={setOnlyFavorites}
-              favoriteCount={view.favoriteCount}
-              formatFilter={formatFilter}
-              onFormatFilterChange={setFormatFilter}
-              formatCounts={view.formatCounts}
-              onRescan={handleRescan}
-              scanning={scanning}
-              total={view.scopeCount}
-              shown={view.visibleBooks.length}
-              directoryLayout={directoryLayout}
-              onDirectoryLayoutChange={handleDirectoryLayoutChange}
-              shelfCardScale={shelfCardScale}
-              onShelfCardScaleChange={setShelfCardScale}
-              onOpenStats={() => setView('stats')}
-              onOpenHealth={() => setView('health')}
-              onOpenAnnotations={() => setAnnotationsOpen(true)}
-              onOpenGlobalSearch={() => setGlobalSearchOpen(true)}
-              showArchived={showArchived}
-              onShowArchivedChange={(enabled) => {
-                setShowArchived(enabled)
-                setBrowsingDir(null)
-              }}
-              archivedCount={view.archivedCount}
-            />
 
             <LibraryShelfScene
               scrollerRef={scrollerRef}
@@ -491,5 +439,7 @@ export function LibraryWorkspace(): JSX.Element {
     </div>
   )
 }
+
+
 
 

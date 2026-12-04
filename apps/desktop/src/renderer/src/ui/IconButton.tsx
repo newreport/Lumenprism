@@ -23,10 +23,10 @@ const SIZES: Record<IconButtonSize, string> = {
 }
 
 const VARIANTS: Record<IconButtonVariant, string> = {
-  quiet: 'bg-transparent text-ink-500 hover:bg-fill hover:text-ink-900',
-  solid: 'bg-fill text-ink-700 hover:bg-fill-strong',
-  accent: 'bg-accent text-accent-contrast hover:bg-accent-deep',
-  danger: 'bg-transparent text-rose hover:bg-rose-soft'
+  quiet: 'border-2 border-transparent bg-transparent text-ink-700 hover:bg-cream',
+  solid: 'border-2 border-ink-900 bg-surface text-ink-900 hover:shadow-hard-sm',
+  accent: 'border-2 border-ink-900 bg-c2 text-ink-900 hover:shadow-hard-sm',
+  danger: 'border-2 border-transparent bg-transparent text-c1 hover:bg-cream'
 }
 
 export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(function IconButton(
@@ -41,10 +41,10 @@ export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(functio
       title={label}
       aria-pressed={active || undefined}
       className={cn(
-        'lp-pressable inline-flex shrink-0 items-center justify-center rounded-control transition-colors duration-hover ease-ios',
+        'lp-pressable inline-flex shrink-0 items-center justify-center rounded-full transition-[background-color,color,box-shadow] duration-hover ease-ios',
         'focus-visible:outline-none disabled:pointer-events-none disabled:opacity-40',
         SIZES[size],
-        active ? 'bg-accent-soft text-accent-deep' : VARIANTS[variant],
+        active ? 'border-2 border-ink-900 bg-c2 text-ink-900' : VARIANTS[variant],
         className
       )}
       {...rest}

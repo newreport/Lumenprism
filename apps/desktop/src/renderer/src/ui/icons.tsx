@@ -15,6 +15,11 @@ const PATHS: Record<IconName, JSX.Element> = {
   'chevron-left': <path d="m15 5-7 7 7 7" />,
   'chevron-right': <path d="m9 5 7 7-7 7" />,
   'chevron-down': <path d="m5 9 7 7 7-7" />,
+  play: <path d="M8 5.5v13l10-6.5z" />,
+  note: <path d="M5 4h10l4 4v12H5zM15 4v4h4M8 12h8M8 16h5" />,
+  chart: <path d="M4 20V6M4 20h16M8 20v-6M12 20V9M16 20v-9M20 20v-4" />,
+  sliders: <path d="M4 7h6M14 7h6M4 17h10M18 17h2M12 4v6M16 14v6" />,
+  download: <path d="M12 3v12m-5-5 5 5 5-5M4 19h16" />,
   check: <path d="m5 12 4.5 4.5L19 7" />,
   close: <path d="M6 6l12 12M18 6 6 18" />,
   search: (

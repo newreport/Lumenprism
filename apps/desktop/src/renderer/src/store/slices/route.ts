@@ -10,11 +10,21 @@
 import type { StateCreator } from 'zustand'
 import type { AppState } from '../appStore'
 import type { ViewMode } from '../types'
+import type { LibraryScope } from './scope'
+import { LIBRARY_ALL, scopeKey } from './scope'
 
-export type SettingsSection = 'appearance' | 'reading' | 'plugins' | 'sources' | 'data' | 'stats' | 'health'
+/** P0 的设置页仍是旧的 5 栏；P1 换成 5 组 28 叶子后再扩。 */
+export type SettingsSection = 'appearance' | 'reading' | 'plugins' | 'sources' | 'data'
+
+export type ContinueView = 'reading' | 'queue' | 'finished'
+export type NotesView = 'all' | 'books' | 'highlights' | 'export'
+export type StatsView = 'overview' | 'heatmap' | 'goals' | 'achievements' | 'export'
 
 export type Route =
-  | { name: 'library' }
+  | { name: 'library'; scope: LibraryScope }
+  | { name: 'continue'; view: ContinueView }
+  | { name: 'notes'; view: NotesView }
+  | { name: 'stats'; view: StatsView }
   | { name: 'reader'; bookId: string }
   | { name: 'settings'; section: SettingsSection }
 
@@ -24,30 +34,34 @@ export interface RouteHistory {
   forward: Route[]
 }
 
-export const INITIAL_ROUTE: Route = { name: 'library' }
+export const INITIAL_ROUTE: Route = { name: 'library', scope: LIBRARY_ALL }
 export const INITIAL_ROUTE_HISTORY: RouteHistory = { current: INITIAL_ROUTE, back: [], forward: [] }
 const MAX_HISTORY = 50
 
 export function routeKey(route: Route): string {
+  if (route.name === 'library') return `library:${scopeKey(route.scope)}`
   if (route.name === 'settings') return `settings:${route.section}`
   if (route.name === 'reader') return `reader:${route.bookId}`
-  return 'library'
+  if (route.name === 'continue') return `continue:${route.view}`
+  if (route.name === 'notes') return `notes:${route.view}`
+  return `stats:${route.view}`
 }
 
 export function viewForRoute(route: Route): ViewMode {
-  if (route.name === 'library') return 'shelf'
+  if (route.name === 'library') return route.scope.kind === 'health' ? 'health' : 'shelf'
   if (route.name === 'reader') return 'reader'
-  if (route.section === 'stats') return 'stats'
-  if (route.section === 'health') return 'health'
-  return 'settings'
+  if (route.name === 'settings') return 'settings'
+  if (route.name === 'stats') return 'stats'
+  // P0 续读 / 笔记是占位页，底层仍是书库的兼容镜像。
+  return 'shelf'
 }
 
 export function routeForView(view: ViewMode, bookId?: string | null): Route {
   if (view === 'reader' && bookId) return { name: 'reader', bookId }
-  if (view === 'stats') return { name: 'settings', section: 'stats' }
-  if (view === 'health') return { name: 'settings', section: 'health' }
+  if (view === 'stats') return { name: 'stats', view: 'overview' }
+  if (view === 'health') return { name: 'library', scope: { kind: 'health' } }
   if (view === 'settings') return { name: 'settings', section: 'reading' }
-  return { name: 'library' }
+  return { name: 'library', scope: LIBRARY_ALL }
 }
 
 function sameRoute(a: Route, b: Route): boolean {
@@ -142,7 +156,7 @@ export const createRouteSlice: StateCreator<AppState, [], [], RouteSlice> = (set
     if (view === 'shelf') {
       // 从设置 / 统计返回：优先后退，保留用户从书库进入时的那条历史。
       if (current.name === 'settings' && get().goBack()) return
-      get().replaceRoute({ name: 'library' })
+      get().replaceRoute({ name: 'library', scope: LIBRARY_ALL })
       return
     }
     if (view === 'settings') {
@@ -156,6 +170,6 @@ export const createRouteSlice: StateCreator<AppState, [], [], RouteSlice> = (set
       if (bookId && current.name !== 'reader') get().pushRoute({ name: 'reader', bookId })
       return
     }
-    get().pushRoute({ name: 'settings', section: view === 'stats' ? 'stats' : 'health' })
+    get().pushRoute(routeForView(view))
   }
 })

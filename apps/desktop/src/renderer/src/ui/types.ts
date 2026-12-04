@@ -32,6 +32,11 @@ export type IconName =
   | 'refresh'
   | 'maximize'
   | 'restore'
+  | 'play'
+  | 'note'
+  | 'chart'
+  | 'sliders'
+  | 'download'
 
 /** 浮层锚点：视口坐标，OverlayHost 与 Menu / Popover 共用。 */
 export interface AnchorPoint {

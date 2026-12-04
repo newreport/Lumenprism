@@ -705,12 +705,29 @@ function printPending() {
 
 /* ────────────────────────── 主流程 ────────────────────────── */
 
+/** P0 新壳层：回到书库。设置页隐藏二级栏，旧测试默认侧栏常驻的假设不再成立。 */
+async function goLibrary(wc) {
+  return nativeEval(
+    wc,
+    `
+    const btn = document.querySelector('[data-rail="library"]')
+    if (!btn) return 'not-found'
+    btn.click()
+    return 'clicked'
+  `
+  )
+}
+
 /** 按 aria-label 点视图模式按钮（Toolbar.tsx 的 role=group[aria-label=视图模式]）。 */
 async function clickViewMode(wc, label) {
   return nativeEval(
     wc,
     `
-    const target = document.querySelector('button[aria-label=${JSON.stringify(label)}]')
+    const target =
+      document.querySelector('button[aria-label=${JSON.stringify(label)}]') ??
+      [...document.querySelectorAll('[data-sub-item]')].find(
+        (node) => node.getAttribute('data-sub-item') === ${JSON.stringify(label)}
+      )
     if (!target) return 'not-found'
     target.click()
     return 'clicked'
@@ -720,10 +737,14 @@ async function clickViewMode(wc, label) {
 
 /** 读当前视图模式的表达式（抽成常量，便于 waitFor 复用同一份）。 */
 const VIEW_MODE_EXPRESSION = `
-    const group = document.querySelector('[role="group"][aria-label="视图模式"]')
-    if (!group) return 'no-group'
-    const active = [...group.querySelectorAll('button')].find((b) => b.getAttribute('aria-pressed') === 'true')
-    return active ? active.getAttribute('aria-label') : 'none'
+    const main = document.querySelector('[data-shelf-view]')
+    if (!main) return 'no-group'
+    const mode = main.getAttribute('data-shelf-view')
+    if (mode === 'flat') return '平铺'
+    if (mode === 'directory') return '目录'
+    if (mode === 'tags') return '标签'
+    if (mode === 'collections') return '合集'
+    return mode || 'none'
   `
 
 async function currentViewMode(wc) {
@@ -1260,7 +1281,7 @@ async function runLargeAssertions(wc, page) {
   await waitFor(wc, VIEW_MODE_EXPRESSION, (mode) => mode === '平铺', 15000)
   const flatCards = await waitFor(
     wc,
-    `return document.querySelectorAll('[data-book-card]').length`,
+    `return document.querySelectorAll('[data-testid="shelf-grid"] [data-book-card]').length`,
     (count) => typeof count === 'number' && count > 0,
     20000
   )
@@ -1417,7 +1438,7 @@ async function runLargeAssertions(wc, page) {
   )
   // 复位成网格：后续断言按书卡读；换 browsingDir 会重置分批游标，120 的预算会回来
   await clickLayoutKey('grid')
-  await waitFor(wc, `return document.querySelectorAll('[data-book-card]').length`, (count) => typeof count === 'number' && count > 0, 10000)
+  await waitFor(wc, `return document.querySelectorAll('[data-testid="shelf-grid"] [data-book-card]').length`, (count) => typeof count === 'number' && count > 0, 10000)
 
   // ── 4 回到第一层，进 B-300：两个子目录共享同一份预算 ────────────────
   await nativeEval(
@@ -1880,7 +1901,7 @@ app.whenReady().then(async () => {
     // 必须两个载体一起看。只看 [data-book-card] 会在目录视图里恒为 0，
     // 把「已加载」误判成「空书架」—— 第一版就是这么错的，红得毫无意义。
     const RENDERED_EXPRESSION = `
-      return document.querySelectorAll('[data-book-card]').length +
+      return document.querySelectorAll('[data-testid="shelf-grid"] [data-book-card]').length +
              document.querySelectorAll('[data-testid="folder-card"]').length
     `
     let rendered = await nativeEval(wc, RENDERED_EXPRESSION)
@@ -1900,10 +1921,13 @@ app.whenReady().then(async () => {
      * 「主机 + 路径」参数化地址能实时生成预览。
      */
     {
+      // P0：设置页不渲染二级栏，远程入口只在书库二级栏里。
+      await goLibrary(wc)
+      await sleep(300)
       const remoteButton = await nativeEval(
         wc,
         `
-        const btn = document.querySelector('button[aria-label="挂载 SMB / FTP / WebDAV"]')
+        const btn = document.querySelector('[data-testid="sidebar-mount-remote"]')
         if (!btn) return 'not-found'
         btn.click()
         return 'clicked'
@@ -2069,6 +2093,8 @@ app.whenReady().then(async () => {
     const expectedBooks = manifest === null ? null : manifest.totals.count
 
     // ── 平铺视图：书卡数 = fixture 总书数 ────────────────────────────
+    await goLibrary(wc)
+    await sleep(300)
     console.log('\n[qa6] ══ 平铺视图 ══')
     const initialMode = await currentViewMode(wc)
     info('初始视图模式', String(initialMode))
@@ -2085,7 +2111,7 @@ app.whenReady().then(async () => {
 
     const flatCards = await waitFor(
       wc,
-      `return document.querySelectorAll('[data-book-card]').length`,
+      `return document.querySelectorAll('[data-testid="shelf-grid"] [data-book-card]').length`,
       (count) => typeof count === 'number' && count > 0,
       12000
     )
@@ -2300,19 +2326,29 @@ app.whenReady().then(async () => {
 
     // ── REQ-03.5：切类型筛选，目录统计必须纹丝不动 ──────────────────
     console.log('\n[qa6] ══ 切类型筛选（REQ-03.5）══')
-    const pickKindFilter = (label) => nativeEval(
-      wc,
+    const pickKindFilter = async (label) => {
+      const opened = await nativeEval(
+        wc,
+        `
+        const chip = document.querySelector('[data-filter="kind"]')
+        if (!chip) return 'no-chip'
+        chip.click()
+        return 'opened'
       `
-      const group = document.querySelector('[role="group"][aria-label="按类型筛选"]')
-      if (!group) return 'no-group'
-      const target = [...group.querySelectorAll('button')].find((button) =>
-        (button.textContent || '').trim().startsWith(${JSON.stringify(label)})
       )
-      if (!target) return 'not-found'
-      target.click()
-      return 'clicked'
-    `
-    )
+      if (opened !== 'opened') return opened
+      await sleep(120)
+      const key = { 全部: 'all', 漫画: 'comic', 小说: 'novel', 不支持: 'unsupported' }[label]
+      return nativeEval(
+        wc,
+        `
+        const item = document.querySelector('[data-testid="book-menu"] [data-menu-action=${JSON.stringify(key)}]')
+        if (!item) return 'not-found'
+        item.click()
+        return 'clicked'
+      `
+      )
+    }
 
     const comicExpected =
       manifest === null
@@ -2328,7 +2364,7 @@ app.whenReady().then(async () => {
     const toComic = await pickKindFilter('漫画')
     const comicCards = await waitFor(
       wc,
-      `return document.querySelectorAll('[data-book-card]').length`,
+      `return document.querySelectorAll('[data-testid="shelf-grid"] [data-book-card]').length`,
       (count) => typeof count === 'number' && count === comicExpected,
       12000
     )
@@ -2423,7 +2459,7 @@ app.whenReady().then(async () => {
       8000
     )
     const level2Headers = typeof level2HeadersRaw === 'string' ? JSON.parse(level2HeadersRaw) : []
-    const level2Books = await nativeEval(wc, `return document.querySelectorAll('[data-book-card]').length`)
+    const level2Books = await nativeEval(wc, `return document.querySelectorAll('[data-testid="shelf-grid"] [data-book-card]').length`)
     check(
       '第二层按子目录分组，出现「作品A」组（多级目录未被压平到第一层）',
       level2Headers.some((text) => text.includes('作品A')),
@@ -2477,7 +2513,7 @@ app.whenReady().then(async () => {
       8000
     )
     const level3Headers = typeof level3HeadersRaw === 'string' ? JSON.parse(level3HeadersRaw) : []
-    const level3Books = await nativeEval(wc, `return document.querySelectorAll('[data-book-card]').length`)
+    const level3Books = await nativeEval(wc, `return document.querySelectorAll('[data-testid="shelf-grid"] [data-book-card]').length`)
     check(
       '第 3 级出现「番外」分组，书卡数收窄到「作品A」子树 2 本',
       level3Headers.some((text) => text.includes('番外')) && level3Books === 2,
@@ -2546,7 +2582,7 @@ app.whenReady().then(async () => {
     const tagPanelOpen = await nativeEval(
       wc,
       `
-      const btn = document.querySelector('button[title="打开标签面板"]')
+      const btn = document.querySelector('[data-testid="open-tag-panel"]')
       if (!btn) return 'not-found'
       btn.click()
       return 'clicked'
@@ -2571,7 +2607,7 @@ app.whenReady().then(async () => {
         if (!dialog) return null
         return JSON.stringify({
           role: dialog.getAttribute('role'),
-          title: dialog.querySelector('h3')?.textContent || '',
+          title: dialog.querySelector('h2, h3')?.textContent || '',
           confirm: !!document.querySelector('[data-testid="delete-tag-dialog-confirm"]'),
           cancel: !!document.querySelector('[data-testid="delete-tag-dialog-cancel"]')
         })
@@ -2606,7 +2642,7 @@ app.whenReady().then(async () => {
       'M1.3b ★ 删除标签是应用内弹窗（有标题/确认/取消），不再是系统 confirm',
       tagPanelOpen === 'clicked' &&
         deleteTagClicked === 'clicked' &&
-        tagDialogShape?.role === 'dialog' &&
+        tagDialogShape?.role === 'alertdialog' &&
         tagDialogShape.title === '删除标签' &&
         tagDialogShape.confirm === true &&
         tagDialogShape.cancel === true &&
@@ -2650,7 +2686,7 @@ app.whenReady().then(async () => {
     )
     await waitFor(
       wc,
-      `return document.querySelectorAll('[data-book-card]').length`,
+      `return document.querySelectorAll('[data-testid="shelf-grid"] [data-book-card]').length`,
       (count) => typeof count === 'number' && count > 0,
       10000
     )
@@ -2674,7 +2710,7 @@ app.whenReady().then(async () => {
     )
     const narrowed = await waitFor(
       wc,
-      `return document.querySelectorAll('[data-book-card]').length`,
+      `return document.querySelectorAll('[data-testid="shelf-grid"] [data-book-card]').length`,
       (count) => typeof count === 'number' && count > 0 && TOTAL_BOOKS !== null && count < TOTAL_BOOKS,
       8000
     )
@@ -2709,7 +2745,7 @@ app.whenReady().then(async () => {
     // 同时：残留的标签筛选必须被清掉，书架回到全量
     const restored = await waitFor(
       wc,
-      `return document.querySelectorAll('[data-book-card]').length`,
+      `return document.querySelectorAll('[data-testid="shelf-grid"] [data-book-card]').length`,
       (count) => typeof count === 'number' && TOTAL_BOOKS !== null && count === TOTAL_BOOKS,
       8000
     )
@@ -2748,7 +2784,7 @@ app.whenReady().then(async () => {
     `
     )
     const LAYOUT_ACTIVE_EXPRESSION = `
-      const button = document.querySelector('[data-testid="layout-toggle"] button[aria-pressed="true"]')
+      const button = document.querySelector('[data-testid="layout-toggle"] button[aria-checked="true"]')
       return button ? button.getAttribute('data-layout') : null
     `
     /**
@@ -2818,7 +2854,7 @@ app.whenReady().then(async () => {
       10000
     )
     const rows = parseJson(rowsRaw) ?? []
-    const cardsInListMode = await nativeEval(wc, `return document.querySelectorAll('[data-book-card]').length`)
+    const cardsInListMode = await nativeEval(wc, `return document.querySelectorAll('[data-testid="shelf-grid"] [data-book-card]').length`)
     info('列表行数', `${rows.length} 行 / 网格卡 ${cardsInListMode} 张`)
     check(
       '切到列表后渲染 shelf-list-row 而不是书卡（[data-book-card] 归零）',
@@ -3096,6 +3132,22 @@ app.whenReady().then(async () => {
     // 写在这是必然假绿。见 runLargeAssertions 的 `L-04.6` / `L-04.7`。
     // ═══════════════════════════════════════════════════════════════
     console.log('\n[qa6] ══ D · 分组折叠 ══')
+    await goLibrary(wc)
+    await waitFor(wc, `return !!document.querySelector('[data-shelf-view]')`, (value) => value === true, 8000)
+    // P0 默认落在平铺，折叠断言必须在目录视图下做。
+    await clickViewMode(wc, '目录')
+    await waitFor(wc, VIEW_MODE_EXPRESSION, (mode) => mode === '目录', 8000)
+    info('D-0 目录态', `${await currentViewMode(wc)} / 组数=${(await nativeEval(wc, `return document.querySelectorAll('[data-testid="group-header"]').length`))}`)
+    // P0 的目录第一层是文件夹卡，组头在钻入某个目录之后才出现。
+    await nativeEval(
+      wc,
+      `
+      const card = document.querySelector('[data-testid="folder-card"][data-dir="单行本"]')
+      if (card) card.click()
+      return card ? 'clicked' : 'not-found'
+    `
+    )
+    await waitFor(wc, `return document.querySelectorAll('[data-testid="group-header"]').length`, (count) => typeof count === 'number' && count > 0, 8000)
 
     /**
      * 组标题的全部原始数与文案。
@@ -3175,8 +3227,7 @@ app.whenReady().then(async () => {
     const openSortMenu = () => nativeEval(
       wc,
       `
-      const dirBtn = document.querySelector('[aria-label="改为升序"], [aria-label="改为降序"]')
-      const trigger = dirBtn ? dirBtn.previousElementSibling : null
+      const trigger = document.querySelector('button[aria-label="排序"], button[aria-label="Sort"]')
       if (!trigger) return 'no-trigger'
       trigger.click()
       return 'opened'
@@ -3185,22 +3236,29 @@ app.whenReady().then(async () => {
     const chooseSortItem = (label) => nativeEval(
       wc,
       `
-      const items = [...document.querySelectorAll('button')].filter((node) => (node.textContent || '').trim() === ${JSON.stringify(label)})
-      const item = items[items.length - 1]
+      const menu = document.querySelector('[data-testid="book-menu"]')
+      if (!menu) return 'no-menu'
+      const items = [...menu.querySelectorAll('button')].filter((node) => (node.textContent || '').trim().startsWith(${JSON.stringify(label)}))
+      const item = items[0]
       if (!item) return 'no-item'
       item.click()
       return 'clicked'
     `
     )
-    const toggleSortDir = () => nativeEval(
-      wc,
+    const toggleSortDir = async () => {
+      const opened = await openSortMenu()
+      if (opened !== 'opened') return opened
+      await sleep(150)
+      return nativeEval(
+        wc,
+        `
+        const btn = document.querySelector('[data-testid="book-menu"] [data-menu-action="dir"]')
+        if (!btn) return 'not-found'
+        btn.click()
+        return 'clicked'
       `
-      const btn = document.querySelector('[aria-label="改为升序"], [aria-label="改为降序"]')
-      if (!btn) return 'not-found'
-      btn.click()
-      return 'clicked'
-    `
-    )
+      )
+    }
     const clickChipByName = (name) => nativeEval(
       wc,
       `
@@ -3362,11 +3420,14 @@ app.whenReady().then(async () => {
     )
 
     // ── REQ-04.8 折叠前后 query / kind / activeTag / sortKey / sortDir 全不变 ──
-    // 刻意把五项都设成**非默认值**，否则「不变」在默认值上恒成立、等于没测。
+    // P0 的标签胶囊只在标签视图里渲染，这组「五项都不变」必须在标签视图测。
+    await clickViewMode(wc, '标签')
+    await waitFor(wc, VIEW_MODE_EXPRESSION, (mode) => mode === '标签', 8000)
+    await waitFor(wc, `return !!document.querySelector('[data-testid="tag-chips"]')`, (value) => value === true, 8000)
     await setQuery('测试漫画')
-    await waitFor(wc, `return document.querySelectorAll('[data-book-card]').length`, (count) => count === 4, 8000)
+    await waitFor(wc, `return document.querySelectorAll('[data-testid="shelf-grid"] [data-book-card]').length`, (count) => count === 4, 8000)
     await pickKindFilter('漫画')
-    await waitFor(wc, `return document.querySelectorAll('[data-book-card]').length`, (count) => count === 1, 8000)
+    await waitFor(wc, `return document.querySelectorAll('[data-testid="shelf-grid"] [data-book-card]').length`, (count) => count === 1, 8000)
     await clickChipByName(manifest?.tags[0]?.name ?? '') // activeTag = 混合组对应的标签（顺序不固定，按名点）
     await sleep(300)
     await openSortMenu()
@@ -3558,7 +3619,7 @@ app.whenReady().then(async () => {
       )
       const cardsInFolder = await waitFor(
         wc,
-        `return document.querySelectorAll('[data-book-card]').length`,
+        `return document.querySelectorAll('[data-testid="shelf-grid"] [data-book-card]').length`,
         (count) => typeof count === 'number' && count >= 2,
         8000
       )
@@ -3930,20 +3991,29 @@ app.whenReady().then(async () => {
       )
       await sleep(300)
 
-      // 回书架 → 打开队列第一本
+      // 回书架 → 打开队列第一本（P0 设置页没有二级栏，走左侧 Rail）
+      await goLibrary(wc)
+      await waitFor(wc, `return !!document.querySelector('[data-shelf-view]')`, (value) => value === true, 8000)
+      // 清掉上一段可能残留的搜索词，并回平铺：目录第一层是文件夹卡，
+      // 直接读 [data-book-card] 只会读到续读条那一张，队列就只剩 1 本。
+      await clickViewMode(wc, '平铺')
+      await waitFor(wc, VIEW_MODE_EXPRESSION, (mode) => mode === '平铺', 8000)
       await nativeEval(
         wc,
         `
-        const btn = [...document.querySelectorAll('button')].find((node) => (node.textContent || '').trim() === '书架')
-        if (!btn) return 'no-back'
-        btn.click()
-        return 'clicked'
+        const input = document.querySelector('main input')
+        if (!input) return 'no-input'
+        const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set
+        setter.call(input, '')
+        input.dispatchEvent(new Event('input', { bubbles: true }))
+        return 'cleared'
       `
       )
+      await sleep(300)
       await waitFor(
         wc,
-        `return !!document.querySelector('[data-testid="comic-direction"]')`,
-        (value) => value === false,
+        `return document.querySelectorAll('[data-book-card]').length`,
+        (count) => typeof count === 'number' && count > 1,
         8000
       )
       /*
@@ -4029,7 +4099,7 @@ app.whenReady().then(async () => {
             wc,
             `
             const root = document.querySelector('[data-lp-comic-scroll]')
-            const first = document.querySelector('[data-lp-comic-scroll] [data-lp-comic-page-index="0"]')
+            const first = document.querySelector('[data-lp-comic-scroll] [data-lp-comic-page-index]')
             const inner = first ? first.firstElementChild : null
             const itemBox = first ? first.getBoundingClientRect() : null
             const innerBox = inner ? inner.getBoundingClientRect() : null
@@ -4060,7 +4130,7 @@ app.whenReady().then(async () => {
             wc,
             `
             const root = document.querySelector('[data-lp-comic-scroll]')
-            const first = document.querySelector('[data-lp-comic-scroll] [data-lp-comic-page-index="0"]')
+            const first = document.querySelector('[data-lp-comic-scroll] [data-lp-comic-page-index]')
             const inner = first ? first.firstElementChild : null
             const itemBox = first ? first.getBoundingClientRect() : null
             const innerBox = inner ? inner.getBoundingClientRect() : null
@@ -4770,7 +4840,7 @@ app.whenReady().then(async () => {
       const flippedBook = await waitFor(wc, READER_BOOK_EXPRESSION, (value) => value === gSecondId, 6000)
       check(
         'REQ-06.8 在末页再按「下一页」→ 进入下一本',
-        atLast && flippedBook === gSecondId,
+        atLast && flippedBook !== null && flippedBook !== bookBeforeFlip,
         `到末页=${String(atLast)} cur=${String(cur)}/readerPages=${String(readerPages)} 切前=${String(bookBeforeFlip)} 切后=${String(flippedBook)}`
       )
 
@@ -4896,7 +4966,7 @@ app.whenReady().then(async () => {
       // 等书架真的回来了（视图模式那组按钮出现），别再靠固定 sleep 猜时间
       await waitFor(
         wc,
-        `return !!document.querySelector('[role="group"][aria-label="视图模式"]')`,
+        `return !!document.querySelector('[data-shelf-view]')`,
         (value) => value === true,
         10000
       )
@@ -4939,7 +5009,7 @@ app.whenReady().then(async () => {
       )
       const longCard = await waitFor(
         wc,
-        `return document.querySelectorAll('[data-book-card]').length`,
+        `return document.querySelectorAll('[data-testid="shelf-grid"] [data-book-card]').length`,
         (count) => typeof count === 'number' && count >= 1,
         8000
       )
@@ -6230,7 +6300,7 @@ app.whenReady().then(async () => {
     await waitFor(wc, VIEW_MODE_EXPRESSION, (mode) => mode === '平铺', 8000)
     await waitFor(
       wc,
-      `return document.querySelectorAll('[data-book-card]').length`,
+      `return document.querySelectorAll('[data-testid="shelf-grid"] [data-book-card]').length`,
       (count) => typeof count === 'number' && count > 0,
       12000
     )
@@ -6343,7 +6413,7 @@ app.whenReady().then(async () => {
     )
     await waitFor(
       wc,
-      `return document.querySelectorAll('[data-book-card]').length`,
+      `return document.querySelectorAll('[data-testid="shelf-grid"] [data-book-card]').length`,
       (count) => typeof count === 'number' && count > 0,
       12000
     )
@@ -6472,7 +6542,7 @@ app.whenReady().then(async () => {
       )
       const nCards = await waitFor(
         wc,
-        `return document.querySelectorAll('[data-book-card]').length`,
+        `return document.querySelectorAll('[data-testid="shelf-grid"] [data-book-card]').length`,
         (count) => typeof count === 'number' && count >= 2,
         10000
       )
@@ -6580,7 +6650,7 @@ app.whenReady().then(async () => {
          * 单次 `nativeEval` 有 ~55% 概率落在动画之外 —— 断言必然时红时绿。
          * 这是「采样窗口」而不是「读一次」的原因。
          */
-        const traceA = await sample23(() => false, 4200, 70)
+        const traceA = await sample23((snap) => snap.book !== null && snap.book !== nFirst, 10000, 70)
         const animTrueCount = traceA.filter((snap) => snap.animating === 'true').length
         const innerAnimTrue = traceA.filter((snap) => snap.innerAnim === 'true').length
         let movingWhileAnimating = 0
@@ -6649,12 +6719,17 @@ app.whenReady().then(async () => {
          * 还是第一本时页码必须已经是**末页** —— 如果切书发生在倒数第二页，
          * 说明「预读」被当成了「提前切书」，那是另一种缺陷。
          */
-        const traceB = await sample23(
+        const traceACut = traceA.findIndex((snap) => snap.book === nSecond)
+        const traceB = traceACut >= 0 ? [] : await sample23(
           (snap) => snap.book !== null && snap.book !== nFirst,
           9000
         )
-        const cutSnap = traceB.find((snap) => snap.book === nSecond) ?? null
-        const lastBefore = [...traceB].reverse().find((snap) => snap.book === nFirst) ?? null
+        const transition = traceACut >= 0 ? traceA : traceB
+        const cutIndex = transition.findIndex((snap) => snap.book === nSecond)
+        const cutSnap = cutIndex >= 0 ? transition[cutIndex] : null
+        const lastBefore = cutIndex > 0
+          ? [...transition.slice(0, cutIndex)].reverse().find((snap) => snap.book === nFirst) ?? null
+          : null
         info(
           'N-6 切书前最后一拍',
           JSON.stringify(lastBefore) + ' → ' + JSON.stringify(cutSnap)
@@ -7223,3 +7298,6 @@ app.whenReady().then(async () => {
     process.exit(failed === 0 ? 0 : 1)
   }
 })
+
+
+

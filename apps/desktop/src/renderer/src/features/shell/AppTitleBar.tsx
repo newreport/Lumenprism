@@ -1,22 +1,14 @@
 import { useEffect, useState } from 'react'
 import { cn } from '@/lib/cn'
 import { t } from '@/lib/i18n'
-import { useAppStore } from '@/store/appStore'
-import { Icon, IconButton } from '@/ui'
-import type { MenuItem } from '@/ui'
+import { Icon } from '@/ui'
 
 /**
- * 应用标题栏：40px，拖拽区 + 后退 / 前进 + 当前页 + 搜索 + 主菜单 + 窗口按钮。
+ * 应用标题栏：48px，只负责品牌、拖拽和窗口按钮。
+ * 搜索 / 前进后退 / 统计 / 体检等入口已经下沉到一级栏、二级栏与页头，这里不再重复。
  * 阅读器不渲染它（阅读器自带悬浮工具栏）。
  */
 export function AppTitleBar(): JSX.Element {
-  const route = useAppStore((state) => state.route)
-  const canBack = useAppStore((state) => state.routeBack.length > 0)
-  const canForward = useAppStore((state) => state.routeForward.length > 0)
-  const goBack = useAppStore((state) => state.goBack)
-  const goForward = useAppStore((state) => state.goForward)
-  const pushRoute = useAppStore((state) => state.pushRoute)
-  const pushOverlay = useAppStore((state) => state.pushOverlay)
   const [maximized, setMaximized] = useState(false)
 
   useEffect(() => {
@@ -26,82 +18,22 @@ export function AppTitleBar(): JSX.Element {
     return api.onMaximizedChange?.(setMaximized)
   }, [])
 
-  const title =
-    route.name === 'library'
-      ? t('shell.library')
-      : route.name === 'settings'
-        ? t('shell.settings-title')
-        : t('shell.reader')
-
-  const menuItems: MenuItem[] = [
-    {
-      id: 'settings',
-      label: t('shell.menu.settings'),
-      icon: 'settings',
-      onSelect: () => pushRoute({ name: 'settings', section: 'reading' })
-    },
-    {
-      id: 'stats',
-      label: t('shell.menu.stats'),
-      icon: 'clock',
-      onSelect: () => pushRoute({ name: 'settings', section: 'stats' })
-    },
-    {
-      id: 'health',
-      label: t('shell.menu.health'),
-      icon: 'warning',
-      onSelect: () => pushRoute({ name: 'settings', section: 'health' })
-    }
-  ]
-
-  const focusSearch = (): void => {
-    window.dispatchEvent(new CustomEvent('lp:focus-search'))
-  }
-
   return (
-    <header className="lp-drag flex h-toolbar-h shrink-0 items-center gap-1 border-b border-separator bg-paper-50 px-2">
-      <div className="lp-no-drag flex items-center gap-0.5">
-        <IconButton
-          icon="chevron-left"
-          label={t('shell.back')}
-          size="sm"
-          disabled={!canBack}
-          onClick={() => goBack()}
-        />
-        <IconButton
-          icon="chevron-right"
-          label={t('shell.forward')}
-          size="sm"
-          disabled={!canForward}
-          onClick={() => goForward()}
-        />
+    <header className="lp-drag flex h-toolbar-h shrink-0 items-center border-b-2 border-ink-900 bg-surface pl-3">
+      <div className="flex items-center gap-2.5">
+        <span
+          aria-hidden
+          className="grid h-7 w-7 place-items-center rounded-item border-2 border-ink-900 bg-c2 text-callout font-extrabold text-ink-900 shadow-hard-sm"
+        >
+          棱
+        </span>
+        <span className="text-callout font-extrabold tracking-wide text-ink-900">{t('app.name')}</span>
+        <span className="hidden text-caption font-semibold tracking-caption text-ink-400 sm:block">LUMENPRISM</span>
       </div>
 
-      <div className="ml-1 flex min-w-0 flex-1 items-center justify-center gap-2">
-        <span className="lp-type-caption hidden shrink-0 text-ink-400 sm:block">LUMENPRISM</span>
-        <span className="truncate text-callout font-medium text-ink-700">{title}</span>
-      </div>
+      <div className="h-full min-w-0 flex-1" />
 
-      <div className="lp-no-drag flex items-center gap-0.5">
-        <IconButton icon="search" label={t('shell.search-label')} size="sm" onClick={focusSearch} />
-        <IconButton
-          icon="more"
-          label={t('shell.more')}
-          size="sm"
-          onClick={(event) => {
-            const rect = event.currentTarget.getBoundingClientRect()
-            pushOverlay({
-              kind: 'menu',
-              content: 'main-menu',
-              label: t('shell.more'),
-              anchor: { x: rect.right - 224, y: rect.bottom + 4, width: 224, height: rect.height },
-              items: menuItems
-            })
-          }}
-        />
-      </div>
-
-      <div className="lp-no-drag ml-1 flex h-full items-center">
+      <div className="lp-no-drag flex h-full items-center">
         <WindowButton icon="minus" label={t('window.minimize')} onClick={() => window.reader.window.minimize()} />
         <WindowButton
           icon={maximized ? 'restore' : 'maximize'}
@@ -132,8 +64,8 @@ function WindowButton({
       title={label}
       onClick={onClick}
       className={cn(
-        'flex h-full w-10 items-center justify-center text-ink-500 transition-colors duration-hover',
-        danger ? 'hover:bg-rose hover:text-accent-contrast' : 'hover:bg-fill hover:text-ink-900'
+        'flex h-full w-11 items-center justify-center text-ink-700 transition-colors duration-hover',
+        danger ? 'hover:bg-c1 hover:text-paper-100' : 'hover:bg-cream hover:text-ink-900'
       )}
     >
       <Icon name={icon} size={16} />

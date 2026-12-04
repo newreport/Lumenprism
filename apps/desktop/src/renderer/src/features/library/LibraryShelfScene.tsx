@@ -5,7 +5,7 @@ import { t } from '@/lib/i18n'
 import { ShelfGrid } from './ShelfGrid'
 import { ContinueReadingRow } from '@/components/ContinueReadingRow'
 import { ShelfBreadcrumb, ShelfFolderCards } from '@/components/ShelfFolderCards'
-import type { KindFilter } from '@/components/Toolbar'
+import type { KindFilter } from './shelfControls'
 import type { LibraryView } from './libraryView'
 import type { MenuState } from './LibraryOverlays'
 
@@ -177,6 +177,7 @@ export function LibraryShelfScene(props: LibraryShelfSceneProps): JSX.Element {
     </div>
   )
 }
+
 
 
 

@@ -14,19 +14,31 @@
   color-scheme: light;
 
   /* 文字层级：ink。深色模式下整条阶梯反转（900 最亮）。 */
-  --ink-900: 0 0 0;
-  --ink-700: 28 28 30;
-  --ink-500: 58 58 60;
-  --ink-400: 142 142 147;
-  --ink-300: 174 174 178;
-  --ink-100: 229 229 234;
-  /* 纸面层级：50 = 页面底，100 = 卡片，200 = 凹槽 / 占位 */
-  --paper-50: 242 242 247;
+  --ink-900: 20 20 20;
+  --ink-700: 63 60 56;
+  --ink-500: 85 82 77;
+  --ink-400: 140 135 126;
+  --ink-300: 184 176 162;
+  --ink-100: 230 220 200;
+  /* 纸面层级：50 = 奶油页面底，100 = 纸白卡片，200 = 米黄凹槽 */
+  --paper-50: 251 245 233;
   --paper-100: 255 255 255;
-  --paper-200: 229 229 234;
+  --paper-200: 243 234 216;
   /* 卡片 / 面板实底（原 bg-white） */
   --surface: 255 255 255;
   --scrim: 0 0 0;
+
+  /* ── 孟菲斯基座（v2）：强调色固定，不随主题色预设变化 ── */
+  --lp-memphis-bg: 251 245 233;
+  --lp-memphis-cream: 243 234 216;
+  --lp-memphis-dash: 230 220 200;
+  --lp-c1: 255 107 107;
+  --lp-c2: 255 210 63;
+  --lp-c3: 59 206 172;
+  --lp-c4: 77 150 255;
+  --lp-c5: 199 125 255;
+  --lp-c6: 255 159 28;
+  --lp-hard-shadow: 20 20 20;
   /* 语义色：与 iOS system colors 对齐；soft 是它们的淡底 */
   --rose: 255 59 48;
   --rose-deep: 192 48 58;
@@ -73,9 +85,9 @@
   --lp-text-large-title: 34px;
   --lp-leading-large-title: 41px;
   --lp-weight-large-title: 700;
-  --lp-text-title-1: 22px;
-  --lp-leading-title-1: 28px;
-  --lp-weight-title-1: 700;
+  --lp-text-title-1: 28px;
+  --lp-leading-title-1: 34px;
+  --lp-weight-title-1: 800;
   --lp-text-title-2: 17px;
   --lp-leading-title-2: 22px;
   --lp-weight-title-2: 600;
@@ -111,22 +123,25 @@
   --lp-space-8: 32px;
   --lp-space-10: 40px;
   --lp-space-12: 48px;
-  --lp-page-gutter: 24px;
-  --lp-group-gap: 24px;
+  --lp-page-gutter: 30px;
+  --lp-group-gap: 16px;
   --lp-group-title-gap: 8px;
   --lp-row-height: 44px;
   --lp-row-padding: 12px;
-  --lp-card-padding: 16px;
-  --lp-toolbar-height: 40px;
-  --lp-sidebar-width: 240px;
-  --lp-sidebar-collapsed-width: 64px;
+  --lp-card-padding: 18px;
+  --lp-toolbar-height: 48px;
+  --lp-sidebar-width: 236px;
+  --lp-rail-width: 78px;
+  --lp-sidebar-collapsed-width: 78px;
 
-  /* 圆角：控件 8 / 卡片 12 / 面板 14 / 对话框 18 / 抽屉 16 / 胶囊 999 */
-  --lp-radius-control: 8px;
-  --lp-radius-card: 12px;
-  --lp-radius-panel: 14px;
+  /* 圆角：按钮 / 输入 999、方形输入 10、卡片与弹窗 18、一级项 18、二级条目 12 */
+  --lp-radius-control: 10px;
+  --lp-radius-card: 18px;
+  --lp-radius-panel: 18px;
   --lp-radius-dialog: 18px;
-  --lp-radius-sheet: 16px;
+  --lp-radius-sheet: 18px;
+  --lp-radius-item: 18px;
+  --lp-radius-sub: 12px;
   --lp-radius-pill: 999px;
 
   /* 阴影三档：L1 卡片、L2 菜单气泡、L3 对话框 / 抽屉 */
@@ -181,13 +196,17 @@
 [data-theme='dark'],
 [data-theme='black'] {
   color-scheme: dark;
-  --ink-900: 245 245 247;
-  --ink-700: 229 229 234;
-  --ink-500: 199 199 204;
-  --ink-400: 152 152 163;
-  --ink-300: 99 99 102;
-  --ink-100: 58 58 60;
+  --ink-900: 243 238 228;
+  --ink-700: 214 208 198;
+  --ink-500: 184 178 168;
+  --ink-400: 133 127 117;
+  --ink-300: 99 94 86;
+  --ink-100: 58 55 50;
   --scrim: 0 0 0;
+  --lp-memphis-bg: 27 26 31;
+  --lp-memphis-cream: 47 45 53;
+  --lp-memphis-dash: 66 63 73;
+  --lp-hard-shadow: 243 238 228;
   /* 语义色在深色下提亮；soft 换成「深色里透一点色」，不是浅色淡底 */
   --rose: 255 107 96;
   --rose-deep: 255 138 128;
@@ -201,10 +220,10 @@
 }
 
 [data-theme='dark'] {
-  --paper-50: 18 18 20;
-  --paper-100: 28 28 30;
-  --paper-200: 44 44 47;
-  --surface: 28 28 30;
+  --paper-50: 27 26 31;
+  --paper-100: 38 36 43;
+  --paper-200: 47 45 53;
+  --surface: 38 36 43;
 }
 
 /* OLED 纯黑：卡片只浮起一点，避免「黑底黑框」看不出层次。 */
@@ -213,6 +232,8 @@
   --paper-100: 10 10 10;
   --paper-200: 30 30 30;
   --surface: 10 10 10;
+  --lp-memphis-bg: 0 0 0;
+  --lp-memphis-cream: 22 21 24;
 }
 
 /*
@@ -223,6 +244,37 @@
  */
 .lp-page-image {
   filter: var(--comic-filter);
+}
+
+/*
+ * ── 孟菲斯底纹（v2）────────────────────────────────────────────────────
+ * 只允许两处使用：一级图标栏（点阵）与主内容区（稀疏几何形）。
+ * 卡片、面板、弹窗、设置内容与阅读画布一律纯色；组件里不得手写底纹。
+ */
+.bg-dots {
+  background-color: rgb(var(--lp-memphis-cream));
+  background-image: radial-gradient(rgb(var(--ink-900) / 0.1) 1.5px, transparent 1.6px);
+  background-size: 12px 12px;
+}
+
+.bg-confetti {
+  background-color: rgb(var(--lp-memphis-bg));
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Ccircle cx='26' cy='34' r='3' fill='%23FF6B6B' fill-opacity='.38'/%3E%3Cpath d='M128 24l9 15h-18z' fill='%23FFD23F' fill-opacity='.6'/%3E%3Cpath d='M64 128h12M70 122v12' stroke='%234D96FF' stroke-opacity='.32' stroke-width='2.5'/%3E%3Crect x='160' y='168' width='9' height='9' rx='2' transform='rotate(24 164 172)' fill='%23C77DFF' fill-opacity='.38'/%3E%3Ccircle cx='34' cy='170' r='7' fill='none' stroke='%233BCEAC' stroke-opacity='.42' stroke-width='2.5'/%3E%3C/svg%3E");
+}
+
+[data-theme='dark'] .bg-dots,
+[data-theme='black'] .bg-dots {
+  background-image: radial-gradient(rgb(var(--ink-900) / 0.12) 1.5px, transparent 1.6px);
+}
+
+[data-theme='dark'] .bg-confetti,
+[data-theme='black'] .bg-confetti {
+  background-image: none;
+}
+
+/* 阅读画布：P0 明令不加底纹 / 贴纸 / 硬投影，只保留纯色。 */
+.lp-reader-canvas {
+  background-image: none;
 }
 
 html,
@@ -869,3 +921,17 @@ html[lang='ja'] body {
 .lp-coverflow-shadow-active { box-shadow: var(--lp-shadow-l3); transition: box-shadow var(--lp-dur-page) var(--lp-ease); }
 .lp-coverflow-shadow-side { box-shadow: var(--lp-shadow-l2); transition: box-shadow var(--lp-dur-page) var(--lp-ease); }
 
+
+/* P0 窄屏：一级栏收窄成图标列，给设置页 dock 留出 420px 窗口下的内容宽度。 */
+@media (max-width: 720px) {
+  .lp-rail {
+    width: 48px;
+  }
+  .lp-rail-item {
+    width: 40px;
+    height: 44px;
+  }
+  .lp-rail-item > span:last-child {
+    display: none;
+  }
+}

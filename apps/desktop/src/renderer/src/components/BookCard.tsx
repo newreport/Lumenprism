@@ -323,14 +323,14 @@ export function BookCard({
       }
       className={cn(
         // iOS 风格卡片：白底、圆角 18px、极轻阴影，hover 时只做 2px 上浮 + 阴影加深
-        'lp-pressable group cursor-pointer rounded-xl2 border border-ink-900/[0.04] bg-surface p-2 shadow-card',
+        'lp-pressable group cursor-pointer rounded-card border-2 border-ink-900 bg-surface p-2 shadow-hard',
         coverOnly && 'p-1.5',
         // 外层已定高时，卡片自己撑满外层并把多出来的文字裁掉；不能反过来让文字撑高
         fixedBox && 'flex h-full flex-col overflow-hidden',
         'transition-[transform,box-shadow] duration-300 [transition-timing-function:cubic-bezier(0.32,0.72,0,1)]',
-        'hover:-translate-y-0.5 hover:shadow-lift focus-visible:-translate-y-0.5',
+        'hover:-translate-y-0.5 hover:shadow-hard-sm focus-visible:-translate-y-0.5',
         unsupported && 'bg-paper-200/60',
-        selected && 'border-accent/60 bg-accent-soft/40 ring-1 ring-accent/40'
+        selected && 'border-ink-900 bg-c2/50 ring-2 ring-ink-900'
       )}
       style={fixedBox ? { height: cardHeightPx } : undefined}
       onPointerDown={handlePointerDown}

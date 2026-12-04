@@ -172,7 +172,7 @@ export const createSessionSlice: StateCreator<AppState, [], [], SessionSlice> = 
   closeBook() {
     set({ session: null })
     if (get().route.name === 'reader') {
-      if (!get().goBack()) get().replaceRoute({ name: 'library' })
+      if (!get().goBack()) get().replaceRoute({ name: 'library', scope: { kind: 'all' } })
     }
   }
 })

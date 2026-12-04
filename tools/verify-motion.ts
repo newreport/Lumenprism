@@ -61,8 +61,11 @@ check('类型筛选存 store 并恢复', /state\.shelfKind/.test(workspace) && /
 
 const appShell = readFileSync(join(src, 'features/shell/AppShell.tsx'), 'utf8')
 check('AppShell 不再 hidden 保留书库', !/route\.name === 'library' \? 'h-full' : 'hidden'/.test(appShell) && !/className="hidden"[^>]*>\s*<LibraryScreen/.test(appShell))
-check('设置页从右推入且书架左让压暗', /x: '100%'/.test(appShell) && /x: '-30%'/.test(appShell) && /opacity: route\.name === 'settings' \? 0\.28 : 0/.test(appShell) && !/brightness\(/.test(appShell))
-check('AppShell 动效统一取 lib/motion', /motionTransition\('nav'\)/.test(appShell))
+check(
+  'P0 设置/续读/笔记走路由级页面，不用书架左让压暗',
+  /lp-view-enter/.test(appShell) && !/brightness\(/.test(appShell) && !/x: '-30%'/.test(appShell)
+)
+check('AppShell 不硬编码动效时长', !/transition:\s*\{/.test(appShell) && !/duration:\s*0\./.test(appShell))
 
 if (failures > 0) {
   console.error(`\nmotion: ${failures} 项失败`)

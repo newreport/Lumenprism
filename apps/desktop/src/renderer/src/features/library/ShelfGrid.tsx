@@ -452,7 +452,7 @@ export function ShelfGrid({
   }
 
   return (
-    <div ref={gridRef} style={containerStyle} onKeyDown={handleShelfKeyDown} data-shelf-keyboard="true">
+    <div ref={gridRef} style={containerStyle} onKeyDown={handleShelfKeyDown} data-shelf-keyboard="true" data-testid="shelf-grid">
       {layout === 'list' && onSort ? (
         <ShelfListHeader sortKey={sortKey} sortDir={sortDir} onSort={onSort} />
       ) : null}

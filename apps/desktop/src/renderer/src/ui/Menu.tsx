@@ -65,6 +65,7 @@ export function Menu({
     <div
       ref={ref}
       role="menu"
+      data-testid="book-menu"
       aria-label={label}
       aria-hidden={!interactive || undefined}
       tabIndex={-1}
@@ -98,6 +99,7 @@ export function Menu({
           <button
             type="button"
             role="menuitem"
+            data-menu-action={item.id}
             data-menu-id={item.id}
             disabled={item.disabled}
             aria-checked={item.checked}

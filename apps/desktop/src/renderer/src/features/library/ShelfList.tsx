@@ -106,8 +106,8 @@ export function ShelfListRow({
   const pages = book.pageCount === null ? EMPTY : t('common.pages', { count: book.pageCount })
   const size = formatBytes(book.sizeBytes)
   const author = book.author ?? EMPTY
-  const thumbWidth = 32
-  const thumbHeight = 44
+  const thumbWidth = 28
+  const thumbHeight = 38
 
   return (
     <div

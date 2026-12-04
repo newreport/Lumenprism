@@ -41,8 +41,8 @@ export const SearchField = forwardRef<HTMLInputElement, SearchFieldProps>(functi
     <div
       role="search"
       className={cn(
-        'group flex h-8 items-center gap-2 rounded-control border border-separator bg-fill px-2.5',
-        'focus-within:border-accent/40 focus-within:bg-surface focus-within:shadow-l1',
+        'group flex h-9 items-center gap-2 rounded-pill border-2 border-ink-900 bg-surface px-3',
+        'focus-within:shadow-hard-sm',
         containerClassName
       )}
     >

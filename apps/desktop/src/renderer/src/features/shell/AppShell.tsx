@@ -2,16 +2,18 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import type { AppLockStatus } from '../../../../shared/ipc'
 import { applyLocale, t, useLocale } from '@/lib/i18n'
 import { useAppStore } from '@/store/appStore'
+import { cn } from '@/lib/cn'
 import { LockScreen } from '@/components/LockScreen'
 import { ScanToast } from '@/components/ScanToast'
 import { DropImportZone } from '@/components/DropImportZone'
-import { ReadingStatsDialog } from '@/components/ReadingStatsDialog'
-import { LibraryHealthDialog } from '@/components/LibraryHealthDialog'
 import { LibraryScreen } from '@/screens/LibraryScreen'
-import { motion } from 'framer-motion'
-import { motionTransition, setAppReducedMotion } from '@/lib/motion'
+import { StatsScreen } from '@/screens/StatsScreen'
+import { HealthScreen } from '@/screens/HealthScreen'
+import { PlaceholderScreen } from '@/screens/PlaceholderScreen'
+import { setAppReducedMotion } from '@/lib/motion'
 import { AppTitleBar } from './AppTitleBar'
-import { AppSidebar } from './AppSidebar'
+import { AppRail } from './AppRail'
+import { AppSubSidebar } from './AppSubSidebar'
 
 const SettingsView = lazy(() =>
   import('@/SettingsView').then((module) => ({ default: module.SettingsView }))
@@ -21,18 +23,18 @@ const ReaderView = lazy(() =>
 )
 
 /**
- * 应用壳：标题栏 + 侧栏 + 当前路由。
+ * 应用壳：标题栏 + 一级栏 + 二级栏 + 当前页。
  *
- * 书架始终挂载、非当前页只切 `hidden` —— 从阅读器返回时不丢搜索词、筛选与滚动位置。
- * 阅读器不渲染标题栏和侧栏，避免和阅读器自己的悬浮工具栏叠两层。
+ * 书架页常驻挂载，只切 `visibility` —— 从统计 / 设置返回时不丢搜索词、筛选与滚动位置。
+ * 阅读器不渲染壳层，避免和阅读器自己的悬浮工具栏叠两层。
  */
 export function AppShell(): JSX.Element {
   const route = useAppStore((state) => state.route)
   const session = useAppStore((state) => state.session)
   const load = useAppStore((state) => state.load)
   const openBook = useAppStore((state) => state.openBook)
-  const setView = useAppStore((state) => state.setView)
   const replaceRoute = useAppStore((state) => state.replaceRoute)
+  const applyLibraryScope = useAppStore((state) => state.applyLibraryScope)
   const pushGlobalToast = useAppStore((state) => state.pushToast)
   const hydrateEnhance = useAppStore((state) => state.hydrateEnhance)
   const locale = useAppStore((state) => state.locale)
@@ -52,6 +54,11 @@ export function AppShell(): JSX.Element {
   useEffect(() => {
     setAppReducedMotion(reduceMotion)
   }, [reduceMotion])
+
+  // 历史前进 / 后退回到书库时，用 route 上的 scope 恢复筛选镜像。
+  useEffect(() => {
+    if (route.name === 'library') applyLibraryScope(route.scope)
+  }, [applyLibraryScope, route])
 
   useEffect(() => {
     let alive = true
@@ -94,16 +101,16 @@ export function AppShell(): JSX.Element {
         if (!alive) return
         if (book === null) {
           pushGlobalToast(t('health.book-missing'), 'error')
-          replaceRoute({ name: 'library' })
+          replaceRoute({ name: 'library', scope: { kind: 'all' } })
           return
         }
         const opened = await openBook(book)
-        if (!opened && alive) replaceRoute({ name: 'library' })
+        if (!opened && alive) replaceRoute({ name: 'library', scope: { kind: 'all' } })
       })
       .catch((reason: unknown) => {
         if (!alive) return
         pushGlobalToast(reason instanceof Error ? reason.message : String(reason), 'error')
-        replaceRoute({ name: 'library' })
+        replaceRoute({ name: 'library', scope: { kind: 'all' } })
       })
       .finally(() => {
         if (reopeningRef.current === bookId) reopeningRef.current = null
@@ -134,7 +141,7 @@ export function AppShell(): JSX.Element {
 
   if (!lockChecked) {
     return (
-      <div className="flex h-full flex-col overflow-hidden bg-paper-50 text-ink-900">
+      <div className="flex h-full flex-col overflow-hidden bg-bg text-ink-900">
         <AppTitleBar />
         <ShellSkeleton />
       </div>
@@ -143,7 +150,7 @@ export function AppShell(): JSX.Element {
 
   if (lockStatus?.locked === true) {
     return (
-      <div className="flex h-full flex-col overflow-hidden bg-paper-50 text-ink-900">
+      <div className="flex h-full flex-col overflow-hidden bg-bg text-ink-900">
         <AppTitleBar />
         <div className="min-h-0 flex-1">
           <LockScreen initialStatus={lockStatus} onUnlocked={setLockStatus} />
@@ -156,76 +163,73 @@ export function AppShell(): JSX.Element {
     route.name === 'reader' && (reopening !== null || session?.book.id !== route.bookId)
   const reading = route.name === 'reader' && session !== null && !readerPending
   const shellHidden = reading || readerPending
+  const libraryActive = route.name === 'library' && route.scope.kind !== 'health'
 
   return (
-    <div className="h-full overflow-hidden bg-paper-50 text-ink-900">
+    <div className="h-full overflow-hidden bg-bg text-ink-900">
       {!shellHidden ? (
-      <div className="flex h-full flex-col overflow-hidden">
-        <AppTitleBar />
-        <div className="flex min-h-0 flex-1">
-          <AppSidebar />
-          <main className="relative min-w-0 flex-1">
-            {route.name === 'library' || route.name === 'settings' ? (
-              <motion.div
-                className="h-full"
-                animate={route.name === 'settings' ? { x: '-30%', scale: 0.985 } : { x: 0, scale: 1 }}
-                transition={motionTransition('nav')}
-              >
+        <div className="flex h-full flex-col overflow-hidden">
+          <AppTitleBar />
+          <div className="flex min-h-0 flex-1">
+            <AppRail />
+            <AppSubSidebar />
+            <main className="relative min-w-0 flex-1 overflow-hidden">
+              {/* 书架常驻：visibility 切换保留滚动位置与筛选现场 */}
+              <div className={cn('absolute inset-0', libraryActive ? 'visible' : 'invisible')}>
                 <LibraryScreen />
-              </motion.div>
-            ) : null}
-            {/* 压暗只动遮罩 opacity：不拿 filter 作用在整棵书架（会强制重绘、也糊掉文字） */}
-            <motion.div
-              aria-hidden
-              className="pointer-events-none absolute inset-0 z-30 bg-ink-900"
-              initial={false}
-              animate={{ opacity: route.name === 'settings' ? 0.28 : 0 }}
-              transition={motionTransition('nav')}
-            />
-            {route.name === 'settings' ? (
-            <motion.div
-              className="absolute inset-0 bg-paper-50 shadow-l3"
-              initial={{ x: '100%' }}
-              animate={{ x: 0 }}
-              transition={motionTransition('nav')}
-            >
-            <Suspense
-              fallback={
-                <div className="grid h-full place-items-center bg-paper-50 text-callout text-ink-400">
-                  {t('common.loading')}
-                </div>
-              }
-            >
-              {route.name === 'settings' && route.section !== 'stats' && route.section !== 'health' ? (
-                <div className="lp-view-enter h-full">
-                  <SettingsView />
+              </div>
+
+              {route.name === 'library' && route.scope.kind === 'health' ? (
+                <div className="relative h-full">
+                  <HealthScreen onOpenBook={openBookFromHealthPage} />
                 </div>
               ) : null}
-              {route.name === 'settings' && route.section === 'stats' ? (
-                <div className="lp-view-enter h-full">
-                  <ReadingStatsDialog variant="page" onClose={() => setView('shelf')} />
+
+              {route.name === 'continue' ? (
+                <div className="relative h-full">
+                  <PlaceholderScreen title={t('shell.rail.continue')} />
                 </div>
               ) : null}
-              {route.name === 'settings' && route.section === 'health' ? (
-                <div className="lp-view-enter h-full">
-                  <LibraryHealthDialog
-                    variant="page"
-                    onClose={() => setView('shelf')}
-                    onOpenBook={openBookFromHealthPage}
-                  />
+
+              {route.name === 'notes' ? (
+                <div className="relative h-full">
+                  <PlaceholderScreen title={t('shell.rail.notes')} />
                 </div>
               ) : null}
-            </Suspense>
-            </motion.div>
-            ) : null}
-          </main>
+
+              {route.name === 'stats' ? (
+                <div className="relative h-full">
+                  {route.view === 'overview' ? (
+                    <StatsScreen />
+                  ) : (
+                    <PlaceholderScreen title={t(`stats.sub.${route.view}`)} />
+                  )}
+                </div>
+              ) : null}
+
+              {route.name === 'settings' ? (
+                <div className="relative h-full bg-bg">
+                  <Suspense
+                    fallback={
+                      <div className="grid h-full place-items-center bg-bg text-callout text-ink-400">
+                        {t('common.loading')}
+                      </div>
+                    }
+                  >
+                    <div className="lp-view-enter h-full">
+                      <SettingsView />
+                    </div>
+                  </Suspense>
+                </div>
+              ) : null}
+            </main>
+          </div>
+          <ScanToast />
         </div>
-        <ScanToast />
-      </div>
       ) : null}
 
       {readerPending ? (
-        <div className="flex h-full flex-col bg-paper-50">
+        <div className="flex h-full flex-col bg-bg">
           <AppTitleBar />
           <div
             className="grid min-h-0 flex-1 place-items-center text-callout text-ink-400"
@@ -238,7 +242,7 @@ export function AppShell(): JSX.Element {
 
       {reading ? (
         <div className="h-full">
-          <Suspense fallback={<div className="grid h-full place-items-center bg-paper-50 text-callout text-ink-400">{t('common.loading')}</div>}>
+          <Suspense fallback={<div className="grid h-full place-items-center bg-bg text-callout text-ink-400">{t('common.loading')}</div>}>
             <div className="lp-view-enter h-full">
               <ReaderView />
             </div>
@@ -253,21 +257,22 @@ export function AppShell(): JSX.Element {
 
 function ShellSkeleton(): JSX.Element {
   return (
-    <div className="grid min-h-0 flex-1 grid-cols-[var(--lp-sidebar-width)_1fr]">
-      <div className="border-r border-separator px-3 pt-4">
-        <div className="h-8 animate-pulse rounded-control bg-paper-200" />
+    <div className="grid min-h-0 flex-1 grid-cols-[var(--lp-rail-width)_var(--lp-sidebar-width)_1fr]">
+      <div className="bg-dots border-r-2 border-ink-900" />
+      <div className="border-r-2 border-ink-900 bg-surface px-3 pt-4">
+        <div className="h-8 animate-pulse rounded-sub bg-cream" />
         <div className="mt-4 flex flex-col gap-2">
           {[0, 1, 2, 3].map((index) => (
-            <div key={index} className="h-8 animate-pulse rounded-control bg-paper-200/70" />
+            <div key={index} className="h-8 animate-pulse rounded-sub bg-cream/70" />
           ))}
         </div>
       </div>
-      <div className="px-page pt-6">
-        <div className="h-6 w-40 animate-pulse rounded-full bg-paper-200" />
+      <div className="bg-confetti px-page pt-6">
+        <div className="h-7 w-44 animate-pulse rounded-pill bg-cream" />
         <div className="mt-4 grid grid-cols-4 gap-5">
           {[0, 1, 2, 3].map((index) => (
-            <div key={index} className="rounded-card border border-separator bg-surface p-card shadow-l1">
-              <div className="aspect-[2/3] animate-pulse rounded-card bg-paper-200/80" />
+            <div key={index} className="rounded-card border-2 border-ink-900 bg-surface p-card shadow-hard">
+              <div className="aspect-[2/3] animate-pulse rounded-card bg-cream/80" />
             </div>
           ))}
         </div>

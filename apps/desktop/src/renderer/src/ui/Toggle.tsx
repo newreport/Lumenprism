@@ -37,17 +37,17 @@ export function Toggle({
         disabled={disabled}
         onClick={() => onChange(!checked)}
         className={cn(
-          'relative shrink-0 rounded-full transition-colors duration-hover ease-ios',
+          'relative shrink-0 rounded-pill border-2 border-ink-900 transition-colors duration-hover ease-ios',
           'focus-visible:outline-none disabled:pointer-events-none',
-          size === 'sm' ? 'h-5 w-9' : 'h-6 w-11',
-          checked ? 'bg-accent' : 'bg-fill-strong'
+          size === 'sm' ? 'h-5 w-9' : 'h-6 w-12',
+          checked ? 'bg-c3' : 'bg-cream'
         )}
       >
         <span
           className={cn(
-            'absolute left-0.5 top-0.5 rounded-full bg-surface shadow-l1 transition-transform duration-hover ease-ios',
+            'absolute left-0.5 top-0.5 rounded-full border-2 border-ink-900 bg-surface transition-transform duration-hover ease-ios',
             size === 'sm' ? 'h-4 w-4' : 'h-5 w-5',
-            checked ? (size === 'sm' ? 'translate-x-4' : 'translate-x-5') : 'translate-x-0'
+            checked ? (size === 'sm' ? 'translate-x-4' : 'translate-x-6') : 'translate-x-0'
           )}
         />
       </button>

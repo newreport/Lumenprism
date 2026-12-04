@@ -49,6 +49,16 @@ module.exports = {
           soft: 'rgb(var(--green-soft) / <alpha-value>)',
           deep: 'rgb(var(--green-deep) / <alpha-value>)'
         },
+        // ── 孟菲斯语义色（v2）：与 CSS 变量一一对应，组件只用语义名 ──
+        bg: 'rgb(var(--lp-memphis-bg) / <alpha-value>)',
+        cream: 'rgb(var(--lp-memphis-cream) / <alpha-value>)',
+        dash: 'rgb(var(--lp-memphis-dash) / <alpha-value>)',
+        c1: 'rgb(var(--lp-c1) / <alpha-value>)',
+        c2: 'rgb(var(--lp-c2) / <alpha-value>)',
+        c3: 'rgb(var(--lp-c3) / <alpha-value>)',
+        c4: 'rgb(var(--lp-c4) / <alpha-value>)',
+        c5: 'rgb(var(--lp-c5) / <alpha-value>)',
+        c6: 'rgb(var(--lp-c6) / <alpha-value>)',
         // ── 语义令牌：分隔线 / 填充（不随组件另写颜色字面量）──
         separator: 'var(--lp-separator)',
         fill: {
@@ -127,6 +137,7 @@ module.exports = {
         card: 'var(--lp-card-padding)',
         'toolbar-h': 'var(--lp-toolbar-height)',
         sidebar: 'var(--lp-sidebar-width)',
+        rail: 'var(--lp-rail-width)',
         'sidebar-collapsed': 'var(--lp-sidebar-collapsed-width)'
       },
       borderRadius: {
@@ -143,6 +154,8 @@ module.exports = {
         panel: 'var(--lp-radius-panel)',
         dialog: 'var(--lp-radius-dialog)',
         sheet: 'var(--lp-radius-sheet)',
+        item: 'var(--lp-radius-item)',
+        sub: 'var(--lp-radius-sub)',
         pill: 'var(--lp-radius-pill)'
       },
       boxShadow: {
@@ -154,19 +167,20 @@ module.exports = {
         l1: 'var(--lp-shadow-l1)',
         'l1-hover': 'var(--lp-shadow-l1-hover)',
         l2: 'var(--lp-shadow-l2)',
-        l3: 'var(--lp-shadow-l3)'
+        l3: 'var(--lp-shadow-l3)',
+        // 孟菲斯硬投影：只有两档，禁止模糊
+        hard: '4px 4px 0 rgb(var(--lp-hard-shadow))',
+        'hard-sm': '2px 2px 0 rgb(var(--lp-hard-shadow))',
+        'hard-lg': '8px 8px 0 rgb(var(--lp-hard-shadow))'
       },
       fontFamily: {
         // 优先 SF Pro（macOS/iOS 原生），Windows 回落到 Segoe UI Variable
         sans: [
-          '-apple-system',
-          'BlinkMacSystemFont',
-          '"SF Pro Text"',
-          '"SF Pro Display"',
-          '"Segoe UI Variable Text"',
-          '"Segoe UI"',
+          'MiSans',
+          '"HarmonyOS Sans SC"',
           '"PingFang SC"',
-          '"Microsoft YaHei"',
+          '"Microsoft YaHei UI"',
+          '"Segoe UI"',
           'system-ui',
           'sans-serif'
         ],

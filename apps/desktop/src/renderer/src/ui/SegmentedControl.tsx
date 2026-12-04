@@ -10,6 +10,8 @@ export interface SegmentedControlProps<T extends string = string> {
   label: string
   size?: 'sm' | 'md'
   className?: string
+  /** 给每个选项补 data-*（如 data-layout），供端到端测试按稳定键定位。 */
+  itemData?: (value: T) => Record<string, string>
 }
 
 /**
@@ -22,7 +24,8 @@ export function SegmentedControl<T extends string = string>({
   onChange,
   label,
   size = 'md',
-  className
+  className,
+  itemData
 }: SegmentedControlProps<T>): JSX.Element {
   const refs = useRef<Array<HTMLButtonElement | null>>([])
 
@@ -43,7 +46,10 @@ export function SegmentedControl<T extends string = string>({
     <div
       role="radiogroup"
       aria-label={label}
-      className={cn('inline-flex items-center gap-0.5 rounded-control bg-fill p-0.5', className)}
+      className={cn(
+        'inline-flex max-w-full items-center overflow-hidden rounded-pill border-2 border-ink-900 bg-surface',
+        className
+      )}
       onKeyDown={(event) => {
         const index = options.findIndex((option) => option.value === value)
         if (event.key === 'ArrowRight' || event.key === 'ArrowDown') {
@@ -71,14 +77,16 @@ export function SegmentedControl<T extends string = string>({
             }}
             type="button"
             role="radio"
+            aria-label={option.label}
             aria-checked={selected}
             disabled={option.disabled}
             tabIndex={selected ? 0 : -1}
+            {...itemData?.(option.value)}
             onClick={() => onChange(option.value)}
             className={cn(
-              'lp-pressable inline-flex items-center justify-center gap-1.5 rounded-control font-medium transition-colors duration-hover',
-              size === 'sm' ? 'h-6 px-2 text-footnote' : 'h-7 px-2.5 text-callout',
-              selected ? 'bg-surface text-ink-900 shadow-l1' : 'text-ink-500 hover:text-ink-900',
+              'lp-pressable inline-flex items-center justify-center gap-1.5 border-r-2 border-ink-900 font-bold transition-colors duration-hover last:border-r-0',
+              size === 'sm' ? 'h-7 px-2.5 text-footnote' : 'h-8 px-3 text-callout',
+              selected ? 'bg-ink-900 text-paper-100' : 'bg-surface text-ink-900 hover:bg-cream',
               option.disabled && 'opacity-40'
             )}
           >

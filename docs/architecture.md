@@ -92,8 +92,11 @@
 
 | 目录 | 职责 |
 | --- | --- |
-| `App.tsx` | 外壳：书架 / 阅读器 / 设置三视图切换、扫描提示、目录卡与分组。阅读器与设置页走 `React.lazy`，首帧只解析书架；切换带 180ms 淡入（减弱动效时关闭） |
-| `SettingsView.tsx` | 设置页骨架；dock 五栏顺序见 §5 |
+| `App.tsx` | 外壳：只装配 `AppShell` / `OverlayHost`。阅读器与设置页走 `React.lazy`，首帧只解析书架 |
+| `features/shell/` | P0 新壳层：`AppTitleBar`（48px）/ `AppRail`（一级 5 项）/ `AppSubSidebar` + `sub/*`（二级栏）/ `AppShell`（路由渲染、书架常驻保留滚动）。旧 `AppSidebar` 已删除 |
+| `features/library/LibraryWorkspace.tsx` | 书库主体：页头 / 筛选条 / 四视图网格；旧 `components/Toolbar.tsx` 已删除，入口拆到 `LibraryHeader` / `LibraryFilterBar` / `LibraryMoreMenu` |
+| `store/slices/route.ts` + `scope.ts` | 单一导航真值：`Route` 6 种（library+scope / continue / notes / stats / reader / settings）；`view` 只作兼容镜像 |
+| `SettingsView.tsx` | 设置页骨架；P0 沿用 dock 五栏，P1 换 5 组 28 叶子 |
 | `store/appStore.ts` + `store/slices/` | zustand：壳只剩组合，状态按 slice 拆（`library` / `sources` / `scan` / `session` / `progress` / `preferences` / `organization` / `enhance` / `toast`） |
 | `components/` | 书架网格 / 列表 / 目录卡、右键菜单、各类对话框、设置分区 |
 | `reader/ReaderView.tsx` | 阅读器外壳：顶栏、进度、目录抽屉、自动阅读、跨本连读；按格式分派给子阅读器 |

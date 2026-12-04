@@ -76,7 +76,9 @@ renderer（React，只管视图） → window.reader（preload，唯一入口）
 - 方向：`ttb` = 上下滚动、`ltr` = 从左向右、`rtl` = 从右向左；rtl 在数据层反转页序，不用 CSS `direction`。
 - 自动阅读只有 `ttb` 有「平滑滚页 → 距末尾 ≤3 页预读下一本 → 无缝切书」；横向只按页翻。
 - 缩放：阅读器顶栏 `+/−` 10%，方向键 / 滚轮 1%；书架卡片 `+/−` 10%（50–200%）。
-- 设置页 dock 五栏固定顺序：外观 → 阅读 → 插件 → 挂载源 → 数据；**非当前栏不挂载**。
+- 设置页 dock 五栏固定顺序：外观 → 阅读 → 插件 → 挂载源 → 数据；**非当前栏不挂载**（P0 沿用；P1 换成 5 组 28 叶子）。
+- 壳层（P0 起）：标题栏 48px；一级栏 5 项固定顺序 书库 → 续读 → 笔记 → 统计 → 设置；二级栏不重复一级项；设置页隐藏二级栏。
+- 书库格式切换只开放平铺 / 列表；3D 书架 / 爆炸视图按钮保留禁用，P3 前不得引入 three.js。
 - 插件：目录名 === `plugin.json` 的 `id`；源码必须 IIFE；九项权限；路径穿越「先解码再判」；AI 未启用不得拿算法结果冒充 AI。
 - 存储：改数据根只改指针，不删旧目录；`better-sqlite3` 的 Node / Electron 两份 ABI 不能混用。表结构以 `sqliteStore.ts` 为真值，`docs/schema.sql` 是给移动端仓库的镜像，改 DDL 后跑 `verify:schema` 并同步镜像。
 - 封面：缩略图 400px；远程第一页缓存可随时重建，不能拖慢扫描。
@@ -99,3 +101,9 @@ renderer（React，只管视图） → window.reader（preload，唯一入口）
 
 分层与模块职责的唯一权威是 [docs/architecture.md](docs/architecture.md)；技术债清单在同一篇 §7。
 改大文件（`NovelReader.tsx` / `appStore.ts` / `ipc.ts`）时优先「拆结构、不改行为」，一次只动一个方向，并跑对应 `verify:*`。
+
+## 9. 进行中的 UI 重构（v2）
+
+- 设计输入只有 [docs/prototype/UI-RESTRUCTURE-SPEC.md](docs/prototype/UI-RESTRUCTURE-SPEC.md) 与 [docs/prototype/index.html](docs/prototype/index.html)；v1 方案已作废，不要参考旧稿。
+- 按规格 7.10 分期实施：P0 视觉基座 + 框架 → P1 → P2 → P3，每阶段单独提交、单独验收，不跳阶段。
+- **代码未落地前，§5 的现行契约仍然有效**；某一阶段合入后，才按规格 7.8 的清单同步 AGENTS.md / architecture.md / CHANGELOG 中被取代的那几条。

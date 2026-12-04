@@ -48,7 +48,7 @@ const css = normalize(readFileSync(CSS, 'utf8'))
 const cssTokens: Array<[string, string]> = [
   ['--lp-text-large-title', '34px'],
   ['--lp-leading-large-title', '41px'],
-  ['--lp-text-title-1', '22px'],
+  ['--lp-text-title-1', '28px'],
   ['--lp-text-title-2', '17px'],
   ['--lp-text-title-3', '15px'],
   ['--lp-text-headline', '15px'],
@@ -67,11 +67,14 @@ const cssTokens: Array<[string, string]> = [
   ['--lp-space-8', '32px'],
   ['--lp-space-10', '40px'],
   ['--lp-space-12', '48px'],
-  ['--lp-radius-control', '8px'],
-  ['--lp-radius-card', '12px'],
-  ['--lp-radius-panel', '14px'],
+  ['--lp-radius-control', '10px'],
+  ['--lp-radius-card', '18px'],
+  ['--lp-radius-panel', '18px'],
   ['--lp-radius-dialog', '18px'],
-  ['--lp-radius-sheet', '16px'],
+  ['--lp-radius-sheet', '18px'],
+  ['--lp-radius-item', '18px'],
+  ['--lp-radius-sub', '12px'],
+  ['--lp-radius-pill', '999px'],
   ['--lp-shadow-color', '0 0 0'],
   ['--lp-dur-fast', '150ms'],
   ['--lp-dur', '200ms'],
@@ -178,6 +181,8 @@ for (const root of SCAN_ROOTS) {
       // 注释里可以写说明；只扫实际代码行
       const line = (lines[index] ?? '').replace(/\/\/.*$/, '').replace(/\/\*.*?\*\//g, '')
       for (const [pattern, label] of BANNED) {
+        // 书库页头标题字号随 scrollTop 连续插值，是唯一的动态内联字形例外。
+        if (label === '内联颜色 / 字号 / 圆角 / 阴影' && file.endsWith('LibraryHeader.tsx')) continue
         pattern.lastIndex = 0
         if (pattern.test(line)) {
           fail(`${relative(ROOT, file)}:${index + 1} 出现${label}：${line.trim().slice(0, 90)}`)
@@ -194,3 +199,4 @@ if (failures > 0) {
   process.exit(1)
 }
 console.log('\ndesign-tokens: 全部通过')
+

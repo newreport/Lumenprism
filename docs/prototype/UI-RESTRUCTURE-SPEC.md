@@ -512,7 +512,7 @@ type ReaderChrome = {
 | --- | --- |
 | `tailwind.config` | `theme.extend.colors` 增加第 3.1 节令牌；`boxShadow` 增加 `hard` / `hard-sm` / `hard-lg`；`borderRadius` 保持默认值但约定使用集合 |
 | 全局 CSS | `:root` 变量（含深色 / 米黄映射，跟随现有明暗枚举）；`[data-theme]` 切换只换中性色；一级栏点阵与主内容区底纹用 `data:image/svg+xml`，写成两个 utility class（`.bg-dots`、`.bg-confetti`），禁止在组件内手写 |
-| 基础组件 | `Button`（pri / y / m / b / r / sm）、`Segmented`、`Toggle`、`Slider`、`Chip`、`Token`、`Card`、`IconButton`、`Popover`（硬投影 + 避边）、`Modal`（色带 + 底栏）各一个，放 `components/ui/`；页面只组合 |
+| 基础组件 | `Button`（pri / y / m / b / r / sm）、`Segmented`、`Toggle`、`Slider`、`Chip`、`Token`、`Card`、`IconButton`、`Popover`（硬投影 + 避边）、`Modal`（色带 + 底栏）各一个，放 `src/ui/`；页面只组合 |
 | 图标 | 沿用 Lucide；一级栏五个图标固定 `book / play / note / chart / sliders` |
 | 阅读器 | 只换顶底栏与面板外壳样式，画布样式不动 |
 
@@ -617,7 +617,7 @@ type ReaderChrome = {
 
 | 阶段 | 内容 | 完成标志 |
 | --- | --- | --- |
-| **P0 视觉基座 + 框架** | 令牌与全局样式；`components/ui/*`；标题栏瘦身；`AppRail` / `AppSubSidebar`；路由扩为 5 一级 + `libraryScope`；书库页头与筛选条合并；删除重复入口与自定义事件 | 清单 1、2（非 3D）、8 通过；`qa6:small` 绿 |
+| **P0 视觉基座 + 框架** | 令牌与全局样式；`src/ui/*`；标题栏瘦身；`AppRail` / `AppSubSidebar`；路由扩为 5 一级 + `libraryScope`；书库页头与筛选条合并；删除重复入口与自定义事件 | 清单 1、2（非 3D）、8 通过；`qa6:small` 绿 |
 | **P1 页面 + 设置树** | 续读 / 笔记（含导出）/ 统计（四视图）/ 体检 / 管理书源 / 网络书库 升为页面；设置改为 5 组 28 叶子（只搬位置，拆分朗读 / AI 与词典 / OPDS 三处）；叶子 id 迁移表 | 清单 5、7 通过；`verify:i18n` / `verify:store` / `verify:mount` 绿 |
 | **P2 阅读器** | 三态模型；共用顶栏 / 底栏；`ReaderPanelHost`；左面板五页签（含漫画 / PDF 缩略图）；右面板各工具；⋯ 菜单；书本菜单 | 清单 6 通过；`qa:pdf`、`qa:gestures`、`qa:vertical`、`qa:pdf-workflow` 绿 |
 | **P3 3D** | `shelf3dLayout` + `verify:shelf3d`；3D 书架；爆炸书库；矩形树图降级；设置项与迁移 | 清单 2（3D）、3、4、5（迁移）通过；`verify:perf` 启动预算不变 |
@@ -645,3 +645,4 @@ type ReaderChrome = {
 1. **把「常用 / 不常用」做成结构而不是感觉**：第 5 章的分层表是验收依据——每个页面顶部露出 ≤ 5 个控件，其余进「⋯」；菜单同一时刻只有一个，所以永远不会叠层。
 2. **视觉先立基座再画页面**：孟菲斯令牌 + 10 个基础组件先行（P0），页面只组合；装饰被限制在两个区域并由清单 8 断言，避免「好看但费眼」。
 3. **设置按动词归并**：看的（`read`）、要模型的（`smart`）、书从哪来（`lib`）、本机数据（`data`）、长什么样（`look`）——每个叶子一句话说清，找设置不再靠记忆位置。
+
