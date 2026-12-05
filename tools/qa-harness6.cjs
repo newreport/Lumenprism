@@ -3610,7 +3610,17 @@ app.whenReady().then(async () => {
       )
 
       // 上一轮可能把这本书读到末页：一进阅读器就 atEnd，800ms 后自动切走。
-      // 先强制回顶并等过计时窗口，确保 E-2 的「快速划过末页」从干净状态开始。
+      // 只改 scrollTop 不够——ReaderShell 的 pageIndex 仍是旧页，虚拟列表会把
+      // 位置推回去，早先为「末页停留」起的 800ms 计时器也不会被撤销。
+      // 走产品自己的 PageUp：它经 readerRef.prev() 真正改 pageIndex、滚离哨兵，
+      // 计时器才会随边缘状态复位。多按几次，保证从任意起始页都能回到第 0 页。
+      for (let back = 0; back < 8; back += 1) {
+        await nativeEval(
+          wc,
+          `window.dispatchEvent(new KeyboardEvent('keydown', { key: 'PageUp', bubbles: true })); return 'pageup'`
+        )
+        await sleep(60)
+      }
       await scrollReaderTo(wc, 'start')
       await sleep(1000)
 

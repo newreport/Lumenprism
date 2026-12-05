@@ -160,10 +160,13 @@ export const createSessionSlice: StateCreator<AppState, [], [], SessionSlice> = 
     const state = get()
     const session = state.session
     if (session === null) return []
-    const byId = new Map(state.readingSequence.map((book) => [book.id, book]))
+    // 用实时 books 而不是 readingSequence 里那份快照：readingSequence 只在
+    // 书架视图变化时刷新，读完一本后它仍带着旧进度。跨书回退若读旧快照，
+    // 会把「有进度」误判成 0 页，回上一本时直接从开头开始。
+    const byId = new Map(state.books.map((book) => [book.id, book]))
     const out: BookItem[] = []
     for (const id of session.queue) {
-      const book = byId.get(id)
+      const book = byId.get(id) ?? state.readingSequence.find((item) => item.id === id)
       if (book !== undefined) out.push(book)
     }
     return out
