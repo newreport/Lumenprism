@@ -217,25 +217,8 @@ SQLite 的 17 张表、迁移六步与缓存策略见 [STORAGE.md](STORAGE.md)�
 
 ## 6. 验证
 
-| 层次 | 手段 |
-| --- | --- |
-| 类型 | `npm run typecheck`（core + desktop + tools；tools 现在**全部**纳入，无排除项） |
-| 内核与业务 | `tools/verify-*.ts`：`verify:core` / `mount` / `scan` / `store` / `schema` / `v5` / `v6` / `fileops` / `reading` / `direction` / `natural` / `shelf-scale` / `folder-covers` / `plugins` / `i18n` / `autoread` / `formats` / `theme` / `vertical` / `gestures` / `shelf` / `pdf` / `sync` / `features` / `ingest` / `opds` / `fb2` / `docx` / `archives` / `per-book-layout` / `replace` / `toc-rules` / `pdf-tools` / `pdf-workflow` / `b11` / `b12` / `comic-tools` / `dictionary` / `app-lock` / `perf` / `reader-aids` / `book-library`（共 49 条） |
-| 同步 | `verify:sync`：书键稳定、载荷校验、LWW/同毫秒兜底、墓碑压制、合并可交换/幂等/可结合；另起本地 HTTP WebDAV 服务器验 gzip **字节**往返与 412 条件写（按文本读写 gzip 会把二进制弄坏，这条专防回归） |
-| 端到端 | `tools/qa-harness6.cjs`（`qa6:small` / `qa6:large`）驱动真实主进程，沙箱 `.tmp/qa6-*`，绝不碰正式 `data/` |
-| 专项端到端 | `qa:vertical`（竖排逐页审计 16 条）/ `qa:gestures`（真鼠标点击分区、拖拽、窄窗口、全屏，26 条）/ `qa:pdf`（自带 14 页多级目录 PDF 生成器，48 条）/ `qa:ingest`（导入走 IPC、蒙层用合成 DragEvent，35 条）。都先 `npm run qa6:prepare`，收尾自己清夹具 |
-| B5 专项 | `qa:pdf-tabs` / `qa:pdf-organize` / `qa:pdf-annotate` / `qa:comic-view`：真实 Electron 主进程 + CDP，沙箱 `.tmp/qa-b5-*`；`qa:b5:prepare` 生成 PDF、跨页 PNG、两帧 GIF 与官方动态 WebP。动图播放用 `capturePage` 连续截屏比对，不靠 `drawImage`（后者只取首帧） |
-| B6 专项 | `qa:ai`：真实 Electron + 本地 mock OpenAI 兼容服务，沙箱 `.tmp/qa-ai-*`；`qa:ai:prepare` 生成三章 TXT、三页 PDF 与 StarDict 三件套。覆盖默认关闭、key 不泄露、确认前零请求、翻译只带选区、全书截断、HTTP 错误、慢请求取消与迟到结果、PDF 全文抽取、离线查词零网络。词典解析单测走 `verify:dictionary`（StarDict / MDX / 压缩 / 加密拒绝） |
-| B7 专项 | `qa:app-lock`：真实 Electron，沙箱 `.tmp/qa-app-lock-*`；覆盖首次设置、`safeStorage` 凭据不含 PIN 明文、立即锁定、刷新出锁屏、错误 PIN、正确解锁、关闭。`qa:startup`（`tools/qa-startup-smoke.cjs`）跨平台启动冒烟；`verify:perf` 测启动、20k 书架、标注查询、百万字搜索；`verify:schema` 含旧库缺列迁移演练 |
-| B10 专项 | `qa:pdf-workflow`：真实 Electron + `.tmp/qa6-*` 沙箱，覆盖工作流五页签、Markdown / PNG / 压缩副本真实落盘、PDF 内部链接跳转与前进后退；打印只验入口（系统对话框不自动化）。`verify:pdf-workflow` 用内存 PDF 覆盖页码范围、页眉页脚清理、Markdown 拼装、图片会话、插入 PDF / PNG 与保守重写 |
-| B11 专项 | `verify:b11`：内存 TAR / PPTX / RTF / MHTML / UMD / CHM，加真实 DjVu 样本，覆盖分类、页源、章节、图片资源与坏文件中文错误；DjVu 渲染结果校验 PNG 签名。CHM 用 `chmkit.packFiles` 现场生成，DjVu 样本从 `djvu-rs` 仓库 fixture 取（走代理下载到 `.tmp/b11-fixtures`） |
-| B12 专项 | `verify:b12`：内存 EPUB3 SMIL 覆盖 cue 文字 / 时钟 / 音频路径与缺失降级；HTML / PDF 导出契约；音轨去重、不外泄路径、不删用户文件；kosync `partialMD5` 固定样本、Basic 密码 MD5、404、pull/push 冲突；OpenAI 兼容 TTS mock（Bearer、模型、音色、空文本）；OPDS 本机启动、feed、Range、401；Obsidian 落盘与 Notion mock。Edge TTS 真实网络与 PDF `printToPDF` 不在这条脚本里 |
-| 网络书库 | `qa:opds`（`qa-opds.cjs`）：本地 HTTP mock 同时扮 OPDS 1、受保护 OPDS、Komga、Kavita，走真实 `net.fetch`、下载、扫描入库与 UI；36 条断言，含暂停/恢复/取消/并发 2 与密码不落目录。`qa:remote-library`（`qa-remote-library.cjs`）：同一套 mock 再扮 LANraragi / Suwayomi，走真实缓存与 IPC；37 条断言，覆盖 CBZ/TXT 在线阅读、Komga/Kavita 进度回写、UI 在线阅读与断网降级 |
-| 远程挂载 | `qa:mount`（`qa-mount-flow.cjs`）：改动 `main/providers/remote/*`、`remoteFactory.ts`、`RemoteMountDialog.tsx`、`remoteForm.ts`、`ipc.ts` 的 sources 段时与 `verify:mount` 一起必跑 |
-| 打包产物 | `qa:exe`（`tools/qa-exe-launch.cjs`）：跑 `dist\win-unpacked\Lumenprism.exe`，CDP 断言窗口真的画出来、React 挂载、fuse 位、数据根落在临时目录 |
-| 真实样本 | 依赖外部书库的断言只从环境变量取路径（`LUMEN_VERIFY_LIBRARY` / `LUMEN_MOBI_SAMPLE_*` / `LUMEN_QA_LIBRARY`），不设就 SKIP，源码里不写死本机路径 |
-
-默认**只跑改动对应的增量**；改 core 数据模型、扫描器、存储迁移、跨模块重构或发版前才逐条跑全量（复合 `npm run verify` 会被安全策略拦，必须逐条）。
+默认只跑改动对应的增量：`npm run typecheck` + 相关 `verify:*`；触及真实 UI / IPC / 阅读链路时再跑对应 `qa:*`。
+**全量测试只有用户明确要求时才做**，不要因为阶段完成或提交而自动全量。策略、命令选择与 Windows 桌面 2 的测试方式见 [TESTING.md](TESTING.md)。
 
 ## 7. 已知技术债（按优先级）
 

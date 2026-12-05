@@ -261,10 +261,11 @@ npm run dist       # 出三个 Windows 产物
 npm run qa:exe     # 打包产物能不能真的启动（12 项）
 ```
 
-`verify:*` 一共 46 条（清单与各自覆盖范围见 [architecture.md §6](architecture.md) 与根 README）。
+`verify:*` 的完整命令与覆盖范围见 [TESTING.md](TESTING.md)；默认只跑本次改动相关的项，**上面这段是发版 / 用户明确要求全量时才跑**。
 `verify:schema` 现在除了比对 `docs/schema.sql` 与 `sqliteStore.ts` 的 DDL 文本，还会用旧库做一次迁移演练；
 它依赖 `better-sqlite3` 的 Node ABI，打包切到 Electron ABI 后先 `npm run sqlite:node`，否则这一项会 SKIP。
 复合的 `npm run verify` 会被安全策略拦截，必须一条一条跑；`verify:i18n` 在改了任何 UI 文案时必跑。
+GUI / Electron 验收在 Windows 虚拟桌面 2 里跑，不在用户当前桌面弹窗。
 
 `verify-store.ts` 覆盖数据根解析（含默认 / 指针 / 回退）、schema v1→v2、六步迁移与指针切换，
 只在系统临时目录里跑，不碰真实书库。

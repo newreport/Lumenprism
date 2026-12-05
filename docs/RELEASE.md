@@ -43,7 +43,7 @@ npm ci                        # 依赖与 lock 是否同步
 npm run typecheck             # core + desktop + tools
 ```
 
-`verify:*` **逐条跑**（复合的 `npm run verify` 会被安全策略拦截），至少覆盖本次改动对应的项：
+`verify:*` **逐条跑**（复合的 `npm run verify` 会被安全策略拦截），至少覆盖本次改动对应的项；命令选择见 [TESTING.md](TESTING.md)。GUI / Electron 验收在 Windows 虚拟桌面 2 里跑，不要在用户当前桌面弹窗。
 
 ```bash
 npm run verify:core && npm run verify:store && npm run verify:scan
