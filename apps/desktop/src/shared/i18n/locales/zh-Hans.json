@@ -1999,6 +1999,7 @@
   "stats.sub.records": "记录",
   "p1.common.view": "查看",
   "p1.continue.reading-desc": "按最近阅读排序 · {count} 本在读",
+  "p1.continue.shown": "已显示 {shown} / {total} 本",
   "p1.continue.reading-empty": "还没有在读的书",
   "p1.continue.reading-empty-body": "去书库打开一本，进度会出现在这里。",
   "p1.continue.search": "搜索书名或作者",

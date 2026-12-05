@@ -1999,6 +1999,7 @@
   "stats.sub.records": "記録",
   "p1.common.view": "表示",
   "p1.continue.reading-desc": "最近の読書順 · 読書中 {count} 冊",
+  "p1.continue.shown": "表示中 {shown} / {total} 冊",
   "p1.continue.reading-empty": "読書中の本はまだありません",
   "p1.continue.reading-empty-body": "書庫から本を開くと、進捗がここに表示されます。",
   "p1.continue.search": "書名または著者を検索",

@@ -940,3 +940,9 @@ html[lang='ja'] body {
     display: none;
   }
 }
+
+/* 续读大库：首屏 60 张卡中屏外部分跳过 layout/paint，滚动时仍按原位置出现。 */
+.lp-cv-card {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 188px;
+}

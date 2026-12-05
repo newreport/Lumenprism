@@ -92,6 +92,8 @@
     "qa6:seed": "esbuild tools/qa6-seed-large.ts --bundle --platform=node --format=esm --outfile=.tmp/qa6-seed-large.mjs --external:electron --external:better-sqlite3 && node .tmp/qa6-seed-large.mjs",
     "qa6:small": "node tools/qa-run-electron.cjs tools/qa-harness6.cjs --data small",
     "qa6:large": "node tools/qa-run-electron.cjs tools/qa-harness6.cjs --data large",
+    "perf:seed": "node tools/perf-seed.cjs",
+    "perf:continue": "node tools/qa-run-electron.cjs tools/perf-continue.cjs",
     "qa:mount": "node tools/qa-run-electron.cjs tools/qa-mount-flow.cjs",
     "qa6": "npm run qa6:small && npm run qa6:large",
     "qa:vertical": "node tools/qa-run-electron.cjs tools/qa-vertical.cjs",

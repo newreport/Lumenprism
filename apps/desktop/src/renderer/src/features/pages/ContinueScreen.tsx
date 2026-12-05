@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { BookItem } from '@reader/core'
 import { useAppStore } from '@/store/appStore'
 import { t } from '@/lib/i18n'
@@ -6,6 +6,59 @@ import { cn } from '@/lib/cn'
 import { formatRelative } from '@/lib/format'
 import { Button, Icon, SearchField, SegmentedControl } from '@/ui'
 import { BookPoster, EmptyPanel, MiniBar, PageCard, PageScaffold, PageSection } from './PageKit'
+
+/** 4.6 预算：大库分页，首屏只挂一页；滚到底再追加一页。 */
+const PAGE_SIZE = 60
+const REVEAL_STEP = 12
+
+/**
+ * 一页 60 张卡如果同步挂进 DOM，单次 React 提交会占 80ms 以上。
+ * 先挂 24 张让首帧可见，再按帧追加到 60；DOM 最终仍是完整一页，滚动手感不变。
+ */
+function useProgressiveReveal(limit: number, resetKey: string): number {
+  const [revealed, setRevealed] = useState(REVEAL_STEP)
+
+  useEffect(() => {
+    setRevealed(REVEAL_STEP)
+  }, [resetKey])
+
+  useEffect(() => {
+    if (revealed >= limit) return
+    const frame = requestAnimationFrame(() => {
+      setRevealed((current) => Math.min(limit, current + REVEAL_STEP))
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [revealed, limit])
+
+  return Math.min(revealed, limit)
+}
+
+function usePageLimit(total: number, resetKey: string) {
+  const [limit, setLimit] = useState(PAGE_SIZE)
+  const sentinelRef = useRef<HTMLDivElement | null>(null)
+
+  useEffect(() => {
+    setLimit(PAGE_SIZE)
+  }, [resetKey])
+
+  useEffect(() => {
+    if (limit >= total) return
+    const sentinel = sentinelRef.current
+    if (sentinel === null) return
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setLimit((current) => Math.min(total, current + PAGE_SIZE))
+        }
+      },
+      { rootMargin: '400px 0px' }
+    )
+    observer.observe(sentinel)
+    return () => observer.disconnect()
+  }, [limit, total])
+
+  return [Math.min(limit, total), sentinelRef] as const
+}
 
 /** 续读一级页：在读 / 连续阅读队列 / 最近读完。 */
 export function ContinueScreen(): JSX.Element {
@@ -47,6 +100,15 @@ export function ContinueScreen(): JSX.Element {
       .map((id) => byId.get(id))
       .filter((book): book is BookItem => book !== undefined)
   }, [books, readingSequence, session])
+
+  const [readingLimit, readingSentinelRef] = usePageLimit(reading.length, `reading:${query}`)
+  const [finishedLimit, finishedSentinelRef] = usePageLimit(finished.length, 'finished')
+  const readingReveal = useProgressiveReveal(readingLimit, `reading:${query}`)
+  const finishedReveal = useProgressiveReveal(finishedLimit, 'finished')
+  const visibleReading = reading.slice(0, readingLimit)
+  const visibleFinished = finished.slice(0, finishedLimit)
+  const renderedReading = visibleReading.slice(0, readingReveal)
+  const renderedFinished = visibleFinished.slice(0, finishedReveal)
 
   if (view === 'queue') {
     return (
@@ -132,20 +194,30 @@ export function ContinueScreen(): JSX.Element {
         {finished.length === 0 ? (
           <EmptyPanel title={t('p1.continue.finished-empty')} body={t('p1.continue.finished-empty-body')} />
         ) : (
-          <div className="grid grid-cols-[repeat(auto-fill,minmax(176px,1fr))] gap-5" data-testid="finished-grid">
-            {finished.map((book) => (
-              <BookPoster
-                key={book.id}
-                book={book}
-                onOpen={() => void openBook(book)}
-                footer={
-                  <p className="mt-1 text-caption text-ink-500">
-                    {t('p1.continue.finished-at', { when: formatRelative(book.progress?.updatedAt ?? book.mtime) })}
-                  </p>
-                }
-              />
-            ))}
-          </div>
+          <>
+            <div className="grid grid-cols-[repeat(auto-fill,minmax(176px,1fr))] gap-5" data-testid="finished-grid">
+              {renderedFinished.map((book) => (
+                <BookPoster
+                  key={book.id}
+                  book={book}
+                  onOpen={() => void openBook(book)}
+                  footer={
+                    <p className="mt-1 text-caption text-ink-500">
+                      {t('p1.continue.finished-at', { when: formatRelative(book.progress?.updatedAt ?? book.mtime) })}
+                    </p>
+                  }
+                />
+              ))}
+            </div>
+            {renderedFinished.length < finished.length ? (
+              <p className="mt-4 text-center text-footnote text-ink-500" data-testid="continue-shown">
+                {t('p1.continue.shown', { shown: renderedFinished.length, total: finished.length })}
+              </p>
+            ) : null}
+            {visibleFinished.length < finished.length && finishedReveal >= visibleFinished.length ? (
+              <div ref={finishedSentinelRef} className="h-1" aria-hidden="true" />
+            ) : null}
+          </>
         )}
       </PageScaffold>
     )
@@ -169,57 +241,67 @@ export function ContinueScreen(): JSX.Element {
           }
         />
       ) : (
-        <div className="grid grid-cols-[repeat(auto-fill,minmax(300px,1fr))] gap-4" data-testid="continue-grid">
-          {reading.map((book) => {
-            const page = book.progress?.pageIndex ?? 0
-            const percent = Math.round((book.progress?.permille ?? 0) / 10)
-            return (
-              <PageCard key={book.id} className="flex gap-4 p-3" testid="continue-card">
-                <button
-                  type="button"
-                  onClick={() => void openBook(book)}
-                  className="h-[150px] w-[108px] shrink-0 overflow-hidden rounded-sub border-2 border-ink-900 bg-cream"
-                  aria-label={book.title}
-                >
-                  {book.coverPath !== null ? (
-                    <img src={window.reader.coverUrl(book.id)} alt="" className="h-full w-full object-cover" loading="lazy" />
-                  ) : null}
-                </button>
-                <div className="flex min-w-0 flex-1 flex-col">
-                  <p className="truncate text-body font-extrabold text-ink-900">{book.title}</p>
-                  <p className="truncate text-footnote text-ink-500">{book.author ?? book.series ?? '—'}</p>
-                  <p className="mt-1 text-footnote text-ink-400">
-                    {t('p1.continue.card-meta', {
-                      pages: book.pageCount ?? '—',
-                      when: formatRelative(book.progress?.updatedAt ?? book.mtime)
-                    })}
-                  </p>
-                  <div className="mt-auto">
-                    <div className="flex items-baseline justify-between text-caption text-ink-500">
-                      <span>
-                        {t('p1.continue.page-of', {
-                          page: page + 1,
-                          total: book.pageCount ?? '—'
-                        })}
-                      </span>
-                      <span className="tabular-nums">{percent}%</span>
+        <>
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(300px,1fr))] gap-4" data-testid="continue-grid">
+            {renderedReading.map((book) => {
+              const page = book.progress?.pageIndex ?? 0
+              const percent = Math.round((book.progress?.permille ?? 0) / 10)
+              return (
+                <PageCard key={book.id} className="lp-cv-card flex gap-4 p-3" testid="continue-card">
+                  <button
+                    type="button"
+                    onClick={() => void openBook(book)}
+                    className="h-[150px] w-[108px] shrink-0 overflow-hidden rounded-sub border-2 border-ink-900 bg-cream"
+                    aria-label={book.title}
+                  >
+                    {book.coverPath !== null ? (
+                      <img src={window.reader.coverUrl(book.id)} alt="" className="h-full w-full object-cover" loading="lazy" />
+                    ) : null}
+                  </button>
+                  <div className="flex min-w-0 flex-1 flex-col">
+                    <p className="truncate text-body font-extrabold text-ink-900">{book.title}</p>
+                    <p className="truncate text-footnote text-ink-500">{book.author ?? book.series ?? '—'}</p>
+                    <p className="mt-1 text-footnote text-ink-400">
+                      {t('p1.continue.card-meta', {
+                        pages: book.pageCount ?? '—',
+                        when: formatRelative(book.progress?.updatedAt ?? book.mtime)
+                      })}
+                    </p>
+                    <div className="mt-auto">
+                      <div className="flex items-baseline justify-between text-caption text-ink-500">
+                        <span>
+                          {t('p1.continue.page-of', {
+                            page: page + 1,
+                            total: book.pageCount ?? '—'
+                          })}
+                        </span>
+                        <span className="tabular-nums">{percent}%</span>
+                      </div>
+                      <MiniBar percent={percent} />
+                      <Button
+                        variant="primary"
+                        size="sm"
+                        className="mt-2"
+                        onClick={() => void openBook(book)}
+                        data-testid="continue-open"
+                      >
+                        {t('p1.continue.open')}
+                      </Button>
                     </div>
-                    <MiniBar percent={percent} />
-                    <Button
-                      variant="primary"
-                      size="sm"
-                      className="mt-2"
-                      onClick={() => void openBook(book)}
-                      data-testid="continue-open"
-                    >
-                      {t('p1.continue.open')}
-                    </Button>
                   </div>
-                </div>
-              </PageCard>
-            )
-          })}
-        </div>
+                </PageCard>
+              )
+            })}
+          </div>
+          {renderedReading.length < reading.length ? (
+            <p className="mt-4 text-center text-footnote text-ink-500" data-testid="continue-shown">
+              {t('p1.continue.shown', { shown: renderedReading.length, total: reading.length })}
+            </p>
+          ) : null}
+          {visibleReading.length < reading.length && readingReveal >= visibleReading.length ? (
+            <div ref={readingSentinelRef} className="h-1" aria-hidden="true" />
+          ) : null}
+        </>
       )}
     </PageScaffold>
   )

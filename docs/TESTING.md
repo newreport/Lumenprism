@@ -18,6 +18,7 @@
 | IPC、preload、主进程服务 | `typecheck` + 对应 `verify:*` + 受影响的 `qa:*` |
 | 书架 / 格式 / 虚拟网格 | `verify:shelf-scale`、`verify:v6`、`verify:ui-kit` |
 | 阅读器 / 自动阅读 / 翻页 | `verify:reading`、`verify:autoread`、`verify:direction`、对应 `qa:*` |
+| 续读页 / 大库列表 | `perf:seed` + `perf:continue`（300 在读 + 1,500 读完，3 轮取中位数） |
 | 漫画 / PDF | `verify:comic-tools` 或 `verify:pdf*`，再加对应专项 |
 | 设置页 / 组件库 / 主题 | `verify:ui-kit`、`verify:i18n`、`verify:theme` |
 | 数据库 / 迁移 | `verify:schema`、`verify:store` |
@@ -47,6 +48,7 @@ GUI / Electron / QA 一律在 **Windows 虚拟桌面 2** 里跑，禁止在用�
 
 - 端到端统一用 `.tmp/qa*-src` / `.tmp/qa*-data` / `.tmp/qa*-userdata`。
 - `qa6:prepare` 在 Node 里跑，必须先 `npm run sqlite:node`；`qa6:small` 在 Electron 里跑，跑前再 `npm run sqlite:electron`。顺序反了会报 NODE_MODULE_VERSION 不匹配。
+- 续读性能沙箱：`npm run sqlite:node && npm run perf:seed && npm run sqlite:electron && npm run perf:continue -- --label after`；结果在 `.tmp/perf-continue-*.json`，默认 3 轮中位数。
 - `qa6:small` 前先 `npm run qa6:prepare`；上一轮残留窗口会让整组假红。
 - Electron 窗口被遮挡会节流 `requestAnimationFrame`；测试窗口放桌面 2 并关闭后台节流，不要靠“多跑几次”掩盖。
 - 截图入库统一放 `docs/prototype/shots/`，文件名写清场景，不写本机路径。

@@ -1999,6 +1999,7 @@
   "stats.sub.records": "Sessions",
   "p1.common.view": "View",
   "p1.continue.reading-desc": "Sorted by recent reading · {count} in progress",
+  "p1.continue.shown": "Showing {shown} / {total}",
   "p1.continue.reading-empty": "Nothing in progress yet",
   "p1.continue.reading-empty-body": "Open a book from the library and its progress will show up here.",
   "p1.continue.search": "Search title or author",
