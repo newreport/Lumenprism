@@ -937,7 +937,7 @@ export function CatalogDialog({ onClose }: CatalogDialogProps): JSX.Element {
                                     disabled={preparingId !== null}
                                     title={preparingId === entry.id ? t('catalog.read.preparing') : t('catalog.read.open')}
                                     aria-label={t('catalog.read.open')}
-                                    className="absolute right-1.5 top-1.5 flex h-8 w-8 items-center justify-center rounded-full border border-transparent bg-ink-950/70 text-white opacity-0 backdrop-blur-sm transition-opacity hover:bg-accent focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/70 group-hover:opacity-100 disabled:opacity-60"
+                                    className="absolute right-1.5 top-1.5 flex h-8 w-8 items-center justify-center rounded-full border border-transparent bg-ink-950/70 text-white opacity-0 backdrop-blur-sm transition-opacity hover:bg-accent focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-accent/70 group-hover:opacity-100 disabled:opacity-60"
                                   >
                                     {preparingId === entry.id ? (
                                       <RefreshIcon size={13} className="animate-spin" />

@@ -42,7 +42,7 @@ export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(functio
       aria-pressed={active || undefined}
       className={cn(
         'lp-pressable inline-flex shrink-0 items-center justify-center rounded-full transition-[background-color,color,box-shadow] duration-hover ease-ios',
-        'focus-visible:outline-none disabled:pointer-events-none disabled:opacity-40',
+        'disabled:pointer-events-none disabled:opacity-40',
         SIZES[size],
         active ? 'border-2 border-ink-900 bg-c2 text-ink-900' : VARIANTS[variant],
         className

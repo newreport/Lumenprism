@@ -38,7 +38,7 @@ export function Toggle({
         onClick={() => onChange(!checked)}
         className={cn(
           'relative shrink-0 rounded-pill border-2 border-ink-900 transition-colors duration-hover ease-ios',
-          'focus-visible:outline-none disabled:pointer-events-none',
+          'disabled:pointer-events-none',
           size === 'sm' ? 'h-5 w-9' : 'h-6 w-12',
           checked ? 'bg-c3' : 'bg-cream'
         )}

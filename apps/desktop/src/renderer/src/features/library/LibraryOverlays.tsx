@@ -1,21 +1,14 @@
-import { useEffect } from 'react'
 import type { BookItem } from '@reader/core'
-import { useAppStore } from '@/store/appStore'
-import { registerOverlayContent } from '@/ui/OverlayHost'
-import type { BatchFileOpsMode } from '@/components/BatchFileOpsDialog'
 import { BookMenu } from '@/components/BookMenu'
 import { BookInfoDialog } from '@/components/BookInfoDialog'
 import { FileOpsDialog, type FileOpsMode } from '@/components/FileOpsDialog'
-import { BatchFileOpsDialog } from '@/components/BatchFileOpsDialog'
+import { BatchFileOpsDialog, type BatchFileOpsMode } from '@/components/BatchFileOpsDialog'
 import { TagPanel } from '@/components/TagPanel'
 import { CollectionPanel } from '@/components/CollectionPanel'
 import { AnnotationsDialog } from '@/components/AnnotationsDialog'
 import { GlobalSearchDialog } from '@/components/GlobalSearchDialog'
 
-export const BOOK_MENU_CONTENT = 'book-menu'
-
-export interface MenuState {
-  book: BookItem
+export interface MenuState {  book: BookItem
   x: number
   y: number
 }
@@ -68,34 +61,17 @@ export function LibraryOverlays(props: LibraryOverlaysProps): JSX.Element {
     onOpenBookFromSearch
   } = props
 
-  const pushOverlay = useAppStore((state) => state.pushOverlay)
-  const popOverlay = useAppStore((state) => state.popOverlay)
-
-  useEffect(() => {
-    if (!menu) return
-    const dispose = registerOverlayContent(BOOK_MENU_CONTENT, () => (
-      <BookMenu
-        book={menu.book}
-        anchor={{ x: menu.x, y: menu.y }}
-        onClose={onCloseMenu}
-        onEditInfo={onEditInfo}
-        onFileOps={onFileOps}
-      />
-    ))
-    const id = pushOverlay({
-      kind: 'popover',
-      content: BOOK_MENU_CONTENT,
-      anchor: { x: menu.x, y: menu.y },
-      label: menu.book.title
-    })
-    return () => {
-      dispose()
-      popOverlay(id)
-    }
-  }, [menu, onCloseMenu, onEditInfo, onFileOps, popOverlay, pushOverlay])
-
   return (
     <>
+      {menu ? (
+        <BookMenu
+          book={menu.book}
+          anchor={{ x: menu.x, y: menu.y }}
+          onClose={onCloseMenu}
+          onEditInfo={onEditInfo}
+          onFileOps={onFileOps}
+        />
+      ) : null}
       {panel === 'tags' ? <TagPanel onClose={onClosePanel} /> : null}
       {panel === 'collections' ? <CollectionPanel onClose={onClosePanel} /> : null}
       {infoBook ? <BookInfoDialog book={infoBook} onClose={onCloseInfo} /> : null}

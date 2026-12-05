@@ -48,6 +48,7 @@ export function OverlayHost(): JSX.Element {
                 anchor={entry.anchor ?? { x: 24, y: 24 }}
                 items={entry.items ?? []}
                 label={entry.label ?? entry.content}
+                menuId={interactive ? entry.content : undefined}
                 returnFocus={entry.returnFocus ?? null}
                 onClose={close}
               />
@@ -58,6 +59,7 @@ export function OverlayHost(): JSX.Element {
                 interactive={interactive}
                 anchor={entry.anchor ?? { x: 24, y: 24 }}
                 label={entry.label ?? entry.content}
+                menuId={interactive ? entry.content : undefined}
                 returnFocus={entry.returnFocus ?? null}
                 onClose={close}
               >

@@ -107,7 +107,7 @@ for (const [label, snippet] of [
   ['滚动中工具栏 92% 底', '.lp-toolbar-scrolling {'],
   ['数字等宽', 'font-variant-numeric: tabular-nums;'],
   ['连续圆角', 'corner-shape: squircle;'],
-  ['焦点环 3px / 0.35', 'box-shadow: 0 0 0 3px rgb(var(--lp-accent) / 0.35);'],
+  ['焦点环 2px 墨线', 'outline: 2px solid rgb(var(--ink-900)) !important;'],
   ['减弱动效', '@media (prefers-reduced-motion: reduce)']
 ] as Array<[string, string]>) {
   if (css.includes(normalize(snippet))) ok(label)
@@ -199,4 +199,5 @@ if (failures > 0) {
   process.exit(1)
 }
 console.log('\ndesign-tokens: 全部通过')
+
 

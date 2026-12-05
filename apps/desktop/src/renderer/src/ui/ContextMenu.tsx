@@ -6,6 +6,8 @@ import type { AnchorPoint, MenuItem } from './types'
 export interface ContextMenuProps {
   items: MenuItem[]
   label: string
+  /** 端到端钩子：同一时刻 DOM 里只允许出现一个 [data-lp-menu]。 */
+  menuId?: string
   children?: ReactNode
   className?: string
   disabled?: boolean
@@ -24,6 +26,7 @@ export interface ContextMenuProps {
 export function ContextMenu({
   items,
   label,
+  menuId,
   children,
   className,
   disabled = false,
@@ -73,6 +76,7 @@ export function ContextMenu({
         anchor={shownAnchor ?? { x: 0, y: 0 }}
         items={items}
         label={label}
+        menuId={menuId}
         returnFocus={controlled ? (returnFocus ?? null) : localReturnFocus}
         onClose={close}
       />

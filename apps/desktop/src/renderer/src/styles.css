@@ -520,7 +520,7 @@ body {
   box-shadow: var(--lp-shadow-l1);
 }
 .lp-slider:focus-visible::-webkit-slider-thumb {
-  box-shadow: 0 0 0 3px rgb(var(--lp-accent) / 0.35);
+  box-shadow: 0 0 0 2px rgb(var(--ink-900));
 }
 
 /*
@@ -762,8 +762,9 @@ html[lang='ja'] body {
 }
 
 :focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 3px rgb(var(--lp-accent) / 0.35);
+  outline: 2px solid rgb(var(--ink-900)) !important;
+  outline-offset: 2px;
+  box-shadow: none;
 }
 
 /* ── 离屏卡片跳过渲染 ───────────────────────────────────────────────

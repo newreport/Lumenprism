@@ -107,6 +107,7 @@ export function BookMenu({ book, anchor, onClose, onEditInfo, onFileOps }: BookM
       anchor={anchor}
       items={items}
       label={t('book.menu.aria', { title: book.title })}
+      menuId="book"
       onClose={onClose}
     />
   )

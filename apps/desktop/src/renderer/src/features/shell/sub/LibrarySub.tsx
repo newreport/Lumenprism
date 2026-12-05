@@ -18,8 +18,6 @@ export function LibrarySub(): JSX.Element {
   const tags = useAppStore((state) => state.tags)
   const collections = useAppStore((state) => state.collections)
   const setLibraryScope = useAppStore((state) => state.setLibraryScope)
-  const shelfView = useAppStore((state) => state.shelfView)
-  const setShelfView = useAppStore((state) => state.setShelfView)
   const mountLocal = useAppStore((state) => state.mountLocal)
   const setPanel = useAppStore((state) => state.setPanel)
 
@@ -50,26 +48,6 @@ export function LibrarySub(): JSX.Element {
 
       <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-4 lp-scroll">
         <Group title={t('shell.sub.browse')}>
-          <Row
-            icon="grid"
-            label={t('shelf.view.flat')}
-            mode={t('shelf.format.grid')}
-            active={shelfView === 'flat'}
-            onClick={() => {
-              choose({ kind: 'all' })
-              setShelfView('flat')
-            }}
-          />
-          <Row
-            icon="folder"
-            label={t('shell.sub.directory')}
-            mode={t('shell.sub.directory')}
-            active={shelfView === 'directory'}
-            onClick={() => {
-              choose({ kind: 'all' })
-              setShelfView('directory')
-            }}
-          />
           <Row icon="book" label={t('shell.all-books')} active={scope?.kind === 'all'} onClick={() => choose({ kind: 'all' })} />
           <Row icon="grid" label={t('shell.comics')} active={scope?.kind === 'comic'} onClick={() => choose({ kind: 'comic' })} />
           <Row icon="list" label={t('shell.novels')} active={scope?.kind === 'novel'} onClick={() => choose({ kind: 'novel' })} />
@@ -88,31 +66,23 @@ export function LibrarySub(): JSX.Element {
         </Group>
 
         <Group title={t('shell.sub.organize')}>
-          <Row
-            icon="tag"
-            label={t('shelf.view.tags')}
-            mode={t('shelf.view.tags')}
-            active={shelfView === 'tags'}
-            onClick={() => setShelfView('tags')}
-          />
+          <p className="px-2 pb-0.5 pt-1 text-caption font-extrabold tracking-caption text-ink-400">
+            {t('shelf.view.tags')}
+          </p>
+          <div className="flex flex-col gap-0.5">
+            <Tree nodes={tags.filter((node) => !node.parentId)} all={tags} depth={0} selected={selectedTag} onPick={(id) => choose({ kind: 'tag', id })} />
+            {tags.length === 0 ? <Hint>{t('shell.tags-empty')}</Hint> : null}
+          </div>
           <Row
             icon="tag"
             label={t('tags.manage')}
             testid="open-tag-panel"
             onClick={() => setPanel('tags')}
           />
-          <Row
-            icon="collection"
-            label={t('shelf.view.collections')}
-            mode={t('shell.collections')}
-            active={shelfView === 'collections'}
-            onClick={() => setShelfView('collections')}
-          />
-          <div className="flex flex-col gap-0.5">
-            <Tree nodes={tags.filter((node) => !node.parentId)} all={tags} depth={0} selected={selectedTag} onPick={(id) => choose({ kind: 'tag', id })} />
-            {tags.length === 0 ? <Hint>{t('shell.tags-empty')}</Hint> : null}
-          </div>
           <div className="mt-2 border-t-2 border-dashed border-dash pt-2">
+            <p className="px-2 pb-0.5 text-caption font-extrabold tracking-caption text-ink-400">
+              {t('shelf.view.collections')}
+            </p>
             {collections.length === 0 ? <Hint>{t('shell.collections-empty')}</Hint> : null}
             {collections.slice(0, 12).map((collection) => (
               <Row

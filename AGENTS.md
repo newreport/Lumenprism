@@ -50,6 +50,7 @@ B6 专项（先 `npm run qa:ai:prepare`，跑在 `.tmp/qa-ai-*` 沙箱）：`qa:
 B7 专项（跑在 `.tmp/qa-app-lock-*` / `.tmp/ci-startup` 沙箱）：`qa:app-lock`（真实 Electron 应用锁全链路）、`qa:startup`（跨平台启动冒烟，Linux 用 `xvfb-run -a`）；`verify:perf` 需要先 `npm run build`，并关闭正在运行的 Lumenprism。CI 定义在 `.github/workflows/cross-platform.yml`。
 
 > 复合的 `npm run verify` 会被安全策略拦截，**永远逐条跑**。
+> **`qa6:small` 之前必须先跑 `npm run qa6:prepare`**；沙箱残留状态会让自动阅读那组假红。
 > 依赖真实书库的断言只从环境变量取样本（`LUMEN_VERIFY_LIBRARY` / `LUMEN_MOBI_SAMPLE_1|2` / `LUMEN_QA_LIBRARY`），不设就 SKIP；源码里不允许出现本机路径。
 
 ## 4. 分层规则

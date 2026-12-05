@@ -2,7 +2,7 @@ import { useCallback, useDeferredValue, useEffect, useMemo, useState } from 'rea
 import type { BookItem } from '@reader/core'
 import { toggleCollapse, toggleFull, type GroupViewState } from '@/lib/groupCollapse'
 import { cn } from '@/lib/cn'
-import { useNarrowViewport } from '@/lib/useViewport'
+import { useMediaQuery, useNarrowViewport } from '@/lib/useViewport'
 import { t } from '@/lib/i18n'
 import { useAppStore } from '@/store/appStore'
 import type { KindFilter } from './shelfControls'
@@ -18,6 +18,7 @@ import { useShelfScroller } from './useShelfScroller'
 import { LibraryOverlays, type MenuState } from './LibraryOverlays'
 import { LibraryMoreMenu } from './LibraryMoreMenu'
 import { LibraryShelfScene } from './LibraryShelfScene'
+import { SegmentedControl } from '@/ui'
 import type { AnchorPoint } from '@/ui'
 
 export function LibraryWorkspace(): JSX.Element {
@@ -58,6 +59,7 @@ export function LibraryWorkspace(): JSX.Element {
   const setArchivedMany = useAppStore((state) => state.setArchivedMany)
   const reorderBooks = useAppStore((state) => state.reorderBooks)
   const narrow = useNarrowViewport()
+  const compactHeader = useMediaQuery('(max-width: 1119px)')
   const { scrollerRef, scrollActive, headerScrollTop, handleShelfWheel, handleShelfScroll } = useShelfScroller()
   const query = useAppStore((state) => state.shelfQuery)
   const setQuery = useAppStore((state) => state.setShelfQuery)
@@ -278,7 +280,11 @@ export function LibraryWorkspace(): JSX.Element {
 
   return (
     <div className="flex h-full min-h-0">
-      <main data-shelf-view={shelfView} className="flex min-w-0 flex-1 flex-col">
+      <main
+        data-shelf-view={shelfView}
+        data-lp-shelf-format={directoryLayout === 'list' ? 'list' : 'grid'}
+        className="flex min-w-0 flex-1 flex-col"
+      >
         {sources.length === 0 ? (
           <div className="min-h-0 flex-1">
             <LibraryNoSources onMount={handleMount} mounting={mounting} />
@@ -290,11 +296,34 @@ export function LibraryWorkspace(): JSX.Element {
               readableCount={view.readableCount}
               pendingCount={view.pendingCount}
               narrow={narrow}
+              compact={compactHeader}
               scrollTop={headerScrollTop}
               query={query}
               onQueryChange={setQuery}
               onMore={(anchor, returnFocus) => setMore({ anchor, returnFocus })}
             />
+
+            <div
+              data-testid="library-view-switch"
+              className="flex shrink-0 items-center gap-3 border-b-2 border-ink-900 bg-surface px-5 py-1.5"
+            >
+              <span className="shrink-0 text-caption font-extrabold tracking-caption text-ink-400">
+                {t('shelf.view.format-label')}
+              </span>
+              <SegmentedControl
+                value={shelfView}
+                options={[
+                  { value: 'flat', label: t('shelf.view.flat') },
+                  { value: 'directory', label: t('shell.sub.directory') },
+                  { value: 'tags', label: t('shelf.view.tags') },
+                  { value: 'collections', label: t('shelf.view.collections') }
+                ]}
+                onChange={setShelfView}
+                label={t('shelf.view.format-label')}
+                size="sm"
+                itemData={(value) => ({ 'data-view-mode': value })}
+              />
+            </div>
 
             <LibraryFilterBar
               kindCounts={view.kindCounts}
@@ -308,6 +337,7 @@ export function LibraryWorkspace(): JSX.Element {
 
             <LibraryMoreMenu
               open={more !== null}
+              compact={compactHeader}
               anchor={more?.anchor ?? { x: 0, y: 0 }}
               returnFocus={more?.returnFocus ?? null}
               onClose={() => setMore(null)}

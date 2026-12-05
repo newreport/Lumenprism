@@ -239,6 +239,7 @@ export function LibraryFilterBar({
         items={open ? menus[open.key] : []}
         onClose={() => setOpen(null)}
         label={t('filter.menu-label')}
+        menuId={open ? `filter-${open.key}` : 'filter'}
       />
     </div>
   )

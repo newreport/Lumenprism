@@ -452,7 +452,9 @@ function checkSandbox() {
   const watched = [
     'apps/desktop/src/main/index.ts',
     'apps/desktop/src/renderer/src/App.tsx',
-    'apps/desktop/src/renderer/src/components/Toolbar.tsx',
+    'apps/desktop/src/renderer/src/features/shell/AppShell.tsx',
+    'apps/desktop/src/renderer/src/features/shell/AppRail.tsx',
+    'apps/desktop/src/renderer/src/features/library/LibraryHeader.tsx',
     'apps/desktop/src/renderer/src/store/appStore.ts'
   ].filter((rel) => fs.existsSync(path.join(REPO, rel)) && fs.statSync(path.join(REPO, rel)).mtimeMs > builtAt)
   if (watched.length > 0) {
@@ -718,12 +720,13 @@ async function goLibrary(wc) {
   )
 }
 
-/** 按 aria-label 点视图模式按钮（Toolbar.tsx 的 role=group[aria-label=视图模式]）。 */
+/** 按 aria-label 点视图模式按钮（书库内容区顶部「分组方式」分段）。 */
 async function clickViewMode(wc, label) {
   return nativeEval(
     wc,
     `
     const target =
+      document.querySelector('[data-testid="library-view-switch"] button[aria-label=${JSON.stringify(label)}]') ??
       document.querySelector('button[aria-label=${JSON.stringify(label)}]') ??
       [...document.querySelectorAll('[data-sub-item]')].find(
         (node) => node.getAttribute('data-sub-item') === ${JSON.stringify(label)}
@@ -3107,7 +3110,7 @@ app.whenReady().then(async () => {
     await nativeEval(
       wc,
       `
-      const btn = [...document.querySelectorAll('button')].find((node) => (node.textContent || '').trim() === '书架')
+      const btn = ([...document.querySelectorAll('button')].find((node) => ['书架', '书库'].includes((node.textContent || '').trim())) ?? document.querySelector('[data-rail="library"]'))
       if (!btn) return 'no-back'
       btn.click()
       return 'clicked'
@@ -3823,7 +3826,7 @@ app.whenReady().then(async () => {
       await nativeEval(
         wc,
         `
-        const btn = [...document.querySelectorAll('button')].find((node) => (node.textContent || '').trim() === '书架')
+        const btn = ([...document.querySelectorAll('button')].find((node) => ['书架', '书库'].includes((node.textContent || '').trim())) ?? document.querySelector('[data-rail="library"]'))
         if (!btn) return 'no-back'
         btn.click()
         return 'clicked'
@@ -4848,7 +4851,7 @@ app.whenReady().then(async () => {
       await nativeEval(
         wc,
         `
-        const btn = [...document.querySelectorAll('button')].find((node) => (node.textContent || '').trim() === '书架')
+        const btn = ([...document.querySelectorAll('button')].find((node) => ['书架', '书库'].includes((node.textContent || '').trim())) ?? document.querySelector('[data-rail="library"]'))
         if (!btn) return 'no-back'
         btn.click()
         return 'clicked'
@@ -4958,7 +4961,7 @@ app.whenReady().then(async () => {
       await nativeEval(
         wc,
         `
-        const btn = [...document.querySelectorAll('button')].find((node) => (node.textContent || '').trim() === '书架')
+        const btn = ([...document.querySelectorAll('button')].find((node) => ['书架', '书库'].includes((node.textContent || '').trim())) ?? document.querySelector('[data-rail="library"]'))
         if (btn) btn.click()
         return 'ok'
       `
@@ -6043,7 +6046,7 @@ app.whenReady().then(async () => {
         await nativeEval(
           wc,
           `
-          const btn = [...document.querySelectorAll('button')].find((node) => (node.textContent || '').trim() === '书架')
+          const btn = ([...document.querySelectorAll('button')].find((node) => ['书架', '书库'].includes((node.textContent || '').trim())) ?? document.querySelector('[data-rail="library"]'))
           if (btn) btn.click()
           return 'ok'
         `
@@ -6290,7 +6293,7 @@ app.whenReady().then(async () => {
     await nativeEval(
       wc,
       `
-      const btn = [...document.querySelectorAll('button')].find((node) => (node.textContent || '').trim() === '书架')
+      const btn = ([...document.querySelectorAll('button')].find((node) => ['书架', '书库'].includes((node.textContent || '').trim())) ?? document.querySelector('[data-rail="library"]'))
       if (btn) btn.click()
       return 'ok'
     `
@@ -6406,7 +6409,7 @@ app.whenReady().then(async () => {
     await nativeEval(
       wc,
       `
-      const btn = [...document.querySelectorAll('button')].find((node) => (node.textContent || '').trim() === '书架')
+      const btn = ([...document.querySelectorAll('button')].find((node) => ['书架', '书库'].includes((node.textContent || '').trim())) ?? document.querySelector('[data-rail="library"]'))
       if (btn) btn.click()
       return 'ok'
     `
@@ -6510,7 +6513,7 @@ app.whenReady().then(async () => {
       await nativeEval(
         wc,
         `
-        const btn = [...document.querySelectorAll('button')].find((node) => (node.textContent || '').trim() === '书架')
+        const btn = ([...document.querySelectorAll('button')].find((node) => ['书架', '书库'].includes((node.textContent || '').trim())) ?? document.querySelector('[data-rail="library"]'))
         if (btn) btn.click()
         return 'ok'
       `
@@ -6877,7 +6880,7 @@ app.whenReady().then(async () => {
         await nativeEval(
           wc,
           `
-          const btn = [...document.querySelectorAll('button')].find((node) => (node.textContent || '').trim() === '书架')
+          const btn = ([...document.querySelectorAll('button')].find((node) => ['书架', '书库'].includes((node.textContent || '').trim())) ?? document.querySelector('[data-rail="library"]'))
           if (btn) btn.click()
           return 'ok'
         `
@@ -6969,7 +6972,7 @@ app.whenReady().then(async () => {
         await nativeEval(
           wc,
           `
-          const btn = [...document.querySelectorAll('button')].find((node) => (node.textContent || '').trim() === '书架')
+          const btn = ([...document.querySelectorAll('button')].find((node) => ['书架', '书库'].includes((node.textContent || '').trim())) ?? document.querySelector('[data-rail="library"]'))
           if (btn) btn.click()
           return 'ok'
         `
@@ -7012,7 +7015,7 @@ app.whenReady().then(async () => {
       await nativeEval(
         wc,
         `
-        const btn = [...document.querySelectorAll('button')].find((node) => (node.textContent || '').trim() === '书架')
+        const btn = ([...document.querySelectorAll('button')].find((node) => ['书架', '书库'].includes((node.textContent || '').trim())) ?? document.querySelector('[data-rail="library"]'))
         if (btn) btn.click()
         return 'ok'
       `
@@ -7273,7 +7276,7 @@ app.whenReady().then(async () => {
       await nativeEval(
         wc,
         `
-        const btn = [...document.querySelectorAll('button')].find((node) => (node.textContent || '').trim() === '书架')
+        const btn = ([...document.querySelectorAll('button')].find((node) => ['书架', '书库'].includes((node.textContent || '').trim())) ?? document.querySelector('[data-rail="library"]'))
         if (btn) btn.click()
         return 'ok'
       `
@@ -7298,6 +7301,7 @@ app.whenReady().then(async () => {
     process.exit(failed === 0 ? 0 : 1)
   }
 })
+
 
 
 

@@ -10,6 +10,8 @@ export interface MenuProps {
   items: MenuItem[]
   onClose: () => void
   label: string
+  /** 端到端钩子：同一时刻 DOM 里只允许出现一个 [data-lp-menu]。 */
+  menuId?: string
   returnFocus?: HTMLElement | null
   /** 栈下层保持挂载但不可交互；只有栈顶为 true。 */
   interactive?: boolean
@@ -26,6 +28,7 @@ export function Menu({
   items,
   onClose,
   label,
+  menuId,
   returnFocus = null,
   interactive = true,
   className
@@ -66,12 +69,13 @@ export function Menu({
       ref={ref}
       role="menu"
       data-testid="book-menu"
+      data-lp-menu={menuId}
       aria-label={label}
       aria-hidden={!interactive || undefined}
       tabIndex={-1}
       style={{ top, left }}
       className={cn(
-        'lp-menu-enter fixed z-50 min-w-56 overflow-hidden rounded-panel border border-separator bg-surface p-1 shadow-l2',
+        'lp-menu-enter fixed z-50 min-w-56 overflow-hidden rounded-panel border-2 border-ink-900 bg-surface p-1 shadow-hard',
         className
       )}
       onKeyDown={(event) => {
@@ -110,7 +114,7 @@ export function Menu({
             }}
             className={cn(
               'flex h-8 w-full items-center gap-2 rounded-control px-2 text-left text-callout transition-colors duration-hover',
-              'focus-visible:outline-none disabled:pointer-events-none disabled:opacity-40',
+              'disabled:pointer-events-none disabled:opacity-40',
               item.danger ? 'text-rose hover:bg-rose-soft' : 'text-ink-700 hover:bg-fill focus:bg-fill'
             )}
           >

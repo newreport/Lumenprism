@@ -1,22 +1,22 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { AnchorPoint, MenuItem } from '@/ui'
-import type { DirectoryLayout, ShelfSortKey } from '@reader/core'
+import type { DirectoryLayout } from '@reader/core'
 import { t } from '@/lib/i18n'
 import { useAppStore } from '@/store/appStore'
 import { Chip, IconButton, Menu, SearchField, SegmentedControl } from '@/ui'
+import { SHELF_SORT_ORDER } from './shelfControls'
 
 export interface LibraryHeaderProps {
   title: string
   readableCount: number
   pendingCount: number
   narrow: boolean
+  compact: boolean
   scrollTop: number
   query: string
   onQueryChange: (value: string) => void
   onMore: (anchor: AnchorPoint, returnFocus: HTMLElement) => void
 }
-
-const SORT_ORDER: ShelfSortKey[] = ['recent', 'title', 'author', 'series', 'added', 'size', 'pages', 'manual']
 
 type FormatKey = 'grid' | 'list' | 'shelf3d' | 'exploded'
 
@@ -35,6 +35,7 @@ export function LibraryHeader({
   title,
   readableCount,
   pendingCount,
+  compact,
   scrollTop,
   query,
   onQueryChange,
@@ -71,7 +72,7 @@ export function LibraryHeader({
 
   const sortItems: MenuItem[] = useMemo(
     () => [
-      ...SORT_ORDER.map((key) => ({
+      ...SHELF_SORT_ORDER.map((key) => ({
         id: key,
         label: t(`shelf.sort.${key}`),
         checked: sortKey === key,
@@ -101,9 +102,13 @@ export function LibraryHeader({
       style={{ height }}
     >
       <div className="flex min-w-0 items-start gap-3 pt-3">
-        <div className="min-w-0 flex-1">
+        <div className="min-w-[9rem] flex-1">
           <div className="flex min-w-0 items-center gap-2">
-            <h1 className="truncate font-extrabold leading-tight text-ink-900" style={{ fontSize: titleSize }}>
+            <h1
+              data-testid="library-title"
+              className="min-w-0 truncate font-extrabold leading-tight text-ink-900"
+              style={{ fontSize: titleSize }}
+            >
               {title}
             </h1>
             <span className="shrink-0 rotate-[-3deg] rounded-pill border-2 border-ink-900 bg-c2 px-2 py-0.5 text-caption font-extrabold text-ink-900 shadow-hard-sm">
@@ -119,7 +124,7 @@ export function LibraryHeader({
           ) : null}
         </div>
 
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="flex min-w-0 items-center justify-end gap-2">
           <SearchField
             ref={searchRef}
             value={query}
@@ -128,28 +133,32 @@ export function LibraryHeader({
             clearLabel={t('shell.search-clear')}
             placeholder={t('shell.search-placeholder')}
             shortcut="Ctrl K"
-            containerClassName="w-[220px]"
+            containerClassName="w-[220px] min-w-[120px]"
           />
-          <Chip
-            aria-label={t('shelf.sort.label')}
-            trailingIcon="chevron-down"
-            onClick={(event) => {
-              const rect = event.currentTarget.getBoundingClientRect()
-              setSortAnchor({ x: rect.left, y: rect.bottom + 6, width: rect.width, height: rect.height })
-            }}
-          >
-            {t(`shelf.sort.${sortKey}`)}
-          </Chip>
-          <div data-testid="layout-toggle">
-            <SegmentedControl
-              value={format}
-              options={FORMATS}
-              onChange={onFormat}
-              label={t('shelf.view.format-label')}
-              size="sm"
-              itemData={(value) => ({ 'data-layout': value })}
-            />
-          </div>
+          {compact ? null : (
+            <>
+              <Chip
+                aria-label={t('shelf.sort.label')}
+                trailingIcon="chevron-down"
+                onClick={(event) => {
+                  const rect = event.currentTarget.getBoundingClientRect()
+                  setSortAnchor({ x: rect.left, y: rect.bottom + 6, width: rect.width, height: rect.height })
+                }}
+              >
+                {t(`shelf.sort.${sortKey}`)}
+              </Chip>
+              <div data-testid="layout-toggle">
+                <SegmentedControl
+                  value={format}
+                  options={FORMATS}
+                  onChange={onFormat}
+                  label={t('shelf.view.format-label')}
+                  size="sm"
+                  itemData={(value) => ({ 'data-layout': value })}
+                />
+              </div>
+            </>
+          )}
           <IconButton
             icon="more"
             label={t('shelf.more')}
@@ -168,6 +177,7 @@ export function LibraryHeader({
         items={sortItems}
         onClose={() => setSortAnchor(null)}
         label={t('shelf.sort.label')}
+        menuId="sort"
       />
     </header>
   )

@@ -87,7 +87,7 @@ must('Toggle.tsx', ['role="switch"', 'aria-checked={checked}', 'aria-label={labe
 must('ProgressRing.tsx', ['role="progressbar"', 'aria-valuenow', 'aria-valuemin', 'aria-valuemax'])
 must('SearchField.tsx', ['type="search"', "event.key === 'Escape'", 'aria-label={label}'])
 must('EmptyState.tsx', ['title', 'description', 'action'])
-must('FocusRing.tsx', ['aria-hidden="true"', 'ring-accent/35', 'lp-focus-ring'])
+must('FocusRing.tsx', ['aria-hidden="true"', 'ring-2 ring-ink-900', 'lp-focus-ring'])
 
 console.log('ui-kit: 图标规范')
 const icons = read('icons.tsx')
@@ -112,3 +112,4 @@ if (failures > 0) {
   process.exit(1)
 }
 console.log('\nui-kit: 全部通过')
+

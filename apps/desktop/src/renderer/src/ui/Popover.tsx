@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { cn } from '@/lib/cn'
 import { getFocusable, restoreFocus, useDismissable } from './focus'
@@ -8,6 +8,8 @@ export interface PopoverProps {
   open: boolean
   anchor: AnchorPoint
   label: string
+  /** 端到端钩子：同一时刻 DOM 里只允许出现一个 [data-lp-menu]。 */
+  menuId?: string
   onClose: () => void
   children: ReactNode
   returnFocus?: HTMLElement | null
@@ -23,6 +25,7 @@ export function Popover({
   open,
   anchor,
   label,
+  menuId,
   onClose,
   children,
   returnFocus = null,
@@ -30,7 +33,24 @@ export function Popover({
   className
 }: PopoverProps): JSX.Element | null {
   const ref = useRef<HTMLDivElement>(null)
+  const [pos, setPos] = useState({
+    top: Math.max(8, Math.min(anchor.y + (anchor.height ?? 0) + 6, window.innerHeight - 280)),
+    left: Math.max(8, Math.min(anchor.x, window.innerWidth - 320))
+  })
   useDismissable({ active: open && interactive, containerRef: ref, onDismiss: onClose })
+
+  // 先渲染再按真实高度夹取：紧凑「⋯」比普通气泡高，不能按固定 280 估。
+  useLayoutEffect(() => {
+    if (!open) return
+    const node = ref.current
+    if (!node) return
+    const rect = node.getBoundingClientRect()
+    let top = anchor.y + (anchor.height ?? 0) + 6
+    if (top + rect.height > window.innerHeight - 8) top = anchor.y - rect.height - 6
+    top = Math.max(8, Math.min(top, window.innerHeight - rect.height - 8))
+    const left = Math.max(8, Math.min(anchor.x, window.innerWidth - rect.width - 8))
+    setPos((current) => (current.top === top && current.left === left ? current : { top, left }))
+  }, [open, anchor.x, anchor.y, anchor.height])
 
   useEffect(() => {
     if (!ref.current) return
@@ -49,19 +69,17 @@ export function Popover({
 
   if (!open) return null
 
-  const top = Math.max(8, Math.min(anchor.y + (anchor.height ?? 0) + 6, window.innerHeight - 280))
-  const left = Math.max(8, Math.min(anchor.x, window.innerWidth - 320))
-
   return (
     <div
       ref={ref}
       role="dialog"
       aria-label={label}
+      data-lp-menu={menuId}
       aria-hidden={!interactive || undefined}
       tabIndex={-1}
-      style={{ top, left }}
+      style={{ top: pos.top, left: pos.left }}
       className={cn(
-        'lp-menu-enter fixed z-50 w-72 rounded-panel border border-separator bg-surface p-3 shadow-l2 focus-visible:outline-none',
+        'lp-menu-enter fixed z-50 w-72 rounded-panel border-2 border-ink-900 bg-surface p-3 shadow-hard',
         className
       )}
     >
