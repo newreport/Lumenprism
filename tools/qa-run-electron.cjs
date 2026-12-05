@@ -57,13 +57,30 @@ const resolved = require('electron')
 const electronPath = typeof resolved === 'string' ? resolved : process.execPath
 
 const args = [path.resolve(__dirname, '..', script), ...process.argv.slice(3)]
+/*
+ * 默认补三条「别节流」的 Chromium 开关 —— 这类失败在日志里长得像产品动效坏了：
+ *
+ *   · `--disable-renderer-backgrounding` / `--disable-background-timer-throttling`
+ *     渲染层被判成「后台」时不要降频（自动阅读、无缝切书、翻页全是 rAF 驱动的）；
+ *   · `--disable-backgrounding-occluded-windows`
+ *     窗口被别的窗口**盖住**时不要当它是后台（夜间跑 QA 时桌面上常有别的窗口）。
+ *
+ * 注意：最小化仍然会让页面「消失」，这三条挡不住 —— 那一层由 harness 里的
+ * 窗口守护（最小化就立即 restore）负责。
+ * 需要覆盖时用 LUMENPRISM_QA_ELECTRON_ARGS（会排在默认参数**前面**）。
+ */
+const DEFAULT_CHROMIUM_ARGS = [
+  '--disable-renderer-backgrounding',
+  '--disable-background-timer-throttling',
+  '--disable-backgrounding-occluded-windows'
+]
 // RDP / 无 GPU 会话里 Electron 会在建窗前崩（0x80000003）。允许用环境变量补启动参数，
 // 参数必须放在脚本路径**前面**，否则会被当成应用参数而不是 Chromium switch。
 const extraArgs = (process.env.LUMENPRISM_QA_ELECTRON_ARGS ?? '')
   .trim()
   .split(/\s+/)
   .filter((item) => item.length > 0)
-const launchArgs = [...extraArgs, ...args]
+const launchArgs = [...DEFAULT_CHROMIUM_ARGS, ...extraArgs, ...args]
 const result = spawnSync(electronPath, launchArgs, { stdio: 'inherit', env })
 
 if (result.error !== undefined) {

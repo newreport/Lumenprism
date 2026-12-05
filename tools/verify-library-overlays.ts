@@ -3,9 +3,24 @@
  *
  * 只看「结构是否真的接上」，不跑 DOM：
  *  - 详情面板是右侧 360px 抽屉，不再是全屏遮罩；
- *  - 右键菜单走 `ui/ContextMenu`，并经 `registerOverlayContent` + `pushOverlay` 挂进浮层栈；
+ *  - 右键菜单走 `ui/ContextMenu`（受控开合），**浮层栈的契约**仍然成立：
+ *    同一时刻只有一个菜单、Esc 关栈顶、关闭后焦点归还；
  *  - 批量条、长按 500ms、空态文案都在该在的位置；
  *  - 迁走过的组件里不再有 `fixed inset-0`。
+ *
+ * ── 为什么断言从「注册进浮层栈」改成了「受控 ContextMenu」──────────────
+ * 旧实现把 `BOOK_MENU_CONTENT` 注册进 `registerOverlayContent`，菜单条目和
+ * React 节点一起塞进全局 store。现在的实现（`components/BookMenu.tsx` +
+ * `ui/ContextMenu`）反过来：**store 只存可序列化的数据**（kind/anchor/items），
+ * 菜单组件由 `LibraryOverlays` 按单一 `menu` 状态挂载，开合与坐标从外面传进来。
+ *
+ * 契约本身没有丢，只是分散到了三处，所以断言必须逐条钉住这三处：
+ *   ① 唯一性：书库用**一个** `menu` 状态渲染 `<BookMenu>`（不是每张卡各挂一个），
+ *      且 Menu 把 `menuId` 写成 `data-lp-menu`，端到端据此断言「DOM 里只有一个」；
+ *   ② Esc：Menu 用 `useDismissable` 收 Esc（点外关闭同一套），不做全局 keydown；
+ *   ③ 焦点归还：Menu 卸载时 `restoreFocus(returnFocus)`，`returnFocus` 由浮层栈
+ *      或 ContextMenu 在打开那一刻记下。
+ * 这三条任何一条断掉，断言都会红 —— 不是恒真式。
  */
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -26,6 +41,9 @@ function check(name: string, condition: boolean, detail = ''): void {
 const bookMenu = read('components/BookMenu.tsx')
 const overlays = read('features/library/LibraryOverlays.tsx')
 const host = read('ui/OverlayHost.tsx')
+const menu = read('ui/Menu.tsx')
+const contextMenu = read('ui/ContextMenu.tsx')
+const focus = read('ui/focus.ts')
 const info = read('components/BookInfoDialog.tsx')
 const bulk = read('features/library/LibraryBulkBar.tsx')
 const section = read('features/library/ShelfSectionBlock.tsx')
@@ -38,11 +56,49 @@ check('详情面板不再全屏遮罩', !info.includes('fixed inset-0'))
 check('右键菜单走 ui/ContextMenu', bookMenu.includes("from '@/ui/ContextMenu'") && bookMenu.includes('<ContextMenu'))
 check('右键菜单不再自带全屏层', !bookMenu.includes('fixed inset-0'))
 check('浮层栈注册表有内容渲染入口', host.includes('registerOverlayContent'))
+
+/*
+ * ── 契约 ①：同一时刻只有一个书菜单 ─────────────────────────────────────
+ * 书库用一个 `menu` 状态决定挂不挂菜单（`{menu ? (<BookMenu`），
+ * 而不是每张卡各自持有开合 —— 后者能同时弹出多个。
+ */
 check(
-  '书库把菜单挂给 ContextMenu',
-  overlays.includes('<BookMenu') && bookMenu.includes('<ContextMenu')
+  '书库用单一 menu 状态挂 BookMenu（不会同时弹多个菜单）',
+  overlays.includes('{menu ? (') && overlays.includes('<BookMenu'),
+  'LibraryOverlays 里应看到 `{menu ? ( <BookMenu ...` 这一段'
 )
-check('菜单内容 id 固定可断言', bookMenu.includes('menuId="book"'))
+check(
+  'BookMenu 受控：open / anchor / onClose 由外部传入',
+  /<ContextMenu[\s\S]*?\bopen\b[\s\S]*?anchor=\{anchor\}[\s\S]*?onClose=\{onClose\}/.test(bookMenu),
+  'ContextMenu 的三个受控 prop 必须一起出现，缺一个就退回自管开合'
+)
+/*
+ * ── 契约 ②：可直接断言的 DOM 钩子 ──────────────────────────────────────
+ * `menuId="book"` 必须真的落到 DOM 属性 `data-lp-menu` 上，
+ * 否则「DOM 里只有一个 [data-lp-menu]」这条端到端断言无从写起。
+ */
+check(
+  '菜单内容 id 固定可断言（menuId="book" → data-lp-menu）',
+  bookMenu.includes('menuId="book"') && menu.includes('data-lp-menu={menuId}')
+)
+/*
+ * ── 契约 ③：Esc 关栈顶 + 关闭后焦点归还 ────────────────────────────────
+ * 菜单是非模态浮层：Esc / 点外都由 `useDismissable` 接管（只关自己这一层）；
+ * 焦点在打开时记下、卸载时还回去 —— 两条都在 `ui/Menu.tsx` 里接线。
+ */
+check(
+  'Esc 关闭当前菜单层（useDismissable 接管，不做全局 keydown）',
+  menu.includes('useDismissable({') && focus.includes("if (event.key !== 'Escape') return")
+)
+check(
+  '关闭后焦点归还（restoreFocus(returnFocus)）',
+  menu.includes('returnFocus') && menu.includes('restoreFocus(returnFocus)') && focus.includes('export function restoreFocus')
+)
+// 浮层栈里的菜单同样只让栈顶可交互：Esc 只会关最上面一层。
+check(
+  '栈内菜单只有栈顶可交互（Esc 逐层退出）',
+  host.includes('index === overlays.length - 1') && host.includes('interactive={interactive}')
+)
 check('批量条是底部浮出的厚材质条', bulk.includes('rounded-panel') && bulk.includes('bottom-6'))
 check('批量条有收藏 / 取消收藏', bulk.includes('data-testid="bulk-favorite"') && bulk.includes('data-testid="bulk-unfavorite"'))
 check('长按 500ms 进入多选', section.includes('}, 500)') && selection.includes('enterSelectMode'))

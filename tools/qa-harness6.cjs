@@ -195,10 +195,33 @@ try {
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 const log = (...args) => console.log('[qa6]', ...args)
 
+/**
+ * 断言计数：PASS / FAIL / SKIP 三条都要数。
+ *
+ * 只数 FAIL 的后果是汇总行只能说「N 项失败」，说不了「这一轮到底跑了多少条」——
+ * 之前那句「已执行 19 条目录视图断言」就是只数了 `PENDING_ASSERTIONS` 一个子集，
+ * 实际这一轮跑了 170+ 条，读日志的人会误以为大半没跑。
+ */
+let passed = 0
 let failed = 0
+let skipped = 0
 function check(name, ok, detail = '') {
-  if (!ok) failed += 1
+  if (ok) passed += 1
+  else failed += 1
   console.log(`[qa6] ${ok ? 'PASS' : 'FAIL'} ${name}${detail ? ` :: ${detail}` : ''}`)
+}
+/** 环境不具备（例如缺样本）时显式跳过，**必须**进汇总，不许静默消失。 */
+function skip(name, why = '') {
+  skipped += 1
+  console.log(`[qa6] SKIP ${name}${why ? ` :: ${why}` : ''}`)
+}
+/**
+ * 汇总行的计数段：PASS / FAIL / SKIP 三条都报，并给出本次实际断言总数。
+ * 退出码由 `failed` 决定（见脚本末尾），所以「有 FAIL 就一定非零退出」。
+ */
+function summaryLine() {
+  const total = passed + failed + skipped
+  return ` · PASS ${passed} / FAIL ${failed} / SKIP ${skipped}（合计 ${total} 条）`
 }
 function info(name, detail = '') {
   console.log(`[qa6] INFO ${name}${detail ? ` :: ${detail}` : ''}`)
@@ -255,22 +278,169 @@ function sameWindowState(a, b) {
  * 窗口状态哨兵：后台轮询，状态一变就打印。
  *
  * 只在**变化**时打印，不刷屏 —— 但变化必须留痕，否则「什么时候坏的」就又变成猜谜。
+ * 每条都带**渲染层实际出帧数**：`fps=0` 与 `fps=30` 是两种完全不同的故障，
+ * 只看「窗口最小化了」还分不清到底是「rAF 被节流」还是「产品动画没跑」。
  */
-function startWindowSentinel(win) {
+function startWindowSentinel(win, wc) {
   let last = windowState(win)
   let lastChangeAt = Date.now()
+  let lastFrames = null
   const timer = setInterval(() => {
     const now = windowState(win)
     if (sameWindowState(last, now)) return
     const dt = Date.now() - lastChangeAt
     lastChangeAt = Date.now()
-    console.log(
-      `[qa6] INFO 窗口状态变化 :: ${JSON.stringify(last)} → ${JSON.stringify(now)}（距上次变化 ${dt}ms）`
-    )
+    void readFrameCounters(wc).then((counters) => {
+      const fps =
+        counters === null || lastFrames === null ? null : Number(((counters.frames - lastFrames) / (dt / 1000)).toFixed(1))
+      lastFrames = counters === null ? null : counters.frames
+      console.log(
+        `[qa6] INFO 窗口状态变化 :: ${JSON.stringify(last)} → ${JSON.stringify(now)}（距上次变化 ${dt}ms）` +
+          (fps === null ? '' : ` · 这期间 rAF≈${fps}fps · visibility=${String(counters.visibility)}`)
+      )
+    })
     last = now
   }, 400)
   timer.unref?.()
   return timer
+}
+
+/* ────────────────────── 渲染层出帧观测（诊断用） ────────────────────── */
+
+/**
+ * 页面侧 rAF 计数器。**诊断**用：回答「这一刻渲染层到底有没有在出帧」。
+ *
+ * 为什么需要它：自动阅读 / 无缝衔接 / 左右翻页都是 rAF 驱动的。窗口被最小化
+ * 或渲染层被节流时，`scrollTop` 不动、页码不变，症状与「产品动效坏了」一模一样。
+ * 只看断言输出来分不清这两件事，只能靠旁证（本机探针）推断 —— 现在直接在
+ * 日志里给数：`fps=0`（被节流 / 冻结）与 `fps=30`（动画没跑）结论相反。
+ */
+const RAF_COUNTER_EXPRESSION = `
+  if (window.__lpRaf === undefined) {
+    window.__lpRaf = { frames: 0 }
+    const loop = () => { window.__lpRaf.frames += 1; requestAnimationFrame(loop) }
+    requestAnimationFrame(loop)
+  }
+  return JSON.stringify({
+    frames: window.__lpRaf.frames,
+    visibility: document.visibilityState,
+    hidden: document.hidden
+  })
+`
+
+async function readFrameCounters(wc) {
+  if (!wc || wc.isDestroyed()) return null
+  const raw = await nativeEval(wc, RAF_COUNTER_EXPRESSION)
+  if (typeof raw !== 'string' || !raw.startsWith('{')) return null
+  try {
+    return JSON.parse(raw)
+  } catch {
+    return null
+  }
+}
+
+/**
+ * 测一段时间的 rAF 帧率（帧/秒）。`fps` 为 null 表示页面里取不到计数器。
+ * 窗口被节流时这里会读到 0~2；正常是显示器刷新率（本机 ≈ 30）。
+ */
+async function measureFrameRate(wc, ms = 600) {
+  const before = await readFrameCounters(wc)
+  const t0 = Date.now()
+  await sleep(ms)
+  const after = await readFrameCounters(wc)
+  if (before === null || after === null) return { fps: null, visibility: null }
+  const seconds = (Date.now() - t0) / 1000
+  return {
+    fps: Number(((after.frames - before.frames) / seconds).toFixed(1)),
+    visibility: after.visibility
+  }
+}
+
+/** 装上页面侧 rAF 计数器（幂等；页面重载后调用一次即可）。 */
+async function installRafCounter(wc) {
+  await readFrameCounters(wc)
+}
+
+/**
+ * 判定「动画停没停」之前的前置：确认渲染层真的在出帧。
+ *
+ * 只读两次 scrollTop 比大小是不够的：窗口被节流时 rAF 恒为 0，
+ * 任何自动滚动都会「看起来停了」—— 「暂停生效」会**假绿**。
+ * 这里先把出帧等回来（上限 4s），等不回来就如实记一条 FAIL，
+ * 免得用假绿掩盖环境问题。
+ */
+async function ensureLiveFrames(wc, label) {
+  const deadline = Date.now() + 4000
+  let rate = await measureFrameRate(wc, 300)
+  while (Date.now() < deadline && rate.fps !== null && rate.fps <= 0) {
+    await sleep(300)
+    rate = await measureFrameRate(wc, 300)
+  }
+  info(`${label} 出帧校验`, `rAF≈${String(rate.fps)}fps · visibility=${String(rate.visibility)}`)
+  if (rate.fps !== null && rate.fps <= 0) {
+    check(`${label} 渲染层在出帧（否则「停了」不可信）`, false, `rAF=${String(rate.fps)}fps`)
+    return false
+  }
+  return true
+}
+
+/**
+ * 窗口守护：**外部因素把窗口最小化/隐藏时，立刻把它拉回来**。
+ *
+ * 为什么必须有：实测（`.tmp/probe-raf.cjs`）窗口最小化后 Chromium 会把
+ * 隐藏页面的 rAF 与定时器压到 0fps / 2 次每秒（关掉 backgroundThrottling
+ * 能挡住 rAF 节流，但挡不住「整页消失」这一层的其它副作用，也会让
+ * `document.visibilityState` 变 `hidden`）。而自动阅读、无缝切书、
+ * 左右翻页三条断言全建立在「渲染层在出帧」上 —— 窗口坏掉时它们会
+ * **集体假红**，看起来像产品动效坏了。
+ *
+ * 谁最小化的：主进程侧 `win.minimize()` 的栈追踪一次都没触发过，只有原生
+ * `minimize` 事件 —— 说明不是产品/脚本调的，是窗口被外部动作（别的窗口
+ * 抢前台、自动化工具、Win+D、夜间锁屏策略之类）收走了。
+ * 这种事发生在凌晨的概率明显更高（负载与自动化任务更集中），
+ * 与「同一份代码有时红有时绿、凌晨更红」的现象一致。
+ *
+ * 所以这里做的是**测试环境自愈**，不动产品一行代码：
+ *   · 事件驱动：`minimize` / `hide` 一发生就 restore + show；
+ *   · 轮询兜底：250ms 检查一次，事件漏了就补；
+ *   · 记次数：断言侧可以据此判断「这段采样期间环境有没有被动过」。
+ */
+function startWindowGuard(win) {
+  const state = { restores: 0, lastRestoreAt: 0 }
+  const recover = (why) => {
+    if (!win || win.isDestroyed()) return
+    let acted = false
+    try {
+      if (win.isMinimized()) {
+        win.restore()
+        acted = true
+      }
+      if (!win.isVisible()) {
+        win.show()
+        acted = true
+      }
+    } catch {
+      /* 窗口正在销毁：下一拍会重试 */
+    }
+    if (!acted) return
+    state.restores += 1
+    state.lastRestoreAt = Date.now()
+    console.log(`[qa6] INFO 窗口守护 :: 拦截到${why}，已 restore+show（累计 ${state.restores} 次）`)
+  }
+  // 尽量让「点最小化」这类外部动作失效；不指望它挡得住全部路径，所以还有轮询
+  try {
+    win.setMinimizable(false)
+  } catch {
+    /* 某些平台不支持：不影响轮询兜底 */
+  }
+  win.on('minimize', () => recover('最小化事件'))
+  win.on('hide', () => recover('隐藏事件'))
+  const timer = setInterval(() => {
+    if (win.isDestroyed()) return
+    if (win.isMinimized() || !win.isVisible()) recover('轮询')
+  }, 250)
+  timer.unref?.()
+  return state
 }
 
 /**
@@ -335,6 +505,24 @@ async function ensureWindowReady(win, wc, label) {
       false,
       `状态=${JSON.stringify(after)}`
     )
+    return false
+  }
+  /*
+   * 窗口状态对了 ≠ 渲染层在出帧：刚从最小化/节流里恢复时，第一帧要等到
+   * 下一次 BeginFrame 才来（实测恢复后 600ms 内 rAF 仍可能是 0）。
+   * 依赖动画的段落如果在这一刻起跑，采样全是 0，最后判成「动效坏了」。
+   * 所以这里**等真正出帧**再放行（上限 3s），并把 fps 写进日志。
+   */
+  await installRafCounter(wc)
+  const deadline = Date.now() + 3000
+  let rate = await measureFrameRate(wc, 300)
+  while (Date.now() < deadline && (rate.fps === null || rate.fps <= 0)) {
+    win.moveTop()
+    rate = await measureFrameRate(wc, 300)
+  }
+  info(`${label} 渲染层出帧`, `rAF≈${String(rate.fps)}fps · visibility=${String(rate.visibility)}`)
+  if (rate.fps !== null && rate.fps <= 0) {
+    check(`${label} 渲染层在出帧（窗口没被节流）`, false, `rAF=${String(rate.fps)}fps`)
     return false
   }
   return true
@@ -461,8 +649,55 @@ async function readBoth(wc, page, name, expression) {
   return viaNative
 }
 
-/* ────────────────────────── 环境自检 ────────────────────────── */
+/**
+ * 读「漫画双页中缝」的落地状态，并**轮询**到 `data-gap` 等于目标值为止。
+ *
+ * 为什么不能读完就断：改中缝要过 store → IPC → 落盘 → 重渲染 → 重排，
+ * 机器忙时 350ms 后 `getComputedStyle(spread).gap` 还是 `0px`（红日志里
+ * `computed 仍是 0px` 就是这么来的）。判据一个字都没改 —— 仍然是
+ * `data-gap = 目标值` + `computed = 目标值 px` + 两半真的分开/重叠。
+ */
+async function readSpreadGap(wc, target) {
+  const expression = `
+    const root = document.querySelector('[data-testid="comic-spread-gap"]')
+    const spreads = [...document.querySelectorAll('[data-lp-comic-pager] [data-spread="true"]')]
+    const spread = spreads.find((slot) => slot.querySelectorAll('img').length === 2)
+    const halves = spread ? [...spread.querySelectorAll('[data-lp-spread-half]')] : []
+    const a = halves[0] ? halves[0].getBoundingClientRect() : null
+    const b = halves[1] ? halves[1].getBoundingClientRect() : null
+    return JSON.stringify({
+      gap: root ? root.getAttribute('data-gap') : null,
+      computed: spread && spread.firstElementChild ? getComputedStyle(spread.firstElementChild).gap : null,
+      marginLeft: halves[1] ? getComputedStyle(halves[1]).marginLeft : null,
+      overlap: a && b ? Math.round(a.right - b.left) : null
+    })
+  `
+  const wanted = String(target)
+  const raw = await waitFor(
+    wc,
+    expression,
+    (value) => {
+      if (typeof value !== 'string') return false
+      let state = null
+      try {
+        state = JSON.parse(value)
+      } catch {
+        return false
+      }
+      if (state === null || state.gap !== wanted) return false
+      return state.computed === `${wanted}px` || state.marginLeft === `${wanted}px`
+    },
+    6000,
+    100
+  )
+  try {
+    return JSON.parse(String(raw))
+  } catch {
+    return null
+  }
+}
 
+/* ────────────────────────── 环境自检 ────────────────────────── */
 function checkSandbox() {
   check('沙箱数据根存在（先跑 qa6-prepare）', fs.existsSync(path.join(QA_DATA, 'library.json')), QA_DATA)
   check('沙箱素材根存在', fs.existsSync(QA_SRC), QA_SRC)
@@ -1316,13 +1551,21 @@ async function setAutoIntervalSeconds(wc, seconds) {
   `
   )
   if (opened !== 'opened' || written !== 'set') return String(written)
-  await sleep(300)
-  return await nativeEval(
+  /*
+   * 回读**轮询**而不是固定 sleep(300)：改间隔会走 store → IPC → 落盘 → 重渲染，
+   * 机器忙时 300ms 读到的还是旧值（红日志里出现过 `100 / clicked / 100`，
+   * 就是读到上一轮落盘的 0.1s）。轮询到「等于目标值」为止，判据不变。
+   */
+  const expected = String(Math.round(Number(seconds) * 1000))
+  return await waitFor(
     wc,
     `
     const el = document.querySelector('[data-testid="auto-read-interval"]')
     return el ? el.getAttribute('data-interval-ms') : null
-  `
+  `,
+    (value) => value === expected,
+    5000,
+    100
   )
 }
 
@@ -1793,9 +2036,15 @@ app.whenReady().then(async () => {
     win.setIgnoreMouseEvents(true)
     await sleep(800)
 
-    // 哨兵：窗口状态一变就打印。**先于任何断言挂上** ——
+    // 哨兵：窗口状态一变就打印（带 rAF 帧率）。**先于任何断言挂上** ——
     // 否则「什么时候坏的」就又变成猜谜（上一轮就是这么浪费了一整轮）。
-    startWindowSentinel(win)
+    startWindowSentinel(win, wc)
+    /*
+     * 窗口守护：先把「窗口被外部最小化」这条路堵死，再谈断言。
+     * 顺序很关键 —— 守护必须在**第一条依赖时序的断言之前**生效。
+     */
+    const windowGuard = startWindowGuard(win)
+    await installRafCounter(wc)
 
     /*
      * ★ 最小化栈追踪 —— 定位「谁把窗口最小化了」。
@@ -1964,8 +2213,8 @@ app.whenReady().then(async () => {
       await runLargeAssertions(wc, page)
       console.log(
         failed === 0
-          ? '\n[qa6] RESULT 全部通过（large 模式：分批渲染与折叠配额）'
-          : `\n[qa6] RESULT ${failed} 项失败`
+          ? `\n[qa6] RESULT 全部通过（large 模式：分批渲染与折叠配额）${summaryLine()}`
+          : `\n[qa6] RESULT ${failed} 项失败${summaryLine()}`
       )
       return
     }
@@ -4114,6 +4363,9 @@ app.whenReady().then(async () => {
          * （哨兵进视口 + 停留 800ms）⇒ 切到**上一本**，把这条断言搅黄。
          * 键盘退页只退到目标页，不触碰开头哨兵。
          */
+        // 自动阅读全靠 rAF 推进：进段前先把窗口恢复到「可见 + 真的在出帧」，
+        // 否则整段采样都会读到「页码不动」，看起来像自动翻页坏了。
+        await ensureWindowReady(win, wc, 'H 漫画自动阅读入口')
         const autoTargetPage = Math.max(0, readerPages - 4)
         let autoPageNow = Number(await nativeEval(wc, READER_PAGE_EXPRESSION))
         let autoGuard = 0
@@ -4481,28 +4733,14 @@ app.whenReady().then(async () => {
         return input.getAttribute('min')
       `
       )
-      await sleep(350)
-      const gapState = parseJson(
-        await nativeEval(
-          wc,
-          `
-          const root = document.querySelector('[data-testid="comic-spread-gap"]')
-          const spreads = [...document.querySelectorAll('[data-lp-comic-pager] [data-spread="true"]')]
-          const spread = spreads.find((slot) => slot.querySelectorAll('img').length === 2)
-          const halves = spread
-            ? [...spread.querySelectorAll('[data-lp-spread-half]')]
-            : []
-          const a = halves[0] ? halves[0].getBoundingClientRect() : null
-          const b = halves[1] ? halves[1].getBoundingClientRect() : null
-          return JSON.stringify({
-            gap: root ? root.getAttribute('data-gap') : null,
-            computed: spread ? getComputedStyle(spread.firstElementChild).gap : null,
-            marginLeft: halves[1] ? getComputedStyle(halves[1]).marginLeft : null,
-            overlap: a && b ? Math.round(a.right - b.left) : null
-          })
-        `
-        )
-      )
+      /*
+       * 轮询到「中缝真的落到 12px」再断言，而不是固定 sleep(350)。
+       *
+       * 改中缝要过 store → IPC → 落盘 → 重渲染 → 重排，机器忙时 350ms 读完
+       * `computed` 还是 0px（红日志里的 `computed 仍是 0px`）。判据不变：
+       * 读数仍是 `data-gap=12`、`computed=12px`、两页真的分开 12px。
+       */
+      const gapState = await readSpreadGap(wc, 12)
       check(
         'REQ-06.14b 双页中缝可调到 12px（最小值 -40，正值为间隙）',
         gapApplied === '-40' && gapState?.gap === '12' &&
@@ -4520,27 +4758,8 @@ app.whenReady().then(async () => {
           return 'set'
         `
       )
-      await sleep(350)
-      const negativeGap = parseJson(
-        await nativeEval(
-          wc,
-          `
-          const spreads = [...document.querySelectorAll('[data-lp-comic-pager] [data-spread="true"]')]
-          const spread = spreads.find((slot) => slot.querySelectorAll('img').length === 2)
-          const halves = spread
-            ? [...spread.querySelectorAll('[data-lp-spread-half]')]
-            : []
-          const a = halves[0] ? halves[0].getBoundingClientRect() : null
-          const b = halves[1] ? halves[1].getBoundingClientRect() : null
-          const root = document.querySelector('[data-testid="comic-spread-gap"]')
-          return JSON.stringify({
-            gap: root ? root.getAttribute('data-gap') : null,
-            marginLeft: halves[1] ? getComputedStyle(halves[1]).marginLeft : null,
-            overlap: a && b ? Math.round(a.right - b.left) : null
-          })
-        `
-        )
-      )
+      // 同上：轮到「-12px 真的生效」再断言
+      const negativeGap = await readSpreadGap(wc, -12)
       check(
         'REQ-06.14c ★ 双页中缝可为负：-12px 时两页真的重叠 12px',
         negativeGapSet === 'set' &&
@@ -4864,6 +5083,32 @@ app.whenReady().then(async () => {
     `
     const readNovelPaged = async () => parseJson(await nativeEval(wc, NOVEL_PAGED_EXPRESSION))
 
+    /**
+     * 等「舞台位移稳定」再读一次快照。
+     *
+     * 翻页是 300~450ms 的滑动动画：固定 `sleep(700)` 在机器忙、窗口被节流时会
+     * 读到**动画中途**的 transform（红日志里 `page=6` 但 `x` 还停在第 5 页、
+     * `minX=-192` 就是中途值），于是被判成「落点不对」。
+     * 这里等两次读数完全一致（= 动画真的停了）再交给断言，判据一个字都没改。
+     */
+    const waitForPagedSettled = async (timeoutMs = 8000) => {
+      const deadline = Date.now() + timeoutMs
+      let previous = await readNovelPaged()
+      while (Date.now() < deadline) {
+        await sleep(120)
+        const current = await readNovelPaged()
+        if (
+          current !== null &&
+          previous !== null &&
+          JSON.stringify(current) === JSON.stringify(previous)
+        ) {
+          return current
+        }
+        previous = current
+      }
+      return previous
+    }
+
     if (longNovel === null || longNovel.id === null) {
       check('H-0 前置：manifest.longNovel 有 id', false, '多章小说没有落库（先跑 npm run qa6:prepare）')
     } else {
@@ -5078,43 +5323,66 @@ app.whenReady().then(async () => {
         // 速度 = 0.9 × 视口高 / 间隔。只断「1.4s 后位移 ≈ 0.9 屏」会把
         // 瞬跳实现判绿、把连续实现判红。正确判据是**多次短间隔采样**：
         // 相邻采样都在前进，且平均速度落在 0.9 屏/秒附近。
-        await nativeEval(
-          wc,
+        //
+        // ⚠️ 这个采样窗口只有 ~1.2s。窗口在这期间被最小化/节流一次，采到的
+        // 就是一串 0（红日志里 `采样位移=[0,0,0,0,0]` 全是这种）。环境被动过
+        // 的那一轮**不作数**：丢掉重采，判据一点没放松；作废会写进日志。
+        let baseline = null
+        let reenable = 'not-run'
+        let hSamples = []
+        let hDeltas = []
+        let avgDelta = NaN
+        let expectedPerSample = NaN
+        let sampleAttempts = 0
+        for (sampleAttempts = 1; sampleAttempts <= 3; sampleAttempts += 1) {
+          await nativeEval(
+            wc,
+            `
+            const btn = document.querySelector('[data-lp-auto-read] [data-testid="auto-read-toggle"]')
+            if (btn && btn.getAttribute('data-auto-read-enabled') === 'true') btn.click()
+            const el = document.querySelector('[data-testid="novel-scroller"]')
+            if (el) el.scrollTop = 0
+            return 'reset'
           `
-          const btn = document.querySelector('[data-lp-auto-read] [data-testid="auto-read-toggle"]')
-          if (btn && btn.getAttribute('data-auto-read-enabled') === 'true') btn.click()
-          const el = document.querySelector('[data-testid="novel-scroller"]')
-          if (el) el.scrollTop = 0
-          return 'reset'
-        `
-        )
-        await sleep(500)
-        const baseline = await readNovelScroll()
-        const reenable = await nativeEval(
-          wc,
+          )
+          await sleep(500)
+          baseline = await readNovelScroll()
+          const restoresBefore = windowGuard.restores
+          reenable = await nativeEval(
+            wc,
+            `
+            const btn = document.querySelector('[data-lp-auto-read] [data-testid="auto-read-toggle"]')
+            if (!btn) return 'not-found'
+            btn.click()
+            return 'clicked'
           `
-          const btn = document.querySelector('[data-lp-auto-read] [data-testid="auto-read-toggle"]')
-          if (!btn) return 'not-found'
-          btn.click()
-          return 'clicked'
-        `
-        )
-        // 先放过启动的第一帧，再以 150ms 为间隔采 6 个点
-        await sleep(300)
-        const hSamples = []
-        for (let i = 0; i < 6; i += 1) {
-          await sleep(150)
-          hSamples.push(await readNovelScroll())
+          )
+          // 先放过启动的第一帧，再以 150ms 为间隔采 6 个点
+          await sleep(300)
+          hSamples = []
+          for (let i = 0; i < 6; i += 1) {
+            await sleep(150)
+            hSamples.push(await readNovelScroll())
+          }
+          hDeltas = []
+          for (let i = 0; i + 1 < hSamples.length; i += 1) {
+            const a = hSamples[i]
+            const b = hSamples[i + 1]
+            if (a !== null && b !== null) hDeltas.push(b.top - a.top)
+          }
+          expectedPerSample = baseline === null ? NaN : baseline.client * 0.9 * (150 / 1000)
+          avgDelta =
+            hDeltas.length === 0 ? NaN : hDeltas.reduce((sum, value) => sum + value, 0) / hDeltas.length
+          // 这一轮采样期环境有没有被动过：窗口守护救过窗口，或出帧率明显不正常
+          const disturbed = windowGuard.restores > restoresBefore
+          const rate = await measureFrameRate(wc, 300)
+          if (reenable === 'clicked' && !disturbed && (rate.fps === null || rate.fps >= 8)) break
+          info(
+            `REQ-21.7 第 ${sampleAttempts} 次采样作废`,
+            `窗口被动过=${String(disturbed)}（守护累计 ${windowGuard.restores} 次）· rAF≈${String(rate.fps)}fps · 位移=${JSON.stringify(hDeltas.map((v) => Math.round(v)))}`
+          )
+          await sleep(2500)
         }
-        const hDeltas = []
-        for (let i = 0; i + 1 < hSamples.length; i += 1) {
-          const a = hSamples[i]
-          const b = hSamples[i + 1]
-          if (a !== null && b !== null) hDeltas.push(b.top - a.top)
-        }
-        const expectedPerSample = baseline === null ? NaN : baseline.client * 0.9 * (150 / 1000)
-        const avgDelta =
-          hDeltas.length === 0 ? NaN : hDeltas.reduce((sum, value) => sum + value, 0) / hDeltas.length
         // 每次采样都在前进（>2px）才叫连续；平均速度容差 30%（rAF 抖动 + 页面高度变化）
         const smoothOk =
           Number.isFinite(avgDelta) &&
@@ -5125,17 +5393,31 @@ app.whenReady().then(async () => {
           'REQ-21.7 ★ 小说自动滚动是连续匀速（每 150ms 都在前进，平均速度 ≈ 0.9 屏/秒）',
           reenable === 'clicked' && smoothOk,
           `采样位移=${JSON.stringify(hDeltas.map((v) => Math.round(v)))}；平均 ${Math.round(avgDelta)}px/150ms，` +
-            `期望 ${Math.round(expectedPerSample)}px/150ms（视口 ${baseline?.client ?? '?'}）`
+            `期望 ${Math.round(expectedPerSample)}px/150ms（视口 ${baseline?.client ?? '?'}；采样第 ${sampleAttempts} 次）`
         )
 
         // ── H-6 连续滚：再等两拍，位置继续前进 ────────────────────
-        await sleep(2100)
-        const afterMore = await readNovelScroll()
+        // 同样改成轮询（上限 6s）：判据是「继续前移」，不是「1.5s 内必须前移」。
         const hLastSample = hSamples[hSamples.length - 1] ?? null
+        const afterMore = await waitFor(
+          wc,
+          H_SCROLL_EXPRESSION,
+          (value) => {
+            if (typeof value !== 'string' || hLastSample === null) return false
+            try {
+              return JSON.parse(value).top > hLastSample.top
+            } catch {
+              return false
+            }
+          },
+          6000,
+          200
+        )
+        const afterMoreParsed = typeof afterMore === 'string' ? parseJson(afterMore) : null
         check(
           'REQ-21.7 自动阅读持续生效（再等两秒仍在前移）',
-          afterMore !== null && hLastSample !== null && afterMore.top > hLastSample.top,
-          `${hLastSample?.top ?? '?'} → ${afterMore?.top ?? '?'}`
+          afterMoreParsed !== null && hLastSample !== null && afterMoreParsed.top > hLastSample.top,
+          `${hLastSample?.top ?? '?'} → ${afterMoreParsed?.top ?? '?'}`
         )
 
         // ── H-7 手动操作 ⇒ 立即暂停（且不自动恢复）───────────────
@@ -5179,6 +5461,9 @@ app.whenReady().then(async () => {
         )
 
         // 暂停后位置不再自动前移（证明定时器真的停了，不是只改了个标志）
+        // ⚠️ 这条的假绿风险最大：窗口被节流时**任何**动画都「看起来停了」。
+        // 所以先确认渲染层真的在出帧，再比两次读数。
+        await ensureLiveFrames(wc, 'REQ-21.8 暂停判定')
         const pausedAt = await readNovelScroll()
         await sleep(1600)
         const pausedLater = await readNovelScroll()
@@ -5198,8 +5483,22 @@ app.whenReady().then(async () => {
           return 'clicked'
         `
         )
-        await sleep(1500)
-        const resumedScroll = await readNovelScroll()
+        // 轮询「从暂停位置继续前移」（上限 8s）：判据是「继续滚动」，不是「1.5s 内必须动」
+        const resumedRaw = await waitFor(
+          wc,
+          H_SCROLL_EXPRESSION,
+          (value) => {
+            if (typeof value !== 'string' || pausedLater === null) return false
+            try {
+              return JSON.parse(value).top > pausedLater.top
+            } catch {
+              return false
+            }
+          },
+          8000,
+          200
+        )
+        const resumedScroll = parseJson(resumedRaw)
         check(
           'REQ-21.8 手动停下后再点开关，从当前位置继续自动滚动',
           novelResume === 'clicked' && resumedScroll !== null && pausedLater !== null && resumedScroll.top > pausedLater.top,
@@ -5366,8 +5665,8 @@ app.whenReady().then(async () => {
           return 'clicked'
         `
         )
-        await sleep(700)
-        const hPagedAfter = await readNovelPaged()
+        // 等舞台位移稳定（动画中途的 transform 会被误判成「落点不对」）
+        const hPagedAfter = await waitForPagedSettled()
         check(
           'H-10b 点「下一页」后舞台左移一屏，且正文仍从 24px 页边起排',
           hPagedNext === 'clicked' &&
@@ -5393,8 +5692,7 @@ app.whenReady().then(async () => {
           return String(before)
         `
         )
-        await sleep(650)
-        const wheelAfter = await readNovelPaged()
+        const wheelAfter = await waitForPagedSettled()
         check(
           'H-10b2 ★ 小说左右翻页：竖向滚轮真的翻到下一页',
           wheelForward !== 'not-found' &&
@@ -5467,8 +5765,7 @@ app.whenReady().then(async () => {
           return 'clicked'
         `
         )
-        await sleep(900)
-        const hRtlStart = await readNovelPaged()
+        const hRtlStart = await waitForPagedSettled()
         check(
           'H-10d ★ rtl：小说左右翻页第一屏落在最右列（物理页 = 末列）',
           hRtlApplied === 'clicked' &&
@@ -5489,8 +5786,7 @@ app.whenReady().then(async () => {
           return 'clicked'
         `
         )
-        await sleep(700)
-        const hRtlAfter = await readNovelPaged()
+        const hRtlAfter = await waitForPagedSettled()
         check(
           'H-10e ★ rtl：点「下一页」舞台右移一屏（往左翻），逻辑页号 +1',
           hRtlNext === 'clicked' &&
@@ -7253,12 +7549,13 @@ app.whenReady().then(async () => {
     const todoCount = PENDING_ASSERTIONS.length - doneCount
     console.log(
       failed === 0
-        ? `\n[qa6] RESULT 全部通过（已执行 ${doneCount} 条目录视图断言；待接入 ${todoCount} 条见上方清单）`
-        : `\n[qa6] RESULT ${failed} 项失败`
+        ? `\n[qa6] RESULT 全部通过（目录视图断言 ${doneCount} 条已接入；待接入 ${todoCount} 条见上方清单）${summaryLine()}`
+        : `\n[qa6] RESULT ${failed} 项失败${summaryLine()}`
     )
   } catch (error) {
     console.log(`[qa6] FAIL 脚本异常 :: ${String(error && error.stack ? error.stack : error)}`)
     failed += 1
+    console.log(`[qa6] RESULT 脚本异常中断${summaryLine()}`)
   } finally {
     try { app.quit() } catch { /* 已经退出 */ }
     process.exit(failed === 0 ? 0 : 1)
