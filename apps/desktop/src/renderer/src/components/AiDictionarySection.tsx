@@ -15,7 +15,7 @@ import { t } from '@/lib/i18n'
 const INPUT_CLASS =
   'h-9 w-full rounded-lg border border-ink-100 bg-surface/80 px-2.5 text-[12px] text-ink-800 outline-none transition-colors placeholder:text-ink-300 focus:border-ink-400'
 
-export function AiDictionarySection(): JSX.Element {
+export function AiDictionarySection({ showDictionary = true }: { showDictionary?: boolean } = {}): JSX.Element {
   const aiEnabled = useAppStore((state) => state.aiEnabled)
   const aiProvider = useAppStore((state) => state.aiProvider)
   const aiBaseUrl = useAppStore((state) => state.aiBaseUrl)
@@ -308,6 +308,7 @@ export function AiDictionarySection(): JSX.Element {
           <span>{t('settings.ai.key-hint')}</span>
         </div>
 
+        {showDictionary ? (
         <div className="mt-4 border-t border-ink-100/70 pt-4">
           <div className="flex items-center justify-between gap-4">
             <p className="min-w-0 text-[13.5px] font-semibold tracking-tight text-ink-900">
@@ -361,12 +362,128 @@ export function AiDictionarySection(): JSX.Element {
             </p>
           ) : null}
         </div>
+        ) : null}
 
         {message !== null ? (
           <p className="mt-3 text-[11px] text-ink-500" data-testid="settings-ai-message">
             {message}
           </p>
         ) : null}
+      </div>
+    </section>
+  )
+}
+
+export function DictionarySettingsSection(): JSX.Element {
+  const dictionaryDir = useAppStore((state) => state.dictionaryDir)
+  const updateSettings = useAppStore((state) => state.updateSettings)
+  const [dictionary, setDictionary] = useState<DictionaryStatus | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [message, setMessage] = useState<string | null>(null)
+
+  useEffect(() => {
+    let cancelled = false
+    const timer = window.setTimeout(() => {
+      void window.reader.dictionary
+        .status()
+        .then((next) => {
+          if (!cancelled) setDictionary(next)
+        })
+        .catch(() => {
+          if (!cancelled) setDictionary(null)
+        })
+    }, 350)
+    return () => {
+      cancelled = true
+      window.clearTimeout(timer)
+    }
+  }, [dictionaryDir])
+
+  async function chooseDictionaryDir(): Promise<void> {
+    setBusy(true)
+    setMessage(null)
+    try {
+      const picked = await window.reader.dictionary.chooseDir()
+      if (picked === null) return
+      await updateSettings({ dictionaryDir: picked })
+      setDictionary(await window.reader.dictionary.refresh())
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : String(error))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function refreshDictionary(): Promise<void> {
+    setBusy(true)
+    setMessage(null)
+    try {
+      setDictionary(await window.reader.dictionary.refresh())
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : String(error))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <section className="space-y-2">
+      <div className="flex items-baseline justify-between px-1">
+        <h2 className="text-[11px] font-semibold uppercase tracking-[0.12em] text-ink-300">
+          {t('settings.dictionary.title')}
+        </h2>
+      </div>
+      <div className="rounded-card border-2 border-ink-900 bg-surface p-5 shadow-hard">
+        <div className="flex items-center justify-between gap-4">
+          <p className="min-w-0 text-[13.5px] font-semibold tracking-tight text-ink-900">
+            {t('settings.dictionary.title')}
+          </p>
+          <div className="flex shrink-0 gap-2">
+            <button
+              type="button"
+              data-testid="settings-dictionary-choose"
+              disabled={busy}
+              onClick={() => void chooseDictionaryDir()}
+              className="flex h-8 items-center gap-1 rounded-full border border-ink-100 px-2.5 text-[11px] text-ink-600 hover:border-ink-300 disabled:opacity-45"
+            >
+              <FolderIcon size={12} />
+              {t('settings.dictionary.choose')}
+            </button>
+            <button
+              type="button"
+              data-testid="settings-dictionary-refresh"
+              disabled={busy || dictionaryDir.trim().length === 0}
+              aria-label={t('settings.dictionary.refresh')}
+              title={t('settings.dictionary.refresh')}
+              onClick={() => void refreshDictionary()}
+              className="flex h-8 w-8 items-center justify-center rounded-full border border-ink-100 text-ink-500 hover:border-ink-300 disabled:opacity-45"
+            >
+              <RefreshIcon size={12} />
+            </button>
+          </div>
+        </div>
+        <p className="mt-1 text-[11.5px] leading-relaxed text-ink-500">{t('settings.dictionary.desc')}</p>
+        <p
+          data-testid="settings-dictionary-status"
+          data-count={dictionary?.dictionaries.length ?? 0}
+          className="mt-2 truncate text-[11px] text-ink-400"
+          title={dictionaryDir}
+        >
+          {dictionaryDir.trim().length === 0
+            ? t('settings.dictionary.empty')
+            : dictionary === null
+              ? t('settings.dictionary.loading')
+              : t('settings.dictionary.loaded', {
+                  count: dictionary.dictionaries.length,
+                  words: dictionary.totalWords
+                })}
+        </p>
+        {dictionary !== null && dictionary.errors.length > 0 ? (
+          <p className="mt-1 line-clamp-2 text-[10.5px] text-amber-600">
+            {t('settings.dictionary.errors', { count: dictionary.errors.length })}
+          </p>
+        ) : null}
+        {message !== null ? <p className="mt-3 text-[11px] text-ink-500">{message}</p> : null}
       </div>
     </section>
   )

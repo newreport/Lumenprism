@@ -2137,5 +2137,6 @@
   "settings.leaf.data.sync": "Device sync",
   "settings.leaf.data.lock": "App lock",
   "settings.leaf.data.logs": "Logs",
-  "settings.leaf.data.about": "About"
+  "settings.leaf.data.about": "About",
+  "p1.sources.net-open": "Open network library"
 }

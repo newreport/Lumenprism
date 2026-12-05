@@ -2137,5 +2137,6 @@
   "settings.leaf.data.sync": "多裝置同步",
   "settings.leaf.data.lock": "應用鎖",
   "settings.leaf.data.logs": "執行日誌",
-  "settings.leaf.data.about": "關於"
+  "settings.leaf.data.about": "關於",
+  "p1.sources.net-open": "開啟網路書庫"
 }

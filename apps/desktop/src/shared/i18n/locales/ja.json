@@ -2137,5 +2137,6 @@
   "settings.leaf.data.sync": "端末間同期",
   "settings.leaf.data.lock": "アプリロック",
   "settings.leaf.data.logs": "動作ログ",
-  "settings.leaf.data.about": "このアプリについて"
+  "settings.leaf.data.about": "このアプリについて",
+  "p1.sources.net-open": "ネットワーク書庫を開く"
 }

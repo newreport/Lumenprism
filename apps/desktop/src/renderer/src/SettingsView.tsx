@@ -40,7 +40,7 @@ import { RemoteMountDialog } from '@/components/RemoteMountDialog'
 import { PageTurnAnimationControl } from '@/components/PageTurnAnimationControl'
 import { ReaderTextRulesSection } from '@/components/ReaderTextRulesSection'
 import { FontLibrarySection } from '@/components/FontLibrarySection'
-import { AiDictionarySection } from '@/components/AiDictionarySection'
+import { AiDictionarySection, DictionarySettingsSection } from '@/components/AiDictionarySection'
 import { LanguageSection } from '@/components/LanguageSection'
 import { InteropSettingsSection, TtsSettingsSection } from '@/components/InteropSettingsSection'
 import {
@@ -1131,7 +1131,7 @@ export function SettingsView(): JSX.Element {
         </Shown>
 
         <Shown when={current === 'read.aids'}>
-          <AiDictionarySection />
+          <DictionarySettingsSection />
         </Shown>
       </div>
     )
@@ -1142,7 +1142,7 @@ export function SettingsView(): JSX.Element {
     return (
       <div className="flex flex-col gap-7">
         <Shown when={current === 'smart.ai'}>
-          <AiDictionarySection />
+          <AiDictionarySection showDictionary={false} />
         </Shown>
         <Shown when={current === 'smart.img'}>
           <section className="space-y-2">
@@ -1162,7 +1162,6 @@ export function SettingsView(): JSX.Element {
               <p className="mt-1 text-[11.5px] leading-relaxed text-ink-500">
                 {t('settings.leaf.smart.ocr-note')}
               </p>
-              <ImageEnhanceSettings />
             </SettingCard>
           </section>
         </Shown>
@@ -1379,12 +1378,12 @@ export function SettingsView(): JSX.Element {
               <button
                 type="button"
                 onClick={() => {
-                  setLibraryScope({ kind: 'sources' })
+                  setLibraryScope({ kind: 'network' })
                   setView('shelf')
                 }}
                 className="mt-3 flex h-9 items-center gap-1.5 rounded-card border-2 border-ink-900 bg-c2 px-3.5 text-[12.5px] font-semibold shadow-hard-sm"
               >
-                {t('p1.sources.manage')}
+                {t('p1.sources.net-open')}
               </button>
             </SettingCard>
           </section>
