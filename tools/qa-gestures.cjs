@@ -374,9 +374,13 @@ app.whenReady().then(async () => {
   check('D6 再按 F 退出全屏', fsKeyOff === true)
 
   await sleep(600)
-  await pressKey(wc, 'Escape')
-  const backToShelf = await waitFor(wc, `document.querySelector('[data-lp-reader-kind="comic"]') === null`)
-  check('D7 非全屏时 Esc 才退回书架', backToShelf === true)
+  // P2 起 Esc 逐层退出：工具态 → 沉浸态 → 书架。最多按三次。
+  let backToShelf = false
+  for (let attempt = 0; attempt < 3 && !backToShelf; attempt += 1) {
+    await pressKey(wc, 'Escape')
+    backToShelf = await waitFor(wc, `document.querySelector('[data-lp-reader-kind="comic"]') === null`, 3000)
+  }
+  check('D7 非全屏时 Esc 逐层退出并最终回到书架', backToShelf === true)
 
   const failed = results.filter((ok) => !ok).length
   console.log(`\n═══ qa:gestures：${results.length - failed} 通过 / ${failed} 失败 ═══`)

@@ -141,8 +141,8 @@ export function PdfTabsBar({
       data-testid="pdf-tabs"
       data-active-tab={bookId}
       className={cn(
-        'absolute inset-x-0 top-20 z-20 flex h-11 items-center gap-1 border-b-2 border-ink-900 bg-surface px-4 text-ink-900 transition-opacity',
-        chrome ? 'opacity-100' : 'pointer-events-none opacity-0'
+        'relative z-20 flex h-10 shrink-0 items-center gap-1 border-b-2 border-ink-900 bg-surface px-3 text-ink-900',
+        !chrome && 'hidden'
       )}
     >
       <div role="tablist" aria-label={t('pdf.tabs.aria')} className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">

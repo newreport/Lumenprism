@@ -404,6 +404,45 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
   const [annotationsOpen, setAnnotationsOpen] = useState(false)
   const [audioOpen, setAudioOpen] = useState(false)
   const [searchOpen, setSearchOpen] = useState(false)
+  /*
+   * 同一时刻最多一个面板（规格 4.11.1）。
+   * 每个「打开」只负责把别的关掉，自己不关 —— 两个 effect 同时跑也不会互相抵消。
+   */
+  useEffect(() => {
+    if (!settingsOpen) return
+    setTocOpen(false)
+    setAnnotationsOpen(false)
+    setAudioOpen(false)
+    setSearchOpen(false)
+  }, [settingsOpen])
+  useEffect(() => {
+    if (!tocOpen) return
+    setSettingsOpen(false)
+    setAnnotationsOpen(false)
+    setAudioOpen(false)
+    setSearchOpen(false)
+  }, [tocOpen])
+  useEffect(() => {
+    if (!annotationsOpen) return
+    setSettingsOpen(false)
+    setTocOpen(false)
+    setAudioOpen(false)
+    setSearchOpen(false)
+  }, [annotationsOpen])
+  useEffect(() => {
+    if (!audioOpen) return
+    setSettingsOpen(false)
+    setTocOpen(false)
+    setAnnotationsOpen(false)
+    setSearchOpen(false)
+  }, [audioOpen])
+  useEffect(() => {
+    if (!searchOpen) return
+    setSettingsOpen(false)
+    setTocOpen(false)
+    setAnnotationsOpen(false)
+    setAudioOpen(false)
+  }, [searchOpen])
   const [annotations, setAnnotations] = useState<Annotation[]>([])
   const [selectionDraft, setSelectionDraft] = useState<SelectionDraft | null>(null)
   const [noteComposer, setNoteComposer] = useState<{ draft: SelectionDraft; note: string } | null>(null)
@@ -1157,7 +1196,10 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
       const dt = lastTs === null ? 0 : Math.min(50, Math.max(0, timestamp - lastTs))
       lastTs = timestamp
 
-      if (element.scrollTop < max - 0.5) {
+      // scrollTop 会被浏览器按设备像素钳到非整数（如 13453.33 / max 13454），
+      // 0.5px 阈值下会永远差 0.67px：既到不了 else 的「末章结束」，又每帧
+      // 都在原地写同一个值。留 2px 容差，避免末尾 0.x 像素导致停不下来。
+      if (element.scrollTop < max - 2) {
         if (dt > 0) element.scrollTop = Math.min(max, element.scrollTop + (speed * dt) / 1000)
         autoStallSinceRef.current = null
         // 提前两屏接章：不要等真的贴到底才发 IPC，否则接章那一下必然停顿。
@@ -2414,7 +2456,6 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
       ) {
         return
       }
-      bumpChrome()
       if (event.key === 'Escape') {
         if (document.fullscreenElement !== null) {
           event.preventDefault()
@@ -2423,6 +2464,14 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
         }
         if (ttsMenu !== null) {
           setTtsMenu(null)
+          return
+        }
+        if (searchOpen) {
+          setSearchOpen(false)
+          return
+        }
+        if (annotationsOpen) {
+          setAnnotationsOpen(false)
           return
         }
         if (audioOpen) {
@@ -2437,16 +2486,17 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
           setTocOpen(false)
           return
         }
-        // HomuraReader 的逐层退出：抽屉都关了之后，先唤出工具栏，再按一次才退出阅读
-        if (!chromeVisible) {
+        // 逐层退出（规格 4.11.1）：工具态 → 沉浸态 → 书架
+        if (chromeVisible) {
           event.preventDefault()
-          bumpChrome()
+          setChromeVisible(false)
           return
         }
         event.preventDefault()
         exit()
         return
       }
+      bumpChrome()
       if (event.key === 'ArrowLeft') {
         event.preventDefault()
         // 手动操作 ⇒ 自动阅读立即暂停（且不自动恢复）
@@ -2498,7 +2548,10 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
     settingsOpen,
     tocOpen,
     ttsMenu,
-    audioOpen
+    audioOpen,
+    searchOpen,
+    annotationsOpen,
+    chromeVisible
   ])
 
   /* ---------------------------- 偏好持久化 ---------------------------- */
@@ -2902,11 +2955,23 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
       data-lp-novel-focus={layout.focusMode ? 'true' : 'false'}
       data-lp-novel-ruler={rulerEnabled ? 'true' : 'false'}
       data-lp-novel-chrome={chromeVisible ? 'visible' : 'hidden'}
+      data-lp-reader-chrome={
+        settingsOpen || tocOpen || annotationsOpen || audioOpen || searchOpen
+          ? 'panel'
+          : chromeVisible
+            ? 'tools'
+            : 'immersive'
+      }
       data-novel-theme={theme}
       style={{ background: tokens.bg, color: tokens.text }}
     >
       <div
-        className="shrink-0 transition-opacity duration-300"
+        className={cn(
+          'shrink-0 transition-opacity duration-300',
+          // 翻页内核靠 `clientHeight` 算页高：顶栏若从流里消失，隐藏那一刻会重排全书，
+          // 页码与版心全变。paged 只做透明占位，滚动模式才真正让出高度。
+          !chromeVisible && flow !== 'paged' && 'hidden'
+        )}
         style={{
           opacity: flow === 'paged' && !chromeVisible ? 0 : 1,
           pointerEvents: flow === 'paged' && !chromeVisible ? 'none' : 'auto'
@@ -2933,13 +2998,20 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
           audioAvailable={activeChapter?.result.overlay !== undefined || (meta?.overlayChapters?.length ?? 0) > 0}
           onToggleAudio={() => setAudioOpen((value) => !value)}
           onExit={exit}
-          onOpenToc={() => setTocOpen(true)}
+          onOpenToc={() => {
+            // 面板开合会改正文宽；先把当前逻辑页钉住，页码不因伸缩而跳。
+            pagedPreserveRef.current = pagedPageRef.current
+            setTocOpen(true)
+          }}
           onToggleAnnotations={() => setAnnotationsOpen((value) => !value)}
           onOpenSearch={() => setSearchOpen(true)}
           aiEnabled={aiEnabled}
           onOpenAi={() => setAiRequest({ mode: 'ask', chapterTitle: meta?.chapters[currentIndex]?.title })}
           onApplyFlow={applyFlow}
-          onToggleSettings={() => setSettingsOpen((value) => !value)}
+          onToggleSettings={() => {
+            pagedPreserveRef.current = pagedPageRef.current
+            setSettingsOpen((value) => !value)
+          }}
         />
       </div>
 
@@ -2972,6 +3044,8 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
         }}
         className={cn(
           'relative z-0 min-h-0 flex-1 overscroll-contain',
+          settingsOpen && 'pr-[288px]',
+          tocOpen && 'pr-[320px]',
           flow === 'paged' ? 'overflow-hidden' : 'overflow-y-auto',
           theme === 'dark' && 'lp-dark-scroll'
         )}

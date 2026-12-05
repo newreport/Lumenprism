@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import {
   NOVEL_FONT_MAX,
@@ -103,21 +104,33 @@ export function NovelTopBar(props: NovelTopBarProps): JSX.Element {
   const audioOpen = props.audioOpen === true
   const onToggleAudio = props.onToggleAudio
   const flowLocked = props.flowLocked === true
+  const [moreOpen, setMoreOpen] = useState(false)
+
+  useEffect(() => {
+    if (!moreOpen) return undefined
+    const onPointerDown = (event: PointerEvent): void => {
+      const target = event.target
+      if (target instanceof Element && target.closest('[data-lp-novel-more]') !== null) return
+      setMoreOpen(false)
+    }
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') setMoreOpen(false)
+    }
+    window.addEventListener('pointerdown', onPointerDown, true)
+    window.addEventListener('keydown', onKeyDown)
+    return () => {
+      window.removeEventListener('pointerdown', onPointerDown, true)
+      window.removeEventListener('keydown', onKeyDown)
+    }
+  }, [moreOpen])
 
   return (
     <header
-      className="z-20 flex h-14 shrink-0 items-center gap-2 border-b-2 border-ink-900 bg-surface px-3 text-ink-900"
+      data-lp-reader-topbar
+      className="z-20 flex h-12 shrink-0 items-center gap-1.5 border-b-2 border-ink-900 bg-surface px-2 text-ink-900"
     >
-      <Button variant="secondary" size="sm" icon="chevron-left" className="shrink-0" onClick={onExit}>
-        {t('shelf.title')}
-      </Button>
-
-      <FavoriteButton
-        bookId={bookId}
-        tone="dark"
-        size="sm"
-        testId="reader-favorite"
-      />
+      <IconButton icon="chevron-left" label={t('shelf.title')} title={t('shelf.title')} variant="quiet" data-testid="reader-back" onClick={onExit} />
+      <FavoriteButton bookId={bookId} tone="dark" size="sm" testId="reader-favorite" />
 
       <button
         type="button"
@@ -143,24 +156,9 @@ export function NovelTopBar(props: NovelTopBarProps): JSX.Element {
         </p>
       </button>
 
-      {/* 自动阅读入口贴着「阅读方式」左侧，用户不必再进文字设置二级菜单 */}
-      <AutoReadControl
-        variant="bar"
-        tone={theme === 'dark' ? 'dark' : 'light'}
-        enabled={autoRead.enabled}
-        running={autoRead.running}
-        paused={autoRead.paused}
-        stopped={autoRead.stopped}
-        stopReason={autoRead.stopReason}
-        intervalMs={autoRead.intervalMs}
-        onToggle={autoRead.toggle}
-        onResume={autoRead.resume}
-        onIntervalChange={autoRead.changeInterval}
-      />
-
       <div
         data-testid="novel-flow"
-        className="flex h-9 shrink-0 items-center overflow-hidden rounded-pill border-2 border-ink-900 bg-surface"
+        className="flex h-8 shrink-0 items-center overflow-hidden rounded-pill border-2 border-ink-900 bg-surface"
         role="group"
         aria-label={t('novel.reading-mode')}
       >
@@ -177,7 +175,7 @@ export function NovelTopBar(props: NovelTopBarProps): JSX.Element {
             title={flowLocked ? t('novel.vertical-mode-locked') : undefined}
             onClick={() => onApplyFlow(item.key)}
             className={cn(
-              'h-full border-r-2 border-ink-900 px-3 text-caption font-bold transition-colors last:border-r-0',
+              'h-full border-r-2 border-ink-900 px-2 text-caption font-bold transition-colors last:border-r-0',
               flow === item.key
                 ? 'bg-accent text-accent-contrast'
                 : 'bg-surface text-ink-700 hover:bg-cream hover:text-ink-900',
@@ -191,84 +189,116 @@ export function NovelTopBar(props: NovelTopBarProps): JSX.Element {
         ))}
       </div>
 
-      <IconButton
-        icon="search"
-        label={t('novel.search')}
-        title={t('novel.search')}
-        variant="solid"
-        data-testid="novel-search-toggle"
-        onClick={onOpenSearch}
+      <AutoReadControl
+        variant="bar"
+        tone={theme === 'dark' ? 'dark' : 'light'}
+        enabled={autoRead.enabled}
+        running={autoRead.running}
+        paused={autoRead.paused}
+        stopped={autoRead.stopped}
+        stopReason={autoRead.stopReason}
+        intervalMs={autoRead.intervalMs}
+        onToggle={autoRead.toggle}
+        onResume={autoRead.resume}
+        onIntervalChange={autoRead.changeInterval}
       />
-
-      {aiEnabled === true && onOpenAi !== undefined ? (
-        <IconButton
-          icon="spark"
-          label={t('ai.title')}
-          title={t('ai.title')}
-          variant="solid"
-          data-testid="novel-ai-toggle"
-          onClick={onOpenAi}
-        />
-      ) : null}
-
-      {onToggleAudio !== undefined ? (
-        <span className="relative shrink-0">
-          <IconButton
-            icon="headphones"
-            label={t('audio.title')}
-            title={t('audio.title')}
-            aria-expanded={audioOpen}
-            variant="solid"
-            active={audioOpen}
-            data-testid="novel-audio-toggle"
-            onClick={onToggleAudio}
-          />
-          {props.audioAvailable === true ? (
-            <span
-              className="pointer-events-none absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-pill border-2 border-ink-900 bg-c3"
-              aria-hidden
-            />
-          ) : null}
-        </span>
-      ) : null}
-
-      <span className="relative shrink-0">
-        <IconButton
-          icon="note"
-          label={t('annotations.panel-title')}
-          title={t('annotations.panel-title')}
-          aria-expanded={annotationsOpen}
-          variant="solid"
-          active={annotationsOpen}
-          data-testid="novel-annotations-toggle"
-          onClick={onToggleAnnotations}
-        />
-        {annotationCount > 0 ? (
-          <span
-            className="pointer-events-none absolute -right-1 -top-1 rounded-pill border-2 border-ink-900 bg-c2 px-1 text-center text-caption font-bold leading-4 tabular-nums text-ink-900"
-          >
-            {annotationCount > 99 ? '99+' : annotationCount}
-          </span>
-        ) : null}
-      </span>
 
       <button
         type="button"
         aria-label={t('reader.settings')}
         aria-expanded={settingsOpen}
         data-testid="novel-settings-toggle"
-        onClick={onToggleSettings}
+        onClick={() => {
+          setMoreOpen(false)
+          onToggleSettings()
+        }}
         className={cn(
-          'h-9 shrink-0 rounded-pill border-2 border-ink-900 px-2.5 text-callout font-bold transition-colors',
+          'h-8 shrink-0 rounded-pill border-2 border-ink-900 px-2.5 text-callout font-bold transition-colors',
           settingsOpen ? 'bg-accent text-accent-contrast' : 'bg-surface text-ink-900 hover:bg-cream'
         )}
       >
         Aa
       </button>
+
+      <span data-lp-novel-more className="relative shrink-0">
+        <IconButton
+          icon="more"
+          label={t('reader.more')}
+          title={t('reader.more')}
+          variant="solid"
+          active={moreOpen}
+          aria-expanded={moreOpen}
+          onClick={() => setMoreOpen((value) => !value)}
+        />
+        {moreOpen ? (
+          <div className="absolute right-0 top-10 z-50 flex w-[240px] flex-col gap-1 rounded-panel border-2 border-ink-900 bg-surface p-1.5 text-ink-900 shadow-hard">
+            <button
+              type="button"
+              data-testid="novel-search-toggle"
+              onClick={() => {
+                setMoreOpen(false)
+                onOpenSearch()
+              }}
+              className="flex h-9 w-full items-center gap-2 rounded-pill px-2.5 text-left text-callout font-bold text-ink-700 transition-colors hover:bg-cream hover:text-ink-900"
+            >
+              {t('novel.search')}
+            </button>
+            {aiEnabled === true && onOpenAi !== undefined ? (
+              <button
+                type="button"
+                data-testid="novel-ai-toggle"
+                onClick={() => {
+                  setMoreOpen(false)
+                  onOpenAi()
+                }}
+                className="flex h-9 w-full items-center gap-2 rounded-pill px-2.5 text-left text-callout font-bold text-ink-700 transition-colors hover:bg-cream hover:text-ink-900"
+              >
+                {t('ai.title')}
+              </button>
+            ) : null}
+            {onToggleAudio !== undefined ? (
+              <button
+                type="button"
+                data-testid="novel-audio-toggle"
+                aria-expanded={audioOpen}
+                onClick={() => {
+                  setMoreOpen(false)
+                  onToggleAudio()
+                }}
+                className="flex h-9 w-full items-center gap-2 rounded-pill px-2.5 text-left text-callout font-bold text-ink-700 transition-colors hover:bg-cream hover:text-ink-900"
+              >
+                {t('audio.title')}
+                {props.audioAvailable === true ? <span className="ml-auto h-2 w-2 rounded-pill bg-c3" /> : null}
+              </button>
+            ) : null}
+            <button
+              type="button"
+              data-testid="novel-annotations-toggle"
+              aria-expanded={annotationsOpen}
+              onClick={() => {
+                setMoreOpen(false)
+                onToggleAnnotations()
+              }}
+              className={cn(
+                'flex h-9 w-full items-center gap-2 rounded-pill px-2.5 text-left text-callout font-bold transition-colors',
+                annotationsOpen
+                  ? 'bg-accent text-accent-contrast'
+                  : 'text-ink-700 hover:bg-cream hover:text-ink-900'
+              )}
+            >
+              {t('annotations.panel-title')}
+              {annotationCount > 0 ? (
+                <span className="ml-auto rounded-pill bg-c2 px-1.5 text-caption tabular-nums leading-4">
+                  {annotationCount > 99 ? '99+' : annotationCount}
+                </span>
+              ) : null}
+            </button>
+          </div>
+        ) : null}
+      </span>
     </header>
   )
 }
-
 export interface NovelPagedBarProps {
   tokens: NovelTokens
   page: number

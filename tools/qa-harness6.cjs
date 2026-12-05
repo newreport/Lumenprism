@@ -3346,7 +3346,7 @@ app.whenReady().then(async () => {
     await nativeEval(
       wc,
       `
-      const btn = ([...document.querySelectorAll('button')].find((node) => ['书架', '书库'].includes((node.textContent || '').trim())) ?? document.querySelector('[data-rail="library"]'))
+      const btn = ([...document.querySelectorAll('button')].find((node) => ['书架', '书库'].includes((node.textContent || '').trim())) ?? document.querySelector('[data-testid="reader-back"]') ?? document.querySelector('[data-rail="library"]'))
       if (!btn) return 'no-back'
       btn.click()
       return 'clicked'
@@ -3997,7 +3997,7 @@ app.whenReady().then(async () => {
       await nativeEval(
         wc,
         `
-        const btn = ([...document.querySelectorAll('button')].find((node) => ['书架', '书库'].includes((node.textContent || '').trim())) ?? document.querySelector('[data-rail="library"]'))
+        const btn = ([...document.querySelectorAll('button')].find((node) => ['书架', '书库'].includes((node.textContent || '').trim())) ?? document.querySelector('[data-testid="reader-back"]') ?? document.querySelector('[data-rail="library"]'))
         if (!btn) return 'no-back'
         btn.click()
         return 'clicked'
@@ -4412,12 +4412,22 @@ app.whenReady().then(async () => {
          * 起点可能是 1.0，连点两次就撞到 0.1 下限，断言会变成“假红”。
          */
         const autoPresetRaw = await setAutoIntervalSeconds(wc, 3)
-        const autoIntervalRaw = await nativeEval(
+        // 两次点击之间要让 React 走完一次提交：同一 tick 内连点会读到同一个旧值。
+        const autoIntervalFirst = await nativeEval(
           wc,
           `
           const button = document.querySelector('[data-testid="auto-read-interval-decrease"]')
           if (!button) return 'not-found'
           button.click()
+          return 'clicked'
+        `
+        )
+        await sleep(180)
+        const autoIntervalRaw = await nativeEval(
+          wc,
+          `
+          const button = document.querySelector('[data-testid="auto-read-interval-decrease"]')
+          if (!button) return 'not-found'
           button.click()
           return 'clicked'
         `
@@ -4434,8 +4444,11 @@ app.whenReady().then(async () => {
         )
         check(
           'REQ-21 间隔可改到 1.0s（1000ms，原始值）',
-          autoPresetRaw === '3000' && autoIntervalRaw === 'clicked' && autoIntervalMs === 1000,
-          `${String(autoPresetRaw)} / ${String(autoIntervalRaw)} / ${String(autoIntervalMs)}`
+          autoPresetRaw === '3000' &&
+            autoIntervalFirst === 'clicked' &&
+            autoIntervalRaw === 'clicked' &&
+            autoIntervalMs === 1000,
+          `${String(autoPresetRaw)} / ${String(autoIntervalFirst)} / ${String(autoIntervalRaw)} / ${String(autoIntervalMs)}`
         )
 
         /*
@@ -4990,7 +5003,7 @@ app.whenReady().then(async () => {
       await nativeEval(
         wc,
         `
-        const btn = ([...document.querySelectorAll('button')].find((node) => ['书架', '书库'].includes((node.textContent || '').trim())) ?? document.querySelector('[data-rail="library"]'))
+        const btn = ([...document.querySelectorAll('button')].find((node) => ['书架', '书库'].includes((node.textContent || '').trim())) ?? document.querySelector('[data-testid="reader-back"]') ?? document.querySelector('[data-rail="library"]'))
         if (!btn) return 'no-back'
         btn.click()
         return 'clicked'
@@ -5126,7 +5139,7 @@ app.whenReady().then(async () => {
       await nativeEval(
         wc,
         `
-        const btn = ([...document.querySelectorAll('button')].find((node) => ['书架', '书库'].includes((node.textContent || '').trim())) ?? document.querySelector('[data-rail="library"]'))
+        const btn = ([...document.querySelectorAll('button')].find((node) => ['书架', '书库'].includes((node.textContent || '').trim())) ?? document.querySelector('[data-testid="reader-back"]') ?? document.querySelector('[data-rail="library"]'))
         if (btn) btn.click()
         return 'ok'
       `
@@ -5557,7 +5570,7 @@ app.whenReady().then(async () => {
           const resume = document.querySelector('[data-lp-auto-read] [data-testid="auto-read-resume"]')
           if (resume) { resume.click(); return 'resumed' }
           const toggle = document.querySelector('[data-lp-auto-read] [data-testid="auto-read-toggle"]')
-          if (toggle && toggle.getAttribute('data-auto-read-enabled') !== 'true') { toggle.click(); return 'toggled' }
+          if (toggle && el?.getAttribute('data-auto-read-running') !== 'true') { toggle.click(); return 'toggled' }
           return 'already-on'
         `
         )
@@ -5656,6 +5669,39 @@ app.whenReady().then(async () => {
         `
         )
         await sleep(200)
+        /*
+         * 从上下滚动切到左右时，落点按当前章内比例算，可能直接落在最后一页。
+         * 下面的 H-10b/e 要验证「下一页舞台左移一屏」，先把逻辑页复位到第 1 页，
+         * 否则在末页点下一页本来就不会动，测到的是起点而不是翻页。
+         */
+        await nativeEval(
+          wc,
+          `
+          const prev = document.querySelector('[data-testid="novel-paged-bar"] button[aria-label="上一页"]')
+          if (!prev) return 'not-found'
+          prev.click()
+          return 'reset'
+        `
+        )
+        for (let i = 0; i < 40; i += 1) {
+          await waitForPagedSettled()
+          const pageNow = Number(
+            await nativeEval(
+              wc,
+              `return document.querySelector('[data-lp-reader-book]')?.getAttribute('data-lp-novel-page')`
+            )
+          )
+          if (pageNow === 0) break
+          await nativeEval(
+            wc,
+            `
+            const prev = document.querySelector('[data-testid="novel-paged-bar"] button[aria-label="上一页"]')
+            if (prev) prev.click()
+            return 'step'
+          `
+          )
+        }
+        await sleep(300)
         const hPagedNext = await nativeEval(
           wc,
           `
@@ -5714,7 +5760,8 @@ app.whenReady().then(async () => {
           return 'ok'
         `
         )
-        await sleep(600)
+        await waitForPagedSettled()
+        await sleep(400)
 
         /*
          * H-10d/e ★ 小说「从左向右读 / 从右向左读」= 翻页方向的物理反转。
@@ -6262,7 +6309,7 @@ app.whenReady().then(async () => {
         await nativeEval(
           wc,
           `
-          const btn = ([...document.querySelectorAll('button')].find((node) => ['书架', '书库'].includes((node.textContent || '').trim())) ?? document.querySelector('[data-rail="library"]'))
+          const btn = ([...document.querySelectorAll('button')].find((node) => ['书架', '书库'].includes((node.textContent || '').trim())) ?? document.querySelector('[data-testid="reader-back"]') ?? document.querySelector('[data-rail="library"]'))
           if (btn) btn.click()
           return 'ok'
         `
@@ -6535,7 +6582,7 @@ app.whenReady().then(async () => {
     await nativeEval(
       wc,
       `
-      const btn = ([...document.querySelectorAll('button')].find((node) => ['书架', '书库'].includes((node.textContent || '').trim())) ?? document.querySelector('[data-rail="library"]'))
+      const btn = ([...document.querySelectorAll('button')].find((node) => ['书架', '书库'].includes((node.textContent || '').trim())) ?? document.querySelector('[data-testid="reader-back"]') ?? document.querySelector('[data-rail="library"]'))
       if (btn) btn.click()
       return 'ok'
     `
@@ -6651,7 +6698,7 @@ app.whenReady().then(async () => {
     await nativeEval(
       wc,
       `
-      const btn = ([...document.querySelectorAll('button')].find((node) => ['书架', '书库'].includes((node.textContent || '').trim())) ?? document.querySelector('[data-rail="library"]'))
+      const btn = ([...document.querySelectorAll('button')].find((node) => ['书架', '书库'].includes((node.textContent || '').trim())) ?? document.querySelector('[data-testid="reader-back"]') ?? document.querySelector('[data-rail="library"]'))
       if (btn) btn.click()
       return 'ok'
     `
@@ -6755,7 +6802,7 @@ app.whenReady().then(async () => {
       await nativeEval(
         wc,
         `
-        const btn = ([...document.querySelectorAll('button')].find((node) => ['书架', '书库'].includes((node.textContent || '').trim())) ?? document.querySelector('[data-rail="library"]'))
+        const btn = ([...document.querySelectorAll('button')].find((node) => ['书架', '书库'].includes((node.textContent || '').trim())) ?? document.querySelector('[data-testid="reader-back"]') ?? document.querySelector('[data-rail="library"]'))
         if (btn) btn.click()
         return 'ok'
       `
@@ -7122,7 +7169,7 @@ app.whenReady().then(async () => {
         await nativeEval(
           wc,
           `
-          const btn = ([...document.querySelectorAll('button')].find((node) => ['书架', '书库'].includes((node.textContent || '').trim())) ?? document.querySelector('[data-rail="library"]'))
+          const btn = ([...document.querySelectorAll('button')].find((node) => ['书架', '书库'].includes((node.textContent || '').trim())) ?? document.querySelector('[data-testid="reader-back"]') ?? document.querySelector('[data-rail="library"]'))
           if (btn) btn.click()
           return 'ok'
         `
@@ -7214,7 +7261,7 @@ app.whenReady().then(async () => {
         await nativeEval(
           wc,
           `
-          const btn = ([...document.querySelectorAll('button')].find((node) => ['书架', '书库'].includes((node.textContent || '').trim())) ?? document.querySelector('[data-rail="library"]'))
+          const btn = ([...document.querySelectorAll('button')].find((node) => ['书架', '书库'].includes((node.textContent || '').trim())) ?? document.querySelector('[data-testid="reader-back"]') ?? document.querySelector('[data-rail="library"]'))
           if (btn) btn.click()
           return 'ok'
         `
@@ -7257,7 +7304,7 @@ app.whenReady().then(async () => {
       await nativeEval(
         wc,
         `
-        const btn = ([...document.querySelectorAll('button')].find((node) => ['书架', '书库'].includes((node.textContent || '').trim())) ?? document.querySelector('[data-rail="library"]'))
+        const btn = ([...document.querySelectorAll('button')].find((node) => ['书架', '书库'].includes((node.textContent || '').trim())) ?? document.querySelector('[data-testid="reader-back"]') ?? document.querySelector('[data-rail="library"]'))
         if (btn) btn.click()
         return 'ok'
       `
@@ -7535,7 +7582,7 @@ app.whenReady().then(async () => {
       await nativeEval(
         wc,
         `
-        const btn = ([...document.querySelectorAll('button')].find((node) => ['书架', '书库'].includes((node.textContent || '').trim())) ?? document.querySelector('[data-rail="library"]'))
+        const btn = ([...document.querySelectorAll('button')].find((node) => ['书架', '书库'].includes((node.textContent || '').trim())) ?? document.querySelector('[data-testid="reader-back"]') ?? document.querySelector('[data-rail="library"]'))
         if (btn) btn.click()
         return 'ok'
       `

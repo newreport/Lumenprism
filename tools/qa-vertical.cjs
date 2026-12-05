@@ -139,7 +139,14 @@ app.whenReady().then(async () => {
     const innerRight = sr.right - pad + 1
     const xOf = (text) => { const m = /translate3d.(-?[0-9.]+)px/.exec(text); return m === null ? null : Math.round(Number(m[1]) * 100) / 100 }
     for (let p = 0; p < pages; p += 1) {
-      while (Number(root.getAttribute('data-lp-novel-page')) < p) { goNext().click(); await sleep(520) }
+      // 防死循环：翻页按钮若因布局/禁用不生效，原来会在这里无限等。
+      let guard = 0
+      while (Number(root.getAttribute('data-lp-novel-page')) < p && guard < pages + 3) {
+        guard += 1
+        goNext().click()
+        await sleep(520)
+      }
+      if (Number(root.getAttribute('data-lp-novel-page')) < p) break
       // 等翻页补间真正落定（舞台的计算位移 == 目标位移）再量，避免量到半页
       for (let i = 0; i < 40; i += 1) {
         const st = document.querySelector('[data-lp-paged-stage]')

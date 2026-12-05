@@ -420,7 +420,7 @@ export function PdfSidePanel({
       data-testid="pdf-panel"
       data-tab={tab}
       data-pdf-overlay="true"
-      className="absolute bottom-0 left-0 top-[124px] z-20 flex w-[300px] flex-col border-r-2 border-ink-900 bg-surface text-ink-900"
+      className="absolute bottom-0 left-0 top-0 z-20 flex w-[320px] flex-col border-r-2 border-ink-900 bg-surface text-ink-900"
     >
       <div
         role="tablist"

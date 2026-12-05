@@ -370,8 +370,13 @@ app.whenReady().then(async () => {
   // 等进度落盘（800ms 节流）后退出再重开：书签必须还在
   const pageBeforeExit = await pageOf(wc)
   await sleep(1400)
-  await pressKey(wc, 'Escape')
-  await pressKey(wc, 'Escape')
+  // P2 起 Esc 多了一层「工具态 → 沉浸态」：最多按 4 次，逐次等状态落地，
+  // 既覆盖旧的一步退出，也覆盖新分层，不用固定次数赌当前焦点。
+  for (let i = 0; i < 4; i += 1) {
+    if ((await wc.executeJavaScript(`document.querySelector('[data-lp-reader-kind="comic"]') === null`)) === true) break
+    await pressKey(wc, 'Escape')
+    await sleep(250)
+  }
   const exited = await waitFor(wc, `document.querySelector('[data-lp-reader-kind="comic"]') === null`, 5000)
   check('D9 Esc 退回书架', exited === true)
   await openBookFromShelf(wc, bookId)
@@ -523,7 +528,11 @@ app.whenReady().then(async () => {
   // 都判成「侧栏开着」，阅读器没退，文件句柄仍被 pdf.js 持有，清理会假失败。
   await pressKey(wc, 'Escape')
   await waitFor(wc, `document.querySelector('[data-testid="pdf-panel"]') === null`, 5000)
-  await pressKey(wc, 'Escape')
+  for (let i = 0; i < 4; i += 1) {
+    if ((await wc.executeJavaScript(`document.querySelector('[data-lp-reader-kind="comic"]') === null`)) === true) break
+    await pressKey(wc, 'Escape')
+    await sleep(250)
+  }
   const exitedAfterAnnotations = await waitFor(wc, `document.querySelector('[data-lp-reader-kind="comic"]') === null`, 8000)
   check('E6 关闭批注/搜索后能退回书架', exitedAfterAnnotations === true, exitedAfterAnnotations)
 

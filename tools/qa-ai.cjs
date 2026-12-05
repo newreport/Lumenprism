@@ -49,7 +49,7 @@ async function waitFor(wc, expression, predicate = (value) => value === true, ti
 
 async function goShelf(wc) {
   await wc.executeJavaScript(`(() => {
-    const button = [...document.querySelectorAll('button')].find((node) => (node.textContent || '').trim() === '书架')
+    const button = ([...document.querySelectorAll('button')].find((node) => (node.textContent || '').trim() === '书架')) ?? document.querySelector('[data-testid="reader-back"]')
     if (button) button.click()
     return true
   })()`)

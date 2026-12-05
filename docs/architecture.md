@@ -99,6 +99,7 @@
 | `SettingsView.tsx` | 设置页骨架；P0 沿用 dock 五栏，P1 换 5 组 28 叶子 |
 | `store/appStore.ts` + `store/slices/` | zustand：壳只剩组合，状态按 slice 拆（`library` / `sources` / `scan` / `session` / `progress` / `preferences` / `organization` / `enhance` / `toast`） |
 | `components/` | 书架网格 / 列表 / 目录卡、右键菜单、各类对话框、设置分区 |
+| `features/reader-shell/` | 阅读器共用外壳：`ReaderTopBar`（固定槽位）/ `ReaderBottomBar` / `ReaderPanelHost`（320px 停靠面板）/ `ReaderMoreMenu`；三态写 `data-lp-reader-chrome=immersive\|tools\|panel` |
 | `reader/ReaderView.tsx` | 阅读器外壳：顶栏、进度、目录抽屉、自动阅读、跨本连读；按格式分派给子阅读器 |
 | `reader/novel/NovelReader.tsx` | 小说引擎：连续滚动 + 按页翻页、章缓存窗口、自动阅读、边缘判定、TTS 接线 |
 | `reader/novel/NovelReaderChrome.tsx` | 小说纯视图：顶栏、翻页浮条、Aa 设置面板、右键朗读菜单（状态全部靠 props 传入） |
@@ -183,6 +184,7 @@ SQLite 的 17 张表、迁移六步与缓存策略见 [STORAGE.md](STORAGE.md)�
 | 一级栏 | 6 项固定顺序：书库 → 续读 → 笔记 → 整理 → 统计 → 设置；整理页管理标签 / 合集，书库只做筛选 |
 | 续读大库 | 在读 / 读完每页 60，滚到底追加；页内先挂 24 张再按帧补到 60；页头显示真实总数，不用隐藏或改排序换性能 |
 | 阅读器弹窗 | 纸白 + 2px 墨线 + 8px 硬投影；`data-testid` / `aria-label` / Esc / 焦点留在原组件，不强行套统一 Dialog |
+| 阅读器三态 | `immersive`（顶/底栏 `hidden`，正文占满）→ `tools`（顶/底栏可见）→ `panel`（左右面板在正常流里挤压正文，同一时刻最多一个）；Esc 按「更多菜单 → 面板 → PDF 侧栏 → 全屏 → 工具态 → 退出」逐层收；开关面板不改页码 |
 | 插件 | 目录名 === `plugin.json` 的 `id`；源码必须是 IIFE；九项权限；路径穿越判定先解码再判；AI 未启用时不得拿算法结果冒充 AI；`catalog` 插件只声明订阅源，不内置站点/书源 |
 | 远程挂载 | 实际路径固定 `\\host\share\path`；共享名不进共享内路径；URL 规范化后再交给客户端。SMB 自定义端口走内置 smb2 + NTLMv2；Windows 445 且无显式凭据走系统客户端；WebDAV/FTP 的范围读不得整包下载 |
 | 数据 | 改数据根只改指针，不删旧目录 |
