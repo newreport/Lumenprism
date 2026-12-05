@@ -8,7 +8,7 @@
 import type { BookItem } from '@reader/core'
 import type { OpenBookResult } from '../../../shared/ipc'
 
-export type ViewMode = 'shelf' | 'reader' | 'settings' | 'stats' | 'health'
+export type ViewMode = 'shelf' | 'reader' | 'settings' | 'stats' | 'health' | 'organize'
 
 /** 右侧管理面板：标签树 / 合集。'none' = 不显示。 */
 export type PanelMode = 'none' | 'tags' | 'collections'

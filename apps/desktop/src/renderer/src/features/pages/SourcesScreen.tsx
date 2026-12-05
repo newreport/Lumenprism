@@ -129,7 +129,7 @@ export function SourcesScreen(): JSX.Element {
                   <div className="mt-2">
                     <div className="h-2 overflow-hidden rounded-pill border border-ink-900 bg-surface">
                       <div
-                        className="h-full bg-c2"
+                        className="h-full bg-accent"
                         style={{ width: `${progress.total === 0 ? 0 : Math.round((progress.scanned / progress.total) * 100)}%` }}
                       />
                     </div>

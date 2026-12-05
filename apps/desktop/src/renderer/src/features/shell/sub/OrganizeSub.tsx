@@ -1,0 +1,37 @@
+import { useAppStore } from '@/store/appStore'
+import { t } from '@/lib/i18n'
+import type { OrganizeView } from '@/store/slices/route'
+import { SubGroup, SubRow } from './SubParts'
+
+const VIEWS: Array<{ view: OrganizeView; label: string; icon: 'tag' | 'collection' }> = [
+  { view: 'tags', label: t('organize.sub.tags'), icon: 'tag' },
+  { view: 'collections', label: t('organize.sub.collections'), icon: 'collection' }
+]
+
+/** 整理二级栏：标签 / 合集。 */
+export function OrganizeSub(): JSX.Element {
+  const route = useAppStore((state) => state.route)
+  const pushRoute = useAppStore((state) => state.pushRoute)
+  const current = route.name === 'organize' ? route.view : null
+
+  return (
+    <aside className="flex w-sidebar shrink-0 flex-col border-r-2 border-ink-900 bg-surface">
+      <div className="flex h-12 shrink-0 items-center border-b-2 border-ink-900 px-3 text-callout font-extrabold text-ink-900">
+        {t('shell.rail.organize')}
+      </div>
+      <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-4 lp-scroll">
+        <SubGroup title={t('organize.group')}>
+          {VIEWS.map((item) => (
+            <SubRow
+              key={item.view}
+              icon={item.icon}
+              label={item.label}
+              active={current === item.view}
+              onClick={() => pushRoute({ name: 'organize', view: item.view })}
+            />
+          ))}
+        </SubGroup>
+      </div>
+    </aside>
+  )
+}

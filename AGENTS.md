@@ -78,8 +78,8 @@ renderer（React，只管视图） → window.reader（preload，唯一入口）
 - 自动阅读只有 `ttb` 有「平滑滚页 → 距末尾 ≤3 页预读下一本 → 无缝切书」；横向只按页翻。
 - 缩放：阅读器顶栏 `+/−` 10%，方向键 / 滚轮 1%；书架卡片 `+/−` 10%（50–200%）。
 - 设置页 5 组固定顺序：外观 → 阅读 → 智能与扩展 → 书库 → 数据与安全；组内 28 叶子（id 见规格 4.10.2）；**非当前组、非当前叶子都不挂载**。设置页无二级栏、无内容区返回按钮。
-- 壳层（P0 起）：标题栏 48px；一级栏 5 项固定顺序 书库 → 续读 → 笔记 → 统计 → 设置；二级栏不重复一级项；设置页隐藏二级栏。
-- 书库格式切换只开放网格 / 列表 / 书脊；封面流（复用旧 `coverflow` id）与爆炸视图按钮保留禁用，P3 前不得引入 three.js。
+- 壳层（P0 起）：标题栏 48px；一级栏 6 项固定顺序 书库 → 续读 → 笔记 → 整理 → 统计 → 设置；二级栏不重复一级项；设置页隐藏二级栏。
+- 书库显示格式固定六档：`flat` 平铺 / `folder` 目录 / `list` 列表 / `spine` 书脊 / `coverflow` 封面流 / `exploded` 爆炸；页头搜索框右侧一段切换，不再有「分组方式」行。封面流与爆炸 P3 前显示但禁用，不得引入 three.js。
 - 书库只有 `{ kind: 'books', sourceId, category }` 一种浏览范围，分类固定 全部书籍 → 小说 → 漫画 → 收藏 → 已归档；标签 / 合集只做筛选，不做路由范围。
 - 插件：目录名 === `plugin.json` 的 `id`；源码必须 IIFE；九项权限；路径穿越「先解码再判」；AI 未启用不得拿算法结果冒充 AI。
 - 存储：改数据根只改指针，不删旧目录；`better-sqlite3` 的 Node / Electron 两份 ABI 不能混用。表结构以 `sqliteStore.ts` 为真值，`docs/schema.sql` 是给移动端仓库的镜像，改 DDL 后跑 `verify:schema` 并同步镜像。
@@ -107,5 +107,6 @@ renderer（React，只管视图） → window.reader（preload，唯一入口）
 ## 9. 进行中的 UI 重构（v2）
 
 - 设计输入只有 [docs/prototype/UI-RESTRUCTURE-SPEC.md](docs/prototype/UI-RESTRUCTURE-SPEC.md) 与 [docs/prototype/index.html](docs/prototype/index.html)；v1 方案已作废，不要参考旧稿。
-- 按规格 7.10 分期实施：P0 视觉基座 + 框架 → P1 → P2 → P3，每阶段单独提交、单独验收，不跳阶段。
+- 按规格 7.10 分期实施：P0 视觉基座 + 框架 → P1 → P1.5 → P2 → P3，每阶段单独提交、单独验收，不跳阶段。
+- **P0 / P1 已落地；P1.5 正在收尾**：六档 `ShelfFormat` 与旧值迁移已落地；设置页 28 叶子拆到 `features/settings/*Leaves.tsx`，壳层只做导航；主按钮 / 一级与二级选中 / 分段 / 进度 / 焦点环统一读主题色；一级栏「整理」页已接路由。剩余：阅读器面板外壳换 `src/ui`、续读性能前后耗时、四张截图按 v2.3 重建、`qa6:small` 稳定性。
 - **代码未落地前，§5 的现行契约仍然有效**；某一阶段合入后，才按规格 7.8 的清单同步 AGENTS.md / architecture.md / CHANGELOG 中被取代的那几条。

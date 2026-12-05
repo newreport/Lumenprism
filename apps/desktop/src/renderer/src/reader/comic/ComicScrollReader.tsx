@@ -445,7 +445,14 @@ export const ComicScrollReader = forwardRef<ReaderHandle, ComicScrollReaderProps
   // 必须用 layout effect：预解析尺寸在首帧前到达时，等 paint 后再 measure 会先画出
   // 一屏错误高度、下一帧再跳；这正是本轮要消掉的现象。
   useLayoutEffect(() => {
+    /*
+     * 先同步量一次，再在下一帧补量一次：useVirtualizer 在本组件的 layout effect
+     * 之后才把自己的 options（含 estimateSize 闭包）刷新到实例上，第一次 measure
+     * 可能仍按旧的 pageGap 算高度。补一帧才能让页间距真正进入虚拟项高度。
+     */
     virtualizer.measure()
+    const frame = requestAnimationFrame(() => virtualizer.measure())
+    return () => cancelAnimationFrame(frame)
   }, [aspectTick, zoom, baseWidth, effectivePageGap, splitSpreads, virtualizer])
 
   // 图片高度由内联样式显式给出，缩放后 ResizeObserver 会自己重新测量，

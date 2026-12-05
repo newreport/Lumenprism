@@ -2152,5 +2152,19 @@
   "shelf.category.novel": "小説",
   "shelf.category.comic": "漫画",
   "shelf.category.favorites": "お気に入り",
-  "shelf.category.archived": "アーカイブ"
+  "shelf.category.archived": "アーカイブ",
+  "shell.rail.organize": "整理",
+  "organize.group": "整理",
+  "organize.sub.tags": "タグ",
+  "organize.sub.collections": "コレクション",
+  "organize.add.title": "書籍を追加",
+  "organize.add.desc": "追加する書籍を選択します。追加済みの書籍は表示されません。",
+  "organize.add.search": "タイトルまたは著者を検索",
+  "organize.add.confirm": "{count} 冊を追加",
+  "organize.add.action": "書籍を追加",
+  "organize.empty.title": "まだ書籍がありません",
+  "organize.empty.desc": "書庫から書籍を選んで追加します。ファイルは移動・削除されません。",
+  "organize.count.tag": "{count} 冊",
+  "organize.count.collection": "{count} 冊",
+  "organize.open-library": "書庫で見る"
 }

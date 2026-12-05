@@ -25,7 +25,7 @@ const SIZES: Record<IconButtonSize, string> = {
 const VARIANTS: Record<IconButtonVariant, string> = {
   quiet: 'border-2 border-transparent bg-transparent text-ink-700 hover:bg-cream',
   solid: 'border-2 border-ink-900 bg-surface text-ink-900 hover:shadow-hard-sm',
-  accent: 'border-2 border-ink-900 bg-c2 text-ink-900 hover:shadow-hard-sm',
+  accent: 'border-2 border-ink-900 bg-accent text-accent-contrast hover:shadow-hard-sm',
   danger: 'border-2 border-transparent bg-transparent text-c1 hover:bg-cream'
 }
 
@@ -44,7 +44,7 @@ export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(functio
         'lp-pressable inline-flex shrink-0 items-center justify-center rounded-full transition-[background-color,color,box-shadow] duration-hover ease-ios',
         'disabled:pointer-events-none disabled:opacity-40',
         SIZES[size],
-        active ? 'border-2 border-ink-900 bg-c2 text-ink-900' : VARIANTS[variant],
+        active ? 'border-2 border-ink-900 bg-accent text-accent-contrast' : VARIANTS[variant],
         className
       )}
       {...rest}

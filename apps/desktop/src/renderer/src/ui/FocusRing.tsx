@@ -17,7 +17,7 @@ export function FocusRing({ visible, inset = false, className }: FocusRingProps)
       aria-hidden="true"
       data-visible={visible}
       className={cn(
-        'lp-focus-ring pointer-events-none absolute ring-2 ring-ink-900 transition-opacity duration-hover',
+        'lp-focus-ring pointer-events-none absolute ring-2 ring-accent transition-opacity duration-hover',
         inset ? 'inset-0' : '-inset-0.5',
         visible ? 'opacity-100' : 'opacity-0',
         className

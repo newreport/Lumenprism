@@ -36,6 +36,7 @@ export function AppRail(): JSX.Element {
     },
     { key: 'continue', label: t('shell.rail.continue'), icon: 'play', tint: 'bg-c3', go: () => ({ name: 'continue', view: 'reading' }) },
     { key: 'notes', label: t('shell.rail.notes'), icon: 'note', tint: 'bg-c5', go: () => ({ name: 'notes', view: 'all' }) },
+    { key: 'organize', label: t('shell.rail.organize'), icon: 'tag', tint: 'bg-c6', go: () => ({ name: 'organize', view: 'tags' }) },
     { key: 'stats', label: t('shell.rail.stats'), icon: 'chart', tint: 'bg-c4', go: () => ({ name: 'stats', view: 'overview' }) },
     { key: 'settings', label: t('shell.rail.settings'), icon: 'sliders', tint: 'bg-cream', go: () => ({ name: 'settings', section: 'reading' }) }
   ]
@@ -62,7 +63,7 @@ export function AppRail(): JSX.Element {
             className={cn(
               'lp-pressable lp-rail-item flex h-[62px] w-[60px] flex-col items-center justify-center gap-1 rounded-item border-2 text-caption font-bold transition-[transform,box-shadow,background-color] duration-hover',
               active
-                ? 'border-ink-900 bg-c2 text-ink-900 shadow-hard'
+                ? 'border-ink-900 bg-accent text-accent-contrast shadow-hard'
                 : 'border-transparent text-ink-700 hover:border-ink-900 hover:bg-surface'
             )}
           >

@@ -156,14 +156,16 @@ export function LibraryHeader({
                 {t(`shelf.sort.${sortKey}`)}
               </Chip>
               <div data-testid="layout-toggle">
-                <SegmentedControl
-                  value={format}
-                  options={FORMATS}
-                  onChange={onFormat}
-                  label={t('shelf.view.format-label')}
-                  size="sm"
-                  itemData={(value) => ({ 'data-layout': value })}
-                />
+                <div data-testid="library-view-switch">
+                  <SegmentedControl
+                    value={format}
+                    options={FORMATS}
+                    onChange={onFormat}
+                    label={t('shelf.view.format-label')}
+                    size="sm"
+                    itemData={(value) => ({ 'data-layout': value, 'data-view-mode': value })}
+                  />
+                </div>
               </div>
             </>
           )}

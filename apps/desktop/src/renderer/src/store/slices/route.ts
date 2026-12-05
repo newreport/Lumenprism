@@ -19,11 +19,13 @@ export type SettingsSection = 'appearance' | 'reading' | 'plugins' | 'sources' |
 export type ContinueView = 'reading' | 'queue' | 'finished'
 export type NotesView = 'all' | 'card' | 'export'
 export type StatsView = 'overview' | 'goals' | 'achievements' | 'records'
+export type OrganizeView = 'tags' | 'collections'
 
 export type Route =
   | { name: 'library'; scope: LibraryScope }
   | { name: 'continue'; view: ContinueView }
   | { name: 'notes'; view: NotesView }
+  | { name: 'organize'; view: OrganizeView }
   | { name: 'stats'; view: StatsView }
   | { name: 'reader'; bookId: string }
   | { name: 'settings'; section: SettingsSection }
@@ -44,6 +46,7 @@ export function routeKey(route: Route): string {
   if (route.name === 'reader') return `reader:${route.bookId}`
   if (route.name === 'continue') return `continue:${route.view}`
   if (route.name === 'notes') return `notes:${route.view}`
+  if (route.name === 'organize') return `organize:${route.view}`
   return `stats:${route.view}`
 }
 
@@ -52,6 +55,7 @@ export function viewForRoute(route: Route): ViewMode {
   if (route.name === 'reader') return 'reader'
   if (route.name === 'settings') return 'settings'
   if (route.name === 'stats') return 'stats'
+  if (route.name === 'organize') return 'organize'
   // P0 续读 / 笔记是占位页，底层仍是书库的兼容镜像。
   return 'shelf'
 }
@@ -61,6 +65,7 @@ export function routeForView(view: ViewMode, bookId?: string | null): Route {
   if (view === 'stats') return { name: 'stats', view: 'overview' }
   if (view === 'health') return { name: 'library', scope: { kind: 'health' } }
   if (view === 'settings') return { name: 'settings', section: 'reading' }
+  if (view === 'organize') return { name: 'organize', view: 'tags' }
   return { name: 'library', scope: LIBRARY_ALL }
 }
 

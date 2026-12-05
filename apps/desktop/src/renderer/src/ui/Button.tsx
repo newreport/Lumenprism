@@ -24,7 +24,7 @@ const BASE =
   'disabled:pointer-events-none disabled:opacity-40'
 
 const VARIANTS: Record<ButtonVariant, string> = {
-  primary: 'bg-ink-900 text-paper-100',
+  primary: 'bg-accent text-accent-contrast',
   secondary: 'bg-surface text-ink-900',
   quiet: 'border-transparent bg-transparent text-ink-700 hover:bg-cream',
   danger: 'bg-c1 text-paper-100',

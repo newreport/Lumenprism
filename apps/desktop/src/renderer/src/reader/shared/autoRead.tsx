@@ -558,6 +558,19 @@ export function AutoReadControl(props: AutoReadControlProps): JSX.Element {
     setEditing(false)
   }, [applySeconds, draft])
 
+  /*
+   * 兜底：输入框已经不在焦点上（脚本 / 触摸抬起后焦点被别处拿走）时，
+   * blur 事件可能永远不来。250ms 后复核一次，避免永远停在输入态 ——
+   * 那会让秒值手柄消失，也让自动阅读停在暂停状态。
+   */
+  useEffect(() => {
+    if (!editing) return
+    const timer = window.setTimeout(() => {
+      if (document.activeElement !== inputRef.current) commitDraft()
+    }, 250)
+    return () => window.clearTimeout(timer)
+  }, [commitDraft, editing])
+
   const handlePointerDown = useCallback((event: React.PointerEvent<HTMLSpanElement>) => {
     if (event.button !== 0) return
     try {

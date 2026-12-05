@@ -219,7 +219,7 @@ export function SettingsLeafNav({ group, active, onChange, narrow }: SettingsLea
               narrow
                 ? cn(
                     'h-8 rounded-full border-2 px-3',
-                    selected ? 'border-ink-900 bg-c2 font-semibold text-ink-900' : 'border-transparent text-ink-500'
+                    selected ? 'border-accent bg-accent-soft font-semibold text-accent-deep' : 'border-transparent text-ink-500'
                   )
                 : cn(
                     'border-l-2 py-1.5 pl-3 pr-2',
@@ -287,11 +287,11 @@ export function SettingsDock({ active, onChange, narrow }: SettingsDockProps): J
                 ? 'h-8 shrink-0 rounded-full border-2 px-3 text-[12px]'
                 : 'h-9 w-full rounded-card border-2 px-2.5 text-[13px] text-left',
               selected
-                ? 'border-ink-900 bg-c2 font-semibold text-ink-900 shadow-hard-sm'
+                ? 'border-accent bg-accent-soft font-semibold text-accent-deep shadow-hard-sm'
                 : 'border-transparent text-ink-500 hover:bg-surface/50 hover:text-ink-900'
             )}
           >
-            <Icon size={14} className={selected ? 'text-ink-900' : 'text-ink-300'} />
+            <Icon size={14} className={selected ? 'text-accent-deep' : 'text-ink-300'} />
             <span className="truncate">{t(item.labelKey)}</span>
           </button>
         )

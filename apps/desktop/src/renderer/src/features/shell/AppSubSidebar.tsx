@@ -3,6 +3,7 @@ import { LibrarySub } from './sub/LibrarySub'
 import { ContinueSub } from './sub/ContinueSub'
 import { NotesSub } from './sub/NotesSub'
 import { StatsSub } from './sub/StatsSub'
+import { OrganizeSub } from './sub/OrganizeSub'
 
 /**
  * 二级栏：236px，按当前一级路由分派。
@@ -15,5 +16,6 @@ export function AppSubSidebar(): JSX.Element | null {
   if (route.name === 'library') return <LibrarySub />
   if (route.name === 'continue') return <ContinueSub />
   if (route.name === 'notes') return <NotesSub />
+  if (route.name === 'organize') return <OrganizeSub />
   return <StatsSub />
 }

@@ -770,9 +770,11 @@ const VIEW_MODE_EXPRESSION = `
     if (!main) return 'no-group'
     const mode = main.getAttribute('data-shelf-view')
     if (mode === 'flat') return '平铺'
-    if (mode === 'directory') return '目录'
-    if (mode === 'tags') return '标签'
-    if (mode === 'collections') return '合集'
+    if (mode === 'folder') return '目录'
+    if (mode === 'list') return '列表'
+    if (mode === 'spine') return '书脊'
+    if (mode === 'coverflow') return '封面流'
+    if (mode === 'exploded') return '爆炸'
     return mode || 'none'
   `
 
@@ -3327,8 +3329,9 @@ app.whenReady().then(async () => {
       )
     )
     check(
-      'v2.2-1 书库内容区只保留「平铺 / 目录」两种分组，没有标签 / 合集视图',
-      JSON.stringify(viewModeKeys) === JSON.stringify(['flat', 'directory']),
+      'v2.3 书库页头给出六种格式，最后两项仍禁用',
+      JSON.stringify(viewModeKeys) ===
+        JSON.stringify(['flat', 'folder', 'list', 'spine', 'coverflow', 'exploded']),
       JSON.stringify(viewModeKeys)
     )
     const filterHooks = parseJson(

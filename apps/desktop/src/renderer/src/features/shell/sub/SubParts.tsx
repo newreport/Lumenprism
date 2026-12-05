@@ -35,11 +35,11 @@ export function SubRow({
       className={cn(
         'flex h-9 w-full items-center gap-2 rounded-sub border-2 px-2 text-left text-callout transition-[background-color,border-color] duration-hover',
         active
-          ? 'border-ink-900 bg-c2 font-bold text-ink-900'
+          ? 'border-accent bg-accent-soft font-bold text-accent-deep'
           : 'border-transparent text-ink-700 hover:border-ink-900 hover:bg-cream'
       )}
     >
-      <Icon name={icon} size={16} className={active ? 'text-ink-900' : 'text-ink-400'} />
+      <Icon name={icon} size={16} className={active ? 'text-accent-deep' : 'text-ink-400'} />
       <span className="min-w-0 flex-1 truncate">{label}</span>
       {meta ? <span className="lp-tnum text-caption text-ink-400">{meta}</span> : null}
     </button>

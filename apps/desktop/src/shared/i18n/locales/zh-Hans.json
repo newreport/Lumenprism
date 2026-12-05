@@ -2152,5 +2152,19 @@
   "shelf.category.novel": "小说",
   "shelf.category.comic": "漫画",
   "shelf.category.favorites": "收藏",
-  "shelf.category.archived": "已归档"
+  "shelf.category.archived": "已归档",
+  "shell.rail.organize": "整理",
+  "organize.group": "整理",
+  "organize.sub.tags": "标签",
+  "organize.sub.collections": "合集",
+  "organize.add.title": "添加书籍",
+  "organize.add.desc": "选择要加入的书；已经在里面的不会再列出。",
+  "organize.add.search": "搜索书名或作者",
+  "organize.add.confirm": "加入 {count} 本",
+  "organize.add.action": "添加书籍",
+  "organize.empty.title": "这里还没有书",
+  "organize.empty.desc": "从书库挑几本加进来，文件不会被移动或删除。",
+  "organize.count.tag": "已包含 {count} 本",
+  "organize.count.collection": "已包含 {count} 本",
+  "organize.open-library": "去书库看"
 }

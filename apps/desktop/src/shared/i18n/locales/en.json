@@ -2152,5 +2152,19 @@
   "shelf.category.novel": "Novels",
   "shelf.category.comic": "Comics",
   "shelf.category.favorites": "Favorites",
-  "shelf.category.archived": "Archived"
+  "shelf.category.archived": "Archived",
+  "shell.rail.organize": "Organize",
+  "organize.group": "Organize",
+  "organize.sub.tags": "Tags",
+  "organize.sub.collections": "Collections",
+  "organize.add.title": "Add books",
+  "organize.add.desc": "Pick books to add. Ones already included are not listed.",
+  "organize.add.search": "Search title or author",
+  "organize.add.confirm": "Add {count}",
+  "organize.add.action": "Add books",
+  "organize.empty.title": "No books here yet",
+  "organize.empty.desc": "Pick books from the library. Files are never moved or deleted.",
+  "organize.count.tag": "{count} included",
+  "organize.count.collection": "{count} included",
+  "organize.open-library": "Open in library"
 }

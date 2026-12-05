@@ -12,6 +12,8 @@ export interface SegmentedControlProps<T extends string = string> {
   className?: string
   /** 给每个选项补 data-*（如 data-layout），供端到端测试按稳定键定位。 */
   itemData?: (value: T) => Record<string, string>
+  /** 容器 testid，端到端测试按它抓整组分段。 */
+  testId?: string
 }
 
 /**
@@ -25,7 +27,8 @@ export function SegmentedControl<T extends string = string>({
   label,
   size = 'md',
   className,
-  itemData
+  itemData,
+  testId
 }: SegmentedControlProps<T>): JSX.Element {
   const refs = useRef<Array<HTMLButtonElement | null>>([])
 
@@ -46,6 +49,7 @@ export function SegmentedControl<T extends string = string>({
     <div
       role="radiogroup"
       aria-label={label}
+      data-testid={testId}
       className={cn(
         'inline-flex max-w-full items-center overflow-hidden rounded-pill border-2 border-ink-900 bg-surface',
         className
@@ -86,7 +90,7 @@ export function SegmentedControl<T extends string = string>({
             className={cn(
               'lp-pressable inline-flex items-center justify-center gap-1.5 border-r-2 border-ink-900 font-bold transition-colors duration-hover last:border-r-0',
               size === 'sm' ? 'h-7 px-2.5 text-footnote' : 'h-8 px-3 text-callout',
-              selected ? 'bg-ink-900 text-paper-100' : 'bg-surface text-ink-900 hover:bg-cream',
+              selected ? 'bg-accent text-accent-contrast' : 'bg-surface text-ink-900 hover:bg-cream',
               option.disabled && 'opacity-40'
             )}
           >

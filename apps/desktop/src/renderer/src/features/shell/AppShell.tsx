@@ -13,6 +13,7 @@ import { ContinueScreen } from '@/features/pages/ContinueScreen'
 import { NotesScreen } from '@/features/pages/NotesScreen'
 import { StatsScreen } from '@/features/pages/StatsScreen'
 import { SourcesScreen } from '@/features/pages/SourcesScreen'
+import { OrganizeScreen } from '@/features/pages/OrganizeScreen'
 import { NetworkScreen } from '@/features/pages/NetworkScreen'
 import { setAppReducedMotion } from '@/lib/motion'
 import { AppTitleBar } from './AppTitleBar'
@@ -221,6 +222,12 @@ export function AppShell(): JSX.Element {
               {route.name === 'notes' ? (
                 <div className="relative h-full">
                   <NotesScreen />
+                </div>
+              ) : null}
+
+              {route.name === 'organize' ? (
+                <div className="relative h-full">
+                  <OrganizeScreen />
                 </div>
               ) : null}
 

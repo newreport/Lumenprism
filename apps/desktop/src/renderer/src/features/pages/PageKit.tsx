@@ -196,7 +196,7 @@ export function BookPoster({
 export function MiniBar({ percent }: { percent: number }): JSX.Element {
   return (
     <div className="mt-1.5 h-1.5 overflow-hidden rounded-pill border border-ink-900 bg-cream" aria-hidden="true">
-      <div className="h-full bg-c2" style={{ width: `${Math.max(0, Math.min(100, percent))}%` }} />
+      <div className="h-full bg-accent" style={{ width: `${Math.max(0, Math.min(100, percent))}%` }} />
     </div>
   )
 }

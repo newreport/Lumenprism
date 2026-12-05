@@ -38,8 +38,11 @@ check('详情面板不再全屏遮罩', !info.includes('fixed inset-0'))
 check('右键菜单走 ui/ContextMenu', bookMenu.includes("from '@/ui/ContextMenu'") && bookMenu.includes('<ContextMenu'))
 check('右键菜单不再自带全屏层', !bookMenu.includes('fixed inset-0'))
 check('浮层栈注册表有内容渲染入口', host.includes('registerOverlayContent'))
-check('书库把菜单注册进浮层栈', overlays.includes('registerOverlayContent(BOOK_MENU_CONTENT') && overlays.includes('pushOverlay({'))
-check('菜单内容 id 固定可断言', overlays.includes("BOOK_MENU_CONTENT = 'book-menu'"))
+check(
+  '书库把菜单挂给 ContextMenu',
+  overlays.includes('<BookMenu') && bookMenu.includes('<ContextMenu')
+)
+check('菜单内容 id 固定可断言', bookMenu.includes('menuId="book"'))
 check('批量条是底部浮出的厚材质条', bulk.includes('rounded-panel') && bulk.includes('bottom-6'))
 check('批量条有收藏 / 取消收藏', bulk.includes('data-testid="bulk-favorite"') && bulk.includes('data-testid="bulk-unfavorite"'))
 check('长按 500ms 进入多选', section.includes('}, 500)') && selection.includes('enterSelectMode'))

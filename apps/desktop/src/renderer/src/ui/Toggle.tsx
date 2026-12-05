@@ -8,6 +8,7 @@ export interface ToggleProps {
   disabled?: boolean
   size?: 'sm' | 'md'
   className?: string
+  testId?: string
 }
 
 /**
@@ -21,7 +22,8 @@ export function Toggle({
   description,
   disabled = false,
   size = 'md',
-  className
+  className,
+  testId
 }: ToggleProps): JSX.Element {
   return (
     <div className={cn('flex items-center justify-between gap-4', disabled && 'opacity-40', className)}>
@@ -34,6 +36,7 @@ export function Toggle({
         role="switch"
         aria-checked={checked}
         aria-label={label}
+        data-testid={testId}
         disabled={disabled}
         onClick={() => onChange(!checked)}
         className={cn(

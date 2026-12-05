@@ -12,6 +12,7 @@ export interface SliderProps {
   format?: (value: number) => string
   disabled?: boolean
   className?: string
+  testId?: string
 }
 
 /**
@@ -27,7 +28,8 @@ export function Slider({
   onChange,
   format,
   disabled = false,
-  className
+  className,
+  testId
 }: SliderProps): JSX.Element {
   const id = useId()
   const percent = max > min ? ((value - min) / (max - min)) * 100 : 0
@@ -46,6 +48,7 @@ export function Slider({
       <input
         id={id}
         type="range"
+        data-testid={testId}
         min={min}
         max={max}
         step={step}
