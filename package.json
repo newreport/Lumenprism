@@ -100,8 +100,6 @@
     "qa:pdf-workflow": "npm run qa6:prepare && node tools/qa-run-electron.cjs tools/qa-pdf-workflow.cjs",
     "qa:annotations": "node tools/qa-run-electron.cjs tools/qa-annotations.cjs",
     "qa:ingest": "node tools/qa-run-electron.cjs tools/qa-ingest.cjs",
-    "qa5:prepare": "esbuild tools/qa5-prepare.ts --bundle --platform=node --format=esm --outfile=.tmp/qa5-prepare.mjs --external:electron --external:better-sqlite3 && node .tmp/qa5-prepare.mjs",
-    "qa5": "npm run qa5:prepare && node tools/qa-run-electron.cjs tools/qa-harness5.cjs",
     "qa:ui": "npm run build && npm run qa6",
     "qa:opds": "node tools/qa-run-electron.cjs tools/qa-opds.cjs",
     "qa:remote-library": "node tools/qa-run-electron.cjs tools/qa-remote-library.cjs",

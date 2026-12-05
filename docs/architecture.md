@@ -230,8 +230,7 @@ SQLite 的 17 张表、迁移六步与缓存策略见 [STORAGE.md](STORAGE.md)�
 6. **B12 互操作只做到协议闭环，未全部接真实服务**：Edge TTS 未接 `127.0.0.1:7897` 代理，国内网络实际能否合成未验证；kosync 只连本地 mock，未连真实 KOReader 服务；OPDS 只验本机 HTTP，未用真实阅读器 / 局域网客户端拉取；Notion 只测 mock，PDF 标注导出只验调用链、未逐页目检排版。音频播放器也还没做打包后的真实文件 / 媒体键验收。这些都要在发版说明里如实标注，不能当成端到端已验。
 7. **网络书库的远程阅读只做了最小闭环**：LANraragi / Suwayomi 目前只有 mock 验证，
    未接真实服务器；Kavita 的 `ProgressDto.libraryId` 暂传 `0`，旧版 Komga 若只支持
-   `PUT /read-progress` 还需要按版本降级。T26 / T27 的边界记在
-   [FEATURE-ROADMAP.md](FEATURE-ROADMAP.md) B2。
+   `PUT /read-progress` 还需要按版本降级。T26 / T27 的边界见 CHANGELOG 的 B2 条目。
 8. FTP 的范围读每次主动中止都会关掉控制连接，大批量封面抽取比 WebDAV/SMB 慢；后续可加连接池或「已读首页」缓存。
 9. `pluginManager.init()` 仍在建窗口之前 await：当前 7 个内置插件约 100–200 ms，不是瓶颈；若插件变慢，要改成窗口后异步，并同步给渲染层补「插件列表刷新」通知。
 10. **主进程错误消息仍是中文**（REQ-08.10 / P1）：渲染层的 `errorText()` 会把 IPC reject 的 message 原样弹 toast，因此英文 / 日文界面下，文件操作、挂载、导入等失败提示会露出中文。正确做法是主进程返回「错误码 + 参数」由渲染层 `t()`，或主进程改用同一套 `t()`；两种都要给 `tools/verify-*.ts` 补断言后再动。

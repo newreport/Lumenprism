@@ -1,7 +1,7 @@
 ﻿# AGENTS.md — Lumenprism AI 协作指南
 
 > 动代码前读完本页；分层、契约与模块职责见 [docs/architecture.md](docs/architecture.md)。
-> 本文与代码冲突时以代码为准，并回来改文档。`docs/history/` 只是历史记录，不是现行规范。
+> 本文与代码冲突时以代码为准，并回来改文档。过期的批次文档与旧路线图已清理；需要追溯看 git 历史。
 
 ## 1. 项目边界
 

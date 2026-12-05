@@ -193,7 +193,7 @@ const ids = (list: string[]): string => JSON.stringify([...list].sort())
 // 断言写法约定（重要，勿改成「验 UI 出现」）：
 //   一律通过 `listCollections()` / `getCollection()` 读**成员 id 集合**，
 //   再与「规则在全库上的匹配结果」做**全等**比较。
-//   只验「合集存在」是现有 qa-harness5.cjs:716 的盲区 —— 它验不出空合集。
+//   只验「合集存在」是旧 harness 的盲区 —— 它验不出空合集。
 //
 // 期望值不硬编码本数，而是现算：`store.listBooks()` 按同一条规则筛一遍。
 // 这样即使前面某条断言改了书的状态，后面也不会因为数字写死而误判。

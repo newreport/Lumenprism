@@ -1,5 +1,5 @@
 /**
- * 用真实 Electron 跑一个 harness 脚本（qa-harness5 / qa-harness6 这类）。
+ * 用真实 Electron 跑一个 harness 脚本（当前是 qa-harness6）。
  *
  * ── 为什么要多这一层 ────────────────────────────────────────────────────
  * 两个 harness 都是「同进程 require 产品主进程」的范式（`require('electron')`

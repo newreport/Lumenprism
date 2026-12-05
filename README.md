@@ -92,7 +92,7 @@ apps/desktop/             Electron 桌面应用
   src/shared/i18n/        四语词条与运行时（1617 个 key）
 
 tools/                    内核复核（verify-*）与端到端冒烟（qa-*），非产品代码
-docs/                     现状文档 + 共用数据库 schema + 历史批次文档（docs/history）
+docs/                     现状文档 + 共用数据库 schema（过期批次文档已清理）
 ```
 
 细节与调用链见 [docs/architecture.md](docs/architecture.md)。
