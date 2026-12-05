@@ -83,7 +83,7 @@ export function AnkiExportDialog({ cards, onClose }: AnkiExportDialogProps): JSX
 
   return (
     <div
-      className="fixed inset-0 z-[80] flex items-center justify-center bg-black/55 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-[80] flex items-center justify-center bg-scrim/45 p-4"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose()
       }}
@@ -93,19 +93,19 @@ export function AnkiExportDialog({ cards, onClose }: AnkiExportDialogProps): JSX
         aria-modal="true"
         aria-label={t('anki.title')}
         data-testid="anki-export-dialog"
-        className="flex max-h-[86vh] w-[680px] max-w-full flex-col overflow-hidden rounded-2xl border border-white/12 bg-[#1b1b22] text-white shadow-2xl"
+        className="flex max-h-[86vh] w-[680px] max-w-full flex-col overflow-hidden rounded-dialog border-2 border-ink-900 bg-surface text-ink-900 shadow-hard-lg"
       >
-        <header className="flex shrink-0 items-center justify-between border-b border-white/10 px-4 py-3">
+        <header className="flex shrink-0 items-center justify-between border-b-2 border-ink-900/15 px-4 py-3">
           <div>
-            <p className="text-[13px] font-semibold">{t('anki.title')}</p>
-            <p className="mt-0.5 text-[10.5px] text-white/40">
+            <p className="text-callout font-semibold">{t('anki.title')}</p>
+            <p className="mt-0.5 text-caption text-ink-400">
               {t('anki.subtitle', { count: cards.length })}
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-full px-2 py-1 text-[11px] text-white/55 hover:bg-white/10 hover:text-white"
+            className="rounded-full px-2 py-1 text-footnote text-ink-500 hover:bg-cream hover:text-ink-900"
           >
             {t('common.close')}
           </button>
@@ -113,19 +113,19 @@ export function AnkiExportDialog({ cards, onClose }: AnkiExportDialogProps): JSX
 
         <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
           <div className="flex flex-wrap items-end gap-3">
-            <label className="text-[11px] text-white/55">
+            <label className="text-footnote text-ink-500">
               {t('anki.format')}
               <select
                 data-testid="anki-format"
                 value={format}
                 onChange={(event) => setFormat(event.target.value as AnkiExportFormat)}
-                className="mt-1 block h-8 rounded-lg border border-white/10 bg-white/[0.06] px-2 text-[11.5px] text-white outline-none"
+                className="mt-1 block h-8 rounded-control border-2 border-ink-900/15 bg-cream px-2 text-footnote text-ink-900 outline-none"
               >
                 <option value="anki-tsv">{t('anki.format.tsv')}</option>
                 <option value="yomitan-json">{t('anki.format.yomitan')}</option>
               </select>
             </label>
-            <p className="pb-1 text-[10.5px] leading-relaxed text-white/35">{t('anki.no-upload')}</p>
+            <p className="pb-1 text-caption leading-relaxed text-ink-400">{t('anki.no-upload')}</p>
           </div>
 
           <div className="mt-3 space-y-1.5">
@@ -135,13 +135,13 @@ export function AnkiExportDialog({ cards, onClose }: AnkiExportDialogProps): JSX
                   value={item.field}
                   aria-label={t('anki.field-name')}
                   onChange={(event) => updateRow(index, { field: event.target.value })}
-                  className="h-8 w-40 rounded-lg border border-white/10 bg-white/[0.06] px-2 text-[11.5px] text-white outline-none"
+                  className="h-8 w-40 rounded-control border-2 border-ink-900/15 bg-cream px-2 text-footnote text-ink-900 outline-none"
                 />
                 <select
                   value={item.key}
                   aria-label={t('anki.field-key')}
                   onChange={(event) => updateRow(index, { key: event.target.value as AnkiFieldKey })}
-                  className="h-8 min-w-0 flex-1 rounded-lg border border-white/10 bg-white/[0.06] px-2 text-[11.5px] text-white outline-none"
+                  className="h-8 min-w-0 flex-1 rounded-control border-2 border-ink-900/15 bg-cream px-2 text-footnote text-ink-900 outline-none"
                 >
                   {ANKI_FIELD_LABELS.map((option) => (
                     <option key={option.key} value={option.key}>
@@ -153,7 +153,7 @@ export function AnkiExportDialog({ cards, onClose }: AnkiExportDialogProps): JSX
                   type="button"
                   disabled={mapping.length <= 1}
                   onClick={() => setMapping((prev) => prev.filter((_, i) => i !== index))}
-                  className="h-8 rounded-lg px-2 text-[11px] text-white/45 hover:bg-white/10 hover:text-white disabled:opacity-30"
+                  className="h-8 rounded-control px-2 text-footnote text-ink-500 hover:bg-cream hover:text-ink-900 disabled:opacity-30"
                 >
                   {t('common.delete')}
                 </button>
@@ -166,23 +166,23 @@ export function AnkiExportDialog({ cards, onClose }: AnkiExportDialogProps): JSX
             onClick={() =>
               setMapping((prev) => [...prev, { field: `Field${prev.length + 1}`, key: 'dictionary' }])
             }
-            className="mt-2 rounded-full border border-white/15 px-2.5 py-1 text-[11px] text-white/65 hover:border-white/35"
+            className="mt-2 rounded-full border-2 border-ink-900/25 px-2.5 py-1 text-footnote text-ink-600 hover:border-ink-900"
           >
             {t('anki.add-field')}
           </button>
 
           {problem !== null ? (
-            <p className="mt-3 rounded-lg bg-rose-500/10 px-3 py-2 text-[11.5px] text-rose-200">
+            <p className="mt-3 rounded-control bg-c1/10 px-3 py-2 text-footnote text-c1">
               {problem}
             </p>
           ) : (
             <div className="mt-3">
-              <p className="mb-1 text-[10.5px] uppercase tracking-[0.12em] text-white/35">
+              <p className="mb-1 text-caption uppercase tracking-[0.12em] text-ink-400">
                 {t('anki.preview')}
               </p>
               <pre
                 data-testid="anki-preview"
-                className="max-h-44 overflow-auto whitespace-pre rounded-xl border border-white/10 bg-black/25 p-3 text-[10.5px] leading-5 text-white/70"
+                className="max-h-44 overflow-auto whitespace-pre rounded-card border-2 border-ink-900/15 bg-cream/70 p-3 text-caption leading-5 text-ink-700"
               >
                 {preview.join('\n')}
               </pre>
@@ -190,17 +190,17 @@ export function AnkiExportDialog({ cards, onClose }: AnkiExportDialogProps): JSX
           )}
 
           {message !== null ? (
-            <p className="mt-2 text-[11px] text-emerald-300">{message}</p>
+            <p className="mt-2 text-footnote text-ink-700">{message}</p>
           ) : null}
         </div>
 
-        <footer className="flex shrink-0 justify-end gap-2 border-t border-white/10 px-4 py-3">
+        <footer className="flex shrink-0 justify-end gap-2 border-t-2 border-ink-900/15 px-4 py-3">
           <button
             type="button"
             data-testid="anki-copy"
             disabled={problem !== null}
             onClick={() => void copy()}
-            className="h-8 rounded-full border border-white/15 px-3 text-[11.5px] text-white/75 hover:border-white/35 disabled:opacity-40"
+            className="h-8 rounded-full border-2 border-ink-900/25 px-3 text-footnote text-ink-700 hover:border-ink-900 disabled:opacity-40"
           >
             {t('anki.copy')}
           </button>
@@ -209,7 +209,7 @@ export function AnkiExportDialog({ cards, onClose }: AnkiExportDialogProps): JSX
             data-testid="anki-download"
             disabled={problem !== null}
             onClick={download}
-            className="h-8 rounded-full bg-white/90 px-3 text-[11.5px] font-medium text-ink-900 disabled:opacity-40"
+            className="h-8 rounded-full border-2 border-ink-900 bg-accent px-3 text-footnote font-medium text-accent-contrast disabled:opacity-40"
           >
             {t('anki.download')}
           </button>

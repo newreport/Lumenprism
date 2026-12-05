@@ -95,5 +95,5 @@ renderer → window.reader（preload，唯一入口）
 
 - 设计输入只有 [docs/prototype/UI-RESTRUCTURE-SPEC.md](docs/prototype/UI-RESTRUCTURE-SPEC.md)（v2.3）与 [docs/prototype/index.html](docs/prototype/index.html)；v1 已作废。
 - 分期：P0 → P1 → P1.5 → P2 → P3；每阶段单独提交、单独验收，不跳阶段。
-- P0 / P1 / P1.5 已落地：六档格式、设置页 28 叶子拆分、主题色、整理页、阅读器外壳与四个面板换 `src/ui`、续读页大库分页都已完成；P2 进行中。
+- P0 / P1 / P1.5 已落地：六档格式、设置页 28 叶子拆分、主题色、整理页、阅读器外壳与四个面板换 `src/ui`、续读页大库分页。P2 进行中：第一批阅读器弹窗、选区工具条、笔记浮层和字号面板已换纸白硬投影，第二批三态结构待做。
 - 代码未落地前，上一阶段的契约仍有效；合入后再同步本文 / architecture / CHANGELOG 中被取代的条目。

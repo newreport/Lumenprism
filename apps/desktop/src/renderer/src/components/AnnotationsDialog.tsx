@@ -145,7 +145,7 @@ export function AnnotationsDialog({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[130] flex items-center justify-center bg-scrim/25 px-6 backdrop-blur-[2px]"
+      className="fixed inset-0 z-[130] flex items-center justify-center bg-scrim/35 px-6"
       role="presentation"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose()
@@ -156,15 +156,15 @@ export function AnnotationsDialog({
         aria-modal="true"
         aria-label={t('annotations.title')}
         data-testid="annotations-dialog"
-        className="flex h-[min(720px,92vh)] w-[min(980px,94vw)] flex-col overflow-hidden rounded-2xl border border-ink-900/[0.08] bg-surface shadow-[0_30px_80px_-24px_rgba(16,18,24,0.45)]"
+        className="flex h-[min(720px,92vh)] w-[min(980px,94vw)] flex-col overflow-hidden rounded-dialog border-2 border-ink-900 bg-surface shadow-hard-lg"
       >
-        <header className="flex h-14 shrink-0 items-center gap-3 border-b border-ink-900/[0.06] px-5">
-          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent/12 text-accent">
+        <header className="flex h-14 shrink-0 items-center gap-3 border-b-2 border-ink-900/15 px-5">
+          <span className="flex h-8 w-8 items-center justify-center rounded-pill border-2 border-ink-900 bg-c2 text-ink-900">
             <EditIcon size={15} />
           </span>
           <div className="min-w-0 flex-1">
-            <h2 className="text-[15px] font-semibold text-ink-900">{t('annotations.title')}</h2>
-            <p className="text-[10.5px] text-ink-400">
+            <h2 className="text-title-3 font-semibold text-ink-900">{t('annotations.title')}</h2>
+            <p className="text-caption text-ink-400">
               {t('annotations.total', { count: items.length })}
             </p>
           </div>
@@ -172,24 +172,24 @@ export function AnnotationsDialog({
             type="button"
             aria-label={t('common.close')}
             onClick={onClose}
-            className="flex h-8 w-8 items-center justify-center rounded-full text-ink-400 hover:bg-ink-900/[0.06] hover:text-ink-900"
+            className="flex h-8 w-8 items-center justify-center rounded-full text-ink-400 hover:bg-cream hover:text-ink-900"
           >
             <XIcon size={14} />
           </button>
         </header>
 
-        <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-ink-900/[0.06] px-5 py-3">
+        <div className="flex shrink-0 flex-wrap items-center gap-2 border-b-2 border-ink-900/15 px-5 py-3">
           <input
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             placeholder={t('annotations.filter-placeholder')}
             data-testid="annotations-filter"
-            className="h-8 min-w-[180px] flex-1 rounded-full border border-ink-900/10 bg-paper-50 px-3 text-[12px] outline-none focus:border-accent/50"
+            className="h-8 min-w-[180px] flex-1 rounded-full border-2 border-ink-900/15 bg-cream/60 px-3 text-footnote outline-none focus:border-ink-900"
           />
           <select
             value={bookFilter}
             onChange={(event) => setBookFilter(event.target.value)}
-            className="h-8 max-w-[220px] rounded-full border border-ink-900/10 bg-paper-50 px-3 text-[11.5px] outline-none"
+            className="h-8 max-w-[220px] rounded-full border-2 border-ink-900/15 bg-cream/60 px-3 text-footnote outline-none"
           >
             <option value="all">{t('annotations.all-books')}</option>
             {books.map(([id, title]) => (
@@ -201,7 +201,7 @@ export function AnnotationsDialog({
           <select
             value={kindFilter}
             onChange={(event) => setKindFilter(event.target.value as typeof kindFilter)}
-            className="h-8 rounded-full border border-ink-900/10 bg-paper-50 px-3 text-[11.5px] outline-none"
+            className="h-8 rounded-full border-2 border-ink-900/15 bg-cream/60 px-3 text-footnote outline-none"
           >
             <option value="all">{t('annotations.all-kinds')}</option>
             <option value="highlight">{t('annotations.kind.highlight')}</option>
@@ -214,7 +214,7 @@ export function AnnotationsDialog({
             onChange={(event) => setColorFilter(event.target.value as typeof colorFilter)}
             data-testid="annotations-color-filter"
             aria-label={t('annotations.colors')}
-            className="h-8 rounded-full border border-ink-900/10 bg-paper-50 px-3 text-[11.5px] outline-none"
+            className="h-8 rounded-full border-2 border-ink-900/15 bg-cream/60 px-3 text-footnote outline-none"
           >
             <option value="all">{t('annotations.all-colors')}</option>
             {ANNOTATION_COLORS.map((color) => (
@@ -227,7 +227,7 @@ export function AnnotationsDialog({
           <select
             value={format}
             onChange={(event) => setFormat(event.target.value as AnnotationExportFormat)}
-            className="h-8 rounded-full border border-ink-900/10 bg-paper-50 px-3 text-[11.5px] outline-none"
+            className="h-8 rounded-full border-2 border-ink-900/15 bg-cream/60 px-3 text-footnote outline-none"
           >
             <option value="markdown">Markdown</option>
             <option value="json">JSON</option>
@@ -240,7 +240,7 @@ export function AnnotationsDialog({
             disabled={exporting || filtered.length === 0}
             onClick={() => void runExport()}
             data-testid="annotations-export"
-            className="h-8 rounded-full bg-ink-900 px-3.5 text-[11.5px] font-medium text-white transition-opacity disabled:opacity-40"
+            className="h-8 rounded-full border-2 border-ink-900 bg-accent px-3.5 text-footnote font-medium text-accent-contrast transition-opacity disabled:opacity-40"
           >
             {exporting ? t('annotations.exporting') : t('annotations.export')}
           </button>
@@ -248,7 +248,7 @@ export function AnnotationsDialog({
             type="button"
             disabled={notesExporting !== null || filtered.length === 0}
             onClick={() => void runNotesExport('obsidian')}
-            className="h-8 rounded-full border border-ink-900/10 bg-paper-50 px-3 text-[11.5px] text-ink-600 disabled:opacity-40"
+            className="h-8 rounded-full border-2 border-ink-900/15 bg-cream/60 px-3 text-footnote text-ink-600 disabled:opacity-40"
           >
             {notesExporting === 'obsidian' ? t('common.loading') : t('annotations.export-obsidian')}
           </button>
@@ -256,28 +256,28 @@ export function AnnotationsDialog({
             type="button"
             disabled={notesExporting !== null || filtered.length === 0}
             onClick={() => void runNotesExport('notion')}
-            className="h-8 rounded-full border border-ink-900/10 bg-paper-50 px-3 text-[11.5px] text-ink-600 disabled:opacity-40"
+            className="h-8 rounded-full border-2 border-ink-900/15 bg-cream/60 px-3 text-footnote text-ink-600 disabled:opacity-40"
           >
             {notesExporting === 'notion' ? t('common.loading') : t('annotations.export-notion')}
           </button>
         </div>
 
         {notice !== null ? (
-          <p className="shrink-0 border-b border-emerald-600/15 bg-emerald-500/10 px-5 py-2 text-[11px] leading-5 text-emerald-700">
+          <p className="shrink-0 border-b-2 border-ink-900/15 bg-c3/15 px-5 py-2 text-footnote leading-5 text-ink-900">
             {notice}
           </p>
         ) : null}
         {error !== null ? (
-          <p className="shrink-0 border-b border-red-600/15 bg-red-500/10 px-5 py-2 text-[11px] leading-5 text-red-700">
+          <p className="shrink-0 border-b-2 border-ink-900/15 bg-c1/10 px-5 py-2 text-footnote leading-5 text-c1">
             {error}
           </p>
         ) : null}
 
         <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
           {loading ? (
-            <p className="py-16 text-center text-[12px] text-ink-400">{t('common.loading')}</p>
+            <p className="py-16 text-center text-footnote text-ink-400">{t('common.loading')}</p>
           ) : filtered.length === 0 ? (
-            <p className="py-16 text-center text-[12px] leading-6 text-ink-400">
+            <p className="py-16 text-center text-footnote leading-6 text-ink-400">
               {items.length === 0 ? t('annotations.empty') : t('annotations.no-match')}
             </p>
           ) : (
@@ -287,9 +287,9 @@ export function AnnotationsDialog({
                   key={item.id}
                   data-testid="annotation-row"
                   data-annotation-id={item.id}
-                  className="rounded-xl border border-ink-900/[0.07] bg-paper-50/70 px-4 py-3"
+                  className="rounded-card border-2 border-ink-900/15 bg-cream/60 px-4 py-3"
                 >
-                  <div className="flex items-center gap-2 text-[10.5px] text-ink-400">
+                  <div className="flex items-center gap-2 text-caption text-ink-400">
                     <span
                       className="inline-block h-2 w-2 shrink-0 rounded-full"
                       style={{ background: item.color }}
@@ -307,12 +307,12 @@ export function AnnotationsDialog({
                     </span>
                   </div>
                   {item.quote.length > 0 ? (
-                    <blockquote className="mt-1.5 border-l-2 border-accent/40 pl-2.5 text-[12px] leading-6 text-ink-800">
+                    <blockquote className="mt-1.5 border-l-2 border-ink-900/25 pl-2.5 text-footnote leading-6 text-ink-800">
                       {item.quote}
                     </blockquote>
                   ) : null}
                   {item.note.length > 0 ? (
-                    <p className="mt-1.5 whitespace-pre-wrap text-[11.5px] leading-5 text-ink-500">
+                    <p className="mt-1.5 whitespace-pre-wrap text-footnote leading-5 text-ink-500">
                       {item.note}
                     </p>
                   ) : null}
@@ -324,7 +324,7 @@ export function AnnotationsDialog({
                         onClose()
                         onOpenBook(item.bookId)
                       }}
-                      className="rounded-full px-2.5 py-1 text-[10.5px] text-ink-500 hover:bg-ink-900/[0.06] hover:text-ink-900"
+                      className="rounded-full px-2.5 py-1 text-caption text-ink-500 hover:bg-cream hover:text-ink-900"
                     >
                       {t('annotations.open-book')}
                     </button>
@@ -332,10 +332,10 @@ export function AnnotationsDialog({
                       type="button"
                       onClick={() => void remove(item.id)}
                       className={cn(
-                        'rounded-full px-2.5 py-1 text-[10.5px]',
+                        'rounded-full px-2.5 py-1 text-caption',
                         confirmId === item.id
-                          ? 'bg-red-600 text-white'
-                          : 'text-red-600 hover:bg-red-600/10'
+                          ? 'bg-c1 text-paper-100'
+                          : 'text-c1 hover:bg-c1/10'
                       )}
                     >  {confirmId === item.id ? t('annotations.confirm-delete') : t('common.delete')}
                     </button>
@@ -346,7 +346,7 @@ export function AnnotationsDialog({
           )}
         </div>
 
-        <footer className="flex h-10 shrink-0 items-center justify-between border-t border-ink-900/[0.06] px-5 text-[10px] tabular-nums text-ink-400">
+        <footer className="flex h-10 shrink-0 items-center justify-between border-t-2 border-ink-900/15 px-5 text-caption tabular-nums text-ink-400">
           <span>{t('annotations.shown', { shown: filtered.length, total: items.length })}</span>
           <span>{t('annotations.storage-hint')}</span>
         </footer>

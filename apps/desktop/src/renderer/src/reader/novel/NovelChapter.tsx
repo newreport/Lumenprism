@@ -238,7 +238,7 @@ function NovelImage({
   if (failed) {
     return (
       <div
-        className="mx-auto flex max-w-full items-center justify-center rounded-md px-4 py-6 text-[12px]"
+        className="mx-auto flex max-w-full items-center justify-center rounded-md px-4 py-6 text-footnote"
         style={{ background: tokens.quoteBg, color: tokens.sub }}
         role="note"
       >

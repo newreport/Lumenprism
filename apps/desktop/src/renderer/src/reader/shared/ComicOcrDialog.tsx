@@ -105,18 +105,18 @@ export function ComicOcrDialog(props: ComicOcrDialogProps): JSX.Element {
   }
 
   return (
-    <div className="fixed inset-0 z-[85] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
+    <div className="fixed inset-0 z-[85] flex items-center justify-center bg-scrim/60 p-4">
       <div
         role="dialog"
         aria-modal="true"
         aria-label={t('comic-ocr.title')}
         data-testid="comic-ocr-dialog"
-        className="flex max-h-[92vh] w-[980px] max-w-full flex-col overflow-hidden rounded-2xl border border-white/12 bg-[#17171d] text-white shadow-2xl"
+        className="flex max-h-[92vh] w-[980px] max-w-full flex-col overflow-hidden rounded-dialog border-2 border-ink-900 bg-surface text-ink-900 shadow-hard-lg"
       >
-        <header className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-white/10 px-4 py-3">
+        <header className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b-2 border-ink-900/15 px-4 py-3">
           <div>
-            <p className="text-[13px] font-semibold">{t('comic-ocr.title')}</p>
-            <p className="mt-0.5 text-[10.5px] text-white/40">
+            <p className="text-callout font-semibold">{t('comic-ocr.title')}</p>
+            <p className="mt-0.5 text-caption text-ink-400">
               {props.pageLabel} ·{' '}
               {t(
                 comicOcrLanguage === 'zh-Hans'
@@ -133,7 +133,7 @@ export function ComicOcrDialog(props: ComicOcrDialogProps): JSX.Element {
               data-testid="comic-ocr-run"
               disabled={busy}
               onClick={() => void recognize()}
-              className="h-8 rounded-full bg-white/90 px-3 text-[11.5px] font-medium text-ink-900 disabled:opacity-50"
+              className="h-8 rounded-full border-2 border-ink-900 bg-accent px-3 text-footnote font-medium text-accent-contrast disabled:opacity-50"
             >
               {busy ? t('comic-ocr.recognizing') : t('comic-ocr.recognize')}
             </button>
@@ -142,14 +142,14 @@ export function ComicOcrDialog(props: ComicOcrDialogProps): JSX.Element {
               data-testid="comic-ocr-translate"
               disabled={lineCount === 0 || translating || !aiEnabled}
               onClick={() => void translateAll()}
-              className="h-8 rounded-full border border-white/20 px-3 text-[11.5px] text-white/80 disabled:opacity-40"
+              className="h-8 rounded-full border-2 border-ink-900/30 px-3 text-footnote text-ink-700 disabled:opacity-40"
             >
               {translating ? t('comic-ocr.translating') : t('comic-ocr.translate')}
             </button>
             <button
               type="button"
               onClick={props.onClose}
-              className="rounded-full px-2 py-1 text-[11px] text-white/55 hover:bg-white/10 hover:text-white"
+              className="rounded-full px-2 py-1 text-footnote text-ink-500 hover:bg-cream hover:text-ink-900"
             >
               {t('common.close')}
             </button>
@@ -158,13 +158,13 @@ export function ComicOcrDialog(props: ComicOcrDialogProps): JSX.Element {
 
         <div className="min-h-0 flex-1 overflow-auto p-4">
           {mediaError !== null ? (
-            <p className="rounded-lg bg-rose-500/10 px-3 py-2 text-[11.5px] text-rose-200">{mediaError}</p>
+            <p className="rounded-control bg-c1/10 px-3 py-2 text-footnote text-c1">{mediaError}</p>
           ) : null}
           <div
             className="relative mx-auto w-fit max-w-full"
             style={aspect > 0 ? { aspectRatio: String(aspect) } : undefined}
           >
-            <img src={pageUrl} alt={props.pageLabel} className="max-h-[62vh] w-auto max-w-full rounded-lg" />
+            <img src={pageUrl} alt={props.pageLabel} className="max-h-[62vh] w-auto max-w-full rounded-control" />
             {result?.ok
               ? result.lines.map((line, index) => (
                   <OcrBox
@@ -179,31 +179,31 @@ export function ComicOcrDialog(props: ComicOcrDialogProps): JSX.Element {
           </div>
 
           {result !== null && !result.ok ? (
-            <p className="mt-3 rounded-lg bg-amber-400/10 px-3 py-2 text-[11.5px] leading-relaxed text-amber-100">
+            <p className="mt-3 rounded-control bg-c2/20 px-3 py-2 text-footnote leading-relaxed text-ink-900">
               {result.error ?? t('comic-ocr.unavailable')}
             </p>
           ) : null}
           {translateError !== null ? (
-            <p className="mt-3 rounded-lg bg-rose-500/10 px-3 py-2 text-[11.5px] text-rose-200">
+            <p className="mt-3 rounded-control bg-c1/10 px-3 py-2 text-footnote text-c1">
               {translateError}
             </p>
           ) : null}
           {result?.ok && result.lines.length === 0 ? (
-            <p className="mt-3 text-[11.5px] text-white/45">{t('comic-ocr.empty')}</p>
+            <p className="mt-3 text-footnote text-ink-500">{t('comic-ocr.empty')}</p>
           ) : null}
         </div>
 
         {result?.ok && result.lines.length > 0 ? (
-          <footer className="max-h-40 shrink-0 overflow-y-auto border-t border-white/10 px-4 py-2">
-            <p className="text-[10.5px] text-white/40">
+          <footer className="max-h-40 shrink-0 overflow-y-auto border-t-2 border-ink-900/15 px-4 py-2">
+            <p className="text-caption text-ink-400">
               {t('comic-ocr.count', { count: result.lines.length })}
             </p>
             <ul className="mt-1 space-y-1">
               {result.lines.map((line, index) => (
-                <li key={index} className="text-[11px] leading-relaxed text-white/75">
+                <li key={index} className="text-footnote leading-relaxed text-ink-700">
                   {line.text}
                   {translations[index] ? (
-                    <span className="ml-2 text-emerald-300">{translations[index]}</span>
+                    <span className="ml-2 text-ink-700">{translations[index]}</span>
                   ) : null}
                 </li>
               ))}
@@ -228,11 +228,11 @@ function OcrBox(props: {
   const height = props.height > 0 ? (props.line.height / props.height) * 100 : 0
   return (
     <span
-      className="pointer-events-none absolute rounded-[3px] border border-amber-300/80 bg-amber-300/10"
+      className="pointer-events-none absolute rounded-sm2 border-2 border-ink-900 bg-c2/20"
       style={{ left: `${left}%`, top: `${top}%`, width: `${width}%`, height: `${height}%` }}
     >
       {props.translation !== undefined ? (
-        <span className="absolute left-0 top-full mt-0.5 max-w-[220px] rounded bg-black/80 px-1.5 py-0.5 text-[10.5px] leading-snug text-emerald-200">
+        <span className="absolute left-0 top-full mt-0.5 max-w-[220px] rounded-control border-2 border-ink-900 bg-ink-900/90 px-1.5 py-0.5 text-caption leading-snug text-paper-100">
           {props.translation}
         </span>
       ) : null}

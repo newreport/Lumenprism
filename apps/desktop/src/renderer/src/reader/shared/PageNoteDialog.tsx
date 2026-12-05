@@ -77,7 +77,7 @@ export function PageNoteDialog({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[140] flex items-center justify-center bg-black/35 px-6 backdrop-blur-[2px]"
+      className="fixed inset-0 z-[140] flex items-center justify-center bg-scrim/40 px-6"
       role="presentation"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose()
@@ -88,20 +88,20 @@ export function PageNoteDialog({
         aria-modal="true"
         aria-label={t('page-note.title', { page: pageLabel })}
         data-testid="page-note-dialog"
-        className="w-[440px] max-w-full rounded-2xl border border-white/70 bg-surface p-5 shadow-2xl"
+        className="w-[440px] max-w-full rounded-dialog border-2 border-ink-900 bg-surface p-5 shadow-hard-lg"
       >
         <header className="flex items-start justify-between gap-3">
           <div>
-            <h2 className="text-[14px] font-semibold text-ink-900">
+            <h2 className="text-callout font-semibold text-ink-900">
               {t('page-note.title', { page: pageLabel })}
             </h2>
-            <p className="mt-0.5 text-[10.5px] text-ink-400">{t('page-note.hint')}</p>
+            <p className="mt-0.5 text-caption text-ink-400">{t('page-note.hint')}</p>
           </div>
           <button
             type="button"
             aria-label={t('common.close')}
             onClick={onClose}
-            className="flex h-7 w-7 items-center justify-center rounded-full text-ink-400 hover:bg-ink-900/[0.06] hover:text-ink-900"
+            className="flex h-7 w-7 items-center justify-center rounded-full text-ink-400 hover:bg-cream hover:text-ink-900"
           >
             <XIcon size={13} />
           </button>
@@ -131,16 +131,16 @@ export function PageNoteDialog({
           value={note}
           onChange={(event) => setNote(event.target.value)}
           placeholder={t('page-note.placeholder')}
-          className="mt-3 w-full resize-none rounded-xl border border-ink-900/10 bg-paper-50 p-3 text-[12px] leading-6 text-ink-800 outline-none focus:border-accent/50"
+          className="mt-3 w-full resize-none rounded-card border-2 border-ink-900/15 bg-cream/60 p-3 text-footnote leading-6 text-ink-800 outline-none focus:border-ink-900"
         />
-        {error !== null ? <p className="mt-2 text-[11px] text-red-600">{error}</p> : null}
+        {error !== null ? <p className="mt-2 text-footnote text-c1">{error}</p> : null}
         <footer className="mt-3 flex items-center justify-between">
-          <span className="text-[10px] text-ink-400">{t('page-note.sync-hint')}</span>
+          <span className="text-caption text-ink-400">{t('page-note.sync-hint')}</span>
           <div className="flex gap-2">
             <button
               type="button"
               onClick={onClose}
-              className="rounded-full px-3 py-1.5 text-[11.5px] text-ink-500 hover:bg-ink-900/[0.06]"
+              className="rounded-pill border-2 border-ink-900 bg-surface px-3 py-1.5 text-footnote text-ink-900 hover:bg-cream"
             >
               {t('common.cancel')}
             </button>
@@ -149,7 +149,7 @@ export function PageNoteDialog({
               disabled={busy}
               onClick={() => void save()}
               data-testid="page-note-save"
-              className="rounded-full bg-ink-900 px-3.5 py-1.5 text-[11.5px] font-medium text-white disabled:opacity-45"
+              className="rounded-full border-2 border-ink-900 bg-accent px-3.5 py-1.5 text-footnote font-medium text-accent-contrast disabled:opacity-45"
             >
               {busy ? t('common.saving') : t('common.save')}
             </button>

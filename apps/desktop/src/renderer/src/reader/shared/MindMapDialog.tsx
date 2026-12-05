@@ -109,7 +109,7 @@ export function MindMapDialog(props: MindMapDialogProps): JSX.Element {
 
   return (
     <div
-      className="fixed inset-0 z-[85] flex items-center justify-center bg-black/55 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-[85] flex items-center justify-center bg-scrim/45 p-4"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) props.onClose()
       }}
@@ -119,12 +119,12 @@ export function MindMapDialog(props: MindMapDialogProps): JSX.Element {
         aria-modal="true"
         aria-label={t('mindmap.title')}
         data-testid="mindmap-dialog"
-        className="flex max-h-[86vh] w-[720px] max-w-full flex-col overflow-hidden rounded-2xl border border-white/12 bg-[#1b1b22] text-white shadow-2xl"
+        className="flex max-h-[86vh] w-[720px] max-w-full flex-col overflow-hidden rounded-dialog border-2 border-ink-900 bg-surface text-ink-900 shadow-hard-lg"
       >
-        <header className="flex shrink-0 items-start justify-between border-b border-white/10 px-4 py-3">
+        <header className="flex shrink-0 items-start justify-between border-b-2 border-ink-900/15 px-4 py-3">
           <div className="min-w-0">
-            <p className="text-[13px] font-semibold">{t('mindmap.title')}</p>
-            <p className="mt-0.5 truncate text-[10.5px] text-white/40">
+            <p className="text-callout font-semibold">{t('mindmap.title')}</p>
+            <p className="mt-0.5 truncate text-caption text-ink-400">
               {props.chapterTitle} · {t('mindmap.chunks', { count: chunks.length })}
             </p>
           </div>
@@ -134,7 +134,7 @@ export function MindMapDialog(props: MindMapDialogProps): JSX.Element {
               cancelActive()
               props.onClose()
             }}
-            className="rounded-full px-2 py-1 text-[11px] text-white/55 hover:bg-white/10 hover:text-white"
+            className="rounded-full px-2 py-1 text-footnote text-ink-500 hover:bg-cream hover:text-ink-900"
           >
             {t('common.close')}
           </button>
@@ -142,7 +142,7 @@ export function MindMapDialog(props: MindMapDialogProps): JSX.Element {
 
         <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
           {phase === 'confirm' ? (
-            <div className="rounded-xl border border-amber-300/25 bg-amber-300/10 px-3 py-2.5 text-[11.5px] leading-relaxed text-amber-100/85">
+            <div className="rounded-card border-2 border-ink-900 bg-c2/20 px-3 py-2.5 text-footnote leading-relaxed text-ink-900">
               {t('mindmap.confirm', {
                 chunks: chunks.length,
                 chars: props.chapterText.length
@@ -151,15 +151,15 @@ export function MindMapDialog(props: MindMapDialogProps): JSX.Element {
           ) : null}
 
           {phase === 'loading' ? (
-            <p data-testid="mindmap-progress" className="text-[11.5px] text-white/55">
+            <p data-testid="mindmap-progress" className="text-footnote text-ink-500">
               {t('mindmap.progress', { done: progress, total: chunks.length })}
             </p>
           ) : null}
 
           {error !== null ? (
-            <div className="rounded-lg bg-rose-500/10 px-3 py-2 text-[11.5px] text-rose-200">
+            <div className="rounded-control bg-c1/10 px-3 py-2 text-footnote text-c1">
               <p>{error}</p>
-              <p className="mt-1 text-[10.5px] text-rose-200/65">
+              <p className="mt-1 text-caption text-c1/70">
                 {t('mindmap.resume-hint', { done: completed, total: chunks.length })}
               </p>
             </div>
@@ -168,14 +168,14 @@ export function MindMapDialog(props: MindMapDialogProps): JSX.Element {
           {merged.length > 0 ? (
             <pre
               data-testid="mindmap-result"
-              className="mt-3 max-h-[48vh] overflow-auto whitespace-pre rounded-xl border border-white/10 bg-black/30 p-3 text-[10.5px] leading-5 text-emerald-100/80"
+              className="mt-3 max-h-[48vh] overflow-auto whitespace-pre rounded-card border-2 border-ink-900/15 bg-cream p-3 text-caption leading-5 text-ink-700"
             >
               {merged}
             </pre>
           ) : null}
         </div>
 
-        <footer className="flex shrink-0 justify-end gap-2 border-t border-white/10 px-4 py-3">
+        <footer className="flex shrink-0 justify-end gap-2 border-t-2 border-ink-900/15 px-4 py-3">
           <button
             type="button"
             data-testid="mindmap-close"
@@ -183,7 +183,7 @@ export function MindMapDialog(props: MindMapDialogProps): JSX.Element {
               cancelActive()
               props.onClose()
             }}
-            className="h-8 rounded-full px-3 text-[11.5px] text-white/55 hover:bg-white/10 hover:text-white"
+            className="h-8 rounded-full px-3 text-footnote text-ink-500 hover:bg-cream hover:text-ink-900"
           >
             {t('common.cancel')}
           </button>
@@ -193,7 +193,7 @@ export function MindMapDialog(props: MindMapDialogProps): JSX.Element {
                 type="button"
                 data-testid="mindmap-copy"
                 onClick={() => void navigator.clipboard.writeText(merged)}
-                className="h-8 rounded-full border border-white/15 px-3 text-[11.5px] text-white/75 hover:border-white/35"
+                className="h-8 rounded-full border-2 border-ink-900/25 px-3 text-footnote text-ink-700 hover:border-ink-900"
               >
                 {t('mindmap.copy')}
               </button>
@@ -201,7 +201,7 @@ export function MindMapDialog(props: MindMapDialogProps): JSX.Element {
                 type="button"
                 data-testid="mindmap-download"
                 onClick={() => downloadText('lumenprism-mindmap.md', `\`\`\`mermaid\n${merged}\n\`\`\`\n`)}
-                className="h-8 rounded-full border border-white/15 px-3 text-[11.5px] text-white/75 hover:border-white/35"
+                className="h-8 rounded-full border-2 border-ink-900/25 px-3 text-footnote text-ink-700 hover:border-ink-900"
               >
                 {t('mindmap.download')}
               </button>
@@ -213,7 +213,7 @@ export function MindMapDialog(props: MindMapDialogProps): JSX.Element {
               data-testid="mindmap-generate"
               disabled={chunks.length === 0}
               onClick={() => void run(0)}
-              className="h-8 rounded-full bg-white/90 px-3 text-[11.5px] font-medium text-ink-900 disabled:opacity-40"
+              className="h-8 rounded-full border-2 border-ink-900 bg-accent px-3 text-footnote font-medium text-accent-contrast disabled:opacity-40"
             >
               {t('mindmap.generate')}
             </button>
@@ -223,7 +223,7 @@ export function MindMapDialog(props: MindMapDialogProps): JSX.Element {
               type="button"
               data-testid="mindmap-retry"
               onClick={() => void run(completed)}
-              className="h-8 rounded-full bg-white/90 px-3 text-[11.5px] font-medium text-ink-900"
+              className="h-8 rounded-full border-2 border-ink-900 bg-accent px-3 text-footnote font-medium text-accent-contrast"
             >
               {t('mindmap.retry')}
             </button>

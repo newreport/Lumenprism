@@ -183,19 +183,19 @@ function ReaderNotice({
   return (
     <div className="flex flex-1 items-center justify-center px-6 py-16">
       <div
-        className="w-full max-w-[380px] rounded-xl3 border p-6 text-center shadow-card"
+        className="w-full max-w-[380px] rounded-card border p-6 text-center shadow-hard"
         style={{ background: tokens.raised, borderColor: tokens.line }}
       >
         <div
-          className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl"
+          className="mx-auto flex h-12 w-12 items-center justify-center rounded-card"
           style={{ background: tokens.control, color: tokens.sub }}
         >
           <InfoIcon size={22} />
         </div>
-        <h2 className="mt-3 text-[16px] font-semibold" style={{ color: tokens.text }}>
+        <h2 className="mt-3 text-title-3 font-semibold" style={{ color: tokens.text }}>
           {title}
         </h2>
-        <p className="mt-1.5 text-[12.5px] leading-relaxed" style={{ color: tokens.sub }}>
+        <p className="mt-1.5 text-callout leading-relaxed" style={{ color: tokens.sub }}>
           {detail}
         </p>
         <div className="mt-4 flex items-center justify-center gap-2">
@@ -203,7 +203,7 @@ function ReaderNotice({
             <button
               type="button"
               onClick={onRetry}
-              className="inline-flex h-9 items-center rounded-full px-4 text-[13px] font-medium"
+              className="inline-flex h-9 items-center rounded-full px-4 text-callout font-medium"
               style={{ background: '#101014', color: '#fff' }}
             >
               {t('common.retry')}</button>
@@ -211,7 +211,7 @@ function ReaderNotice({
           <button
             type="button"
             onClick={onBack}
-            className="inline-flex h-9 items-center gap-1 rounded-full px-4 text-[13px] font-medium transition-opacity hover:opacity-70"
+            className="inline-flex h-9 items-center gap-1 rounded-full px-4 text-callout font-medium transition-opacity hover:opacity-70"
             style={{
               border: `1px solid ${tokens.line}`,
               color: onRetry ? tokens.sub : tokens.text
@@ -2824,7 +2824,7 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
                 <button
                   type="button"
                   onClick={() => expandChapter(chapter.result.index)}
-                  className="mx-auto mt-6 flex h-10 items-center rounded-full px-5 text-[12.5px] font-medium transition-opacity hover:opacity-80"
+                  className="mx-auto mt-6 flex h-10 items-center rounded-full px-5 text-callout font-medium transition-opacity hover:opacity-80"
                   style={{ background: tokens.control, color: tokens.text }}
                 >
                   {t('novel.load-more', { remaining: remaining })}</button>
@@ -2836,7 +2836,7 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
         {/* 末尾提示：到头了才显示，否则滚动会自动接上 */}
         {chapters[chapters.length - 1]?.result.index === totalChapters - 1 ? (
           <p
-            className="mt-12 border-t pt-6 text-center text-[11px]"
+            className="mt-12 border-t pt-6 text-center text-footnote"
             style={{ borderColor: tokens.line, color: tokens.sub }}
           >
             {t('novel.last-chapter')}</p>
@@ -2854,7 +2854,7 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
             type="button"
             disabled={currentIndex <= 0}
             onClick={() => jumpToChapter(currentIndex - 1)}
-            className="flex h-9 items-center gap-1 rounded-full px-3 text-[12.5px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-35"
+            className="flex h-9 items-center gap-1 rounded-full px-3 text-callout font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-35"
             style={{ color: tokens.text }}
           >
             <ChevronLeftIcon size={14} />
@@ -2862,7 +2862,7 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
           <button
             type="button"
             onClick={() => setTocOpen(true)}
-            className="flex h-9 items-center rounded-full px-4 text-[12.5px] font-medium transition-opacity hover:opacity-75"
+            className="flex h-9 items-center rounded-full px-4 text-callout font-medium transition-opacity hover:opacity-75"
             style={{ background: tokens.control, color: tokens.text }}
           >
             {t('reader.panel.toc')}</button>
@@ -2870,14 +2870,14 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
             type="button"
             disabled={currentIndex >= totalChapters - 1}
             onClick={() => jumpToChapter(currentIndex + 1)}
-            className="flex h-9 items-center gap-1 rounded-full px-3 text-[12.5px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-35"
+            className="flex h-9 items-center gap-1 rounded-full px-3 text-callout font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-35"
             style={{ color: tokens.text }}
           >
             {t('novel.next-chapter')}<ChevronRightIcon size={14} />
           </button>
         </div>
 
-        <p className="mt-6 text-center text-[10.5px]" style={{ color: tokens.sub }}>
+        <p className="mt-6 text-center text-caption" style={{ color: tokens.sub }}>
           {t('novel.hint')}</p>
       </>
     )
@@ -3186,13 +3186,10 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
         <div
           data-testid="novel-selection-toolbar"
           onMouseDown={(event) => event.preventDefault()}
-          className="fixed z-50 flex items-center gap-1 rounded-full px-2 py-1.5 shadow-2xl"
+          className="fixed z-50 flex items-center gap-1 rounded-pill border-2 border-ink-900 bg-surface px-2 py-1.5 text-ink-900 shadow-hard"
           style={{
             left: selectionDraft.x,
-            top: selectionDraft.y,
-            background: tokens.panel,
-            border: `1px solid ${tokens.line}`,
-            color: tokens.text
+            top: selectionDraft.y
           }}
         >
           {ANNOTATION_COLORS.map((color) => (
@@ -3202,7 +3199,7 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
               aria-label={t(`annotations.color.${color}`)}
               title={t(`annotations.color.${color}`)}
               onClick={() => void saveAnnotation('highlight', color)}
-              className="h-5 w-5 rounded-full border border-black/10 transition-transform hover:scale-110"
+              className="h-5 w-5 rounded-full border-2 border-ink-900 transition-transform hover:scale-110"
               style={{
                 background:
                   color === 'yellow'
@@ -3217,23 +3214,22 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
               }}
             />
           ))}
-          <span className="mx-0.5 h-4 w-px" style={{ background: tokens.line }} />
+          <span className="mx-0.5 h-4 w-px bg-ink-900/15" />
           <button
             type="button"
             onClick={() => void saveAnnotation('underline', 'blue')}
-            className="h-6 rounded-full px-2 text-[11px] font-medium underline"
+            className="h-6 rounded-pill px-2 text-footnote font-medium underline hover:bg-cream"
           >
             {t('annotations.underline')}
           </button>
           <button
             type="button"
             onClick={() => setNoteComposer({ draft: selectionDraft, note: '' })}
-            className="h-6 rounded-full px-2 text-[11px] font-medium"
-            style={{ background: tokens.control }}
+            className="h-6 rounded-pill border-2 border-ink-900 bg-surface px-2 text-footnote font-medium text-ink-900 hover:bg-cream"
           >
             {t('annotations.add-note')}
           </button>
-          <span className="mx-0.5 h-4 w-px" style={{ background: tokens.line }} />
+          <span className="mx-0.5 h-4 w-px bg-ink-900/15" />
           <button
             type="button"
             data-testid="novel-selection-excerpt"
@@ -3241,12 +3237,11 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
               setExcerptDraft(selectionDraft)
               setSelectionDraft(null)
             }}
-            className="h-6 rounded-full px-2 text-[11px] font-medium"
-            style={{ background: tokens.control }}
+            className="h-6 rounded-pill border-2 border-ink-900 bg-surface px-2 text-footnote font-medium text-ink-900 hover:bg-cream"
           >
             {t('excerpt.action')}
           </button>
-          <span className="mx-0.5 h-4 w-px" style={{ background: tokens.line }} />
+          <span className="mx-0.5 h-4 w-px bg-ink-900/15" />
           <button
             type="button"
             data-testid="novel-selection-dictionary"
@@ -3255,8 +3250,7 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
               setDictionarySentence(selectionDraft.quote)
               setSelectionDraft(null)
             }}
-            className="h-6 rounded-full px-2 text-[11px] font-medium"
-            style={{ background: tokens.control }}
+            className="h-6 rounded-pill border-2 border-ink-900 bg-surface px-2 text-footnote font-medium text-ink-900 hover:bg-cream"
           >
             {t('dictionary.title')}
           </button>
@@ -3273,8 +3267,7 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
                   })
                   setSelectionDraft(null)
                 }}
-                className="h-6 rounded-full px-2 text-[11px] font-medium"
-                style={{ background: tokens.control }}
+                className="h-6 rounded-pill border-2 border-ink-900 bg-surface px-2 text-footnote font-medium text-ink-900 hover:bg-cream"
               >
                 {t('ai.mode.translate')}
               </button>
@@ -3289,8 +3282,7 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
                   })
                   setSelectionDraft(null)
                 }}
-                className="h-6 rounded-full px-2 text-[11px] font-medium"
-                style={{ background: tokens.control }}
+                className="h-6 rounded-pill border-2 border-ink-900 bg-surface px-2 text-footnote font-medium text-ink-900 hover:bg-cream"
               >
                 {t('ai.mode.summarize')}
               </button>
@@ -3302,17 +3294,14 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
       {noteComposer !== null ? (
         <div
           data-testid="novel-note-composer"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/25 p-6"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-scrim/35 p-6"
           onMouseDown={(event) => {
             if (event.target === event.currentTarget) setNoteComposer(null)
           }}
         >
-          <div
-            className="w-[430px] max-w-full rounded-xl border p-4 shadow-2xl"
-            style={{ background: tokens.panel, borderColor: tokens.line, color: tokens.text }}
-          >
-            <p className="mb-1 text-[12px] font-medium">{t('annotations.add-note')}</p>
-            <p className="mb-2 line-clamp-2 text-[11px]" style={{ color: tokens.sub }}>
+          <div className="w-[430px] max-w-full rounded-dialog border-2 border-ink-900 bg-surface p-4 text-ink-900 shadow-hard-lg">
+            <p className="mb-1 text-footnote font-medium">{t('annotations.add-note')}</p>
+            <p className="mb-2 line-clamp-2 text-footnote text-ink-500">
               {noteComposer.draft.quote}
             </p>
             <textarea
@@ -3325,15 +3314,13 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
                 )
               }
               placeholder={t('annotations.note-placeholder')}
-              className="w-full resize-none rounded-lg border p-2.5 text-[12px] outline-none"
-              style={{ background: tokens.bg, borderColor: tokens.line, color: tokens.text }}
+              className="w-full resize-none rounded-control border-2 border-ink-900/20 bg-cream p-2.5 text-footnote text-ink-900 outline-none focus:border-ink-900"
             />
             <div className="mt-3 flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setNoteComposer(null)}
-                className="rounded-full px-3 py-1.5 text-[11.5px]"
-                style={{ background: tokens.control, color: tokens.sub }}
+                className="rounded-pill border-2 border-ink-900 bg-surface px-3 py-1.5 text-footnote text-ink-900 hover:bg-cream"
               >
                 {t('common.cancel')}
               </button>
@@ -3341,8 +3328,7 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
                 type="button"
                 disabled={annotationBusy}
                 onClick={() => void saveAnnotation('note', 'yellow', noteComposer.note)}
-                className="rounded-full px-3 py-1.5 text-[11.5px] font-medium disabled:opacity-45"
-                style={{ background: tokens.text, color: tokens.bg }}
+                className="rounded-pill border-2 border-ink-900 bg-accent px-3 py-1.5 text-footnote font-bold text-accent-contrast disabled:opacity-45"
               >
                 {annotationBusy ? t('common.saving') : t('common.save')}
               </button>

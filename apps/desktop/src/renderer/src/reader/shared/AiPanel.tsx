@@ -267,7 +267,7 @@ export function AiPanel({
   return (
     <>
     <div
-      className="fixed inset-0 z-[70] flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-[70] flex items-center justify-center bg-scrim/40 p-4"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) closePanel()
       }}
@@ -277,15 +277,15 @@ export function AiPanel({
         role="dialog"
         aria-modal="true"
         aria-label={t('ai.title')}
-        className="flex max-h-[82vh] w-[580px] max-w-full flex-col overflow-hidden rounded-2xl border border-white/12 bg-[#1b1b22] text-white shadow-2xl"
+        className="flex max-h-[82vh] w-[580px] max-w-full flex-col overflow-hidden rounded-dialog border-2 border-ink-900 bg-surface text-ink-900 shadow-hard-lg"
       >
-        <header className="flex shrink-0 items-center gap-2 border-b border-white/10 px-4 py-3">
-          <span className="flex h-7 w-7 items-center justify-center rounded-full bg-white/10 text-white/85">
+        <header className="flex shrink-0 items-center gap-2 border-b-2 border-ink-900/15 px-4 py-3">
+          <span className="flex h-7 w-7 items-center justify-center rounded-full bg-cream text-ink-800">
             <SparkIcon size={14} />
           </span>
           <div className="min-w-0 flex-1">
-            <p className="text-[13px] font-semibold">{t('ai.title')}</p>
-            <p className="truncate text-[10.5px] text-white/40" title={bookTitle}>
+            <p className="text-callout font-semibold">{t('ai.title')}</p>
+            <p className="truncate text-caption text-ink-400" title={bookTitle}>
               {bookTitle}
               {initial.chapterTitle !== undefined ? ` · ${initial.chapterTitle}` : ''}
             </p>
@@ -295,7 +295,7 @@ export function AiPanel({
               type="button"
               data-testid="ai-mindmap-open"
               onClick={() => setMindMapOpen(true)}
-              className="h-7 shrink-0 rounded-full border border-white/15 px-2.5 text-[10.5px] text-white/65 hover:border-white/35 hover:text-white"
+              className="h-7 shrink-0 rounded-full border-2 border-ink-900/25 px-2.5 text-caption text-ink-600 hover:border-ink-900 hover:text-ink-900"
             >
               {t('mindmap.title')}
             </button>
@@ -305,7 +305,7 @@ export function AiPanel({
               type="button"
               data-testid="ai-batch-translate-open"
               onClick={() => setBatchOpen(true)}
-              className="h-7 shrink-0 rounded-full border border-white/15 px-2.5 text-[10.5px] text-white/65 hover:border-white/35 hover:text-white"
+              className="h-7 shrink-0 rounded-full border-2 border-ink-900/25 px-2.5 text-caption text-ink-600 hover:border-ink-900 hover:text-ink-900"
             >
               {t('batch-translate.open')}
             </button>
@@ -316,7 +316,7 @@ export function AiPanel({
             data-testid="ai-close"
             aria-label={t('ai.close')}
             onClick={closePanel}
-            className="flex h-7 w-7 items-center justify-center rounded-full text-white/55 hover:bg-white/10 hover:text-white"
+            className="flex h-7 w-7 items-center justify-center rounded-full text-ink-500 hover:bg-cream hover:text-ink-900"
           >
             <XIcon size={14} />
           </button>
@@ -326,7 +326,7 @@ export function AiPanel({
           {!configured ? (
             <div
               data-testid="ai-setup-hint"
-              className="rounded-xl border border-amber-300/25 bg-amber-300/10 px-3 py-2.5 text-[11.5px] leading-relaxed text-amber-100/85"
+              className="rounded-card border-2 border-ink-900 bg-c2/20 px-3 py-2.5 text-footnote leading-relaxed text-ink-900"
             >
               {status === null
                 ? t('ai.status.loading')
@@ -335,27 +335,27 @@ export function AiPanel({
                   : status.provider !== 'ollama' && !status.hasKey
                     ? t('ai.setup.no-key')
                     : t('ai.setup.incomplete')}
-              <p className="mt-1 text-white/45">{t('ai.setup.path')}</p>
+              <p className="mt-1 text-ink-500">{t('ai.setup.path')}</p>
             </div>
           ) : (
-            <div className="mb-3 flex items-center gap-2 text-[10.5px] text-white/40">
-              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+            <div className="mb-3 flex items-center gap-2 text-caption text-ink-400">
+              <span className="h-1.5 w-1.5 rounded-full bg-c3" />
               {t('ai.status.ready', { host: status?.providerHost ?? '—', model: status?.model ?? '—' })}
             </div>
           )}
 
           {hasQuote ? (
-            <div className="mb-3 rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2">
-              <p className="mb-1 text-[10px] uppercase tracking-wider text-white/35">
+            <div className="mb-3 rounded-card border-2 border-ink-900/15 bg-cream/60 px-3 py-2">
+              <p className="mb-1 text-caption uppercase tracking-wider text-ink-400">
                 {t('ai.selected-text')}
               </p>
-              <p className="max-h-24 overflow-y-auto whitespace-pre-wrap text-[11.5px] leading-5 text-white/70">
+              <p className="max-h-24 overflow-y-auto whitespace-pre-wrap text-footnote leading-5 text-ink-700">
                 {quote}
               </p>
             </div>
           ) : null}
 
-          <div role="tablist" aria-label={t('ai.mode')} className="mb-3 flex gap-1 rounded-full bg-white/[0.06] p-0.5">
+          <div role="tablist" aria-label={t('ai.mode')} className="mb-3 flex gap-1 rounded-full bg-cream p-0.5">
             {(['translate', 'summarize', 'ask'] as const).map((item) => (
               <button
                 key={item}
@@ -366,8 +366,8 @@ export function AiPanel({
                 disabled={busy || (item !== 'ask' && !hasQuote)}
                 onClick={() => resetForMode(item)}
                 className={cn(
-                  'h-7 flex-1 rounded-full text-[11.5px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-35',
-                  mode === item ? 'bg-white/90 text-ink-900' : 'text-white/55 hover:text-white'
+                  'h-7 flex-1 rounded-full text-footnote font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-35',
+                  mode === item ? 'bg-accent text-accent-contrast' : 'text-ink-500 hover:text-ink-900'
                 )}
               >
                 {MODE_LABEL[item]}
@@ -383,12 +383,12 @@ export function AiPanel({
               onChange={(event) => setQuestion(event.target.value)}
               placeholder={t('ai.question-placeholder')}
               disabled={busy}
-              className="w-full resize-none rounded-xl border border-white/10 bg-white/[0.06] px-3 py-2 text-[12px] leading-5 text-white outline-none placeholder:text-white/30 focus:border-white/30 disabled:opacity-50"
+              className="w-full resize-none rounded-card border-2 border-ink-900/15 bg-cream px-3 py-2 text-footnote leading-5 text-ink-900 outline-none placeholder:text-ink-400 focus:border-ink-900 disabled:opacity-50"
             />
           ) : null}
 
           <div className="mt-3 flex items-center justify-between gap-3">
-            <p className="text-[10.5px] leading-relaxed text-white/35">
+            <p className="text-caption leading-relaxed text-ink-400">
               {hasQuote ? t('ai.scope-hint.selection') : t('ai.scope-hint.book')}
             </p>
             <button
@@ -396,7 +396,7 @@ export function AiPanel({
               data-testid="ai-prepare"
               disabled={busy || !configured || (mode !== 'ask' && !hasQuote)}
               onClick={() => void prepare()}
-              className="h-8 shrink-0 rounded-full bg-white/90 px-3.5 text-[11.5px] font-medium text-ink-900 transition-opacity disabled:opacity-40"
+              className="h-8 shrink-0 rounded-full border-2 border-ink-900 bg-accent px-3.5 text-footnote font-medium text-accent-contrast transition-opacity disabled:opacity-40"
             >
               {mode === 'translate'
                 ? t('ai.action.translate')
@@ -407,7 +407,7 @@ export function AiPanel({
           </div>
 
           {phase === 'preparing' ? (
-            <p data-testid="ai-preparing" className="mt-3 text-[11.5px] text-white/55">
+            <p data-testid="ai-preparing" className="mt-3 text-footnote text-ink-500">
               {t('ai.preparing')}
             </p>
           ) : null}
@@ -415,17 +415,17 @@ export function AiPanel({
           {phase === 'confirm' && confirm !== null ? (
             <div
               data-testid="ai-confirm"
-              className="mt-3 rounded-xl border border-amber-300/30 bg-amber-300/[0.08] p-3"
+              className="mt-3 rounded-card border-2 border-ink-900 bg-c2/20 p-3"
             >
-              <p className="text-[12px] font-medium text-amber-100">{t('ai.confirm.title')}</p>
-              <p className="mt-1 text-[11px] leading-relaxed text-white/60">
+              <p className="text-footnote font-medium text-ink-900">{t('ai.confirm.title')}</p>
+              <p className="mt-1 text-footnote leading-relaxed text-ink-600">
                 {t('ai.confirm.body', {
                   host: status?.providerHost ?? '—',
                   model: status?.model ?? '—',
                   count: confirm.text.length
                 })}
               </p>
-              <p className="mt-1 text-[10.5px] text-amber-100/60">{confirm.scopeLabel}</p>
+              <p className="mt-1 text-caption text-ink-500">{confirm.scopeLabel}</p>
               <div className="mt-2 flex justify-end gap-2">
                 <button
                   type="button"
@@ -434,7 +434,7 @@ export function AiPanel({
                     setConfirm(null)
                     setPhase('idle')
                   }}
-                  className="h-7 rounded-full px-3 text-[11px] text-white/55 hover:bg-white/10"
+                  className="h-7 rounded-full px-3 text-footnote text-ink-500 hover:bg-cream"
                 >
                   {t('common.cancel')}
                 </button>
@@ -442,7 +442,7 @@ export function AiPanel({
                   type="button"
                   data-testid="ai-send"
                   onClick={() => void send()}
-                  className="h-7 rounded-full bg-amber-200 px-3 text-[11px] font-medium text-amber-950 hover:bg-amber-100"
+                  className="h-7 rounded-full bg-c2 px-3 text-footnote font-medium text-ink-900 hover:bg-c2/80"
                 >
                   {t('ai.confirm.send')}
                 </button>
@@ -451,14 +451,14 @@ export function AiPanel({
           ) : null}
 
           {phase === 'loading' ? (
-            <div data-testid="ai-loading" className="mt-3 flex items-center gap-2 text-[11.5px] text-white/55">
-              <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white/20 border-t-white/70" />
+            <div data-testid="ai-loading" className="mt-3 flex items-center gap-2 text-footnote text-ink-500">
+              <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-ink-900/30 border-t-ink-900" />
               {t('ai.loading')}
               <button
                 type="button"
                 data-testid="ai-stop"
                 onClick={cancelRequest}
-                className="ml-auto rounded-full px-2 py-0.5 text-[10.5px] text-white/45 hover:bg-white/10"
+                className="ml-auto rounded-full px-2 py-0.5 text-caption text-ink-500 hover:bg-cream"
               >
                 {t('common.cancel')}
               </button>
@@ -466,22 +466,22 @@ export function AiPanel({
           ) : null}
 
           {error !== null ? (
-            <p data-testid="ai-error" className="mt-3 rounded-lg bg-rose-500/10 px-3 py-2 text-[11.5px] leading-relaxed text-rose-200">
+            <p data-testid="ai-error" className="mt-3 rounded-control bg-c1/10 px-3 py-2 text-footnote leading-relaxed text-c1">
               {error}
             </p>
           ) : null}
 
           {phase === 'done' && result !== null && result.ok ? (
-            <div className="mt-3 rounded-xl border border-white/10 bg-white/[0.04] p-3">
+            <div className="mt-3 rounded-card border-2 border-ink-900/15 bg-cream/60 p-3">
               <div className="mb-1.5 flex items-center justify-between">
-                <p className="text-[10px] uppercase tracking-wider text-white/35">
+                <p className="text-caption uppercase tracking-wider text-ink-400">
                   {t('ai.result')}
                 </p>
                 <button
                   type="button"
                   data-testid="ai-copy"
                   onClick={() => void copyResult()}
-                  className="flex items-center gap-1 rounded-full px-2 py-0.5 text-[10.5px] text-white/45 hover:bg-white/10 hover:text-white"
+                  className="flex items-center gap-1 rounded-full px-2 py-0.5 text-caption text-ink-500 hover:bg-cream hover:text-ink-900"
                 >
                   <CopyIcon size={11} />
                   {copyState === 'done' ? t('ai.copied') : t('ai.copy')}
@@ -489,7 +489,7 @@ export function AiPanel({
               </div>
               <p
                 data-testid="ai-result"
-                className="max-h-[28vh] overflow-y-auto whitespace-pre-wrap text-[12px] leading-6 text-white/85"
+                className="max-h-[28vh] overflow-y-auto whitespace-pre-wrap text-footnote leading-6 text-ink-800"
               >
                 {content}
               </p>
@@ -497,7 +497,7 @@ export function AiPanel({
           ) : null}
         </div>
 
-        <footer className="shrink-0 border-t border-white/10 px-4 py-2 text-[10px] leading-relaxed text-white/30">
+        <footer className="shrink-0 border-t-2 border-ink-900/15 px-4 py-2 text-caption leading-relaxed text-ink-400">
           {t('ai.footer')}
         </footer>
       </div>

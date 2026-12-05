@@ -108,7 +108,7 @@ export function DictionaryPanel({
 
   return (
     <div
-      className="fixed inset-0 z-[70] flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-[70] flex items-center justify-center bg-scrim/40 p-4"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose()
       }}
@@ -118,15 +118,15 @@ export function DictionaryPanel({
         role="dialog"
         aria-modal="true"
         aria-label={t('dictionary.title')}
-        className="flex max-h-[82vh] w-[560px] max-w-full flex-col overflow-hidden rounded-2xl border border-white/12 bg-[#1b1b22] text-white shadow-2xl"
+        className="flex max-h-[82vh] w-[560px] max-w-full flex-col overflow-hidden rounded-dialog border-2 border-ink-900 bg-surface text-ink-900 shadow-hard-lg"
       >
-        <header className="flex shrink-0 items-center gap-2 border-b border-white/10 px-4 py-3">
-          <span className="flex h-7 w-7 items-center justify-center rounded-full bg-white/10 text-white/85">
+        <header className="flex shrink-0 items-center gap-2 border-b-2 border-ink-900/15 px-4 py-3">
+          <span className="flex h-7 w-7 items-center justify-center rounded-full bg-cream text-ink-800">
             <BookIcon size={14} />
           </span>
           <div className="min-w-0 flex-1">
-            <p className="text-[13px] font-semibold">{t('dictionary.title')}</p>
-            <p className="truncate text-[10.5px] text-white/40">
+            <p className="text-callout font-semibold">{t('dictionary.title')}</p>
+            <p className="truncate text-caption text-ink-400">
               {status === null
                 ? t('dictionary.loading')
                 : ready
@@ -142,13 +142,13 @@ export function DictionaryPanel({
             data-testid="dictionary-close"
             aria-label={t('common.close')}
             onClick={onClose}
-            className="flex h-7 w-7 items-center justify-center rounded-full text-white/55 hover:bg-white/10 hover:text-white"
+            className="flex h-7 w-7 items-center justify-center rounded-full text-ink-500 hover:bg-cream hover:text-ink-900"
           >
             <XIcon size={14} />
           </button>
         </header>
 
-        <div className="shrink-0 border-b border-white/10 px-4 py-3">
+        <div className="shrink-0 border-b-2 border-ink-900/15 px-4 py-3">
           <div className="flex gap-2">
             <input
               ref={inputRef}
@@ -163,14 +163,14 @@ export function DictionaryPanel({
               }}
               placeholder={t('dictionary.placeholder')}
               spellCheck={false}
-              className="h-9 min-w-0 flex-1 rounded-lg border border-white/10 bg-white/[0.06] px-3 text-[12px] text-white outline-none placeholder:text-white/30 focus:border-white/30"
+              className="h-9 min-w-0 flex-1 rounded-control border-2 border-ink-900/15 bg-cream px-3 text-footnote text-ink-900 outline-none placeholder:text-ink-400 focus:border-ink-900"
             />
             <button
               type="button"
               data-testid="dictionary-search"
               disabled={!ready || busy}
               onClick={() => void search()}
-              className="flex h-9 items-center gap-1 rounded-lg bg-white/90 px-3 text-[11.5px] font-medium text-ink-900 disabled:opacity-40"
+              className="flex h-9 items-center gap-1 rounded-pill border-2 border-ink-900 bg-accent px-3 text-footnote font-medium text-accent-contrast disabled:opacity-40"
             >
               <SearchIcon size={12} />
               {t('dictionary.search')}
@@ -180,10 +180,10 @@ export function DictionaryPanel({
 
         <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
           {!ready ? (
-            <div className="rounded-xl border border-amber-300/25 bg-amber-300/10 px-3 py-2.5 text-[11.5px] leading-relaxed text-amber-100/85">
+            <div className="rounded-card border-2 border-ink-900 bg-c2/20 px-3 py-2.5 text-footnote leading-relaxed text-ink-900">
               {status === null ? t('dictionary.loading') : t('dictionary.setup')}
               {status !== null && status.errors.length > 0 ? (
-                <p className="mt-1 text-white/45">
+                <p className="mt-1 text-ink-500">
                   {t('dictionary.errors', { count: status.errors.length })}
                 </p>
               ) : null}
@@ -191,13 +191,13 @@ export function DictionaryPanel({
           ) : null}
 
           {busy ? (
-            <p data-testid="dictionary-busy" className="text-[11.5px] text-white/50">
+            <p data-testid="dictionary-busy" className="text-footnote text-ink-500">
               {t('dictionary.searching')}
             </p>
           ) : null}
 
           {error !== null ? (
-            <p data-testid="dictionary-error" className="rounded-lg bg-rose-500/10 px-3 py-2 text-[11.5px] text-rose-200">
+            <p data-testid="dictionary-error" className="rounded-control bg-c1/10 px-3 py-2 text-footnote text-c1">
               {error}
             </p>
           ) : null}
@@ -209,22 +209,22 @@ export function DictionaryPanel({
                   <article
                     key={`${entry.dictionary}-${entry.word}-${index}`}
                     data-testid="dictionary-entry"
-                    className="rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2.5"
+                    className="rounded-card border-2 border-ink-900/15 bg-cream/60 px-3 py-2.5"
                   >
                     <div className="mb-1 flex flex-wrap items-baseline gap-2">
-                      <h3 className="text-[13px] font-semibold text-white/90">{entry.word}</h3>
-                      <span className="rounded-full bg-white/8 px-1.5 py-0.5 text-[9.5px] text-white/40">
+                      <h3 className="text-callout font-semibold text-ink-800">{entry.word}</h3>
+                      <span className="rounded-full bg-cream px-1.5 py-0.5 text-caption text-ink-400">
                         {entry.dictionary}
                       </span>
                     </div>
-                    <p className="whitespace-pre-wrap text-[12px] leading-6 text-white/75">
+                    <p className="whitespace-pre-wrap text-footnote leading-6 text-ink-700">
                       {entry.definition}
                     </p>
                   </article>
                 ))}
               </div>
             ) : (
-              <div data-testid="dictionary-empty" className="text-[11.5px] text-white/50">
+              <div data-testid="dictionary-empty" className="text-footnote text-ink-500">
                 <p>{t('dictionary.no-result', { query: result.query })}</p>
                 {result.suggestions.length > 0 ? (
                   <div className="mt-2 flex flex-wrap gap-1.5">
@@ -237,7 +237,7 @@ export function DictionaryPanel({
                           void search(word)
                         }}
                         className={cn(
-                          'rounded-full border border-white/10 px-2 py-0.5 text-[11px] text-white/70 hover:border-white/30 hover:text-white'
+                          'rounded-full border-2 border-ink-900/15 px-2 py-0.5 text-footnote text-ink-700 hover:border-ink-900 hover:text-ink-900'
                         )}
                       >
                         {word}
@@ -250,14 +250,14 @@ export function DictionaryPanel({
           ) : null}
         </div>
 
-        <footer className="flex shrink-0 items-center justify-between gap-3 border-t border-white/10 px-4 py-2 text-[10px] leading-relaxed text-white/30">
+        <footer className="flex shrink-0 items-center justify-between gap-3 border-t-2 border-ink-900/15 px-4 py-2 text-caption leading-relaxed text-ink-400">
           <span className="min-w-0">{t('dictionary.footer')}</span>
           <button
             type="button"
             data-testid="dictionary-export"
             disabled={!canExport}
             onClick={openExport}
-            className="shrink-0 rounded-full border border-white/15 px-2.5 py-1 text-[10.5px] text-white/65 hover:border-white/35 hover:text-white disabled:opacity-30"
+            className="shrink-0 rounded-full border-2 border-ink-900/25 px-2.5 py-1 text-caption text-ink-600 hover:border-ink-900 hover:text-ink-900 disabled:opacity-30"
           >
             {t('anki.open')}
           </button>

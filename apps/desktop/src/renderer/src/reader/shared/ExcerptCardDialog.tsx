@@ -176,7 +176,7 @@ export function ExcerptCardDialog(props: ExcerptCardDialogProps): JSX.Element {
 
   return (
     <div
-      className="fixed inset-0 z-[80] flex items-center justify-center bg-black/55 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-[80] flex items-center justify-center bg-scrim/45 p-4"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) props.onClose()
       }}
@@ -186,17 +186,17 @@ export function ExcerptCardDialog(props: ExcerptCardDialogProps): JSX.Element {
         aria-modal="true"
         aria-label={t('excerpt.title')}
         data-testid="excerpt-card-dialog"
-        className="flex max-h-[88vh] w-[620px] max-w-full flex-col overflow-hidden rounded-2xl border border-white/12 bg-[#1b1b22] text-white shadow-2xl"
+        className="flex max-h-[88vh] w-[620px] max-w-full flex-col overflow-hidden rounded-dialog border-2 border-ink-900 bg-surface text-ink-900 shadow-hard-lg"
       >
-        <header className="flex shrink-0 items-center justify-between border-b border-white/10 px-4 py-3">
+        <header className="flex shrink-0 items-center justify-between border-b-2 border-ink-900/15 px-4 py-3">
           <div>
-            <p className="text-[13px] font-semibold">{t('excerpt.title')}</p>
-            <p className="mt-0.5 text-[10.5px] text-white/40">{t('excerpt.subtitle')}</p>
+            <p className="text-callout font-semibold">{t('excerpt.title')}</p>
+            <p className="mt-0.5 text-caption text-ink-400">{t('excerpt.subtitle')}</p>
           </div>
           <button
             type="button"
             onClick={props.onClose}
-            className="rounded-full px-2 py-1 text-[11px] text-white/55 hover:bg-white/10 hover:text-white"
+            className="rounded-full px-2 py-1 text-footnote text-ink-500 hover:bg-cream hover:text-ink-900"
           >
             {t('common.close')}
           </button>
@@ -208,25 +208,25 @@ export function ExcerptCardDialog(props: ExcerptCardDialogProps): JSX.Element {
               src={url}
               alt={t('excerpt.preview-alt')}
               data-testid="excerpt-card-preview"
-              className="mx-auto max-h-[58vh] w-auto max-w-full rounded-lg shadow-lg"
+              className="mx-auto max-h-[58vh] w-auto max-w-full rounded-control shadow-lg"
             />
           ) : (
-            <p className="text-[11.5px] text-white/45">{t('excerpt.rendering')}</p>
+            <p className="text-footnote text-ink-500">{t('excerpt.rendering')}</p>
           )}
           {error !== null ? (
-            <p className="mt-2 rounded-lg bg-rose-500/10 px-3 py-2 text-[11.5px] text-rose-200">
+            <p className="mt-2 rounded-control bg-c1/10 px-3 py-2 text-footnote text-c1">
               {error}
             </p>
           ) : null}
           <canvas ref={canvasRef} className="hidden" />
         </div>
 
-        <footer className="flex shrink-0 justify-end gap-2 border-t border-white/10 px-4 py-3">
+        <footer className="flex shrink-0 justify-end gap-2 border-t-2 border-ink-900/15 px-4 py-3">
           <button
             type="button"
             data-testid="excerpt-save"
             onClick={() => void save()}
-            className="h-8 rounded-full border border-white/15 px-3 text-[11.5px] text-white/75 hover:border-white/35"
+            className="h-8 rounded-full border-2 border-ink-900/25 px-3 text-footnote text-ink-700 hover:border-ink-900"
           >
             {t('excerpt.save')}
           </button>
@@ -234,7 +234,7 @@ export function ExcerptCardDialog(props: ExcerptCardDialogProps): JSX.Element {
             type="button"
             data-testid="excerpt-copy"
             onClick={() => void copy()}
-            className="h-8 rounded-full bg-white/90 px-3 text-[11.5px] font-medium text-ink-900"
+            className="h-8 rounded-full border-2 border-ink-900 bg-accent px-3 text-footnote font-medium text-accent-contrast"
           >
             {copied ? t('excerpt.copied') : t('excerpt.copy')}
           </button>

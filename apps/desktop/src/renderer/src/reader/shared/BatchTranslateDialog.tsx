@@ -194,7 +194,7 @@ export function BatchTranslateDialog(props: BatchTranslateDialogProps): JSX.Elem
 
   return (
     <div
-      className="fixed inset-0 z-[86] flex items-center justify-center bg-black/55 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-[86] flex items-center justify-center bg-scrim/45 p-4"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) {
           stop()
@@ -207,12 +207,12 @@ export function BatchTranslateDialog(props: BatchTranslateDialogProps): JSX.Elem
         aria-modal="true"
         aria-label={t('batch-translate.title')}
         data-testid="batch-translate-dialog"
-        className="flex max-h-[86vh] w-[680px] max-w-full flex-col overflow-hidden rounded-2xl border border-white/12 bg-[#1b1b22] text-white shadow-2xl"
+        className="flex max-h-[86vh] w-[680px] max-w-full flex-col overflow-hidden rounded-dialog border-2 border-ink-900 bg-surface text-ink-900 shadow-hard-lg"
       >
-        <header className="flex shrink-0 items-start justify-between border-b border-white/10 px-4 py-3">
+        <header className="flex shrink-0 items-start justify-between border-b-2 border-ink-900/15 px-4 py-3">
           <div className="min-w-0">
-            <p className="text-[13px] font-semibold">{t('batch-translate.title')}</p>
-            <p className="mt-0.5 truncate text-[10.5px] text-white/40">
+            <p className="text-callout font-semibold">{t('batch-translate.title')}</p>
+            <p className="mt-0.5 truncate text-caption text-ink-400">
               {props.bookTitle} · {t('batch-translate.saved', { count: doneCount })}
             </p>
           </div>
@@ -222,22 +222,22 @@ export function BatchTranslateDialog(props: BatchTranslateDialogProps): JSX.Elem
               stop()
               props.onClose()
             }}
-            className="rounded-full px-2 py-1 text-[11px] text-white/55 hover:bg-white/10 hover:text-white"
+            className="rounded-full px-2 py-1 text-footnote text-ink-500 hover:bg-cream hover:text-ink-900"
           >
             {t('common.close')}
           </button>
         </header>
 
         <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
-          <div className="flex flex-wrap gap-1 rounded-full bg-white/[0.06] p-0.5">
+          <div className="flex flex-wrap gap-1 rounded-full bg-cream p-0.5">
             {(['current', 'book'] as const).map((item) => (
               <button
                 key={item}
                 type="button"
                 disabled={phase === 'running'}
                 onClick={() => setScope(item)}
-                className={`h-7 flex-1 rounded-full text-[11.5px] font-medium ${
-                  scope === item ? 'bg-white/90 text-ink-900' : 'text-white/55 hover:text-white'
+                className={`h-7 flex-1 rounded-full text-footnote font-medium ${
+                  scope === item ? 'bg-accent text-accent-contrast' : 'text-ink-500 hover:text-ink-900'
                 }`}
               >
                 {item === 'current' ? t('batch-translate.current') : t('batch-translate.book')}
@@ -245,7 +245,7 @@ export function BatchTranslateDialog(props: BatchTranslateDialogProps): JSX.Elem
             ))}
           </div>
 
-          <p className="mt-2 text-[11px] leading-relaxed text-white/40">
+          <p className="mt-2 text-footnote leading-relaxed text-ink-400">
             {t('batch-translate.pending', {
               pending: pending.length,
               total: plan.length,
@@ -253,31 +253,31 @@ export function BatchTranslateDialog(props: BatchTranslateDialogProps): JSX.Elem
             })}
           </p>
           {usedChars > 0 ? (
-            <p className="mt-1 text-[10.5px] text-white/35">
+            <p className="mt-1 text-caption text-ink-400">
               {t('batch-translate.used', { used: usedChars })}
             </p>
           ) : null}
 
           {phase === 'running' ? (
-            <p data-testid="batch-translate-progress" className="mt-3 text-[11.5px] text-white/60">
+            <p data-testid="batch-translate-progress" className="mt-3 text-footnote text-ink-600">
               {progress}
             </p>
           ) : null}
           {progress.length > 0 && phase !== 'running' ? (
-            <p className="mt-3 text-[11.5px] text-white/55">{progress}</p>
+            <p className="mt-3 text-footnote text-ink-500">{progress}</p>
           ) : null}
           {error !== null ? (
-            <p className="mt-3 rounded-lg bg-rose-500/10 px-3 py-2 text-[11.5px] text-rose-200">
+            <p className="mt-3 rounded-control bg-c1/10 px-3 py-2 text-footnote text-c1">
               {error}
             </p>
           ) : null}
 
           <div className="mt-3">
-            <p className="mb-1 text-[10.5px] uppercase tracking-[0.12em] text-white/35">
+            <p className="mb-1 text-caption uppercase tracking-[0.12em] text-ink-400">
               {t('batch-translate.translated')}
             </p>
             {state === null || state.chapters.length === 0 ? (
-              <p className="text-[11.5px] text-white/35">{t('batch-translate.empty')}</p>
+              <p className="text-footnote text-ink-400">{t('batch-translate.empty')}</p>
             ) : (
               <ul className="space-y-1">
                 {state.chapters.map((chapter) => (
@@ -285,10 +285,10 @@ export function BatchTranslateDialog(props: BatchTranslateDialogProps): JSX.Elem
                     <button
                       type="button"
                       onClick={() => setPreview(chapter)}
-                      className="flex w-full items-baseline justify-between gap-3 rounded-lg border border-white/8 bg-white/[0.03] px-2.5 py-1.5 text-left hover:border-white/20"
+                      className="flex w-full items-baseline justify-between gap-3 rounded-control border-2 border-ink-900/15 bg-cream/50 px-2.5 py-1.5 text-left hover:border-ink-900/30"
                     >
-                      <span className="truncate text-[11.5px] text-white/70">{chapter.title}</span>
-                      <span className="shrink-0 text-[9.5px] text-white/30">
+                      <span className="truncate text-footnote text-ink-700">{chapter.title}</span>
+                      <span className="shrink-0 text-caption text-ink-400">
                         {chapter.sourceChars} · {chapter.model}
                       </span>
                     </button>
@@ -299,32 +299,32 @@ export function BatchTranslateDialog(props: BatchTranslateDialogProps): JSX.Elem
           </div>
 
           {preview !== null ? (
-            <div className="mt-3 rounded-xl border border-white/10 bg-black/25 p-3">
+            <div className="mt-3 rounded-card border-2 border-ink-900/15 bg-cream/70 p-3">
               <div className="flex items-center justify-between">
-                <p className="text-[11px] font-medium text-white/70">{preview.title}</p>
+                <p className="text-footnote font-medium text-ink-700">{preview.title}</p>
                 <button
                   type="button"
                   onClick={() => setPreview(null)}
-                  className="text-[10.5px] text-white/40 hover:text-white"
+                  className="text-caption text-ink-400 hover:text-ink-900"
                 >
                   {t('common.close')}
                 </button>
               </div>
-              <p className="mt-2 max-h-56 overflow-y-auto whitespace-pre-wrap text-[11.5px] leading-6 text-white/75">
+              <p className="mt-2 max-h-56 overflow-y-auto whitespace-pre-wrap text-footnote leading-6 text-ink-700">
                 {preview.text}
               </p>
             </div>
           ) : null}
         </div>
 
-        <footer className="flex shrink-0 justify-end gap-2 border-t border-white/10 px-4 py-3">
+        <footer className="flex shrink-0 justify-end gap-2 border-t-2 border-ink-900/15 px-4 py-3">
           <button
             type="button"
             onClick={() => {
               stop()
               props.onClose()
             }}
-            className="h-8 rounded-full px-3 text-[11.5px] text-white/55 hover:bg-white/10 hover:text-white"
+            className="h-8 rounded-full px-3 text-footnote text-ink-500 hover:bg-cream hover:text-ink-900"
           >
             {t('common.cancel')}
           </button>
@@ -333,7 +333,7 @@ export function BatchTranslateDialog(props: BatchTranslateDialogProps): JSX.Elem
               type="button"
               data-testid="batch-translate-stop"
               onClick={stop}
-              className="h-8 rounded-full border border-white/15 px-3 text-[11.5px] text-white/75 hover:border-white/35"
+              className="h-8 rounded-full border-2 border-ink-900/25 px-3 text-footnote text-ink-700 hover:border-ink-900"
             >
               {t('batch-translate.stop')}
             </button>
@@ -343,7 +343,7 @@ export function BatchTranslateDialog(props: BatchTranslateDialogProps): JSX.Elem
               data-testid="batch-translate-start"
               disabled={pending.length === 0}
               onClick={() => void run()}
-              className="h-8 rounded-full bg-white/90 px-3 text-[11.5px] font-medium text-ink-900 disabled:opacity-40"
+              className="h-8 rounded-full border-2 border-ink-900 bg-accent px-3 text-footnote font-medium text-accent-contrast disabled:opacity-40"
             >
               {phase === 'error' ? t('batch-translate.retry') : t('batch-translate.start')}
             </button>

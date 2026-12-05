@@ -48,6 +48,15 @@ import { t } from '@/lib/i18n'
 /** 与阅读器其余动效同一条曲线（iOS 的 ease-out）。 */
 const EASE = [0.22, 1, 0.36, 1] as const
 
+/** 设置面板里的单选胶囊：选中读主题色，未选读奶油底，描边统一 2px 墨线。 */
+function choiceClass(active: boolean, compact = false): string {
+  return cn(
+    'flex flex-1 items-center justify-center rounded-pill border-2 border-ink-900 transition-colors disabled:cursor-not-allowed disabled:opacity-45',
+    compact ? 'h-8 text-caption' : 'h-9 text-footnote',
+    active ? 'bg-accent font-semibold text-accent-contrast' : 'bg-cream font-medium text-ink-900 hover:bg-surface'
+  )
+}
+
 const THEME_OPTIONS: ReadonlyArray<{ key: NovelTheme; label: string }> = [
   { key: 'light', get label() { return t('theme.light') } },
   { key: 'sepia', get label() { return t('theme.sepia') } },
@@ -554,13 +563,8 @@ export function NovelSettingsPanel(props: NovelSettingsPanelProps): JSX.Element 
                     data-testid={`novel-font-family-${option.key}`}
                     title={option.label}
                     onClick={() => onApplyFontFamily(option.key)}
-                    className="flex h-8 items-center justify-center rounded-pill text-caption transition-colors"
-                    style={{
-                      background: active ? 'rgb(var(--accent))' : 'rgb(var(--lp-memphis-cream))',
-                      color: active ? 'rgb(var(--accent-contrast))' : 'rgb(var(--ink-900))',
-                      fontFamily: option.stack,
-                      fontWeight: active ? 600 : 500
-                    }}
+                    className={cn(choiceClass(active, true), 'flex-none')}
+                    style={{ fontFamily: option.stack }}
                   >
                     {option.label}
                   </button>
@@ -576,8 +580,7 @@ export function NovelSettingsPanel(props: NovelSettingsPanelProps): JSX.Element 
                 <select
                   value={layout.customFontId ?? ''}
                   onChange={(event) => onApplyCustomFont(event.target.value || null)}
-                  className="h-8 min-w-0 flex-1 rounded-pill px-2 text-footnote outline-none"
-                  style={{ background: 'rgb(var(--lp-memphis-cream))', color: 'rgb(var(--ink-900))' }}
+                  className="h-8 min-w-0 flex-1 rounded-pill border-2 border-ink-900 bg-cream px-2 text-footnote text-ink-900 outline-none"
                 >
                   <option value="">{t('novel.custom-font.none')}</option>
                   {customFonts.map((font) => (
@@ -614,12 +617,7 @@ export function NovelSettingsPanel(props: NovelSettingsPanelProps): JSX.Element 
                       data-testid={`novel-line-spacing-${option.key}`}
                       title={`${option.label} · ${option.ratio}`}
                       onClick={() => onApplyLineSpacing(option.key)}
-                      className="flex h-8 flex-1 items-center justify-center rounded-pill text-caption transition-colors"
-                      style={{
-                        background: active ? 'rgb(var(--accent))' : 'rgb(var(--lp-memphis-cream))',
-                        color: active ? 'rgb(var(--accent-contrast))' : 'rgb(var(--ink-900))',
-                        fontWeight: active ? 600 : 500
-                      }}
+                      className={choiceClass(active, true)}
                     >
                       {option.label}
                     </button>
@@ -643,12 +641,7 @@ export function NovelSettingsPanel(props: NovelSettingsPanelProps): JSX.Element 
                       aria-checked={active}
                       data-testid={`novel-page-margin-${option.key}`}
                       onClick={() => onApplyPageMargin(option.key)}
-                      className="flex h-8 flex-1 items-center justify-center rounded-pill text-caption transition-colors"
-                      style={{
-                        background: active ? 'rgb(var(--accent))' : 'rgb(var(--lp-memphis-cream))',
-                        color: active ? 'rgb(var(--accent-contrast))' : 'rgb(var(--ink-900))',
-                        fontWeight: active ? 600 : 500
-                      }}
+                      className={choiceClass(active, true)}
                     >
                       {option.label}
                     </button>
@@ -686,12 +679,7 @@ export function NovelSettingsPanel(props: NovelSettingsPanelProps): JSX.Element 
                     data-testid={`novel-spread-${option.key}`}
                     disabled={direction === 'vrtl'}
                     onClick={() => onApplySpread(option.key)}
-                    className="flex h-8 flex-1 items-center justify-center rounded-pill text-footnote transition-colors disabled:cursor-not-allowed disabled:opacity-45"
-                    style={{
-                      background: active ? 'rgb(var(--accent))' : 'rgb(var(--lp-memphis-cream))',
-                      color: active ? 'rgb(var(--accent-contrast))' : 'rgb(var(--ink-900))',
-                      fontWeight: active ? 600 : 500
-                    }}
+                    className={choiceClass(active, true)}
                   >
                     {option.label}
                   </button>
@@ -720,12 +708,7 @@ export function NovelSettingsPanel(props: NovelSettingsPanelProps): JSX.Element 
                     data-testid="novel-direction-option"
                     data-direction={option.key}
                     onClick={() => onApplyDirection(option.key)}
-                    className="flex h-9 flex-1 items-center justify-center rounded-pill text-footnote transition-colors"
-                    style={{
-                      background: active ? 'rgb(var(--accent))' : 'rgb(var(--lp-memphis-cream))',
-                      color: active ? 'rgb(var(--accent-contrast))' : 'rgb(var(--ink-900))',
-                      fontWeight: active ? 600 : 500
-                    }}
+                    className={choiceClass(active)}
                   >
                     {option.label}
                   </button>
@@ -748,12 +731,7 @@ export function NovelSettingsPanel(props: NovelSettingsPanelProps): JSX.Element 
                     data-testid="novel-text-align-option"
                     data-align={option.key}
                     onClick={() => onApplyTextAlign(option.key)}
-                    className="flex h-9 flex-1 items-center justify-center rounded-pill text-footnote transition-colors"
-                    style={{
-                      background: active ? 'rgb(var(--accent))' : 'rgb(var(--lp-memphis-cream))',
-                      color: active ? 'rgb(var(--accent-contrast))' : 'rgb(var(--ink-900))',
-                      fontWeight: active ? 600 : 500
-                    }}
+                    className={choiceClass(active)}
                   >
                     {option.label}
                   </button>
@@ -772,12 +750,7 @@ export function NovelSettingsPanel(props: NovelSettingsPanelProps): JSX.Element 
                     data-testid="novel-vertical-align-option"
                     data-align={option.key}
                     onClick={() => onApplyVerticalAlign(option.key)}
-                    className="flex h-9 flex-1 items-center justify-center rounded-pill text-footnote transition-colors"
-                    style={{
-                      background: active ? 'rgb(var(--accent))' : 'rgb(var(--lp-memphis-cream))',
-                      color: active ? 'rgb(var(--accent-contrast))' : 'rgb(var(--ink-900))',
-                      fontWeight: active ? 600 : 500
-                    }}
+                    className={choiceClass(active)}
                   >
                     {option.label}
                   </button>
@@ -785,7 +758,7 @@ export function NovelSettingsPanel(props: NovelSettingsPanelProps): JSX.Element 
               })}
             </div>
 
-            <div className="mt-4 border-t pt-3" style={{ borderColor: 'rgb(var(--lp-memphis-dash))' }} data-testid="novel-reading-aids">
+            <div className="mt-4 border-t-2 border-ink-900/15 pt-3" data-testid="novel-reading-aids">
               <p className="text-caption font-bold uppercase tracking-[0.12em] text-ink-500">
                 {t('novel.aids')}</p>
               <div className="mt-2 grid grid-cols-3 gap-1">
@@ -865,7 +838,7 @@ export function NovelSettingsPanel(props: NovelSettingsPanelProps): JSX.Element 
               })}
             </div>
 
-            <div className="mt-4 border-t pt-3" style={{ borderColor: 'rgb(var(--lp-memphis-dash))' }}>
+            <div className="mt-4 border-t-2 border-ink-900/15 pt-3">
               <p className="text-caption font-bold uppercase tracking-[0.12em] text-ink-500">
                 {t('reader.animation.title')}</p>
               <div
@@ -887,12 +860,7 @@ export function NovelSettingsPanel(props: NovelSettingsPanelProps): JSX.Element 
                       aria-checked={active}
                       data-testid={`page-turn-${key}`}
                       onClick={() => onApplyPageTurn(key)}
-                      className="flex h-9 flex-1 items-center justify-center rounded-pill text-footnote transition-colors"
-                      style={{
-                        background: active ? 'rgb(var(--accent))' : 'rgb(var(--lp-memphis-cream))',
-                        color: active ? 'rgb(var(--accent-contrast))' : 'rgb(var(--ink-900))',
-                        fontWeight: active ? 600 : 500
-                      }}
+                      className={choiceClass(active)}
                     >
                       {label}
                     </button>
@@ -907,8 +875,7 @@ export function NovelSettingsPanel(props: NovelSettingsPanelProps): JSX.Element 
             */}
             {ttsPluginActive && tts.supported ? (
               <div
-                className="mt-4 border-t pt-3"
-                style={{ borderColor: 'rgb(var(--lp-memphis-dash))' }}
+                className="mt-4 border-t-2 border-ink-900/15 pt-3"
                 data-testid="novel-tts"
                 data-tts-speaking={tts.speaking ? 'true' : 'false'}
               >
