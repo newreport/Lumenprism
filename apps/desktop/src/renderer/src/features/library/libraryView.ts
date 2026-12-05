@@ -1,6 +1,6 @@
 import { compareNames, natCompare, sortBooks } from '@reader/core'
-import type { BookFormat, BookItem, ShelfSortKey, ShelfViewMode, SortDirection } from '@reader/core'
-import { buildDescendants, buildRootAncestors, buildTagPaths } from '@/lib/tagTree'
+import type { BookFormat, BookItem, ShelfFormat, ShelfSortKey, SortDirection } from '@reader/core'
+import { buildDescendants, buildTagPaths } from '@/lib/tagTree'
 import {
   buildDirectoryStats,
   buildDrillableDirs,
@@ -24,7 +24,7 @@ export interface LibraryViewInput {
   browsingDir: string | null
   tags: Parameters<typeof buildTagPaths>[0]
   collections: Array<{ id: string; name: string; bookIds: string[] }>
-  shelfView: ShelfViewMode
+  shelfFormat: ShelfFormat
   deferredQuery: string
   kind: KindFilter
   onlyFavorites: boolean
@@ -82,7 +82,7 @@ export function buildLibraryView(input: LibraryViewInput) {
   }
 
   const drillableKeys = (() => {
-    if (input.shelfView !== 'directory' || input.browsingDir === null || input.browsingDir === '') {
+    if (input.shelfFormat !== 'folder' || input.browsingDir === null || input.browsingDir === '') {
       return undefined
     }
     const dirs = buildDrillableDirs(directoryStats)
@@ -103,7 +103,6 @@ export function buildLibraryView(input: LibraryViewInput) {
   }
 
   const tagPaths = buildTagPaths(input.tags)
-  const tagRoots = buildRootAncestors(input.tags)
   const tagDescendants = buildDescendants(input.tags)
   const tagCounts = new Map<string, number>()
   const tagDisplay = new Map<string, string>()
@@ -132,37 +131,11 @@ export function buildLibraryView(input: LibraryViewInput) {
   }
 
   const groupKeyOf = (book: BookItem): string => {
-    switch (input.shelfView) {
-      case 'directory': {
-        if (input.browsingDir === null || input.browsingDir === '') {
-          return topLevelDirOf(book.groupPath)
-        }
-        return nextLevelKeyOf(book.groupPath, input.browsingDir)
-      }
-      case 'tags': {
-        if (book.tagIds.length === 0) return ''
-        let bestRoot = ''
-        let bestPath = ''
-        for (const id of book.tagIds) {
-          const root = tagRoots.get(id) ?? id
-          const path = tagPaths.get(root) ?? root
-          if (bestRoot === '' || path.localeCompare(bestPath, 'zh-Hans-CN') < 0) {
-            bestRoot = root
-            bestPath = path
-          }
-        }
-        return bestRoot
-      }
-      case 'collections': {
-        for (const collection of input.collections) {
-          if (collection.bookIds.includes(book.id)) return collection.id
-        }
-        return ''
-      }
-      case 'flat':
-      default:
-        return ''
+    if (input.shelfFormat !== 'folder') return ''
+    if (input.browsingDir === null || input.browsingDir === '') {
+      return topLevelDirOf(book.groupPath)
     }
+    return nextLevelKeyOf(book.groupPath, input.browsingDir)
   }
 
   const tagNamesOf = (book: BookItem): string[] => {
@@ -217,7 +190,7 @@ export function buildLibraryView(input: LibraryViewInput) {
     .slice(0, 8)
 
   const directorySeriesLabels = new Map<string, string>()
-  if (input.shelfView === 'directory') {
+  if (input.shelfFormat === 'folder') {
     for (const book of visibleBooks) {
       const key = groupKeyOf(book)
       if (book.folderNameParsed !== true) continue
@@ -229,19 +202,9 @@ export function buildLibraryView(input: LibraryViewInput) {
   }
 
   const labelOf = (key: string): string => {
-    switch (input.shelfView) {
-      case 'directory':
-        if (key === '') return input.browsingDir === '' ? t('common.root') : t('shelf.group.ungrouped')
-        return directorySeriesLabels.get(key) ?? lastSegmentOf(key)
-      case 'tags':
-        return key === '' ? t('shelf.group.uncategorized') : (tagPaths.get(key) ?? key)
-      case 'collections':
-        if (key === '') return t('shelf.group.no-collection')
-        return input.collections.find((collection) => collection.id === key)?.name ?? t('common.collection')
-      case 'flat':
-      default:
-        return t('common.all')
-    }
+    if (input.shelfFormat !== 'folder') return t('common.all')
+    if (key === '') return input.browsingDir === '' ? t('common.root') : t('shelf.group.ungrouped')
+    return directorySeriesLabels.get(key) ?? lastSegmentOf(key)
   }
 
   const browsedKindCount =

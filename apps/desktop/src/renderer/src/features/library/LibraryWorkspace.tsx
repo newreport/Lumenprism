@@ -18,7 +18,6 @@ import { useShelfScroller } from './useShelfScroller'
 import { LibraryOverlays, type MenuState } from './LibraryOverlays'
 import { LibraryMoreMenu } from './LibraryMoreMenu'
 import { LibraryShelfScene } from './LibraryShelfScene'
-import { SegmentedControl } from '@/ui'
 import type { AnchorPoint } from '@/ui'
 
 export function LibraryWorkspace(): JSX.Element {
@@ -34,15 +33,14 @@ export function LibraryWorkspace(): JSX.Element {
   const pushToast = useAppStore((state) => state.pushToast)
   const tags = useAppStore((state) => state.tags)
   const collections = useAppStore((state) => state.collections)
-  const shelfView = useAppStore((state) => state.shelfView)
-  const setShelfView = useAppStore((state) => state.setShelfView)
+  const shelfFormat = useAppStore((state) => state.shelfFormat)
+  const setShelfFormat = useAppStore((state) => state.setShelfFormat)
   const sortKey = useAppStore((state) => state.sortKey)
   const setSortKey = useAppStore((state) => state.setSortKey)
   const sortDir = useAppStore((state) => state.sortDir)
   const setSortDir = useAppStore((state) => state.setSortDir)
   const panel = useAppStore((state) => state.panel)
   const setPanel = useAppStore((state) => state.setPanel)
-  const directoryLayout = useAppStore((state) => state.directoryLayout)
   const shelfCardScale = useAppStore((state) => state.shelfCardScale)
   const coverSizeMode = useAppStore((state) => state.coverSizeMode)
   const folderCardCover = useAppStore((state) => state.folderCardCover)
@@ -91,7 +89,7 @@ export function LibraryWorkspace(): JSX.Element {
         browsingDir,
         tags,
         collections,
-        shelfView,
+        shelfFormat,
         deferredQuery,
         kind,
         onlyFavorites,
@@ -101,7 +99,7 @@ export function LibraryWorkspace(): JSX.Element {
         sortKey,
         sortDir
       }),
-    [activeCollection, activeTag, books, browsingDir, collections, currentSourceId, deferredQuery, formatFilter, kind, onlyFavorites, shelfView, showArchived, sortDir, sortKey, sources, tags]
+    [activeCollection, activeTag, books, browsingDir, collections, currentSourceId, deferredQuery, formatFilter, kind, onlyFavorites, shelfFormat, showArchived, sortDir, sortKey, sources, tags]
   )
 
   const handleOpen = useCallback(
@@ -142,8 +140,8 @@ export function LibraryWorkspace(): JSX.Element {
   } = selection
 
   const groupState = useMemo<GroupViewState>(
-    () => ({ groupCollapse, groupFull, viewMode: shelfView }),
-    [groupCollapse, groupFull, shelfView]
+    () => ({ groupCollapse, groupFull, viewMode: shelfFormat }),
+    [groupCollapse, groupFull, shelfFormat]
   )
 
   useEffect(() => {
@@ -162,7 +160,7 @@ export function LibraryWorkspace(): JSX.Element {
     setSelectMode(false)
     setSelectedIds(new Set<string>())
     setBatchOps(null)
-  }, [currentSourceId, browsingDir, shelfView, setBatchOps, setSelectMode, setSelectedIds])
+  }, [currentSourceId, browsingDir, shelfFormat, setBatchOps, setSelectMode, setSelectedIds])
 
   useEffect(() => {
     if (!selectMode) return
@@ -178,11 +176,11 @@ export function LibraryWorkspace(): JSX.Element {
 
   useEffect(() => {
     setGroupFull(new Set<string>())
-  }, [currentSourceId, shelfView])
+  }, [currentSourceId, shelfFormat])
 
   useEffect(() => {
-    if (shelfView !== 'directory') setBrowsingDir(null)
-  }, [shelfView])
+    if (shelfFormat !== 'folder') setBrowsingDir(null)
+  }, [shelfFormat])
 
   useEffect(() => {
     setBrowsingDir(null)
@@ -275,7 +273,7 @@ export function LibraryWorkspace(): JSX.Element {
   }`
   const hasSubdirectories = view.folderCards.some((entry) => entry.path !== '')
   const showFolderLayer =
-    shelfView === 'directory' &&
+    shelfFormat === 'folder' &&
     browsingDir === null &&
     hasSubdirectories &&
     !loading &&
@@ -290,8 +288,8 @@ export function LibraryWorkspace(): JSX.Element {
   return (
     <div className="flex h-full min-h-0">
       <main
-        data-shelf-view={shelfView}
-        data-lp-shelf-format={directoryLayout}
+        data-shelf-view={shelfFormat}
+        data-lp-shelf-format={shelfFormat}
         className="flex min-w-0 flex-1 flex-col"
       >
         {sources.length === 0 ? (
@@ -311,26 +309,6 @@ export function LibraryWorkspace(): JSX.Element {
               onQueryChange={setQuery}
               onMore={(anchor, returnFocus) => setMore({ anchor, returnFocus })}
             />
-
-            <div
-              data-testid="library-view-switch"
-              className="flex shrink-0 items-center gap-3 border-b-2 border-ink-900 bg-surface px-5 py-1.5"
-            >
-              <span className="shrink-0 text-caption font-extrabold tracking-caption text-ink-400">
-                {t('shelf.view.group-label')}
-              </span>
-              <SegmentedControl
-                value={shelfView === 'directory' ? 'directory' : 'flat'}
-                options={[
-                  { value: 'flat', label: t('shelf.view.flat') },
-                  { value: 'directory', label: t('shell.sub.directory') }
-                ]}
-                onChange={setShelfView}
-                label={t('shelf.view.group-label')}
-                size="sm"
-                itemData={(value) => ({ 'data-view-mode': value })}
-              />
-            </div>
 
             <LibraryFilterBar
               kindCounts={view.kindCounts}
@@ -390,7 +368,7 @@ export function LibraryWorkspace(): JSX.Element {
               browsingDir={browsingDir}
               onBrowsingDirChange={setBrowsingDir}
               browsingStat={browsingStat}
-              shelfView={shelfView}
+              shelfFormat={shelfFormat}
               deferredQuery={deferredQuery}
               query={query}
               onQueryChange={setQuery}
@@ -408,7 +386,6 @@ export function LibraryWorkspace(): JSX.Element {
               onSortDirChange={setSortDir}
               showArchived={showArchived}
               onlyFavorites={onlyFavorites}
-              directoryLayout={directoryLayout}
               shelfCardScale={shelfCardScale}
               coverSizeMode={coverSizeMode}
               folderCardCover={folderCardCover}

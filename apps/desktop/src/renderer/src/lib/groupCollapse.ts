@@ -25,7 +25,7 @@
  * 但全局配额下线后它不再改变任何组的渲染条数 —— 见 `allowanceOfGroup`。
  */
 
-import type { ShelfViewMode } from '@reader/core'
+import type { ShelfFormat } from '@reader/core'
 
 /** 折叠状态的输入（缺一不可）。 */
 export interface GroupViewState {
@@ -33,8 +33,8 @@ export interface GroupViewState {
   groupCollapse: Record<string, boolean>
   /** 只在内存里的「⊞ 强制全开」集合，元素同样是 `${viewMode}::${key}` */
   groupFull: ReadonlySet<string>
-  /** 当前视图模式（参与记忆键的命名空间） */
-  viewMode: ShelfViewMode
+  /** 当前显示格式（参与记忆键的命名空间） */
+  viewMode: ShelfFormat
 }
 
 /**
@@ -44,7 +44,7 @@ export interface GroupViewState {
  * @param groupKey 分组键（目录视图里是完整相对路径）
  * @returns `${viewMode}::${groupKey}`
  */
-export function collapseKeyOf(viewMode: ShelfViewMode, groupKey: string): string {
+export function collapseKeyOf(viewMode: ShelfFormat, groupKey: string): string {
   return `${viewMode}::${groupKey}`
 }
 

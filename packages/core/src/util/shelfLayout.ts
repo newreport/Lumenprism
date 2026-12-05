@@ -222,3 +222,23 @@ export function shelfGridStyle(
     gap: `${String(gap)}px`
   }
 }
+
+/**
+ * 虚拟网格一行能摆几本（按**滚动容器可用宽度**算，不按网格自身宽度）。
+ *
+ * 大库（>300 本）走 `ShelfVirtualGrid`：外层在父级网格里跨满整行，
+ * 但自身宽度会被 padding / 滚动条吃掉一截。列数若按自身宽度算，
+ * 1200px 窗口里可能只剩 1 列 —— 正是「平铺一行只有一本书」的成因。
+ * 这里把「可用宽度 → 列数」收成唯一算式，组件与断言同源。
+ */
+export function shelfColumnCount(
+  availableWidthPx: number,
+  cardBoxWidthPx: number,
+  columnGapPx = 20
+): number {
+  if (!Number.isFinite(availableWidthPx) || !Number.isFinite(cardBoxWidthPx)) return 1
+  if (availableWidthPx <= 0 || cardBoxWidthPx <= 0) return 1
+  const gap = Number.isFinite(columnGapPx) && columnGapPx >= 0 ? columnGapPx : 0
+  return Math.max(1, Math.floor((availableWidthPx + gap) / (cardBoxWidthPx + gap)))
+}
+

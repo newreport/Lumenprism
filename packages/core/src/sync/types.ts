@@ -170,10 +170,9 @@ export interface SyncMergeResult {
  * `groupCollapse`（哪层折叠是本机屏幕尺寸的事）。
  */
 export const SYNCABLE_SETTING_KEYS: readonly string[] = [
-  'viewMode',
+  'shelfFormat',
   'sortKey',
   'sortDir',
-  'directoryLayout',
   'readerZoom',
   'comicDirection',
   'novelDirection',

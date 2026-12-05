@@ -19,13 +19,12 @@ import type {
   AppTheme,
   ContinuousScope,
   CoverSizeMode,
-  DirectoryLayout,
   NovelDirection,
   PageTurnAnimation,
   ReaderDirection,
   ReaderTextRules,
+  ShelfFormat,
   ShelfSortKey,
-  ShelfViewMode,
   SortDirection
 } from '@reader/core'
 import {
@@ -44,8 +43,8 @@ import { applyLocale } from '../../../../shared/i18n'
 import type { AppState } from '../appStore'
 
 export interface PreferencesSlice {
-  /** 书架视图模式（平铺 / 原始目录 / 标签 / 合集） */
-  shelfView: ShelfViewMode
+  /** 书架显示格式（平铺 / 目录 / 列表 / 书脊 / 封面流 / 爆炸） */
+  shelfFormat: ShelfFormat
   /** 排序口径 */
   sortKey: ShelfSortKey
   /** 排序方向 */
@@ -54,8 +53,6 @@ export interface PreferencesSlice {
   sidebarCollapsed: boolean
   /** 界面语言。首启由主进程按系统语言检测后落盘（REQ-08.6） */
   locale: Locale
-  /** 目录视图内的呈现方式：网格 / 列表 */
-  directoryLayout: DirectoryLayout
   /** 漫画缩放倍率 0.6~2.0（与 core 的 READER_ZOOM_MIN/MAX 一致） */
   readerZoom: number
   /** 漫画阅读方向 */
@@ -153,8 +150,8 @@ export interface PreferencesSlice {
   notesNotionEnabled: boolean
   notesNotionParentId: string
 
-  /** 切视图模式（持久化到 settings.json） */
-  setShelfView(mode: ShelfViewMode): void
+  /** 切换书架显示格式（持久化到 settings.json） */
+  setShelfFormat(format: ShelfFormat): void
   /** 切排序口径 */
   setSortKey(key: ShelfSortKey): void
   /** 切排序方向 */
@@ -203,12 +200,11 @@ export interface PreferencesSlice {
  * 从不进渲染层 store（进来了就得在搬迁成功 / 失败两条路径上手动回滚，没必要）。
  */
 export const PREFERENCE_KEYS = [
-  'viewMode',
+  'shelfFormat',
   'sortKey',
   'sortDir',
   'sidebarCollapsed',
   'locale',
-  'directoryLayout',
   'readerZoom',
   'comicDirection',
   'novelDirection',
@@ -263,19 +259,18 @@ export const PREFERENCE_KEYS = [
 
 export type PreferenceKey = (typeof PREFERENCE_KEYS)[number]
 
-/** 落到 store 里的键：除 `viewMode → shelfView` 改名外与 `PreferenceKey` 一致。 */
-export type StoredPreferenceKey = Exclude<PreferenceKey, 'viewMode'> | 'shelfView'
+/** 落到 store 里的键与设置载荷同名（v2.3 起不再有 viewMode → shelfView 改名）。 */
+export type StoredPreferenceKey = PreferenceKey
 
 export type StoredPreferences = Pick<PreferencesSlice, StoredPreferenceKey>
 
 /** 偏好字段的初值（IPC 回来之前）；与 main/store/settingsStore.ts 的 defaultSettings() 一致。 */
 export const PREFERENCE_DEFAULTS: StoredPreferences = {
-  shelfView: 'directory',
+  shelfFormat: 'folder',
   sortKey: 'recent',
   sortDir: 'desc',
   sidebarCollapsed: false,
   locale: 'zh-Hans',
-  directoryLayout: 'grid',
   readerZoom: 1,
   comicDirection: 'ttb',
   novelDirection: 'ltr',
@@ -329,17 +324,16 @@ export const PREFERENCE_DEFAULTS: StoredPreferences = {
 }
 
 /**
- * 设置对象 → 本 slice 的字段。`viewMode` 落到 `shelfView`（唯一一个改了名的键）。
+ * 设置对象 → 本 slice 的字段。
  * 纯函数，可被验证脚本直接断言。
  */
 export function settingsIntoStore(settings: AppSettingsPayload): StoredPreferences {
   return {
-    shelfView: settings.viewMode,
+    shelfFormat: settings.shelfFormat,
     sortKey: settings.sortKey,
     sortDir: settings.sortDir,
     sidebarCollapsed: settings.sidebarCollapsed,
     locale: settings.locale,
-    directoryLayout: settings.directoryLayout,
     readerZoom: settings.readerZoom,
     comicDirection: settings.comicDirection,
     novelDirection: settings.novelDirection,
@@ -394,16 +388,14 @@ export function settingsIntoStore(settings: AppSettingsPayload): StoredPreferenc
 }
 
 /**
- * 局部设置补丁 → store 补丁。只搬补丁里**真的出现**的键，
- * 并把 `viewMode` 改名为 `shelfView` —— 以前 `updateSettings({ viewMode })` 会把 `viewMode`
- * 原样塞进 state 成为一个没人读的孤儿键，而 `shelfView` 不变。
+ * 局部设置补丁 → store 补丁。只搬补丁里**真的出现**的键。
+ * v2.3 起 store 字段与落盘键同名，不再需要改名。
  */
 export function preferencePatchIntoStore(patch: Partial<AppSettingsPayload>): Partial<StoredPreferences> {
   const out: Partial<StoredPreferences> = {}
   for (const key of PREFERENCE_KEYS) {
     if (!(key in patch)) continue
-    if (key === 'viewMode') out.shelfView = patch.viewMode
-    else (out as Record<string, unknown>)[key] = patch[key]
+    ;(out as Record<string, unknown>)[key] = patch[key]
   }
   return out
 }
@@ -513,17 +505,10 @@ export function migrateLegacyNovelPrefs(): Partial<AppSettingsPayload> | null {
 export const createPreferencesSlice: StateCreator<AppState, [], [], PreferencesSlice> = (set, get) => ({
   ...PREFERENCE_DEFAULTS,
 
-  setShelfView(mode) {
-    // 切视图 = 换一套分组结构。标签筛选只在它自己的视图里有意义，
-    // 跨视图留着它，下一个视图的书就被上一视图的筛选悄悄砍掉 ——
-    // 合集视图最明显：合集成员被标签筛走，分组标题的计数就错了
-    // （这正是「标签和合集多次点击互相串」的根因，见 docs/v6-ARCHITECTURE.md §4.9）。
-    //
-    // 同一次 set 里改两个字段：先改视图再清筛选的话，React 会多渲染一帧
-    // 「新视图 + 旧筛选」的中间态，那一帧里分组标题就是错的。
-    const changed = get().shelfView !== mode
-    set(changed ? { shelfView: mode, activeTag: null } : { shelfView: mode })
-    void window.reader.settings.set({ viewMode: mode })
+  setShelfFormat(format) {
+    // 格式只决定「怎么摆 / 分不分组」，标签与合集是筛选条件，必须跨格式保留。
+    set({ shelfFormat: format })
+    void window.reader.settings.set({ shelfFormat: format })
   },
 
   setSortKey(key) {

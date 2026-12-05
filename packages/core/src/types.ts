@@ -156,8 +156,14 @@ export type CollectionRule =
  */
 export type ReadingStatus = 'unread' | 'reading' | 'finished' | 'paused'
 
-/** 书架视图模式。 */
-export type ShelfViewMode = 'flat' | 'directory' | 'tags' | 'collections'
+/**
+ * 书架显示格式（规格 v2.3，六档）。
+ *
+ * 平铺 / 目录都是网格，只是目录按文件夹分组；列表、书脊、封面流、爆炸视图
+ * 各自独立。封面流与爆炸视图在 P3 之前只显示入口、不允许选中。
+ */
+export type ShelfFormat = 'flat' | 'folder' | 'list' | 'spine' | 'coverflow' | 'exploded'
+
 
 /**
  * 漫画阅读方向。
@@ -181,12 +187,10 @@ export type ReaderDirection = 'ltr' | 'rtl' | 'ttb'
 export type NovelDirection = 'ltr' | 'vertical' | 'rtl' | 'vrtl'
 
 /**
- * 目录视图内的呈现方式。
- *
- * 独立于 `ShelfViewMode`：视图模式决定**怎么分组**，它只决定**分组里的条目怎么摆**。
- * 混进 `ShelfViewMode` 会让 4 个视图 × 2 种布局变成 8 个枚举值。
+ * 兼容旧调用点的别名。新代码统一用 `ShelfFormat`。
+ * P3 完成后删除。
  */
-export type DirectoryLayout = 'grid' | 'list' | 'coverflow' | 'spine'
+export type DirectoryLayout = ShelfFormat
 
 /**
  * 封面尺寸模式（REQ-18）。

@@ -1691,6 +1691,8 @@
   "shelf.format.exploded": "分解ビュー",
   "shelf.format.folder-images": "画像フォルダー",
   "shelf.format.grid": "グリッド",
+  "shelf.format.flat": "フラット",
+  "shelf.format.folder": "フォルダー",
   "shelf.format.list": "リスト",
   "shelf.group.collapse": "このグループを閉じる",
   "shelf.group.collapse-default": "既定の表示に戻す",

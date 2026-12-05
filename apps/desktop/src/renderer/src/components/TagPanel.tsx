@@ -59,7 +59,6 @@ export function TagPanel({ onClose }: TagPanelProps): JSX.Element {
   const renameTag = useAppStore((state) => state.renameTag)
   const mergeTags = useAppStore((state) => state.mergeTags)
   const deleteTag = useAppStore((state) => state.deleteTag)
-  const setShelfView = useAppStore((state) => state.setShelfView)
   const setActiveTag = useAppStore((state) => state.setActiveTag)
 
   const [draft, setDraft] = useState('')
@@ -197,7 +196,6 @@ export function TagPanel({ onClose }: TagPanelProps): JSX.Element {
           <button
             type="button"
             onClick={() => {
-              setShelfView('flat')
               setActiveTag(node.tag.id)
               onClose()
             }}
@@ -366,16 +364,7 @@ export function TagPanel({ onClose }: TagPanelProps): JSX.Element {
       </div>
 
       <div className="border-t border-ink-900/[0.06] px-3 py-2.5">
-        <button
-          type="button"
-          onClick={() => {
-            setShelfView('tags')
-            onClose()
-          }}
-          className="lp-pressable w-full rounded-lg bg-accent-soft py-2 text-[12px] font-semibold text-accent-deep transition-opacity hover:opacity-80"
-        >
-          {t('tags.browse-aria')}</button>
-        <p className="mt-1.5 text-center text-[10.5px] text-ink-400">
+        <p className="text-center text-[10.5px] text-ink-400">
           {t('tags.hint')}</p>
       </div>
 

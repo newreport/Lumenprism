@@ -1691,6 +1691,8 @@
   "shelf.format.exploded": "爆炸视图",
   "shelf.format.folder-images": "图片目录",
   "shelf.format.grid": "平铺",
+  "shelf.format.flat": "平铺",
+  "shelf.format.folder": "目录",
   "shelf.format.list": "列表",
   "shelf.group.collapse": "收起这一组",
   "shelf.group.collapse-default": "收起为默认显示",

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { AnchorPoint, MenuItem } from '@/ui'
-import type { DirectoryLayout } from '@reader/core'
+import type { ShelfFormat } from '@reader/core'
 import { t } from '@/lib/i18n'
 import { useAppStore } from '@/store/appStore'
 import { Chip, IconButton, Menu, SearchField, SegmentedControl } from '@/ui'
@@ -18,10 +18,11 @@ export interface LibraryHeaderProps {
   onMore: (anchor: AnchorPoint, returnFocus: HTMLElement) => void
 }
 
-type FormatKey = 'grid' | 'list' | 'spine' | 'coverflow' | 'exploded'
+type FormatKey = ShelfFormat
 
 const FORMATS: Array<{ value: FormatKey; label: string; disabled?: boolean }> = [
-  { value: 'grid', label: t('shelf.format.grid') },
+  { value: 'flat', label: t('shelf.format.flat') },
+  { value: 'folder', label: t('shelf.format.folder') },
   { value: 'list', label: t('shelf.format.list') },
   { value: 'spine', label: t('shelf.format.spine') },
   { value: 'coverflow', label: t('shelf.format.coverflow'), disabled: true },
@@ -47,8 +48,8 @@ export function LibraryHeader({
   const setSortKey = useAppStore((state) => state.setSortKey)
   const sortDir = useAppStore((state) => state.sortDir)
   const setSortDir = useAppStore((state) => state.setSortDir)
-  const directoryLayout = useAppStore((state) => state.directoryLayout)
-  const updateSettings = useAppStore((state) => state.updateSettings)
+  const shelfFormat = useAppStore((state) => state.shelfFormat)
+  const setShelfFormat = useAppStore((state) => state.setShelfFormat)
 
   const searchRef = useRef<HTMLInputElement>(null)
   const [sortAnchor, setSortAnchor] = useState<AnchorPoint | null>(null)
@@ -96,11 +97,10 @@ export function LibraryHeader({
     [setSortDir, setSortKey, sortDir, sortKey]
   )
 
-  const format: FormatKey =
-    directoryLayout === 'list' || directoryLayout === 'spine' ? directoryLayout : 'grid'
+  const format: FormatKey = shelfFormat
   const onFormat = (value: FormatKey): void => {
-    if (value !== 'grid' && value !== 'list' && value !== 'spine') return
-    updateSettings({ directoryLayout: value as DirectoryLayout })
+    if (value === 'coverflow' || value === 'exploded') return
+    setShelfFormat(value)
   }
 
   return (

@@ -40,10 +40,10 @@ export function SourceSidebar(): JSX.Element {
   const collections = useAppStore((state) => state.collections)
   const panel = useAppStore((state) => state.panel)
   const setPanel = useAppStore((state) => state.setPanel)
-  const setShelfView = useAppStore((state) => state.setShelfView)
+  const setShelfFormat = useAppStore((state) => state.setShelfFormat)
   const setActiveTag = useAppStore((state) => state.setActiveTag)
   const activeTag = useAppStore((state) => state.activeTag)
-  const shelfView = useAppStore((state) => state.shelfView)
+  const shelfFormat = useAppStore((state) => state.shelfFormat)
 
   const [remoteOpen, setRemoteOpen] = useState(false)
   const [catalogOpen, setCatalogOpen] = useState(false)
@@ -278,12 +278,12 @@ export function SourceSidebar(): JSX.Element {
                   <button
                     type="button"
                     onClick={() => {
-                      setShelfView('flat')
+                      setShelfFormat('flat')
                       setActiveTag(null)
                     }}
                     className={cn(
                       'rounded-full px-2 py-0.5 text-[10.5px] transition-colors',
-                      activeTag === null && shelfView === 'flat'
+                      activeTag === null && shelfFormat === 'flat'
                         ? 'bg-ink-900 text-paper-100'
                         : 'bg-ink-900/[0.04] text-ink-500 hover:bg-ink-900/[0.08]'
                     )}
@@ -296,7 +296,7 @@ export function SourceSidebar(): JSX.Element {
                       type="button"
                       title={tag.name}
                       onClick={() => {
-                        setShelfView('flat')
+                        setShelfFormat('flat')
                         setActiveTag(tag.id)
                         setPanel('none')
                       }}
@@ -348,7 +348,7 @@ export function SourceSidebar(): JSX.Element {
                       type="button"
                       title={collection.name}
                       onClick={() => {
-                        setShelfView('collections')
+                        setShelfFormat('folder')
                         setPanel('none')
                         /*
                          * 合集视图是按合集分组的。只切视图的话用户还要自己在
@@ -363,7 +363,7 @@ export function SourceSidebar(): JSX.Element {
                       }}
                       className={cn(
                         'flex w-full items-center gap-2 rounded-md px-1.5 py-1 text-left text-[11px] transition-colors',
-                        shelfView === 'collections'
+                        shelfFormat === 'folder'
                           ? 'text-accent-deep hover:bg-accent-soft/60'
                           : 'text-ink-500 hover:bg-ink-900/[0.035] hover:text-ink-700'
                       )}

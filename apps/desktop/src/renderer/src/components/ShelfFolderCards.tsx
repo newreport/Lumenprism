@@ -372,7 +372,7 @@ function FolderCoverStack({
  */
 export function ShelfFolderCards({
   folders,
-  layout = 'grid',
+  layout = 'folder',
   shelfCardScale = 100,
   showCover = true,
   coverCandidatesOf,

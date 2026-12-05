@@ -1,5 +1,5 @@
 import { useRef } from 'react'
-import type { BookItem, CoverSizeMode, DirectoryLayout } from '@reader/core'
+import type { BookItem, CoverSizeMode, ShelfFormat } from '@reader/core'
 import { isDegradedCardWidth } from '@reader/core'
 import { BookCard } from '@/components/BookCard'
 import { FocusRing } from '@/ui'
@@ -52,7 +52,7 @@ export function SectionBlock({
   /** 本组总字节（REQ-03.2：恒有值，见 SectionHeader 的注释） */
   bytes: number
   showHeader: boolean
-  layout: DirectoryLayout
+  layout: ShelfFormat
   /** 封面尺寸模式（REQ-18） */
   coverSizeMode: CoverSizeMode
   /** 当前卡宽（px，REQ-17）：挂到卡上做 data 钩子 + 驱动极小卡宽降级 */
@@ -200,8 +200,13 @@ export function SectionBlock({
             selectedIds={selectedIds}
           />
         </div>
-      ) : layout === 'grid' && shown.length > VIRTUAL_THRESHOLD ? (
-        <div data-section={section.key} data-rendered={shown.length} data-virtualized="true">
+      ) : (layout === 'flat' || layout === 'folder') && shown.length > VIRTUAL_THRESHOLD ? (
+        <div
+          data-section={section.key}
+          data-rendered={shown.length}
+          data-virtualized="true"
+          style={{ gridColumn: '1 / -1' }}
+        >
           <ShelfVirtualGrid
             books={shown}
             cardWidthPx={cardWidthPx}
@@ -219,7 +224,7 @@ export function SectionBlock({
           {shown.map((book, bookIndex) => {
             const tagNames = tagNamesOf(book)
             const box =
-              layout === 'grid'
+              layout === 'flat' || layout === 'folder'
                 ? shelfCardBoxSize(
                     book,
                     cardBoxWidthPx,

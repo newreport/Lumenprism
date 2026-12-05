@@ -1,4 +1,4 @@
-import type { BookItem, CoverSizeMode, DirectoryLayout, ShelfSortKey, ShelfViewMode } from '@reader/core'
+import type { BookItem, CoverSizeMode, ShelfFormat, ShelfSortKey } from '@reader/core'
 import type { GroupViewState } from '@/lib/groupCollapse'
 import { cn } from '@/lib/cn'
 import { t } from '@/lib/i18n'
@@ -19,7 +19,7 @@ interface LibraryShelfSceneProps {
   browsingDir: string | null
   onBrowsingDirChange: (dir: string | null) => void
   browsingStat: { count: number; bytes: number } | null
-  shelfView: ShelfViewMode
+  shelfFormat: ShelfFormat
   deferredQuery: string
   query: string
   onQueryChange: (value: string) => void
@@ -37,7 +37,6 @@ interface LibraryShelfSceneProps {
   onSortDirChange: (dir: 'asc' | 'desc') => void
   showArchived: boolean
   onlyFavorites: boolean
-  directoryLayout: DirectoryLayout
   shelfCardScale: number
   coverSizeMode: CoverSizeMode
   folderCardCover: boolean
@@ -66,7 +65,7 @@ export function LibraryShelfScene(props: LibraryShelfSceneProps): JSX.Element {
     browsingDir,
     onBrowsingDirChange,
     browsingStat,
-    shelfView,
+    shelfFormat,
     deferredQuery,
     query,
     onQueryChange,
@@ -84,7 +83,6 @@ export function LibraryShelfScene(props: LibraryShelfSceneProps): JSX.Element {
     onSortDirChange,
     showArchived,
     onlyFavorites,
-    directoryLayout,
     shelfCardScale,
     coverSizeMode,
     folderCardCover,
@@ -110,7 +108,7 @@ export function LibraryShelfScene(props: LibraryShelfSceneProps): JSX.Element {
       onScroll={onScroll}
       className={cn('lp-shelf-scroller min-h-0 flex-1 overflow-y-auto pt-4', narrow ? 'px-3 pb-8' : 'px-6 pb-12')}
     >
-      {shelfView === 'directory' && browsingDir !== null && browsingStat !== null ? (
+      {shelfFormat === 'folder' && browsingDir !== null && browsingStat !== null ? (
         <ShelfBreadcrumb
           sourceLabel={view.sourceLabel ?? t('shelf.title')}
           dir={browsingDir}
@@ -119,7 +117,7 @@ export function LibraryShelfScene(props: LibraryShelfSceneProps): JSX.Element {
         />
       ) : null}
 
-      {shelfView === 'directory' &&
+      {shelfFormat === 'folder' &&
       browsingDir === null &&
       deferredQuery.trim() === '' &&
       activeTag === null &&
@@ -133,7 +131,7 @@ export function LibraryShelfScene(props: LibraryShelfSceneProps): JSX.Element {
       {showFolderLayer ? (
         <ShelfFolderCards
           folders={view.folderCards}
-          layout={directoryLayout}
+          layout={shelfFormat}
           shelfCardScale={shelfCardScale}
           showCover={folderCardCover}
           coverCandidatesOf={coverCandidatesOf}
@@ -146,13 +144,13 @@ export function LibraryShelfScene(props: LibraryShelfSceneProps): JSX.Element {
           loading={loading}
           totalCount={view.scopeCount}
           query={query}
-          resetKey={`${currentSourceId ?? 'all'}|${deferredQuery.trim().toLowerCase()}|${kind}|${sortKey}|${sortDir}|${shelfView}|${activeTag ?? ''}|${activeCollection ?? ''}|${String(formatFilter ?? '')}|${onlyFavorites ? '★' : ''}|${showArchived ? '▣' : ''}|${browsingDir === null ? '∅' : browsingDir}`}
+          resetKey={`${currentSourceId ?? 'all'}|${deferredQuery.trim().toLowerCase()}|${kind}|${sortKey}|${sortDir}|${shelfFormat}|${activeTag ?? ''}|${activeCollection ?? ''}|${String(formatFilter ?? '')}|${onlyFavorites ? '★' : ''}|${showArchived ? '▣' : ''}|${browsingDir === null ? '∅' : browsingDir}`}
           groupKeyOf={view.groupKeyOf}
           labelOf={view.labelOf}
-          showSectionHeaders={shelfView !== 'flat'}
+          showSectionHeaders={shelfFormat === 'folder'}
           tagNamesOf={view.tagNamesOf}
           statsByGroupKey={view.statsByGroupKey}
-          layout={directoryLayout}
+          layout={shelfFormat}
           shelfCardScale={shelfCardScale}
           coverSizeMode={coverSizeMode}
           groupState={groupState}

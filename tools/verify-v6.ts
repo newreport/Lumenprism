@@ -523,7 +523,7 @@ section('B · settings.json v2 白名单（M1.4 / PRD §7.2）')
 /** v2 新字段的定稿默认值（架构 §5.3）。 */
 const V2_DEFAULTS: Record<string, unknown> = {
   locale: 'zh-Hans',
-  directoryLayout: 'grid',
+  shelfFormat: 'folder',
   readerZoom: 1,
   comicDirection: 'ttb',
   novelDirection: 'ltr',
@@ -544,7 +544,7 @@ const asPlain = (value: unknown): Plain => value as Plain
   const legacyV1 = {
     version: 1,
     cacheDir: null,
-    viewMode: 'tags',
+    viewMode: 'folder',
     sortKey: 'title',
     sortDir: 'asc',
     sidebarCollapsed: true,
@@ -568,12 +568,12 @@ const asPlain = (value: unknown): Plain => value as Plain
     }`
   )
   check(
-    'V6-B-1b 旧字段原样保留（加字段没把老值冲掉）',
-    loaded['viewMode'] === 'tags' &&
+    'V6-B-1b 【v2.3】旧 viewMode=directory 迁移成 shelfFormat=folder，排序字段原样保留',
+    loaded['shelfFormat'] === 'folder' &&
       loaded['sortKey'] === 'title' &&
       loaded['sortDir'] === 'asc' &&
       loaded['sidebarCollapsed'] === true,
-    `viewMode=${String(loaded['viewMode'])} sortKey=${String(loaded['sortKey'])}`
+    `shelfFormat=${String(loaded['shelfFormat'])} sortKey=${String(loaded['sortKey'])}`
   )
 }
 
@@ -583,7 +583,7 @@ const asPlain = (value: unknown): Plain => value as Plain
     sanitizeSettings({
       ...legacyShape(),
       locale: 'xx',
-      directoryLayout: 'masonry',
+      shelfFormat: 'masonry',
       comicDirection: 'bogus',
       novelDirection: 'up',
       novelTheme: 'neon',
@@ -591,13 +591,13 @@ const asPlain = (value: unknown): Plain => value as Plain
   )
   const wrong = Object.entries({
     locale: V2_DEFAULTS['locale'],
-    directoryLayout: V2_DEFAULTS['directoryLayout'],
+    shelfFormat: V2_DEFAULTS['shelfFormat'],
     comicDirection: V2_DEFAULTS['comicDirection'],
     novelDirection: V2_DEFAULTS['novelDirection'],
     novelTheme: V2_DEFAULTS['novelTheme'],
   }).filter(([key, value]) => fallbacks[key] !== value)
   check(
-    'V6-B-2 【M1.4】白名单：非法枚举值（locale/directoryLayout/comicDirection/novelDirection/novelTheme）退回默认',
+    'V6-B-2 【v2.3】白名单：非法 shelfFormat 退回 folder，其余脏枚举同样退回默认',
     wrong.length === 0,
     wrong.length === 0
       ? `locale=${String(fallbacks['locale'])} comicDirection=${String(fallbacks['comicDirection'])}`
@@ -677,7 +677,7 @@ function legacyShape(): Plain {
 // C · 方向 / 布局类型契约（M1.5）
 // ═══════════════════════════════════════════════════════════════════════
 //
-// `ReaderDirection` / `NovelDirection` / `DirectoryLayout` 是**类型**，
+// `ReaderDirection` / `NovelDirection` / `ShelfFormat` 是**类型**，
 // 编译后不存在 → 运行时无法 `typeof`。
 // 这里用「源码契约检查」：从 `packages/core/src/types.ts` 读出类型别名的
 // 字面量并集，与设计定稿值域做全等比较。
@@ -709,7 +709,7 @@ function declaredUnion(source: string, typeName: string): string[] | null {
   const contracts: Array<{ type: string; domain: string[] }> = [
     { type: 'ReaderDirection', domain: ['ltr', 'rtl', 'ttb'] },
     { type: 'NovelDirection', domain: ['ltr', 'rtl', 'vertical', 'vrtl'] },
-    { type: 'DirectoryLayout', domain: ['grid', 'list', 'coverflow', 'spine'] },
+    { type: 'ShelfFormat', domain: ['flat', 'folder', 'list', 'spine', 'coverflow', 'exploded'] },
   ]
 
   contracts.forEach((contract, index) => {
@@ -753,27 +753,20 @@ section('D · 远程递归删除契约级（M1.1）')
 }
 
 // ═══════════════════════════════════════════════════════════════════════
-// E · 标签筛选跨视图残留（M1.3 / 架构 §4.9）
+// E · 显示格式与筛选正交（v2.3 六格式模型）
 // ═══════════════════════════════════════════════════════════════════════
 //
-// 缺陷：`activeTag` 是「标签视图内的筛选」状态，但它跨视图存活 ——
-// 切到合集视图后旧的标签筛选还在，合集成员被悄悄筛掉、分组标题计数全错。
-// 用户感受到的是「标签和合集多次点击互相串」。
+// v2.3 把「分组方式」合并进显示格式：平铺 / 目录是两种网格格式，
+// 标签与合集降级为**筛选条件**。格式决定怎么摆，筛选决定看哪些书，
+// 两者正交：切格式不得清掉 activeTag / activeCollection，否则用户
+// 换个排版就丢掉筛选，回到 M1.3 那种「多点两下就串」的状态。
 //
-// 修复落在 store 层（`setShelfView` 切视图时同一次 set 里清 activeTag），
-// 所以这里**不开 Electron** 就能验：zustand 的 store 能在纯 node 驱动。
-//
-// 两个必须踩准的点（否则要么炸要么假绿）：
-//  1) `window` 桩必须在**动态 import 之前**建好 —— `setShelfView` 内部会调
-//     `window.reader.settings.set(...)`；静态 import 会被提升到桩前面，直接 ReferenceError。
-//  2) 每条断言都带**前置**（先设 activeTag 并断言设成功、断言视图真切换了），
-//     否则「切换后是 null」在初始值就是 null 的情况下会假绿
-//     —— 这正是 A-8 那次的教训：前置条件本身也要验。
+// 这里仍用纯 node 驱动 zustand：`window` 桩先于动态 import 建好，
+// `setShelfFormat` 内部会调 `window.reader.settings.set(...)`。
 
-section('E · 标签筛选跨视图残留（M1.3 / 架构 §4.9）')
+section('E · 显示格式与筛选正交（v2.3 六格式）')
 
 {
-  // ① 桩（先于 import）
   ;(globalThis as unknown as { window: unknown }).window = {
     reader: {
       settings: {
@@ -788,15 +781,13 @@ section('E · 标签筛选跨视图残留（M1.3 / 架构 §4.9）')
     },
   }
 
-  // ② 桩之后再动态 import（静态 import 会被提升）
   const { useAppStore } = (await import(
     '../apps/desktop/src/renderer/src/store/appStore'
   )) as typeof import('../apps/desktop/src/renderer/src/store/appStore')
 
-  // 注意：不要给返回值收窄类型，否则 action 方法（setShelfView / setActiveTag）会被抹掉
   const state = () => useAppStore.getState()
 
-  // ── E-1 基线：能设置 activeTag（后面的前置全靠它）────────────────────
+  // ── E-1 基线：能设置 activeTag ──────────────────────────────────────
   state().setActiveTag('tag-hot')
   check(
     'V6-E-1 基线：setActiveTag 生效（能读到刚设的 id）',
@@ -804,73 +795,53 @@ section('E · 标签筛选跨视图残留（M1.3 / 架构 §4.9）')
     `activeTag=${String(state().activeTag)}`
   )
 
-  // ── E-2 切到 collections → 必须清空（本 bug 的根因）──────────────────
+  // ── E-2 切格式（folder）→ 筛选必须保留 ───────────────────────────────
   {
     const before = state().activeTag
-    state().setShelfView('collections')
+    state().setShelfFormat('folder')
     const after = state()
     check(
-      'V6-E-2 【M1.3】切到 collections 后 activeTag 被清空（本 bug 根因）',
-      before === 'tag-hot' && after.shelfView === 'collections' && after.activeTag === null,
-      `切换前=${String(before)} 视图=${after.shelfView} 切换后=${String(after.activeTag)}`
+      'V6-E-2 【v2.3】从平铺切到目录后 activeTag 保留、格式确实变了',
+      before === 'tag-hot' && after.shelfFormat === 'folder' && after.activeTag === 'tag-hot',
+      `切换前=${String(before)} 格式=${after.shelfFormat} 切换后=${String(after.activeTag)}`
     )
   }
 
-  // ── E-3 切到 tags → 同样清空（不能因为「切回来源视图」就保留）────────
+  // ── E-3 切到 list → 同样保留 ────────────────────────────────────────
   {
     state().setActiveTag('tag-x')
     const before = state().activeTag
-    state().setShelfView('tags')
+    state().setShelfFormat('list')
     const after = state()
     check(
-      'V6-E-3 【M1.3】切到 tags 后 activeTag 被清空（跨视图一律清，不按来源判断）',
-      before === 'tag-x' && after.shelfView === 'tags' && after.activeTag === null,
-      `切换前=${String(before)} 视图=${after.shelfView} 切换后=${String(after.activeTag)}`
+      'V6-E-3 【v2.3】切到列表后 activeTag 保留（格式与筛选正交）',
+      before === 'tag-x' && after.shelfFormat === 'list' && after.activeTag === 'tag-x',
+      `切换前=${String(before)} 格式=${after.shelfFormat} 切换后=${String(after.activeTag)}`
     )
   }
 
-  // ── E-4 切到 flat / directory → 同样清空 ─────────────────────────────
+  // ── E-4 在同一格式内重复设置 → 幂等，仍保留 ─────────────────────────
   {
-    state().setActiveTag('tag-f')
-    const beforeFlat = state().activeTag
-    state().setShelfView('flat')
-    const afterFlat = state()
-
-    state().setActiveTag('tag-d')
-    const beforeDir = state().activeTag
-    state().setShelfView('directory')
-    const afterDir = state()
-
-    check(
-      'V6-E-4 【M1.3】切到 flat / directory 后 activeTag 均被清空',
-      beforeFlat === 'tag-f' &&
-        afterFlat.activeTag === null &&
-        afterFlat.shelfView === 'flat' &&
-        beforeDir === 'tag-d' &&
-        afterDir.activeTag === null &&
-        afterDir.shelfView === 'directory',
-      `flat: ${String(beforeFlat)}→${String(afterFlat.activeTag)}; directory: ${String(beforeDir)}→${String(afterDir.activeTag)}`
-    )
-  }
-
-  // ── E-5 同一视图内重复 setShelfView **不得**清空 ─────────────────────
-  //
-  // 这是反方向的护栏：用户点完标签筛选、又点一下「标签」视图按钮（已经是该视图），
-  // 若实现写成「一刀切清空」，筛选会被无端清掉 —— 比原 bug 更烦人。
-  {
-    state().setShelfView('tags') // 先停在 tags（此处 changed=true，会清）
     state().setActiveTag('tag-y')
-    const before = state().activeTag
-    const viewBefore = state().shelfView
-    state().setShelfView('tags') // 同一视图：不得清
+    const viewBefore = state().shelfFormat
+    state().setShelfFormat('list')
     const after = state()
     check(
-      'V6-E-5 【M1.3】同一视图内重复 setShelfView 不清空 activeTag（防一刀切误伤）',
-      before === 'tag-y' &&
-        viewBefore === 'tags' &&
-        after.shelfView === 'tags' &&
-        after.activeTag === 'tag-y',
-      `重复前=${String(before)} 重复后=${String(after.activeTag)}`
+      'V6-E-4 【v2.3】同一格式重复设置幂等，activeTag 不受影响',
+      viewBefore === 'list' && after.shelfFormat === 'list' && after.activeTag === 'tag-y',
+      `格式=${after.shelfFormat} activeTag=${String(after.activeTag)}`
+    )
+  }
+
+  // ── E-5 显式清筛选仍然有效（护栏：别把「不清」写成「清不掉」）────────
+  {
+    state().setActiveTag('tag-z')
+    const before = state().activeTag
+    state().setActiveTag(null)
+    check(
+      'V6-E-5 【护栏】setActiveTag(null) 能显式清空筛选',
+      before === 'tag-z' && state().activeTag === null,
+      `切换前=${String(before)} 切换后=${String(state().activeTag)}`
     )
   }
 }
@@ -1196,14 +1167,14 @@ section('H · 单组折叠判定与分批预算（M2 / REQ-04 + REQ-17.2）')
 const viewState = (over: Partial<GroupViewState> = {}): GroupViewState => ({
   groupCollapse: {},
   groupFull: new Set<string>(),
-  viewMode: 'tags',
+  viewMode: 'folder',
   ...over,
 })
 /** 按 key 取渲染计划（避免到处写 `plans[0]!`） */
 const takeOf = (plans: ReadonlyArray<{ key: string; take: number }>, key: string): number =>
   plans.find((plan) => plan.key === key)?.take ?? -1
-const TAGS_A = collapseKeyOf('tags', 'A')
-const TAGS_B = collapseKeyOf('tags', 'B')
+const TAGS_A = collapseKeyOf('folder', 'A')
+const TAGS_B = collapseKeyOf('folder', 'B')
 
 // ── H-1 折叠组不消费预算（REQ-04.6 的核心口径）─────────────────────────
 const twoBigGroups: SectionSize[] = [
@@ -1242,7 +1213,7 @@ const threeSmall = [
   { key: 'C', size: 100 },
 ]
 const oneFolded = planSections(
-  viewState({ groupCollapse: { [collapseKeyOf('tags', 'A')]: true } }),
+  viewState({ groupCollapse: { [collapseKeyOf('folder', 'A')]: true } }),
   threeSmall,
   120
 )
@@ -1293,9 +1264,9 @@ const tagsFoldedA = viewState({ groupCollapse: { [TAGS_A]: true } })
 check(
   'H-5 在标签视图折叠 A 不影响合集视图的 A（键含视图命名空间）',
   isGroupCollapsed(tagsFoldedA, 'A') === true &&
-    isGroupCollapsed({ ...tagsFoldedA, viewMode: 'collections' }, 'A') === false,
+    isGroupCollapsed({ ...tagsFoldedA, viewMode: 'flat' }, 'A') === false,
   `tags=${String(isGroupCollapsed(tagsFoldedA, 'A'))} collections=${String(
-    isGroupCollapsed({ ...tagsFoldedA, viewMode: 'collections' }, 'A')
+    isGroupCollapsed({ ...tagsFoldedA, viewMode: 'flat' }, 'A')
   )}`
 )
 

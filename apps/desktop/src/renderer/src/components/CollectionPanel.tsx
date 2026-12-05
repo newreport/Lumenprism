@@ -129,7 +129,7 @@ export function CollectionPanel({ onClose }: CollectionPanelProps): JSX.Element 
   const createCollection = useAppStore((state) => state.createCollection)
   const updateCollection = useAppStore((state) => state.updateCollection)
   const deleteCollection = useAppStore((state) => state.deleteCollection)
-  const setShelfView = useAppStore((state) => state.setShelfView)
+  const setActiveCollection = useAppStore((state) => state.setActiveCollection)
 
   const [mode, setMode] = useState<'manual' | 'auto'>('manual')
   const [name, setName] = useState('')
@@ -464,7 +464,7 @@ export function CollectionPanel({ onClose }: CollectionPanelProps): JSX.Element 
                 <button
                   type="button"
                   onClick={() => {
-                    setShelfView('collections')
+                    setActiveCollection(collection.id)
                     onClose()
                   }}
                   title={t('collections.browse-aria')}
@@ -529,15 +529,7 @@ export function CollectionPanel({ onClose }: CollectionPanelProps): JSX.Element 
       </div>
 
       <div className="border-t border-ink-900/[0.06] px-3 py-2.5">
-        <button
-          type="button"
-          onClick={() => {
-            setShelfView('collections')
-            onClose()
-          }}
-          className="lp-pressable w-full rounded-lg bg-accent-soft py-2 text-[12px] font-semibold text-accent-deep transition-opacity hover:opacity-80"
-        >
-          {t('collections.browse-aria')}</button>
+        <p className="text-center text-[10.5px] text-ink-400">{t('collections.browse-aria')}</p>
       </div>
 
       {pendingDelete !== null ? (

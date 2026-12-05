@@ -19,7 +19,6 @@ import type {
   CollectionRule,
   ContinuousScope,
   CoverSizeMode,
-  DirectoryLayout,
   ImportEntryResult,
   ImportSummary,
   LibraryHealthReport,
@@ -39,8 +38,8 @@ import type {
   RemoteProbeResult,
   ScanProgress,
   ScanResult,
+  ShelfFormat,
   ShelfSortKey,
-  ShelfViewMode,
   SortDirection,
   SourceRecord,
   SyncMergeStats,
@@ -1545,7 +1544,6 @@ export interface ReaderApi {
 export interface AppSettingsPayload {
   /** 缓存目录绝对路径；null = 用默认位置 */
   cacheDir: string | null
-  viewMode: ShelfViewMode
   sortKey: ShelfSortKey
   sortDir: SortDirection
   sidebarCollapsed: boolean
@@ -1556,8 +1554,8 @@ export interface AppSettingsPayload {
   // 静默丢掉这个值 —— 没有报错、没有日志，只是「改了不生效」。
   /** 界面语言 */
   locale: Locale
-  /** 目录视图内的呈现方式 */
-  directoryLayout: DirectoryLayout
+  /** 书架显示格式（六档） */
+  shelfFormat: ShelfFormat
   /** 漫画缩放倍率 0.6~2.0（与主进程 AppSettings 一致） */
   readerZoom: number
   /** 漫画阅读方向 */
@@ -1572,7 +1570,7 @@ export interface AppSettingsPayload {
   pageTurnAnimation: PageTurnAnimation
 
   // ── M2 新增：同样必须与主进程 AppSettings 逐字段一致 ──
-  /** 分组折叠记忆：键 `${viewMode}::${groupKey}` → true */
+  /** 分组折叠记忆：键 `${shelfFormat}::${groupKey}` → true */
   groupCollapse: Record<string, boolean>
   /** 跨本连续阅读范围：group（仅同分组，默认）/ queue（整个队列） */
   continuousScope: ContinuousScope

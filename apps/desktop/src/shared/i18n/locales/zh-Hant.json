@@ -1691,6 +1691,8 @@
   "shelf.format.exploded": "爆炸檢視",
   "shelf.format.folder-images": "圖片目錄",
   "shelf.format.grid": "平鋪",
+  "shelf.format.flat": "平鋪",
+  "shelf.format.folder": "目錄",
   "shelf.format.list": "清單",
   "shelf.group.collapse": "收合這一組",
   "shelf.group.collapse-default": "收合為預設顯示",

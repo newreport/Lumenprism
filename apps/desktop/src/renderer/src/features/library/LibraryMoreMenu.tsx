@@ -1,5 +1,5 @@
 import type { AnchorPoint } from '@/ui'
-import type { DirectoryLayout, ShelfSortKey } from '@reader/core'
+import type { ShelfFormat, ShelfSortKey } from '@reader/core'
 import { t } from '@/lib/i18n'
 import { useAppStore } from '@/store/appStore'
 import { Button, Popover, SegmentedControl, Slider } from '@/ui'
@@ -37,18 +37,18 @@ export function LibraryMoreMenu({
   const setSortKey = useAppStore((state) => state.setSortKey)
   const sortDir = useAppStore((state) => state.sortDir)
   const setSortDir = useAppStore((state) => state.setSortDir)
-  const directoryLayout = useAppStore((state) => state.directoryLayout)
-  const updateSettings = useAppStore((state) => state.updateSettings)
-  const format =
-    directoryLayout === 'list' || directoryLayout === 'spine' ? directoryLayout : 'grid'
+  const shelfFormat = useAppStore((state) => state.shelfFormat)
+  const setShelfFormat = useAppStore((state) => state.setShelfFormat)
+  const format = shelfFormat
 
   const run = (action: () => void): void => {
     onClose()
     action()
   }
 
-  const onFormat = (value: 'grid' | 'list' | 'spine'): void => {
-    updateSettings({ directoryLayout: value as DirectoryLayout })
+  const onFormat = (value: ShelfFormat): void => {
+    if (value === 'coverflow' || value === 'exploded') return
+    setShelfFormat(value)
   }
 
   return (
@@ -88,9 +88,12 @@ export function LibraryMoreMenu({
                 <SegmentedControl
                   value={format}
                   options={[
-                    { value: 'grid', label: t('shelf.format.grid') },
+                    { value: 'flat', label: t('shelf.format.flat') },
+                    { value: 'folder', label: t('shelf.format.folder') },
                     { value: 'list', label: t('shelf.format.list') },
-                    { value: 'spine', label: t('shelf.format.spine') }
+                    { value: 'spine', label: t('shelf.format.spine') },
+                    { value: 'coverflow', label: t('shelf.format.coverflow'), disabled: true },
+                    { value: 'exploded', label: t('shelf.format.exploded'), disabled: true }
                   ]}
                   onChange={onFormat}
                   label={t('shelf.view.format-label')}

@@ -20,13 +20,13 @@ export function pickSettingsPatch(patchArg: unknown): Partial<AppSettingsPayload
   if ('cacheDir' in raw) {
     patch.cacheDir = typeof raw['cacheDir'] === 'string' && (raw['cacheDir'] as string).length > 0 ? (raw['cacheDir'] as string) : null
   }
-  if ('viewMode' in raw) patch.viewMode = raw['viewMode'] as AppSettingsPayload['viewMode']
+  if ('shelfFormat' in raw) patch.shelfFormat = raw['shelfFormat'] as AppSettingsPayload['shelfFormat']
   if ('sortKey' in raw) patch.sortKey = raw['sortKey'] as AppSettingsPayload['sortKey']
   if ('sortDir' in raw) patch.sortDir = raw['sortDir'] as AppSettingsPayload['sortDir']
   if ('sidebarCollapsed' in raw) patch.sidebarCollapsed = raw['sidebarCollapsed'] === true
   if ('locale' in raw) patch.locale = raw['locale'] as AppSettingsPayload['locale']
-  if ('directoryLayout' in raw) {
-    patch.directoryLayout = raw['directoryLayout'] as AppSettingsPayload['directoryLayout']
+  if ('shelfFormat' in raw) {
+    patch.shelfFormat = raw['shelfFormat'] as AppSettingsPayload['shelfFormat']
   }
   if ('readerZoom' in raw) patch.readerZoom = raw['readerZoom'] as AppSettingsPayload['readerZoom']
   if ('comicDirection' in raw) {
@@ -129,12 +129,11 @@ export function pickSettingsPatch(patchArg: unknown): Partial<AppSettingsPayload
 /** 设置键的白名单。新增设置项时必须加到这里，否则 `pickSettingsPatch` 会丢掉它。 */
 export const SETTINGS_PATCH_KEYS: ReadonlyArray<keyof AppSettingsPayload> = [
   'cacheDir',
-  'viewMode',
+  'shelfFormat',
   'sortKey',
   'sortDir',
   'sidebarCollapsed',
   'locale',
-  'directoryLayout',
   'readerZoom',
   'comicDirection',
   'novelDirection',

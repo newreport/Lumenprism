@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import type { BookItem, CoverSizeMode, DirectoryLayout, ShelfSortKey, ShelfViewMode } from '@reader/core'
+import type { BookItem, CoverSizeMode, ShelfFormat, ShelfSortKey } from '@reader/core'
 import {
   isDegradedCardWidth
 } from '@reader/core'
@@ -48,7 +48,7 @@ interface ShelfGridProps {
   showSectionHeaders?: boolean
   tagNamesOf(book: BookItem): string[]
   statsByGroupKey?: Map<string, { count: number; bytes: number }>
-  layout?: DirectoryLayout
+  layout?: ShelfFormat
   shelfCardScale?: number
   coverSizeMode?: CoverSizeMode
   groupState?: GroupViewState
@@ -81,7 +81,7 @@ export function ShelfGrid({
   showSectionHeaders = true,
   tagNamesOf,
   statsByGroupKey,
-  layout = 'grid',
+  layout = 'folder',
   shelfCardScale = 100,
   coverSizeMode = 'uniform',
   groupState,
@@ -136,7 +136,7 @@ export function ShelfGrid({
    */
   const [gridContentWidth, setGridContentWidth] = useState(0)
   useLayoutEffect(() => {
-    if (layout !== 'grid') {
+    if (layout !== 'flat' && layout !== 'folder') {
       setGridContentWidth(0)
       return
     }
@@ -155,7 +155,7 @@ export function ShelfGrid({
   }, [layout])
 
   const cardBoxWidthPx = useMemo(() => {
-    if (layout !== 'grid' || gridContentWidth <= 0) return cardWidthPx
+    if ((layout !== 'flat' && layout !== 'folder') || gridContentWidth <= 0) return cardWidthPx
     const gap = GRID_GAP_X
     const columns = Math.max(
       1,

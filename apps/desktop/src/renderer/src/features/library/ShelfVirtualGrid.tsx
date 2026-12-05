@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import type { BookItem, CoverSizeMode } from '@reader/core'
-import { isDegradedCardWidth } from '@reader/core'
+import { isDegradedCardWidth, shelfColumnCount } from '@reader/core'
 import { BookCard } from '@/components/BookCard'
 import { shelfCardBoxSize } from './shelfGridLayout'
 
@@ -53,17 +53,35 @@ export function ShelfVirtualGrid({
   useLayoutEffect(() => {
     const node = ref.current
     if (!node) return
-    setScrollElement(findScrollParent(node))
-    const observer = new ResizeObserver((entries) => {
-      const next = entries[0]?.contentRect.width ?? 0
-      if (next > 0) setWidth(Math.round(next))
-    })
+    const scroll = findScrollParent(node)
+    setScrollElement(scroll)
+
+    /*
+     * 列数按**滚动容器的可用宽度**算，不按自身宽度。
+     * 虚拟列表的外层在网格里跨满整行，但自身宽度可能被父级 padding 或
+     * 滚动条挤掉一截；用容器 clientWidth 减左右 padding 才是真正能摆卡的宽。
+     */
+    const measure = (): void => {
+      if (scroll !== null) {
+        const style = window.getComputedStyle(scroll)
+        const inner = scroll.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
+        if (inner > 0) {
+          setWidth(Math.round(inner))
+          return
+        }
+      }
+      const own = node.getBoundingClientRect().width
+      if (own > 0) setWidth(Math.round(own))
+    }
+
+    measure()
+    const observer = new ResizeObserver(measure)
     observer.observe(node)
-    setWidth(Math.round(node.getBoundingClientRect().width))
+    if (scroll !== null) observer.observe(scroll)
     return () => observer.disconnect()
   }, [])
 
-  const columns = Math.max(1, Math.floor((width + COLUMN_GAP) / (cardBoxWidthPx + COLUMN_GAP)))
+  const columns = shelfColumnCount(width, cardBoxWidthPx, COLUMN_GAP)
   const rows = Math.ceil(books.length / columns)
   const sample = books[0]
   const sampleHeight =

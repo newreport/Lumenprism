@@ -7,6 +7,7 @@
  */
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { cn } from '../apps/desktop/src/renderer/src/lib/cn'
 
 const ROOT = process.cwd()
 const UI = join(ROOT, 'apps/desktop/src/renderer/src/ui')
@@ -88,6 +89,42 @@ must('ProgressRing.tsx', ['role="progressbar"', 'aria-valuenow', 'aria-valuemin'
 must('SearchField.tsx', ['type="search"', "event.key === 'Escape'", 'aria-label={label}'])
 must('EmptyState.tsx', ['title', 'description', 'action'])
 must('FocusRing.tsx', ['aria-hidden="true"', 'ring-2 ring-ink-900', 'lp-focus-ring'])
+
+console.log('ui-kit: Button 字号与颜色不互相吞掉')
+const SIZE_TOKENS = ['text-large-title', 'text-headline', 'text-body', 'text-callout', 'text-footnote', 'text-caption']
+for (const size of SIZE_TOKENS) {
+  const merged = cn(size, 'text-ink-900')
+  if (merged.includes(size) && merged.includes('text-ink-900')) ok(`cn 保留 ${size} 与文字颜色`)
+  else fail(`cn 把 ${size} 和文字颜色合并没了：${merged}`)
+}
+const buttonSource = read('Button.tsx')
+const variantBlock = buttonSource.slice(buttonSource.indexOf('const VARIANTS'), buttonSource.indexOf('const SIZES'))
+const variants = [...variantBlock.matchAll(/(\w+):\s*'([^']+)'/g)].map((match) => ({
+  name: match[1] ?? '',
+  classes: (match[2] ?? '').split(/\s+/).filter(Boolean)
+}))
+const sizes = ['text-footnote', 'text-callout', 'text-body']
+let buttonCombos = 0
+for (const variant of variants) {
+  const bg = variant.classes.find((token) => token.startsWith('bg-'))
+  const text = variant.classes.find((token) => token.startsWith('text-'))
+  if (bg === undefined || text === undefined) {
+    fail(`Button 变体 ${variant.name} 缺少背景色或文字色`)
+    continue
+  }
+  const bgColor = bg.replace(/^bg-/, '')
+  const textColor = text.replace(/^text-/, '')
+  if (bgColor === textColor) fail(`Button 变体 ${variant.name} 的文字色与背景色相同（${textColor}）`)
+  for (const size of sizes) {
+    const merged = cn('inline-flex', bg, text, size)
+    buttonCombos += 1
+    if (!merged.includes(size) || !merged.includes(text) || !merged.includes(bg)) {
+      fail(`Button 组合 ${variant.name} / ${size} 丢类：${merged}`)
+    }
+  }
+}
+if (buttonCombos > 0) ok(`Button 变体 × size 共 ${buttonCombos} 组都同时保留字号、文字色、背景色`)
+else fail('没有从 Button.tsx 里解析出任何变体组合')
 
 console.log('ui-kit: 图标规范')
 const icons = read('icons.tsx')

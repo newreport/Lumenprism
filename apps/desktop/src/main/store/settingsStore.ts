@@ -48,13 +48,12 @@ import type {
   AppTheme,
   ContinuousScope,
   CoverSizeMode,
-  DirectoryLayout,
   NovelDirection,
   PageTurnAnimation,
   ReaderDirection,
   ReaderTextRules,
+  ShelfFormat,
   ShelfSortKey,
-  ShelfViewMode,
   SortDirection,
   SyncSetting
 } from '@reader/core'
@@ -66,8 +65,8 @@ import { AppSqlite, shouldMirrorDebugJson } from './sqliteStore'
 const SETTINGS_FILE = 'settings.json'
 const SETTINGS_VERSION = 2
 
-/** 视图模式白名单：文件里写了不认识的值就退回默认，不猜。 */
-const VIEW_MODES: ShelfViewMode[] = ['flat', 'directory', 'tags', 'collections']
+/** 显示格式白名单（六档，v2.3）。 */
+const SHELF_FORMATS: ShelfFormat[] = ['flat', 'folder', 'list', 'spine', 'coverflow', 'exploded']
 const SORT_KEYS: ShelfSortKey[] = [
   'recent',
   'title',
@@ -78,11 +77,27 @@ const SORT_KEYS: ShelfSortKey[] = [
   'series',
 ]
 const SORT_DIRECTIONS: SortDirection[] = ['asc', 'desc']
-const DIRECTORY_LAYOUTS: DirectoryLayout[] = ['grid', 'list', 'coverflow', 'spine']
-
-/** v2.2 决策 D1：P3 之前旧的 `coverflow` 一律迁成 `spine`。 */
-function migrateDirectoryLayout(layout: DirectoryLayout): DirectoryLayout {
-  return layout === 'coverflow' ? 'spine' : layout
+/**
+ * v2.3：旧的「分组方式 × 呈现方式」两维合并成一维六档。
+ *
+ * - grid + flat → flat
+ * - grid + directory（或旧默认）→ folder
+ * - list / spine 保留
+ * - coverflow 在 P3 前只是入口，旧值按 D1 迁到 spine
+ */
+function migrateShelfFormat(raw: Record<string, unknown>): ShelfFormat {
+  const explicit = raw['shelfFormat']
+  if (typeof explicit === 'string' && (SHELF_FORMATS as string[]).includes(explicit)) {
+    return explicit as ShelfFormat
+  }
+  const layout = raw['directoryLayout']
+  if (layout === 'list') return 'list'
+  if (layout === 'spine' || layout === 'coverflow') return 'spine'
+  const view = raw['viewMode']
+  if (view === 'directory') return 'folder'
+  if (view === 'flat') return 'flat'
+  // 旧默认是 directory + grid：升级后保持按目录分组的网格。
+  return 'folder'
 }
 const READER_DIRECTIONS: ReaderDirection[] = ['ltr', 'rtl', 'ttb']
 const NOVEL_DIRECTIONS: NovelDirection[] = ['ltr', 'vertical', 'rtl', 'vrtl']
@@ -122,8 +137,6 @@ const FOLDER_NAME_PATTERN_MAX_LENGTH = 512
 export interface AppSettings {
   /** 缓存目录绝对路径；null 表示「用默认位置」（<数据目录>/cache） */
   cacheDir: string | null
-  /** 书架视图模式 */
-  viewMode: ShelfViewMode
   /** 排序口径 */
   sortKey: ShelfSortKey
   /** 排序方向 */
@@ -142,8 +155,11 @@ export interface AppSettings {
    * 之后用户改过就永不再被系统检测覆盖。
    */
   locale: Locale
-  /** 目录视图内的呈现方式（网格 / 列表） */
-  directoryLayout: DirectoryLayout
+  /**
+   * 书架显示格式（六档）。
+   * 旧版 `viewMode` + `directoryLayout` 两维在加载时合并到这里。
+   */
+  shelfFormat: ShelfFormat
   /** 漫画阅读缩放倍率，0.6~2.0（REQ-10.6），精确到 0.01 */
   readerZoom: number
   /** 漫画阅读方向 */
@@ -161,7 +177,7 @@ export interface AppSettings {
   pageTurnAnimation: PageTurnAnimation
 
   // ── M2 新增 ──
-  /** 分组折叠记忆：键 `${viewMode}::${groupKey}` → true（只存折叠态） */
+  /** 分组折叠记忆：键 `${shelfFormat}::${groupKey}` → true（只存折叠态） */
   groupCollapse: Record<string, boolean>
   /**
    * 跨本连续阅读范围（REQ-05.8）。
@@ -282,14 +298,13 @@ export interface AppSettings {
 export function defaultSettings(): AppSettings {
   return {
     cacheDir: null,
-    viewMode: 'directory',
+    shelfFormat: 'folder',
     sortKey: 'recent',
     sortDir: 'desc',
     sidebarCollapsed: false,
     // 纯函数兜底：defaultSettings 不能读系统语言（它必须是纯的），
     // 首启的真实取值由 SettingsStore.load() 用注入的 detectLocale() 覆盖。
     locale: LOCALE_FALLBACK,
-    directoryLayout: 'grid',
     readerZoom: 1,
     comicDirection: 'ttb',
     novelDirection: 'ltr',
@@ -467,17 +482,12 @@ export function sanitizeSettings(raw: unknown): AppSettings {
   return {
     cacheDir:
       typeof cacheDir === 'string' && cacheDir.trim().length > 0 ? path.resolve(cacheDir) : null,
-    viewMode: oneOf(raw['viewMode'], VIEW_MODES, base.viewMode),
+    shelfFormat: migrateShelfFormat(raw),
     sortKey: oneOf(raw['sortKey'], SORT_KEYS, base.sortKey),
     sortDir: oneOf(raw['sortDir'], SORT_DIRECTIONS, base.sortDir),
     sidebarCollapsed: raw['sidebarCollapsed'] === true,
     // REQ-08.5：非法值回退 zh-Hans（不是 en，也不是 null）
     locale: oneOf(raw['locale'], LOCALES, LOCALE_FALLBACK),
-    // P3 之前 'coverflow' 还是旧的 CSS 单列，直接读会把「分段是网格、
-    // 内容是单列」重现；先迁到书脊，P3 再把这个值当封面流用。
-    directoryLayout: migrateDirectoryLayout(
-      oneOf(raw['directoryLayout'], DIRECTORY_LAYOUTS, base.directoryLayout)
-    ),
     readerZoom: roundTo(
       clampNumber(raw['readerZoom'], READER_ZOOM_MIN, READER_ZOOM_MAX, base.readerZoom),
       2,

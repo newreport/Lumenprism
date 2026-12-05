@@ -29,6 +29,7 @@ import {
   isDegradedCardWidth,
   isReadableCardWidth,
   shelfCardWidthPx,
+  shelfColumnCount,
   shelfGridGapPx,
   shelfGridStyle,
   SHELF_CARD_BASE_PX,
@@ -270,8 +271,36 @@ section('C · 不变量（单点断言发现不了的那一类）')
   check('C-4 shelfGridStyle 的列宽/间距与 shelfCardWidthPx / shelfGridGapPx 逐字相等', bad.length === 0, bad.slice(0, 3).join(', '))
 }
 
-/* ═══════════════════════ D · 降级阈值 ═══════════════════════ */
+{
+  /*
+   * C-5 ★ 大库虚拟网格的列数必须按**滚动容器可用宽度**算。
+   *
+   * 用户实测：3504 本的书源、平铺视图，一行只有一本书。
+   * 根因是 1200px 窗口里虚拟网格拿自身宽度（被父级网格 / padding 挤成
+   * 一列宽）去算列数，`floor((ownWidth + gap) / (card + gap))` 恒等于 1。
+   * 这里用 1200px 可用宽度 + 1000 本，钉住平铺（book）与目录（folder）
+   * 两种网格的列数下限：都不得少于 4 列。
+   */
+  const AVAILABLE = 1200
+  const BOOKS = 1000
+  const rowsOf: string[] = []
+  let bad: string[] = []
+  for (const base of BASES) {
+    const card = shelfCardWidthPx(100, false, base)
+    const gap = shelfGridGapPx(100, false, base)
+    const columns = shelfColumnCount(AVAILABLE, card, gap)
+    const rows = Math.ceil(BOOKS / columns)
+    rowsOf.push(`${base}: ${String(columns)} 列 × ${String(rows)} 行`)
+    if (columns < 4) bad.push(`${base} 只有 ${String(columns)} 列（卡宽 ${String(card)} 间距 ${String(gap)}）`)
+  }
+  check(
+    'C-5 1200px 可用宽度、1000 本：平铺与目录一行都 ≥ 4 本（大库不再一行一本）',
+    bad.length === 0,
+    bad.length === 0 ? rowsOf.join('; ') : bad.join('; ')
+  )
+}
 
+/* ═══════════════════════ D · 降级阈值 ═══════════════════════ */
 section('D · 降级阈值（用合成宽度验，不靠真实可调区间）')
 
 /*
