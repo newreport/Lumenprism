@@ -234,7 +234,12 @@ check('筛选栏格式胶囊与 SHELF_FORMAT_FILTERS 同源', filterText.include
 const moreText = renderer('features/library/LibraryMoreMenu.tsx')
 check('⋯ 菜单承载选择 / 重扫 / 卡片大小', moreText.includes('data-testid="more-card-size"') && moreText.includes('shelf.more.select') && moreText.includes('shelf.more.rescan'))
 const subText = renderer('features/shell/sub/LibrarySub.tsx')
-check('二级栏收藏入口写入 scope', subText.includes("kind: 'favorites'") && subText.includes("data-scope-mode"))
+check(
+  '二级栏收藏入口写入 books scope（v2.2 书源 › 分类）',
+  subText.includes('data-sub-item={`${source.id}:${category.key}`}') &&
+    subText.includes("kind: 'books'") &&
+    subText.includes("{ key: 'favorites'")
+)
 const menuText = renderer('components/BookMenu.tsx')
 check('右键菜单有收藏 / 设封面 / 恢复原封面', menuText.includes("id: favorite ? 'unfavorite' : 'favorite'") && menuText.includes("id: 'cover-pick'") && menuText.includes("id: 'cover-reset'"))
 const cardText = renderer('components/BookCard.tsx')

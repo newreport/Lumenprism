@@ -3,7 +3,7 @@ import { t } from '@/lib/i18n'
 import { useAppStore } from '@/store/appStore'
 import { Icon } from '@/ui'
 import type { IconName } from '@/ui'
-import { LIBRARY_ALL } from '@/store/slices/scope'
+import { initialBooksScope } from '@/store/slices/scope'
 import type { Route } from '@/store/slices/route'
 
 interface RailItem {
@@ -20,6 +20,7 @@ interface RailItem {
  */
 export function AppRail(): JSX.Element {
   const route = useAppStore((state) => state.route)
+  const sources = useAppStore((state) => state.sources)
   const pushRoute = useAppStore((state) => state.pushRoute)
 
   const items: RailItem[] = [
@@ -28,7 +29,10 @@ export function AppRail(): JSX.Element {
       label: t('shell.rail.library'),
       icon: 'book',
       tint: 'bg-c2',
-      go: () => ({ name: 'library', scope: route.name === 'library' ? route.scope : LIBRARY_ALL })
+      go: () => ({
+        name: 'library',
+        scope: route.name === 'library' && route.scope.kind === 'books' ? route.scope : initialBooksScope(sources)
+      })
     },
     { key: 'continue', label: t('shell.rail.continue'), icon: 'play', tint: 'bg-c3', go: () => ({ name: 'continue', view: 'reading' }) },
     { key: 'notes', label: t('shell.rail.notes'), icon: 'note', tint: 'bg-c5', go: () => ({ name: 'notes', view: 'all' }) },

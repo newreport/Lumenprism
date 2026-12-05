@@ -2138,5 +2138,17 @@
   "settings.leaf.data.lock": "應用鎖",
   "settings.leaf.data.logs": "執行日誌",
   "settings.leaf.data.about": "關於",
-  "p1.sources.net-open": "開啟網路書庫"
+  "p1.sources.net-open": "開啟網路書庫",
+  "shelf.format.spine": "書脊",
+  "shelf.format.coverflow": "封面流",
+  "shelf.view.group-label": "分組方式",
+  "shell.sub.more": "更多",
+  "shell.sub.source-search": "篩選書源",
+  "shell.sub.expand-source": "展開書源",
+  "shell.sub.collapse-source": "折疊書源",
+  "shelf.category.all": "全部書籍",
+  "shelf.category.novel": "小說",
+  "shelf.category.comic": "漫畫",
+  "shelf.category.favorites": "收藏",
+  "shelf.category.archived": "已封存"
 }

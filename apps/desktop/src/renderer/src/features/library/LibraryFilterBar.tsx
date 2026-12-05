@@ -1,7 +1,6 @@
 import { useMemo, useState } from 'react'
 import type { BookFormat } from '@reader/core'
 import type { AnchorPoint, MenuItem } from '@/ui'
-import { cn } from '@/lib/cn'
 import { t } from '@/lib/i18n'
 import { useAppStore } from '@/store/appStore'
 import { SHELF_FORMAT_FILTERS, matchesFormatFilter } from '@/store/slices/organization'
@@ -18,7 +17,7 @@ export interface LibraryFilterBarProps {
   shown: number
 }
 
-type MenuKey = 'kind' | 'tag' | 'collection' | 'source' | 'format' | 'more'
+type MenuKey = 'kind' | 'tag' | 'collection' | 'format'
 
 const KINDS: Array<{ key: KindFilter; label: string }> = [
   { key: 'all', label: t('shelf.kind.all') },
@@ -27,13 +26,14 @@ const KINDS: Array<{ key: KindFilter; label: string }> = [
   { key: 'unsupported', label: t('shelf.kind.unsupported') }
 ]
 
-/** 筛选条：五个胶囊 + 已选 token + 更多筛选。入口不重复，选中条件只保留一处展示。 */
+/**
+ * 筛选条：类型 / 标签 / 合集 / 格式四个胶囊 + 已选 token。
+ * v2.2：书源由二级栏决定，这里没有「书源」胶囊；标签 / 合集只是筛选条件。
+ */
 export function LibraryFilterBar({
   kindCounts,
   tags,
   formatCounts,
-  favoriteCount,
-  archivedCount,
   total,
   shown
 }: LibraryFilterBarProps): JSX.Element {
@@ -41,28 +41,22 @@ export function LibraryFilterBar({
   const setKind = useAppStore((state) => state.setShelfKind)
   const activeTag = useAppStore((state) => state.activeTag)
   const setActiveTag = useAppStore((state) => state.setActiveTag)
+  const activeCollection = useAppStore((state) => state.activeCollection)
+  const setActiveCollection = useAppStore((state) => state.setActiveCollection)
   const formatFilter = useAppStore((state) => state.formatFilter)
   const setFormatFilter = useAppStore((state) => state.setFormatFilter)
   const collections = useAppStore((state) => state.collections)
-  const sources = useAppStore((state) => state.sources)
-  const currentSourceId = useAppStore((state) => state.currentSourceId)
-  const selectSource = useAppStore((state) => state.selectSource)
-  const onlyFavorites = useAppStore((state) => state.onlyFavorites)
-  const setOnlyFavorites = useAppStore((state) => state.setOnlyFavorites)
-  const showArchived = useAppStore((state) => state.showArchived)
-  const setShowArchived = useAppStore((state) => state.setShowArchived)
-  const setLibraryScope = useAppStore((state) => state.setLibraryScope)
-  const shelfView = useAppStore((state) => state.shelfView)
 
   const [open, setOpen] = useState<{ key: MenuKey; anchor: AnchorPoint } | null>(null)
 
   const currentTagName = activeTag?.startsWith('tag:')
     ? tags.find((tag) => tag.id === activeTag)?.name
     : null
-  const currentSource = sources.find((source) => source.id === currentSourceId) ?? null
-  const formatLabel = formatFilter === null
-    ? null
-    : SHELF_FORMAT_FILTERS.find((item) => item.key === formatFilter)?.label ?? formatFilter
+  const currentCollection = collections.find((collection) => collection.id === activeCollection) ?? null
+  const formatLabel =
+    formatFilter === null
+      ? null
+      : SHELF_FORMAT_FILTERS.find((item) => item.key === formatFilter)?.label ?? formatFilter
 
   const menus = useMemo<Record<MenuKey, MenuItem[]>>(
     () => ({
@@ -77,30 +71,18 @@ export function LibraryFilterBar({
             id: tag.id,
             label: `${tag.name} · ${tag.count}`,
             checked: activeTag === tag.id,
-            onSelect: () => setActiveTag(tag.id)
+            onSelect: () => setActiveTag(activeTag === tag.id ? null : tag.id)
           }))
         : [{ id: 'none', label: t('filter.tag.empty'), disabled: true }],
       collection: collections.length
         ? collections.map((collection) => ({
             id: collection.id,
             label: `${collection.name} · ${collection.bookIds.length}`,
-            onSelect: () => setLibraryScope({ kind: 'collection', id: collection.id })
+            checked: activeCollection === collection.id,
+            onSelect: () =>
+              setActiveCollection(activeCollection === collection.id ? null : collection.id)
           }))
         : [{ id: 'none', label: t('filter.collection.empty'), disabled: true }],
-      source: [
-        {
-          id: 'all',
-          label: t('filter.source.all'),
-          checked: currentSourceId === null,
-          onSelect: () => selectSource(null)
-        },
-        ...sources.map((source) => ({
-          id: source.id,
-          label: source.label,
-          checked: source.id === currentSourceId,
-          onSelect: () => selectSource(source.id)
-        }))
-      ],
       format: [
         { id: 'all', label: t('filter.format.all'), checked: formatFilter === null, onSelect: () => setFormatFilter(null) },
         ...SHELF_FORMAT_FILTERS.map((item) => ({
@@ -109,42 +91,21 @@ export function LibraryFilterBar({
           checked: formatFilter === item.key,
           onSelect: () => setFormatFilter(item.key)
         }))
-      ],
-      more: [
-        {
-          id: 'favorites',
-          label: `${t('shell.favorites')} · ${favoriteCount}`,
-          checked: onlyFavorites,
-          onSelect: () => setOnlyFavorites(!onlyFavorites)
-        },
-        {
-          id: 'archived',
-          label: `${t('shelf.scope.archived')} · ${archivedCount}`,
-          checked: showArchived,
-          onSelect: () => setShowArchived(!showArchived)
-        }
       ]
     }),
     [
+      activeCollection,
       activeTag,
-      archivedCount,
       collections,
-      currentSourceId,
-      favoriteCount,
       formatCounts,
       formatFilter,
       kind,
       kindCounts,
-      onlyFavorites,
+      setActiveCollection,
       setActiveTag,
       setFormatFilter,
       setKind,
-      setLibraryScope,
-      setOnlyFavorites,
-      setShowArchived,
-      sources,
-      tags,
-      showArchived
+      tags
     ]
   )
 
@@ -165,24 +126,29 @@ export function LibraryFilterBar({
           {KINDS.find((item) => item.key === kind)?.label ?? t('shelf.kind.all')}
           <span className="text-caption text-ink-500">{kindCounts[kind]}</span>
         </Chip>
-        <Chip active={activeTag !== null} trailingIcon="chevron-down" onClick={(event) => openMenu('tag', event)}>
+        <Chip
+          data-filter="tag"
+          active={activeTag !== null}
+          trailingIcon="chevron-down"
+          onClick={(event) => openMenu('tag', event)}
+        >
           {currentTagName ?? t('filter.tag')}
         </Chip>
-        <Chip trailingIcon="chevron-down" onClick={(event) => openMenu('collection', event)}>
-          {t('filter.collection')}
-        </Chip>
-        <Chip trailingIcon="chevron-down" onClick={(event) => openMenu('source', event)}>
-          {currentSource?.label ?? t('filter.source')}
-        </Chip>
-        <Chip active={formatFilter !== null} trailingIcon="chevron-down" onClick={(event) => openMenu('format', event)}>
-          {formatLabel ?? t('filter.format')}
+        <Chip
+          data-filter="collection"
+          active={activeCollection !== null}
+          trailingIcon="chevron-down"
+          onClick={(event) => openMenu('collection', event)}
+        >
+          {currentCollection?.name ?? t('filter.collection')}
         </Chip>
         <Chip
-          active={onlyFavorites || showArchived}
-          icon="more"
-          onClick={(event) => openMenu('more', event)}
+          data-filter="format"
+          active={formatFilter !== null}
+          trailingIcon="chevron-down"
+          onClick={(event) => openMenu('format', event)}
         >
-          {t('filter.more')}
+          {formatLabel ?? t('filter.format')}
         </Chip>
 
         <span className="ml-auto text-footnote text-ink-500">
@@ -190,21 +156,16 @@ export function LibraryFilterBar({
         </span>
       </div>
 
-      {(onlyFavorites || showArchived || activeTag !== null || formatFilter !== null) && (
+      {(activeTag !== null || activeCollection !== null || formatFilter !== null) && (
         <div className="mt-2 flex flex-wrap items-center gap-1.5">
-          {onlyFavorites ? (
-            <Token removeLabel={t('filter.remove')} onRemove={() => setOnlyFavorites(false)}>
-              {t('shell.favorites')}
-            </Token>
-          ) : null}
-          {showArchived ? (
-            <Token removeLabel={t('filter.remove')} onRemove={() => setShowArchived(false)}>
-              {t('shelf.scope.archived')}
-            </Token>
-          ) : null}
           {activeTag !== null ? (
             <Token removeLabel={t('filter.remove')} onRemove={() => setActiveTag(null)}>
               {currentTagName ?? activeTag}
+            </Token>
+          ) : null}
+          {activeCollection !== null ? (
+            <Token removeLabel={t('filter.remove')} onRemove={() => setActiveCollection(null)}>
+              {currentCollection?.name ?? activeCollection}
             </Token>
           ) : null}
           {formatFilter !== null ? (
@@ -214,24 +175,6 @@ export function LibraryFilterBar({
           ) : null}
         </div>
       )}
-
-      {shelfView === 'tags' && tags.length > 0 ? (
-        <div data-testid="tag-chips" className="mt-2 flex flex-wrap items-center gap-1.5">
-          {tags.map((tag) => {
-            const id = tag.id
-            return (
-              <Chip
-                key={tag.id}
-                active={activeTag === id}
-                onClick={() => setActiveTag(activeTag === id ? null : id)}
-              >
-                {tag.name}
-                <span className="text-caption text-ink-500">{tag.count}</span>
-              </Chip>
-            )
-          })}
-        </div>
-      ) : null}
 
       <Menu
         open={open !== null}

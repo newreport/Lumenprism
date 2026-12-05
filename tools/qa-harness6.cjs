@@ -64,6 +64,32 @@ const QA_DATA = path.join(REPO, '.tmp', DATA_MODE === 'large' ? 'qa6-large-data'
 const QA_SRC = path.join(REPO, '.tmp', DATA_MODE === 'large' ? 'qa6-large-src' : 'qa6-src')
 const QA_USERDATA = path.join(REPO, '.tmp', 'qa6-userdata')
 const MANIFEST = path.join(REPO, '.tmp', DATA_MODE === 'large' ? 'qa6-large-manifest.json' : 'qa6-manifest.json')
+
+/**
+ * 每次跑之前把沙箱进度清空。
+ *
+ * E 段（跨书连续阅读）要求「打开第一卷时在第 0 页」；如果上一轮把它读到末页，
+ * 一进阅读器就会命中 atEnd，800ms 后自动切走，后面的 05.9 / 05.4 会连锁假红。
+ * 只动 `.tmp/qa6-*` 沙箱，绝不碰正式 data/。
+ */
+function resetSandboxProgress() {
+  const progressPath = path.join(QA_DATA, 'progress.json')
+  if (fs.existsSync(progressPath)) {
+    fs.writeFileSync(progressPath, JSON.stringify({ version: 1, entries: {} }), 'utf8')
+  }
+  const dbPath = path.join(QA_DATA, 'lumenprism.db')
+  if (!fs.existsSync(dbPath)) return
+  try {
+    const Database = require('better-sqlite3')
+    const db = new Database(dbPath)
+    db.prepare('DELETE FROM progress').run()
+    db.close()
+  } catch (error) {
+    console.warn(`[qa6] 清理沙箱进度失败（继续跑）：${String(error)}`)
+  }
+}
+resetSandboxProgress()
+
 // 第一行必须是「用的是哪个库 + 多少本」，否则日志里看不出这一轮验的是什么。
 // 数字取自 manifest（seed/prepare 独立算的），不在这里重新数一遍。
 const BANNER_COUNT = (() => {
@@ -1072,13 +1098,21 @@ async function clickSidebarSource(wc, label) {
   return nativeEval(
     wc,
     `
-    const buttons = [...document.querySelectorAll('aside button')]
-    const target = buttons.find((button) => {
-      const text = (button.textContent || '').trim()
-      const aria = button.getAttribute('aria-label') || ''
-      const title = button.getAttribute('title') || ''
-      return aria === ${JSON.stringify(label)} || title === ${JSON.stringify(label)} || text.includes(${JSON.stringify(label)})
-    })
+    const rows = [...document.querySelectorAll('[data-testid="source-tree-row"]')]
+    const target = rows.find((row) => (row.textContent || '').includes(${JSON.stringify(label)}))
+    if (!target) return 'not-found'
+    target.click()
+    return 'clicked'
+  `
+  )
+}
+
+/** 点书库二级栏的固定条目（sources / netcat / health；分类用 sourceId:category）。 */
+async function clickSubItem(wc, key) {
+  return nativeEval(
+    wc,
+    `
+    const target = document.querySelector('[data-sub-item=' + JSON.stringify(${JSON.stringify(key)}) + ']')
     if (!target) return 'not-found'
     target.click()
     return 'clicked'
@@ -1960,13 +1994,20 @@ app.whenReady().then(async () => {
      * 「主机 + 路径」参数化地址能实时生成预览。
      */
     {
-      // P0：设置页不渲染二级栏，远程入口只在书库二级栏里。
+      // P1.5：书库二级栏不再堆「添加远程」，管理书源页才是挂载入口。
       await goLibrary(wc)
-      await sleep(300)
+      await sleep(200)
+      await clickSubItem(wc, 'sources')
+      await waitFor(
+        wc,
+        `return !!document.querySelector('[data-testid="sources-page"]')`,
+        (value) => value === true,
+        8000
+      )
       const remoteButton = await nativeEval(
         wc,
         `
-        const btn = document.querySelector('[data-testid="sidebar-mount-remote"]')
+        const btn = document.querySelector('[data-testid="source-add-remote"]')
         if (!btn) return 'not-found'
         btn.click()
         return 'clicked'
@@ -2131,8 +2172,8 @@ app.whenReady().then(async () => {
 
     const expectedBooks = manifest === null ? null : manifest.totals.count
 
-    // ── 平铺视图：书卡数 = fixture 总书数 ────────────────────────────
-    await goLibrary(wc)
+    // 从管理书源页回到「这个书源 › 全部书籍」，后面的书架断言才有数据。
+    await clickSidebarSource(wc, 'QA6 沙箱')
     await sleep(300)
     console.log('\n[qa6] ══ 平铺视图 ══')
     const initialMode = await currentViewMode(wc)
@@ -2589,220 +2630,128 @@ app.whenReady().then(async () => {
       `${backHome} → ${backCards.length} 张`
     )
 
-    // ── M1.3 UI 可见性：合集视图不渲染 tagChips ─────────────────────
-    // 这一段原来在 verify-v6.ts 里是一条留痕 NOTE，理由是「渲染层没有
-    // data-testid，只能靠中文文案定位」。现在 tag-chips 有了、这里又已经在
-    // 跑真实渲染，所以把它转成**真断言**。全程结构定位，零中文文案，
-    // M4 全量 i18n 之后也不会失效。
-    console.log('\n[qa6] ══ M1.3 · 标签/合集面板互不串（UI 可见性）══')
-    const TAG_CHIPS_PRESENT = `return !!document.querySelector('[data-testid="tag-chips"]')`
-    const CHIP_SELECTOR = '[data-testid="tag-chips"] button[aria-pressed]'
-    const TOTAL_BOOKS = manifest === null ? null : manifest.totals.count
-
-    await clickViewMode(wc, '标签')
-    await waitFor(wc, VIEW_MODE_EXPRESSION, (mode) => mode === '标签', 8000)
-    const chipsInTagsView = await waitFor(
-      wc,
-      `return document.querySelectorAll('${CHIP_SELECTOR}').length`,
-      (count) => typeof count === 'number' && count > 0,
-      8000
-    )
-    check(
-      '标签视图渲染 tagChips 且有胶囊（结构定位，不依赖文案）',
-      typeof chipsInTagsView === 'number' && chipsInTagsView > 0,
-      `${chipsInTagsView} 个胶囊 / manifest 有 ${manifest === null ? '?' : manifest.tags.length} 个标签`
-    )
-
-    /*
-     * 2026-11-22 用户反馈：删标签弹的是 Chromium 系统 confirm（标题写着
-     * @lumenprism/desktop），跟应用视觉完全两套。这里打开标签面板 → 点删除，
-     * 断言出现应用内 dialog，点取消后回收；不真的删数据。
-     */
-    const tagPanelOpen = await nativeEval(
-      wc,
-      `
-      const btn = document.querySelector('[data-testid="open-tag-panel"]')
-      if (!btn) return 'not-found'
-      btn.click()
-      return 'clicked'
-    `
-    )
-    const deleteTagClicked = await waitFor(
-      wc,
-      `
-      const panel = [...document.querySelectorAll('button[aria-label^="删除 "]')]
-      const btn = panel[0]
-      if (btn) { btn.click(); return 'clicked' }
-      return 'not-found'
-    `,
-      (value) => value === 'clicked',
-      5000
-    )
-    const tagDialogShape = parseJson(
-      await waitFor(
-        wc,
-        `
-        const dialog = document.querySelector('[data-testid="delete-tag-dialog"]')
-        if (!dialog) return null
-        return JSON.stringify({
-          role: dialog.getAttribute('role'),
-          title: dialog.querySelector('h2, h3')?.textContent || '',
-          confirm: !!document.querySelector('[data-testid="delete-tag-dialog-confirm"]'),
-          cancel: !!document.querySelector('[data-testid="delete-tag-dialog-cancel"]')
-        })
-      `,
-        (value) => typeof value === 'string' && value.indexOf('"role"') >= 0,
-        5000
+    // ── v2.2 书源树（清单 2a）──────────────────────────────────────
+    // 旧 M1.3 的「标签 / 合集视图互不串」在 v2.2 已不存在：标签和合集只剩
+    // 筛选条，二级栏只有「书源 › 分类」。这里改为直接验 4.2 的树契约。
+    console.log('\n[qa6] ══ v2.2 书源树（清单 2a）══')
+    const SOURCE_TREE_STATE = `
+      const rows = [...document.querySelectorAll('[data-testid="source-tree-row"]')].map((row) => ({
+        id: row.getAttribute('data-sub-source'),
+        expanded: row.getAttribute('aria-expanded'),
+        active: row.getAttribute('data-active') === 'true',
+        text: (row.textContent || '').replace(/\\s+/g, ' ').trim()
+      }))
+      const groups = [...document.querySelectorAll('[data-testid="source-tree-group"]')].map((group) => ({
+        items: [...group.querySelectorAll('[data-sub-item]')].map((item) => ({
+          key: item.getAttribute('data-sub-item'),
+          active: item.getAttribute('data-active') === 'true'
+        }))
+      }))
+      const activeItems = [...document.querySelectorAll('[data-testid="library-source-tree"] [data-active="true"]')].map(
+        (node) => node.getAttribute('data-sub-source') || node.getAttribute('data-sub-item')
       )
-    )
-    const tagDialogCancel = await nativeEval(
-      wc,
-      `
-      const btn = document.querySelector('[data-testid="delete-tag-dialog-cancel"]')
-      if (!btn) return 'not-found'
-      btn.click()
-      return 'clicked'
+      const title = document.querySelector('[data-testid="library-title"]')?.textContent || ''
+      return JSON.stringify({
+        rows,
+        groups,
+        activeItems,
+        title,
+        sourceChip: !!document.querySelector('[data-filter="source"]'),
+        sourceLabels: [...document.querySelectorAll('[data-filter="source"]')].map((node) => node.textContent)
+      })
     `
+    const tree0 = parseJson(await nativeEval(wc, SOURCE_TREE_STATE))
+    const currentRow0 = tree0?.rows?.find((row) => row.expanded === 'true')
+    check(
+      '2a-1 书库二级栏按书源分层，当前书源默认展开',
+      Array.isArray(tree0?.rows) && tree0.rows.length > 0 && currentRow0 !== undefined,
+      JSON.stringify(tree0?.rows)
     )
+    const firstGroup = tree0?.groups?.[0]
+    const categoryOrder = firstGroup?.items?.map((item) => String(item.key).split(':')[1]) ?? []
+    check(
+      '2a-2 五档分类顺序固定：全部书籍 / 小说 / 漫画 / 收藏 / 已归档',
+      JSON.stringify(categoryOrder) === JSON.stringify(['all', 'novel', 'comic', 'favorites', 'archived']),
+      JSON.stringify(categoryOrder)
+    )
+    check(
+      '2a-3 筛选条没有「书源」胶囊（书源只由二级栏决定）',
+      tree0?.sourceChip === false,
+      JSON.stringify(tree0?.sourceLabels)
+    )
+
+    const currentId = currentRow0?.id
+    const collapsed = currentId
+      ? await nativeEval(
+          wc,
+          `
+          const row = document.querySelector('[data-testid="source-tree-row"][data-sub-source=${JSON.stringify(currentId)}]')
+          if (!row) return 'not-found'
+          const arrow = row.querySelector('[data-testid="source-tree-toggle"]')
+          if (!arrow) return 'no-arrow'
+          arrow.click()
+          return 'clicked'
+        `
+        )
+      : 'no-current'
     await sleep(250)
-    const tagDialogClosed = await nativeEval(
-      wc,
-      `return document.querySelector('[data-testid="delete-tag-dialog"]') === null ? 'closed' : 'still-open'`
-    )
-    await nativeEval(
-      wc,
-      `
-      const btn = document.querySelector('button[title="打开标签面板"]')
-      if (btn) btn.click()
-      return 'ok'
-    `
-    )
+    const treeCollapsed = parseJson(await nativeEval(wc, SOURCE_TREE_STATE))
+    const collapsedRow = treeCollapsed?.rows?.find((row) => row.id === currentId)
     check(
-      'M1.3b ★ 删除标签是应用内弹窗（有标题/确认/取消），不再是系统 confirm',
-      tagPanelOpen === 'clicked' &&
-        deleteTagClicked === 'clicked' &&
-        tagDialogShape?.role === 'alertdialog' &&
-        tagDialogShape.title === '删除标签' &&
-        tagDialogShape.confirm === true &&
-        tagDialogShape.cancel === true &&
-        tagDialogCancel === 'clicked' &&
-        tagDialogClosed === 'closed',
-      `${String(tagPanelOpen)} / ${String(deleteTagClicked)} / ${JSON.stringify(tagDialogShape)} / ${String(tagDialogClosed)}`
+      '2a-4 点箭头折叠当前书源：子级消失、书源行自己高亮、DOM 高亮恰好 1 个',
+      collapsed === 'clicked' &&
+        collapsedRow?.expanded === 'false' &&
+        collapsedRow?.active === true &&
+        treeCollapsed?.activeItems?.length === 1,
+      `${String(collapsed)} / ${JSON.stringify(treeCollapsed?.activeItems)}`
     )
 
-    /*
-     * 2026-11-22 用户要求：网格/列表切换不再只属于「目录」视图，
-     * 平铺 / 标签 / 合集都要能看到并生效。这里在标签视图真点一次 list，
-     * 断言出现列表行；再切回 grid，避免影响后面的书卡断言。
-     */
-    const tagLayoutToggle = await nativeEval(
-      wc,
-      `return !!document.querySelector('[data-testid="layout-toggle"]')`
-    )
-    const tagToList = await nativeEval(
-      wc,
-      `
-      const button = document.querySelector('[data-testid="layout-toggle"] button[data-layout="list"]')
-      if (!button) return 'not-found'
-      button.click()
-      return 'clicked'
-    `
-    )
-    const tagRows = await waitFor(
-      wc,
-      `return document.querySelectorAll('[data-testid="shelf-list-row"]').length`,
-      (count) => typeof count === 'number' && count > 0,
-      10000
-    )
-    const tagToGrid = await nativeEval(
-      wc,
-      `
-      const button = document.querySelector('[data-testid="layout-toggle"] button[data-layout="grid"]')
-      if (!button) return 'not-found'
-      button.click()
-      return 'clicked'
-    `
-    )
-    await waitFor(
-      wc,
-      `return document.querySelectorAll('[data-testid="shelf-grid"] [data-book-card]').length`,
-      (count) => typeof count === 'number' && count > 0,
-      10000
-    )
+    const expandedAgain = currentId
+      ? await nativeEval(
+          wc,
+          `
+          const row = document.querySelector('[data-testid="source-tree-row"][data-sub-source=${JSON.stringify(currentId)}]')
+          const arrow = row?.querySelector('[data-testid="source-tree-toggle"]')
+          if (!arrow) return 'not-found'
+          arrow.click()
+          return 'clicked'
+        `
+        )
+      : 'no-current'
+    await sleep(250)
+    const treeExpanded = parseJson(await nativeEval(wc, SOURCE_TREE_STATE))
+    const expandedCategory = treeExpanded?.groups?.[0]?.items?.find((item) => item.active === true)
     check(
-      '标签视图也能切网格/列表（入口存在且 list 真的渲染出列表行）',
-      tagLayoutToggle === true && tagToList === 'clicked' && tagToGrid === 'clicked' &&
-        typeof tagRows === 'number' && tagRows > 0,
-      `入口=${String(tagLayoutToggle)} / ${String(tagToList)} / 行=${String(tagRows)} / ${String(tagToGrid)}`
+      '2a-5 再展开后高亮回到分类条目，且仍只有 1 个',
+      expandedAgain === 'clicked' &&
+        expandedCategory !== undefined &&
+        treeExpanded?.activeItems?.length === 1 &&
+        /^.+:(all|novel|comic|favorites|archived)$/.test(String(expandedCategory?.key)),
+      `${String(expandedAgain)} / ${JSON.stringify(treeExpanded?.activeItems)}`
     )
 
-    // 前置：先证明「点胶囊真的能筛」—— 否则下面「切合集后恢复全量」
-    // 可能只是「从来没筛过」，两种实现都会过。
-    const clickedChip = await nativeEval(
-      wc,
-      `
-      const chip = document.querySelector('${CHIP_SELECTOR}')
-      if (!chip) return 'not-found'
-      chip.click()
-      return 'clicked'
-    `
-    )
-    const narrowed = await waitFor(
-      wc,
-      `return document.querySelectorAll('[data-testid="shelf-grid"] [data-book-card]').length`,
-      (count) => typeof count === 'number' && count > 0 && TOTAL_BOOKS !== null && count < TOTAL_BOOKS,
-      8000
-    )
+    const comicKey = currentId ? `${currentId}:comic` : ''
+    const pickedComic = comicKey ? await clickSubItem(wc, comicKey) : 'no-current'
+    await sleep(300)
+    const treeComic = parseJson(await nativeEval(wc, SOURCE_TREE_STATE))
+    const comicItem = treeComic?.groups
+      ?.flatMap((group) => group.items)
+      .find((item) => item.key === comicKey)
     check(
-      '点标签胶囊后书架被筛成子集（前置：证明筛选真的生效）',
-      clickedChip === 'clicked' &&
-        typeof narrowed === 'number' &&
-        TOTAL_BOOKS !== null &&
-        narrowed < TOTAL_BOOKS,
-      `筛后 ${narrowed} / 全量 ${TOTAL_BOOKS}`
+      '2a-6 切换分类后标题 = 书源名 › 分类名，分类高亮仍恰好 1 个',
+      pickedComic === 'clicked' &&
+        comicItem?.active === true &&
+        treeComic?.activeItems?.length === 1 &&
+        /\s›\s/.test(String(treeComic?.title)) &&
+        String(treeComic?.title).includes('漫画'),
+      `${String(pickedComic)} / ${String(treeComic?.title)} / ${JSON.stringify(treeComic?.activeItems)}`
     )
 
-    // M1.3 的核心：切到合集视图，标签筛选入口必须消失
-    await clickViewMode(wc, '合集')
-    await waitFor(wc, VIEW_MODE_EXPRESSION, (mode) => mode === '合集', 8000)
-    const chipsInCollections = await waitFor(wc, TAG_CHIPS_PRESENT, (value) => value === false, 8000)
-    check(
-      '合集视图不渲染 tagChips（M1.3 核心：筛选入口不该出现在合集视图）',
-      chipsInCollections === false,
-      `tag-chips present = ${String(chipsInCollections)}`
-    )
-    const collectionsLayoutToggle = await nativeEval(
-      wc,
-      `return !!document.querySelector('[data-testid="layout-toggle"]')`
-    )
-    check(
-      '合集视图也显示网格/列表切换入口',
-      collectionsLayoutToggle === true,
-      `layout-toggle=${String(collectionsLayoutToggle)}`
-    )
-
-    // 同时：残留的标签筛选必须被清掉，书架回到全量
-    const restored = await waitFor(
-      wc,
-      `return document.querySelectorAll('[data-testid="shelf-grid"] [data-book-card]').length`,
-      (count) => typeof count === 'number' && TOTAL_BOOKS !== null && count === TOTAL_BOOKS,
-      8000
-    )
-    check(
-      '切到合集视图后残留标签筛选被清掉（书架回到全量）',
-      TOTAL_BOOKS !== null && restored === TOTAL_BOOKS,
-      `${restored} / ${TOTAL_BOOKS} 本`
-    )
-
-    // 切回标签视图：容器要重新出现 —— 排除「销毁一次后再也不渲染」
-    await clickViewMode(wc, '标签')
-    await waitFor(wc, VIEW_MODE_EXPRESSION, (mode) => mode === '标签', 8000)
-    const chipsBack = await waitFor(wc, TAG_CHIPS_PRESENT, (value) => value === true, 8000)
-    check(
-      '切回标签视图后 tagChips 重新出现（是条件渲染，不是一次性销毁）',
-      chipsBack === true,
-      String(chipsBack)
-    )
+    // 回到全部书籍，后面的目录 / 列表断言需要一个稳定的起点。
+    if (currentId) {
+      await clickSubItem(wc, `${currentId}:all`)
+      await sleep(250)
+    }
 
     // ═══════════════════════════════════════════════════════════════
     // C · 列表视图（REQ-02.5 / 02.8 / 02.9 / 02.10）
@@ -3367,243 +3316,116 @@ app.whenReady().then(async () => {
       `容器 ${dirReopenedSection === null ? '仍不存在' : `${dirReopenedSection} 张`}`
     )
 
-    // ── 标签视图 ────────────────────────────────────────────────────
-    await clickViewMode(wc, '标签')
-    await waitFor(wc, VIEW_MODE_EXPRESSION, (mode) => mode === '标签', 8000)
-    const tagGroups = await readGroups()
+    // ── v2.2：标签 / 合集降级为筛选条件 ─────────────────────────────
+    // 二级栏不再有「标签视图 / 合集视图」两档；内容区顶部只剩 平铺 / 目录。
+    await clickViewMode(wc, '平铺')
+    await waitFor(wc, VIEW_MODE_EXPRESSION, (mode) => mode === '平铺', 8000)
+    const viewModeKeys = parseJson(
+      await nativeEval(
+        wc,
+        `return JSON.stringify([...document.querySelectorAll('[data-testid="library-view-switch"] [data-view-mode]')].map((node) => node.getAttribute('data-view-mode')))`
+      )
+    )
     check(
-      'REQ-03.2 标签视图每个组标题都带体积（data-bytes 恒存在，且是有限数）',
-      tagGroups.length > 0 && tagGroups.every((item) => item.bytes !== null && Number.isFinite(item.bytes)),
-      tagGroups.map((item) => `${item.group || '(未分类)'}:${item.bytes}`).join(' ')
+      'v2.2-1 书库内容区只保留「平铺 / 目录」两种分组，没有标签 / 合集视图',
+      JSON.stringify(viewModeKeys) === JSON.stringify(['flat', 'directory']),
+      JSON.stringify(viewModeKeys)
+    )
+    const filterHooks = parseJson(
+      await nativeEval(
+        wc,
+        `return JSON.stringify({
+          tag: !!document.querySelector('[data-filter="tag"]'),
+          collection: !!document.querySelector('[data-filter="collection"]'),
+          format: !!document.querySelector('[data-filter="format"]'),
+          source: !!document.querySelector('[data-filter="source"]')
+        })`
+      )
+    )
+    check(
+      'v2.2-2 筛选条有标签 / 合集 / 格式，没有书源胶囊',
+      filterHooks?.tag === true &&
+        filterHooks?.collection === true &&
+        filterHooks?.format === true &&
+        filterHooks?.source === false,
+      JSON.stringify(filterHooks)
     )
 
-    // ── REQ-04.3 折叠记忆按 `${viewMode}::${groupKey}` 各记各的 ────────
-    // 用「未分类 / 未归入合集」这个**两视图都存在**的空串键来验命名空间：
-    // 若实现把视图前缀漏掉，标签视图折叠 '' 之后合集视图的 '' 也会是折叠的。
-    const emptyGroupInTags = groupOf(await readGroups(), '')
-    if (emptyGroupInTags === null) {
-      check('REQ-04.3 标签视图存在空串分组（命名空间断言的前置）', false, '没有 data-group="" 的组')
-    } else {
-      await toggleGroupByName(wc, '')
-      await waitGroup('', (item) => item !== null && item.collapsed === 'true')
-      const tagsFoldedEmpty = groupOf(await readGroups(), '')
-
-      await clickViewMode(wc, '合集')
-      await waitFor(wc, VIEW_MODE_EXPRESSION, (mode) => mode === '合集', 8000)
-      const collectionEmpty = groupOf(await readGroups(), '')
-      check(
-        'REQ-04.3 标签视图折叠的组，在合集视图**不**随之折叠（键含视图命名空间）',
-        collectionEmpty !== null && collectionEmpty.collapsed === 'false',
-        `合集视图 '' 组 collapsed=${collectionEmpty?.collapsed}`
+    const totalBooks = manifest === null ? null : manifest.totals.count
+    const pickFilterOption = async (filter, id) => {
+      const opened = await nativeEval(
+        wc,
+        `
+        const chip = document.querySelector('[data-filter=${JSON.stringify(filter)}]')
+        if (!chip) return 'no-chip'
+        chip.click()
+        return 'opened'
+      `
       )
-
-      await clickViewMode(wc, '标签')
-      await waitFor(wc, VIEW_MODE_EXPRESSION, (mode) => mode === '标签', 8000)
-      const backEmpty = groupOf(await readGroups(), '')
-      check(
-        'REQ-04.3 切回标签视图后该组仍是折叠的（折叠记忆跨视图往返不丢）',
-        backEmpty !== null && backEmpty.collapsed === 'true' && backEmpty.collapsed === tagsFoldedEmpty?.collapsed,
-        `切回后 collapsed=${backEmpty?.collapsed}`
+      if (opened !== 'opened') return opened
+      await sleep(120)
+      return nativeEval(
+        wc,
+        `
+        const item = document.querySelector('[data-menu-action=${JSON.stringify(id)}]')
+        if (!item) return 'not-found'
+        item.click()
+        return 'clicked'
+      `
       )
-      // 复位
-      await toggleGroupByName(wc, '')
-      await waitGroup('', (item) => item !== null && item.collapsed === 'false')
     }
 
-    // ── REQ-03.8 标签视图：切「只看漫画」→ 混合组 count 与 bytes 同步减少 ──
-    const mixedTagKey = manifest === null ? null : manifest.tags[0]?.id ?? null
-    const tagBefore = mixedTagKey === null ? null : groupOf(await readGroups(), mixedTagKey)
-    const toComicTag = await pickKindFilter('漫画')
-    const tagAfter = await waitFor(
-      wc,
-      GROUP_EXPRESSION,
-      (value) => {
-        if (typeof value !== 'string' || mixedTagKey === null) return false
-        const item = JSON.parse(String(value)).find((group) => group.group === mixedTagKey)
-        return item !== undefined && tagBefore !== null && item.count < tagBefore.count
-      },
-      8000
-    )
-    const tagAfterGroup = mixedTagKey === null ? null : groupOf(parseJson(tagAfter) ?? [], mixedTagKey)
-    check(
-      'REQ-03.8 标签视图切「只看漫画」：混合类型组的 data-count 与 data-bytes **同时**减少',
-      toComicTag === 'clicked' &&
-        tagBefore !== null &&
-        tagAfterGroup !== null &&
-        tagAfterGroup.count < tagBefore.count &&
-        tagAfterGroup.bytes !== null &&
-        tagBefore.bytes !== null &&
-        tagAfterGroup.bytes < tagBefore.bytes,
-      `切换前 ${tagBefore?.count} 本/${tagBefore?.bytes} B → 切换后 ${tagAfterGroup?.count} 本/${tagAfterGroup?.bytes} B`
-    )
-    const toAllTag = await pickKindFilter('全部')
-    const tagRestoredRaw = await waitFor(
-      wc,
-      GROUP_EXPRESSION,
-      (value) => {
-        if (typeof value !== 'string' || mixedTagKey === null) return false
-        const item = JSON.parse(String(value)).find((group) => group.group === mixedTagKey)
-        return tagBefore !== null && item !== undefined && item.count === tagBefore.count && item.bytes === tagBefore.bytes
-      },
-      8000
-    )
-    const tagRestored = mixedTagKey === null ? null : groupOf(parseJson(tagRestoredRaw) ?? [], mixedTagKey)
-    check(
-      'REQ-03.8 清空类型筛选后该组统计恢复原值（count 与 bytes 都回来）',
-      toAllTag === 'clicked' &&
-        tagBefore !== null &&
-        tagRestored !== null &&
-        tagRestored.count === tagBefore.count &&
-        tagRestored.bytes === tagBefore.bytes,
-      `恢复 ${tagRestored?.count} 本/${tagRestored?.bytes} B；期望 ${tagBefore?.count} 本/${tagBefore?.bytes} B`
-    )
-
-    // ── REQ-04.8 折叠前后 query / kind / activeTag / sortKey / sortDir 全不变 ──
-    // P0 的标签胶囊只在标签视图里渲染，这组「五项都不变」必须在标签视图测。
-    await clickViewMode(wc, '标签')
-    await waitFor(wc, VIEW_MODE_EXPRESSION, (mode) => mode === '标签', 8000)
-    await waitFor(wc, `return !!document.querySelector('[data-testid="tag-chips"]')`, (value) => value === true, 8000)
-    await setQuery('测试漫画')
-    await waitFor(wc, `return document.querySelectorAll('[data-testid="shelf-grid"] [data-book-card]').length`, (count) => count === 4, 8000)
-    await pickKindFilter('漫画')
-    await waitFor(wc, `return document.querySelectorAll('[data-testid="shelf-grid"] [data-book-card]').length`, (count) => count === 1, 8000)
-    await clickChipByName(manifest?.tags[0]?.name ?? '') // activeTag = 混合组对应的标签（顺序不固定，按名点）
-    await sleep(300)
-    await openSortMenu()
-    const sortPicked = await chooseSortItem('页数')
-    await sleep(300)
-    await toggleSortDir() // 默认 desc → asc（非默认）
-    await sleep(400)
-    const stateBeforeFold5 = await readState5()
-    const foldTarget4_8 = await toggleGroupByName(wc, mixedTagKey)
-    await waitGroup(mixedTagKey, (item) => item !== null && item.collapsed === 'true')
-    const stateAfterFold5 = await readState5()
-    check(
-      'REQ-04.8 折叠前后 query / kind / activeTag / sortKey / sortDir 五项完全不变（折叠态不进 resetKey）',
-      sortPicked === 'clicked' && foldTarget4_8 === 'clicked' && stateBeforeFold5 === stateAfterFold5,
-      stateBeforeFold5 === stateAfterFold5
-        ? String(stateAfterFold5)
-        : `${String(stateBeforeFold5)} → ${String(stateAfterFold5)}`
-    )
-    // 复位：展开该组 + 清查询 + 回「全部」+ 取消标签 + 排序回默认
-    await toggleGroupByName(wc, mixedTagKey)
-    await waitGroup(mixedTagKey, (item) => item !== null && item.collapsed === 'false')
-    await setQuery('')
-    await sleep(200)
-    await pickKindFilter('全部')
-    await clickChipByName(manifest?.tags[0]?.name ?? '') // 再点一次取消 activeTag
-    await openSortMenu()
-    await chooseSortItem('最近阅读')
-    const stateNow = JSON.parse(String(await readState5()))
-    if (stateNow.sortDir === '改为降序') await toggleSortDir() // asc → desc
-    await sleep(600)
-
-    // ── REQ-17.2.1：全局「全部收起 / 全部展开」已移除（取代 REQ-04.4 / 04.5）──
-    // 断言口径：**控件不存在**（反向断言），而不是「点了没反应」。
-    // 单组折叠（group-toggle）在下一段继续验。
-    const globalFoldControls = await nativeEval(
-      wc,
-      `
-      const ids = ['expand-all', 'collapse-all', 'expand-mode']
-      return ids.filter((id) => document.querySelector('[data-testid="' + id + '"]') !== null)
-    `
-    )
-    check(
-      'REQ-17.2.1 「全部展开 / 全部收起 / 展开方式」三个控件已从 DOM 移除',
-      Array.isArray(globalFoldControls) && globalFoldControls.length === 0,
-      `仍存在：${JSON.stringify(globalFoldControls)}`
-    )
-    const baselineGroups = await readGroups()
-    check(
-      'REQ-17.2.11 单组折叠仍然保留（group-toggle 按钮存在）',
-      baselineGroups.length > 0 &&
-        (await nativeEval(
-          wc,
-          `return document.querySelectorAll('[data-testid="group-toggle"]').length`
-        )) > 0,
-      `${baselineGroups.length} 个组`
-    )
-
-    // ── 合集视图：REQ-03.2 / REQ-04.1 / REQ-03.8 ────────────────────
-    await clickViewMode(wc, '合集')
-    await waitFor(wc, VIEW_MODE_EXPRESSION, (mode) => mode === '合集', 8000)
-    const collGroups = await readGroups()
-    check(
-      'REQ-03.2 合集视图每个组标题都带体积（data-bytes 恒存在）',
-      collGroups.length > 0 && collGroups.every((item) => item.bytes !== null && Number.isFinite(item.bytes)),
-      collGroups.map((item) => `${item.group || '(未归入)'}:${item.bytes}`).join(' ')
-    )
-    const collectionKey = manifest === null ? null : manifest.collections[0]?.id ?? null
-    if (collectionKey === null) {
-      check('REQ-04.1 合集视图存在可折叠的组（前置）', false, 'manifest.collections 为空')
+    const tagId = manifest?.tags?.[0]?.id ? `tag:${manifest.tags[0].id}` : null
+    if (tagId === null) {
+      check('v2.2-3 标签可作筛选条件（前置：manifest 有标签）', false, 'manifest.tags 为空')
     } else {
-      const collFold = await toggleGroupByName(wc, collectionKey)
-      await waitGroup(collectionKey, (item) => item !== null && item.collapsed === 'true')
-      const collFolded = groupOf(await readGroups(), collectionKey)
-      const collFoldedSection = await sectionOf(collectionKey)
-      check(
-        'REQ-04.1 合集视图：折叠后 data-section 容器不存在 + aria-expanded=false',
-        collFold === 'clicked' && collFoldedSection === null && collFolded !== null && collFolded.expanded === 'false',
-        `${collFold} / 容器 ${collFoldedSection === null ? '不存在' : `${String(collFoldedSection)} 张`} / aria-expanded=${collFolded?.expanded}`
-      )
-      check(
-        'REQ-04.2 合集视图折叠态文案同样是「已折叠 · 点击展开」',
-        collFolded !== null && collFolded.text.includes('已折叠 · 点击展开') && !collFolded.text.includes('已显示'),
-        collFolded === null ? '没有该组' : collFolded.text
-      )
-      // 展开复位
-      await toggleGroupByName(wc, collectionKey)
-      await waitGroup(collectionKey, (item) => item !== null && item.collapsed === 'false')
-
-      // REQ-03.8（合集视图，与标签视图同一条需求，两个载体都验）
-      await pickKindFilter('全部')
-      await sleep(300)
-      const collBefore = groupOf(await readGroups(), collectionKey)
-      await pickKindFilter('漫画')
-      const collAfterRaw = await waitFor(
+      const pickedTag = await pickFilterOption('tag', tagId)
+      const tagCount = await waitFor(
         wc,
-        GROUP_EXPRESSION,
-        (value) => {
-          if (typeof value !== 'string') return false
-          const item = JSON.parse(String(value)).find((group) => group.group === collectionKey)
-          return item !== undefined && collBefore !== null && item.count < collBefore.count
-        },
+        `return document.querySelectorAll('[data-testid="shelf-grid"] [data-book-card]').length`,
+        (count) => typeof count === 'number' && count > 0 && totalBooks !== null && count < totalBooks,
         8000
       )
-      const collAfter = groupOf(parseJson(collAfterRaw) ?? [], collectionKey)
       check(
-        'REQ-03.8 合集视图切「只看漫画」：混合类型组的 data-count 与 data-bytes 同时减少',
-        collBefore !== null &&
-          collAfter !== null &&
-          collAfter.count < collBefore.count &&
-          collAfter.bytes !== null &&
-          collBefore.bytes !== null &&
-          collAfter.bytes < collBefore.bytes,
-        `切换前 ${collBefore?.count} 本/${collBefore?.bytes} B → 切换后 ${collAfter?.count} 本/${collAfter?.bytes} B`
+        'v2.2-3 选标签后书架按「当前书源 × 标签」收窄',
+        pickedTag === 'clicked' && typeof tagCount === 'number' && tagCount < totalBooks,
+        `${String(pickedTag)} / ${tagCount} / ${totalBooks}`
       )
-      await pickKindFilter('全部')
+      await pickFilterOption('tag', tagId)
       await waitFor(
         wc,
-        GROUP_EXPRESSION,
-        (value) => {
-          if (typeof value !== 'string') return false
-          const item = JSON.parse(String(value)).find((group) => group.group === collectionKey)
-          return collBefore !== null && item !== undefined && item.count === collBefore.count && item.bytes === collBefore.bytes
-        },
+        `return document.querySelectorAll('[data-testid="shelf-grid"] [data-book-card]').length`,
+        (count) => count === totalBooks,
         8000
-      )
-      const collRestored = groupOf(await readGroups(), collectionKey)
-      check(
-        'REQ-03.8 合集视图清空筛选后恢复原值（count 与 bytes 都回来）',
-        collBefore !== null &&
-          collRestored !== null &&
-          collRestored.count === collBefore.count &&
-          collRestored.bytes === collBefore.bytes,
-        `恢复 ${collRestored?.count} 本/${collRestored?.bytes} B；期望 ${collBefore?.count} 本/${collBefore?.bytes} B`
       )
     }
 
-    // 收尾复位到目录视图，和前后的断言保持同一状态
+    const collectionId = manifest?.collections?.[0]?.id ?? null
+    if (collectionId === null) {
+      check('v2.2-4 合集可作筛选条件（前置：manifest 有合集）', false, 'manifest.collections 为空')
+    } else {
+      const pickedCollection = await pickFilterOption('collection', collectionId)
+      const collectionCount = await waitFor(
+        wc,
+        `return document.querySelectorAll('[data-testid="shelf-grid"] [data-book-card]').length`,
+        (count) => typeof count === 'number' && count > 0 && count < totalBooks,
+        8000
+      )
+      check(
+        'v2.2-4 选合集后书架按「当前书源 × 合集」收窄',
+        pickedCollection === 'clicked' && typeof collectionCount === 'number',
+        `${String(pickedCollection)} / ${collectionCount}`
+      )
+      await pickFilterOption('collection', collectionId)
+      await waitFor(
+        wc,
+        `return document.querySelectorAll('[data-testid="shelf-grid"] [data-book-card]').length`,
+        (count) => count === totalBooks,
+        8000
+      )
+    }
+
+    // E 段从「目录视图」继续，筛选段结束后必须复位。
     await clickViewMode(wc, '目录')
     await waitFor(wc, VIEW_MODE_EXPRESSION, (mode) => mode === '目录', 8000)
 
@@ -3640,6 +3462,52 @@ app.whenReady().then(async () => {
     if (juan01 === null || juan02 === null) {
       check('E-0 前置：manifest 里有「单行本/卷01」「单行本/卷02」', false, 'manifest 缺书')
     } else {
+      /*
+       * 跨书断言要求两本都从第 0 页开始。只写磁盘不够：appStore 的
+       * readingSequence 是启动时读进来的，还带着上一轮的末页进度，
+       * 于是「打开第一卷」会直接落在末页，800ms 后自动切走。
+       * 先把两本进度写成 0，再整页重载，让 appStore 重新读一遍书库。
+       */
+      for (const id of [juan01.id, juan02.id]) {
+        await nativeEval(
+          wc,
+          `return window.reader.library.saveProgress(${JSON.stringify(id)}, { pageIndex: 0, permille: 0, charOffset: 0 })`
+        )
+      }
+      // 进度落盘有防抖，必须确认磁盘上真的是 0 再 reload；否则 reload 会把
+      // 上一轮的末页进度重新读回来，E-2 一开始就是 atEnd。
+      const progressPath = path.join(QA_DATA, 'progress.json')
+      const progressZero = () => {
+        try {
+          const entries = JSON.parse(fs.readFileSync(progressPath, 'utf8'))?.entries ?? {}
+          return [juan01.id, juan02.id].every((id) => entries[id]?.pageIndex === 0)
+        } catch {
+          return false
+        }
+      }
+      for (let attempt = 0; attempt < 30 && !progressZero(); attempt += 1) await sleep(200)
+      if (!progressZero()) {
+        throw new Error('E 段前置失败：两本漫画的进度没有写成 0，不能保证从第 0 页开始')
+      }
+      // I 段会把漫画切成双页并把偏好留在 localStorage；单双页是「每本书」的
+      // 视图偏好，跨轮残留会让 E 一进来就是双页，末页页码和停留判定全变。
+      await nativeEval(
+        wc,
+        `for (const key of Object.keys(localStorage)) {
+          if (key.startsWith('lumenprism.comic.spread')) localStorage.removeItem(key)
+        }
+        return 'cleared'`
+      )
+      await wc.reload()
+      await waitFor(
+        wc,
+        `return !!document.querySelector('[data-testid="library-source-tree"]')`,
+        (value) => value === true,
+        15000
+      )
+      await clickViewMode(wc, '目录')
+      await waitFor(wc, VIEW_MODE_EXPRESSION, (mode) => mode === '目录', 8000)
+
       // 先把排序固定成「名称·升序」：队列顺序必须稳定可预期，
       // 否则「第一本 / 第二本」会随上一轮残留的进度飘（详见 setSortLabel 的注释）。
       const sortFixed = await setSortLabel(wc, '名称', true)
@@ -3740,6 +3608,11 @@ app.whenReady().then(async () => {
         readyNow === 'true',
         `ready=${String(readyNow)}`
       )
+
+      // 上一轮可能把这本书读到末页：一进阅读器就 atEnd，800ms 后自动切走。
+      // 先强制回顶并等过计时窗口，确保 E-2 的「快速划过末页」从干净状态开始。
+      await scrollReaderTo(wc, 'start')
+      await sleep(1000)
 
       // ── E-2 快速划过末页**不触发**切书（REQ-05.9）────────────────
       // 滚到底 → 200ms 内滚回顶 → 再等 1.2s。

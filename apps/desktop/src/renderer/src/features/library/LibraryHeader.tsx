@@ -18,12 +18,13 @@ export interface LibraryHeaderProps {
   onMore: (anchor: AnchorPoint, returnFocus: HTMLElement) => void
 }
 
-type FormatKey = 'grid' | 'list' | 'shelf3d' | 'exploded'
+type FormatKey = 'grid' | 'list' | 'spine' | 'coverflow' | 'exploded'
 
 const FORMATS: Array<{ value: FormatKey; label: string; disabled?: boolean }> = [
   { value: 'grid', label: t('shelf.format.grid') },
   { value: 'list', label: t('shelf.format.list') },
-  { value: 'shelf3d', label: t('shelf.format.3d'), disabled: true },
+  { value: 'spine', label: t('shelf.format.spine') },
+  { value: 'coverflow', label: t('shelf.format.coverflow'), disabled: true },
   { value: 'exploded', label: t('shelf.format.exploded'), disabled: true }
 ]
 
@@ -69,6 +70,12 @@ export function LibraryHeader({
   const height = Math.round(96 - progress * 32)
   const titleSize = 28 - progress * 8
   const showSubtitle = progress < 0.6
+  /**
+   * 「书源名 › 分类名」比旧标题长一截。宽屏（1280 左右）右侧还要放搜索、排序、
+   * 五段格式，标题只能拿到约 230px；28px 会在「分类名」中间截成省略号。
+   * 窄屏（compact）已经收起排序和格式，反而有空间，所以只在宽屏降一档字号。
+   */
+  const titleFontSize = compact ? titleSize : title.length > 9 ? Math.max(18, titleSize - 8) : titleSize
 
   const sortItems: MenuItem[] = useMemo(
     () => [
@@ -89,9 +96,10 @@ export function LibraryHeader({
     [setSortDir, setSortKey, sortDir, sortKey]
   )
 
-  const format = directoryLayout === 'list' ? 'list' : 'grid'
+  const format: FormatKey =
+    directoryLayout === 'list' || directoryLayout === 'spine' ? directoryLayout : 'grid'
   const onFormat = (value: FormatKey): void => {
-    if (value !== 'grid' && value !== 'list') return
+    if (value !== 'grid' && value !== 'list' && value !== 'spine') return
     updateSettings({ directoryLayout: value as DirectoryLayout })
   }
 
@@ -107,7 +115,7 @@ export function LibraryHeader({
             <h1
               data-testid="library-title"
               className="min-w-0 truncate font-extrabold leading-tight text-ink-900"
-              style={{ fontSize: titleSize }}
+              style={{ fontSize: titleFontSize }}
             >
               {title}
             </h1>

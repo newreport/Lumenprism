@@ -2138,5 +2138,17 @@
   "settings.leaf.data.lock": "App lock",
   "settings.leaf.data.logs": "Logs",
   "settings.leaf.data.about": "About",
-  "p1.sources.net-open": "Open network library"
+  "p1.sources.net-open": "Open network library",
+  "shelf.format.spine": "Spine",
+  "shelf.format.coverflow": "Cover flow",
+  "shelf.view.group-label": "Group by",
+  "shell.sub.more": "More",
+  "shell.sub.source-search": "Filter sources",
+  "shell.sub.expand-source": "Expand source",
+  "shell.sub.collapse-source": "Collapse source",
+  "shelf.category.all": "All books",
+  "shelf.category.novel": "Novels",
+  "shelf.category.comic": "Comics",
+  "shelf.category.favorites": "Favorites",
+  "shelf.category.archived": "Archived"
 }

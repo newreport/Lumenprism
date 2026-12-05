@@ -2138,5 +2138,17 @@
   "settings.leaf.data.lock": "アプリロック",
   "settings.leaf.data.logs": "動作ログ",
   "settings.leaf.data.about": "このアプリについて",
-  "p1.sources.net-open": "ネットワーク書庫を開く"
+  "p1.sources.net-open": "ネットワーク書庫を開く",
+  "shelf.format.spine": "背表紙",
+  "shelf.format.coverflow": "カバーフロー",
+  "shelf.view.group-label": "グループ",
+  "shell.sub.more": "その他",
+  "shell.sub.source-search": "書源を絞り込む",
+  "shell.sub.expand-source": "書源を展開",
+  "shell.sub.collapse-source": "書源を折りたたむ",
+  "shelf.category.all": "すべての本",
+  "shelf.category.novel": "小説",
+  "shelf.category.comic": "漫画",
+  "shelf.category.favorites": "お気に入り",
+  "shelf.category.archived": "アーカイブ"
 }

@@ -1,6 +1,10 @@
 # 棱光 · 阅读 —— 整体原型重构方案 v2（交接文档）
 
-> 版本 v2 · 2026-12-05 · 状态：待评审 → 可直接开工（v1 已作废，本文整体替换）
+> 版本 v2.2 · 2026-12-05 · 状态：P0 / P1 已落地，本文是补丁与后续阶段的唯一输入（v1 已作废，v2 被 v2.1、v2.2 修订）
+>
+> **v2.2 相对 v2.1 的修订**（2 条）：① 原「3D 书架」改名**封面流**，**不再分机位**（平视那档作废，书脊已经是独立格式）；② **书库二级栏改为按书源分层的可折叠树**：书源 → 全部书籍 → 小说 / 漫画 / 收藏 / 已归档；每个书源各自一套，没有跨书源的「全部书籍」；筛选条去掉「书源」胶囊。
+>
+> **v2.1 相对 v2 的修订**（P0 / P1 试用后的反馈，共 7 条）：① 一级栏从 5 项改为 **6 项**，新增「整理」——标签与合集集中在这个页面里管理（加书 / 减书 / 改名 / 合并 / 删除）；书库里标签与合集**只作筛选**；② 显示格式从 4 种改为 **5 种**，书脊（`spine`）保留为正式格式；③ 新增**主题色规则**（3.1）：用户选的主题色管主按钮 / 选中态 / 进度 / 焦点环，墨黑只做描边和文字；④ 设置叶子内部控件与阅读器面板外壳必须用 `src/ui` 重建（3.6），不许旧控件原样挂入；⑤ 续读页加性能预算（4.6）；⑥ 新增 `cn()` 的 `tailwind-merge` 陷阱说明（3.6），这是「黑底黑字按钮」的根因；⑦ 7.10 增加 **P1.5 补丁阶段**。
 >
 > **给谁看**：接手实施的 AI / 开发者。本文是唯一输入，按「第 7 章 实施交接」逐条落地即可，不需要再读聊天记录。
 > **依据**：现有代码功能（第 1 章给了代码证据），不是凭空重画。**所有现有能力都必须保留**，只是换位置、分层级、换视觉。
@@ -14,19 +18,21 @@
 
 | 项 | 内容 |
 | --- | --- |
-| 做什么 | 应用框架（极简标题栏 + 一级图标栏 + 二级菜单）、孟菲斯视觉基座、书库四种显示格式、管理书源、网络书库、续读、笔记、统计（目标 / 成就 / 记录）、书库体检、设置（5 组 28 叶子）、阅读器（三态 / 顶底栏 / 左右停靠面板 / 更多菜单）、弹窗与菜单 |
+| 做什么 | 应用框架（极简标题栏 + 一级图标栏 + 二级菜单）、孟菲斯视觉基座、书库五种显示格式（网格 / 列表 / 书脊 / 封面流 / 爆炸书库）、按书源分层折叠的书库二级栏、整理（标签 / 合集）、管理书源、网络书库、续读、笔记、统计（目标 / 成就 / 记录）、书库体检、设置（5 组 28 叶子）、阅读器（三态 / 顶底栏 / 左右停靠面板 / 更多菜单）、弹窗与菜单 |
 | 不做什么 | 不换技术栈（仍 Electron 39 + React 18 + TS + Tailwind）；不动 `packages/core` 的解析 / 分页 / 方向规则；不动数据库表结构；不做账号 / 云服务 |
-| 新增依赖 | 仅为 3D 显示格式引入 `three` + `@react-three/fiber`，必须懒加载（见 4.3.6） |
-| 术语 | **分组方式** = 现有 `ShelfViewMode`（平铺 / 目录 / 标签 / 合集）；**显示格式** = `DirectoryLayout`（网格 / 列表 / 3D 书架 / 爆炸书库）；**三态** = 阅读器的 沉浸 / 工具态 / 面板态；**常用 / 不常用** = 一级露出 / 收进「⋯」菜单的两层 |
+| 新增依赖 | 仅为封面流与爆炸书库引入 `three` + `@react-three/fiber`，必须懒加载（见 4.3.6） |
+| 术语 | **分组方式** = 现有 `ShelfViewMode`（书库里只用 平铺 / 目录）；**显示格式** = `DirectoryLayout`（网格 / 列表 / 书脊 / 封面流 / 爆炸书库）；**书库范围** = 「哪个书源下的哪一档」（4.2）；**三态** = 阅读器的 沉浸 / 工具态 / 面板态；**常用 / 不常用** = 一级露出 / 收进「⋯」菜单的两层；**主题色** = 现有 `accentColor` 预设（10 色） |
 | 隐私口径 | 文档、源码、测试里一律 `192.168.1.x` / `D:\library` / `样例书名`，不出现真实地址、路径、书名 |
 
 **原型操作**
 
-- 左下角黄色「?」是**原型导览**（不属于产品界面），点一下列出全部 29 个状态，点名称直达。
-- 地址栏 hash 直达：`index.html#rail=library&sub=all&view=grid`、`#rail=settings&leaf=read.novel`、`#reader=novel&chrome=tools&panel=right&rtab=disp`、`#reader=comic&panel=left&navtab=th`、`#reader=pdf&panel=right&rtab=crop`。
-  参数：`rail`（library / continue / notes / stats / settings）· `sub`（二级条目）· `view`（grid / list / 3d / boom）· `leaf`（设置叶子）· `reader`（comic / novel / pdf）· `chrome`（immersive / tools）· `panel`（left / right）· `navtab`（toc / th / bm / ann / se）· `rtab`（disp / ai / dict / tts / ocr / img / map / tr / ann / crop / flow）。
+- 左下角黄色「?」是**原型导览**（不属于产品界面），点一下列出全部状态，点名称直达。
+- 地址栏 hash 直达：`index.html#rail=library&sub=s1/all&view=grid`、`#rail=library&sub=s1/novel&view=list`、`#rail=library&sub=s1/all&view=flow`、`#rail=settings&leaf=read.novel`、`#rail=organize&sub=tags`、`#reader=novel&chrome=tools&panel=right&rtab=disp`、`#reader=comic&panel=left&navtab=th`、`#reader=pdf&panel=right&rtab=crop`。
+  参数：`rail`（library / continue / notes / organize / stats / settings）· `sub`（二级条目；书库是 `<书源id>/<all|novel|comic|fav|archived>`，书源 id 为 `s1`…`s4`）· `view`（grid / list / spine / flow / boom）· `tw`（展开的书源，如 `tw=src:s1,src:s3`，可省略）· `leaf`（设置叶子）· `reader`（comic / novel / pdf）· `chrome`（immersive / tools）· `panel`（left / right）· `navtab`（toc / th / bm / ann / se）· `rtab`（disp / ai / dict / tts / ocr / img / map / tr / ann / crop / flow）。
+- 书库二级栏的书源树：点行 = 进入该书源的「全部书籍」并展开；点行首的箭头 = 只折叠 / 展开，不改变当前范围；当前所在的书源自动展开；把它折叠后书源行自己高亮。
+- 原型里**能动的两处**：「设置 → 外观 → 主题与颜色」点色块，主按钮 / 二级选中态 / 分段选中会跟着换色；「整理 → 标签 / 合集 → 添加书籍」可以多选并加入。
 - 书卡片：单击打开阅读器，**右键**出书本菜单；阅读器里点画面中央切换 沉浸 / 工具态；`Esc` 逐层退出（弹窗 → 菜单 → 面板 → 沉浸 → 退出阅读器）。
-- 原型里的控件只是静态示意（分段 / 开关能点，但不持久化），3D 是 CSS 示意，数据是样例。
+- 原型里的控件只是静态示意（分段 / 开关能点，但不持久化），封面流与爆炸书库是 CSS 示意，数据是样例。
 
 ---
 
@@ -51,7 +57,7 @@
 | --- | --- | --- | --- |
 | L1 | `Toolbar.tsx` L228–L498 | 第一行挤了 12 组控件 | 1000px 宽时换行成两三行，把书架往下顶 |
 | L2 | `Toolbar.tsx` L500–L677 | 类型 / 格式 / 标签三行胶囊 | 标签（导航）以筛选形式出现，与侧栏重复 |
-| L3 | `ShelfCoverFlow.tsx`、`ShelfSpine.tsx` | CSS 伪 3D，只在目录视图下可用 | 不是真 3D，不能转视角、书多了卡 |
+| L3 | `ShelfCoverFlow.tsx`、`ShelfSpine.tsx` | CSS 伪 3D，只在目录视图下可用；P1 把它们禁用后用户发现「书脊没了」 | 不是真 3D、不能翻动；书脊是用户在用的格式，不能悄悄拿掉 |
 
 ### 1.3 设置页
 
@@ -82,7 +88,7 @@
 一句话：**顶栏让路、导航分层、常用露出、设置归并、视觉孟菲斯、阅读区不装饰。**
 
 1. **顶栏让路**：标题栏只剩 logo + 应用名 + 拖拽区 + 三个窗口按钮。原先放在标题栏的搜索、统计、体检、菜单全部下沉到各自页面。
-2. **导航分层**：一级图标栏 5 项 = 用户每天用的（书库 / 续读 / 笔记 / 统计 / 设置）；二级菜单随一级切换；管理类页面（书源 / 网络书库 / 体检）是书库下的二级条目。
+2. **导航分层**：一级图标栏 6 项 = 书库 / 续读 / 笔记 / 整理 / 统计 / 设置；二级菜单随一级切换。书库的二级栏按**书源分层**：先选书源，再选它的 全部书籍 / 小说 / 漫画 / 收藏 / 已归档（v2.2）；管理类页面（书源 / 网络书库 / 体检）是书库下的二级条目；**标签与合集的增删改只在「整理」里做，书库里只拿来筛选**。
 3. **常用露出、不常用收起**：每个页面顶部只放 3–5 个常用控件，其余全部进页头右侧「⋯」弹出菜单。菜单同一时刻只有一个，不会叠层。
 4. **设置归并**：按「相似合并、无关分开」把设置重组为 5 组 28 叶子；每个叶子只讲一件事，页内再分 1–3 张卡片。
 5. **视觉孟菲斯**：奶油底 + 纸白卡 + 2px 墨黑描边 + 硬投影 + 高饱和几何贴纸；装饰只出现在框架（一级栏点阵、主内容区底纹、标题贴纸），卡片内部干净。
@@ -93,28 +99,32 @@
 ```
 ┌ 标题栏 48px ─ ◉ 棱光 · 阅读 ────────────（拖拽区）────────── — ▢ ✕ ┐
 ├ 一级 78 ┬ 二级 236 ┬──────────────── 主内容区 ─────────────────────────┤
-│ 书库   │ 浏览      │  页头：标题 + 一句话      搜索 · 排序 · 格式 · ⋯   │
-│ 续读   │ 整理      │  筛选条：类型 · 标签 · 合集 · 书源 · 格式 · 已选    │
-│ 笔记   │ 来源      │  内容：网格 / 列表 / 3D 书架 / 爆炸书库             │
-│ 统计   │ 维护      │                                                       │
+│ 书库   │ 来源      │  页头：书源 › 分类      搜索 · 排序 · 格式 · ⋯   │
+│ 续读   │ ▾ 书源A   │  筛选条：类型 · 标签 · 合集 · 格式 · 已选          │
+│ 笔记   │   全部书籍│  内容：网格 / 列表 / 书脊 / 封面流 / 爆炸书库     │
+│ 整理   │   小说 …  │  左列：标签或合集列表   右列：成员书籍 · 添加书籍  │
+│ 统计   │ ▸ 书源B   │                                                       │
 │ 设置   │ (按一级变)│                                                       │
 │   ( ? )│          │                                                       │
 ```
 
 | 一级（图标底色 / 选中态） | 二级菜单 | 对应页面 |
 | --- | --- | --- |
-| **书库**（coral / sun） | 浏览：全部书籍 / 漫画 / 小说 / 收藏 / 已归档；整理：标签 ▸（树）/ 合集 ▸（树）；来源：各书源 / 管理书源 / 网络书库；维护：书库体检 | 书库页、管理书源页、网络书库页、书库体检页 |
-| **续读**（sun / sun） | 在读 / 连续阅读队列 / 最近读完 | 续读页 |
-| **笔记**（mint / sun） | 全部标注 / 高亮 / 笔记 / 页批注 / 摘录卡；导出到：Notion / Obsidian / Anki | 笔记页、导出页 |
-| **统计**（sky / sun） | 概览 / 阅读目标 / 成就 / 阅读记录 | 统计页 |
-| **设置**（lilac / sun） | 外观 ▸ / 阅读 ▸ / 智能与扩展 ▸ / 书库 ▸ / 数据与安全 ▸（共 28 叶子） | 设置叶子页 |
+| **书库**（coral / 主题色） | 来源（可折叠树）：每个书源 → 全部书籍 / 小说 / 漫画 / 收藏 / 已归档；更多：管理书源 / 网络书库 / 书库体检。**没有跨书源的总览，没有标签树 / 合集树** | 书库页、管理书源页、网络书库页、书库体检页 |
+| **续读**（sun / 主题色） | 在读 / 连续阅读队列 / 最近读完 | 续读页 |
+| **笔记**（mint / 主题色） | 全部标注 / 高亮 / 笔记 / 页批注 / 摘录卡；导出到：Notion / Obsidian / Anki | 笔记页、导出页 |
+| **整理**（tangerine / 主题色） | 标签 / 合集 | 整理页（4.5.1） |
+| **统计**（sky / 主题色） | 概览 / 阅读目标 / 成就 / 阅读记录 | 统计页 |
+| **设置**（lilac / 主题色） | 外观 ▸ / 阅读 ▸ / 智能与扩展 ▸ / 书库 ▸ / 数据与安全 ▸（共 28 叶子） | 设置叶子页 |
 
-> 选中态统一为 `sun`（`c2`）填充；图标底色只在未选中时显示，代码以此为准。
+> 一级项：图标圆片底色是该项的身份色（上表括号里第一个），**始终显示**；选中态底色统一用**主题色**（v2 的「统一 sun」作废）。快捷键 `Alt + 1…6`。
 
-**归并原则**（评审时若要调整，按这三条判）
+**归并原则**（评审时若要调整，按这四条判）
 
 - 一个功能只属于一个一级 + 一个二级，任何入口不得重复出现。
-- 「看哪些书」（浏览 / 整理）与「书从哪来」（来源）分开；「维护」只放低频的体检。
+- **「筛选」和「管理」分开**：书库回答「现在看哪些书」，标签 / 合集在书库里只出现在筛选条；「整理」回答「这本书该归到哪」，加书 / 减书 / 改名 / 合并 / 删除都在那里。
+- 书库先按「书从哪来」分层：书库范围永远是「某个书源下的某一档」，四个分类条目挂在每个书源下面，不做跨书源汇总。
+- 「维护」只放低频的体检，排在来源树之后的「更多」组里。
 - 设置只放「全局默认值」；实例操作（挂载、添加书库、编辑信息）放到对应页面。
 
 ---
@@ -130,14 +140,27 @@
 | `cream` | `#F3EAD8` | 一级栏底、悬停底、滑杆轨道 |
 | `ink` / `ink-2` / `ink-3` | `#141414` / `#55524D` / `#8C877E` | 描边与主文字 / 次文字 / 说明 |
 | `dash` | `#E6DCC8` | 虚线分割 |
-| `c1` coral | `#FF6B6B` | 一级「书库」、选中态贴纸、危险按钮 |
-| `c2` sun | `#FFD23F` | 一级「续读」、二级选中底、滑杆填充、主 KPI |
-| `c3` mint | `#3BCEAC` | 一级「笔记」、开关开启态、成功 |
-| `c4` sky | `#4D96FF` | 一级「统计」、信息 |
-| `c5` lilac | `#C77DFF` | 一级「设置」、多选胶囊选中 |
-| `c6` tangerine | `#FF9F1C` | 警告、扫描中 |
+| `c1` coral | `#FF6B6B` | 一级「书库」图标底色、危险按钮、贴纸 |
+| `c2` sun | `#FFD23F` | 一级「续读」图标底色、主 KPI、开关悬停 |
+| `c3` mint | `#3BCEAC` | 一级「笔记」图标底色、开关开启态、成功 |
+| `c4` sky | `#4D96FF` | 一级「统计」图标底色、信息 |
+| `c5` lilac | `#C77DFF` | 一级「设置」图标底色、统计图表系列色 |
+| `c6` tangerine | `#FF9F1C` | 一级「整理」图标底色、警告、扫描中 |
+| **`accent` 主题色** | 现有 `accentColor` 10 色，新装默认 coral | **主按钮、选中态、进度条、滑杆填充、焦点环、链接**（见下） |
 | `shadow-hard` | `4px 4px 0 #141414` | 卡片、弹窗、选中的一级项（3px） |
 | `shadow-hard-sm` | `2px 2px 0 #141414` | 小控件、滑杆拇指、二级选中项 |
+
+**主题色规则（v2.1 新增，「外观 → 主题色」要能看出来）**
+
+| 用什么 | 取自 | 落在哪里 |
+| --- | --- | --- |
+| **主题色** `--accent` / `--accent-contrast`（现有，`useTheme` 已写在根元素） | 用户在 `look.theme` 选的预设 | 主按钮底色；一级选中项、二级选中条目、分段选中、图标按钮选中、多选胶囊选中；书卡进度条、续读进度环、滑杆填充；焦点环；文字链接；阅读器「跟随主题色」开启时的进度与选中 |
+| **孟菲斯六色** `c1`–`c6` | 固定色板 | 一级项图标圆片底色（身份色）、页标题贴纸、KPI 瓦片、统计图表系列色、语义状态（危险 c1 / 警告 c6 / 成功 c3 / 信息 c4） |
+| **墨黑** `ink` | 固定 | 只做描边和正文文字。**任何情况下不再做按钮底色、不再做选中态底色**（深色模式下 `ink` 是浅色，作底色会和文字撞） |
+
+- 落在主题色上的文字 / 图标一律用 `--accent-contrast`，不许写死白字（琥珀、黄等亮色预设的对比色是深色）。
+- 新增 Tailwind 别名 `accent`（= `--accent`）、`accent-contrast`，组件只写 `bg-accent text-accent-contrast`，不读 `--lp-c1` 之类。
+- `look.theme` 里的「强调色用途」分段（按钮与选中态 / 仅选中态）控制主按钮是否跟随主题色；默认「按钮与选中态」。
 
 深色模式（现有明暗枚举里的深色 / 纯黑）只换中性色：`bg #1B1A1F`、`paper #26242B`、`cream #2F2D35`、`ink #F3EEE4`、`ink-2 #B8B2A8`、`ink-3 #857F75`，描边与硬投影改用 `ink`；六个强调色不变。米黄模式 = `bg #F6EFDD`、`paper #FFFDF7`，其余同浅色。
 
@@ -148,8 +171,8 @@
 | 描边 | 所有卡片 / 按钮 / 输入 / 分段 / 开关 **2px `ink` 实线**，不用 1px 灰线 |
 | 圆角 | 按钮与输入框 999（胶囊）；方形输入 10；卡片与弹窗 18；一级项 18；二级条目 12；图标按钮 圆 |
 | 投影 | 只有两档硬投影，**不用模糊阴影**（弹窗可用 `8px 8px 0` 一档） |
-| 按钮 | 主按钮 = `ink` 填充白字；次按钮 = 纸白描边；强调 = c2 / c3 / c4 填充；危险 = c1 填充。悬停 `translate(-1px,-1px)` + 出现 3px 硬投影；按下回位。每屏主按钮 ≤ 2 |
-| 分段控件 | 胶囊外框，选项间 2px 竖线，选中 `ink` 填充 |
+| 按钮 | 主按钮 = **主题色**填充 + `accent-contrast` 文字；次按钮 = 纸白描边；强调 = c2 / c3 / c4 填充；危险 = c1 填充。悬停 `translate(-1px,-1px)` + 出现 3px 硬投影；按下回位。每屏主按钮 ≤ 2。**墨黑不做按钮底色** |
+| 分段控件 | 胶囊外框，选项间 2px 竖线，选中**主题色**填充 |
 | 开关 | 48×26，关 `#E9E2D3`，开 `c3`，拇指白底描边 |
 | 滑杆 | 12px 高胶囊，左段 c2 填充，拇指 24px 白底描边 + 小硬投影 |
 | 卡片 | 纸白 + 描边 + 硬投影，内边距 18–24；卡片内**不再套描边卡**（内层用虚线分割） |
@@ -180,6 +203,33 @@
 
 标题栏 48 · 一级栏 78（项 60×62，图标 30）· 二级栏 236（条目高 40，子条目 34，分组标题 12px 字距 1px）· 主内容区内边距 `26px 30px 90px` · 卡片网格间距 16 · 页头下距 18 · 窗口 < 1000px：二级栏变为点一级后弹出的浮层；< 760px：一级栏只剩图标。
 
+### 3.6 控件替换清单（v2.1 新增：「设置细分框」与阅读器面板也是孟菲斯）
+
+P0 / P1 只换了外壳，**叶子内部与阅读器面板里还是旧控件**（细灰线、小圆角、蓝底白字、模糊阴影）。这一节是硬要求，不分阶段，P1.5 一次做完。
+
+| 旧写法（见到就改） | 改成 |
+| --- | --- |
+| 旧 Section 组件里的 `rounded-full border border-ink-100 … text-[12.5px]` 胶囊、`rounded-lg border border-ink-900/[0.08]` 输入 | `ui/SegmentedControl`、`ui/SearchField` / `Card`：2px 描边、胶囊或 10px 圆角 |
+| `bg-ink-900 … text-white`、`bg-accent … text-white`（深色下 `ink` 变浅、亮色预设下白字看不清） | `<Button variant="primary">`（主题色 + `accent-contrast`） |
+| `shadow-sm` / `shadow-md` / `backdrop-blur` 弹层 | `shadow-hard` / `shadow-hard-sm`，不加模糊 |
+| 自写开关（`h-3.5 w-8` 小圆点） | `ui/Toggle`（48×26） |
+| 自写下拉 `<select>` | `ui/Select`（胶囊 + 2px 描边 + 硬投影菜单） |
+| 弹层内再套一层描边卡 | 卡片内用虚线分割（3.2「卡片」） |
+
+范围：`components/*Section.tsx`（设置叶子挂的全部 Section）、`AiDictionarySection`、`ImageEnhanceSettings`、`AppLockSection`、`BackupSection`、`DataSection`、`CacheSection`、`SyncSection`、`LogSection`、`FontLibrarySection`、`LanguageSection`、`PluginSettingsSection`、`TtsSettingsSection`、`ReaderTextRulesSection`，以及阅读器里的 `NovelToc`、`AiPanel`、`DictionaryPanel`、`AnnotationsDialog`、`PageNoteDialog`、`ExcerptCardDialog`、`MindMapDialog`、`BatchTranslateDialog`、`AnkiExportDialog`、`ComicOcrDialog`、`AudioHub` 的**外壳与按钮**。阅读画布本身仍然零装饰。
+
+**`cn()` 陷阱（黑底黑字按钮的根因）**：`lib/cn.ts` 用的是裸 `twMerge`。Tailwind 自定义字号 `text-callout` / `text-body` / `text-footnote` / `text-caption` / `text-title-1` 它不认识，会被当成**文字颜色**，于是 `cn(BASE, 'bg-ink-900 text-paper-100', SIZES['md'])` 里的 `text-paper-100` 被 `text-callout` 顶掉——按钮没有文字颜色，继承了页面的 `ink`，主按钮就成了黑底黑字。修法只有一种：
+
+```ts
+// lib/cn.ts
+import { extendTailwindMerge } from 'tailwind-merge'
+const twMerge = extendTailwindMerge({ extend: { classGroups: {
+  'font-size': [{ text: ['large-title', 'title-1', 'title-2', 'title-3', 'headline', 'body', 'callout', 'footnote', 'caption'] }]
+} } })
+```
+
+并在 `tools/verify-ui-kit.ts` 加断言：对 `Button` 的每个 variant + size 组合跑 `cn()`，结果里必须同时含一个字号 class 和一个颜色 class；再加一条全仓扫描——`renderer/src` 里不允许出现「同一元素同时有 `bg-ink-900` 和没有 `text-*` 颜色」。
+
 ---
 
 ## 4. 分区详细方案
@@ -187,45 +237,79 @@
 ### 4.1 书库页（默认页）
 
 ```
-页头   [标题 ○][一句话说明]        [🔍 搜索书名、作者、标签] [排序 ▾] [网格|列表|3D|爆炸] [⋯]
-筛选条 (类型 ▾)(标签 ▾)(合集 ▾)(书源 ▾)(格式 ▾)  [× 连载中]
-── 全部书籍才有 ──
-▶ 继续阅读 · 在读 6 本                                   [全部 →]
+页头   [书源A › 全部书籍 ○][一句话说明]   [🔍 搜索书名、作者、标签] [排序 ▾] [网格|列表|书脊|封面流|爆炸] [⋯]
+筛选条 (类型 ▾)(标签 ▾)(合集 ▾)(格式 ▾)  [× 连载中]
+── 只在「全部书籍」才有 ──
+▶ 继续阅读 · 这个书源里在读 6 本                  [全部 →]
 [卡][卡][卡][卡][卡][卡]   ← 横向 304px 宽卡片条
-▶ 全部书籍 · 按目录分组 · 30 本                           [平铺 / 分组]
-[网格 / 列表 / 3D / 爆炸 四选一]
+▶ 全部书籍 · 按目录分组 · 30 本                   [平铺 / 分组]
+[网格 / 列表 / 书脊 / 封面流 / 爆炸 五选一]
 ```
 
 | 控件 | 规则 |
 | --- | --- |
-| 标题 | 当前二级条目名（全部书籍 / 标签 · xx / 书源 · xx）；副标题一句话：总数 / 体积 / 待确认类型数 |
-| 搜索 | 页头唯一搜索框（`Ctrl/Cmd + K` 聚焦它）；删除侧栏与工具条的搜索 |
+| 标题 | 「书源名 › 分类名」（v2.2），例如「我的书库 › 全部书籍」；副标题一句话：总数（全部书籍注明不含已归档）。标题**不换行**，窗口再窄也完整可见 |
+| 搜索 | 页头唯一搜索框（`Ctrl/Cmd + K` 聚焦它），**只搜当前书源范围**；删除侧栏与工具条的搜索。窗口窄时先缩它，再把控件收进「⋯」 |
 | 排序 | 一个下拉（现有 8 档），方向在菜单顶部切换 |
-| 显示格式 | 四段分段（图标 + 文字），任何分组方式下都可切换 |
+| 显示格式 | **五段分段**（图标 + 文字）：网格 / 列表 / 书脊 / 封面流 / 爆炸书库，任何分类下都可切换。窗口 < 1180px 时只留图标 |
 | **⋯ 菜单（不常用）** | 选择（批量操作）· 导入文件… · 全库搜索 · 重新扫描全部书源 · 书库体检（计数）· 管理书源 |
-| 筛选条 | 五个下拉胶囊（类型 / 标签 / 合集 / 书源 / 格式），已选条件显示为可删除 token；**一行放不下时收进「更多筛选」** |
-| 继续阅读条 | 仅「全部书籍」+ 网格 / 列表时出现；横向卡片 304px，含封面、书名、作者、页数、进度、第 x 页、「继续阅读」 |
-| 分组 / 平铺 | 区块标题右侧切换（现有 `ShelfViewMode`） |
+| 筛选条 | 四个下拉胶囊（类型 / 标签 / 合集 / 格式），已选条件显示为可删除 token；**一行放不下时收进「更多筛选」**。没有「书源」胶囊——书源由二级栏决定（v2.2）。选了标签或合集时标题不变，筛选条件以 token 显示 |
+| 继续阅读条 | 仅当前书源的「全部书籍」+ 网格 / 列表时出现；只列**这个书源里**在读的书；横向卡片 304px，含封面、书名、作者、页数、进度、第 x 页、「继续阅读」 |
+| 分组 / 平铺 | 区块标题右侧切换（`ShelfViewMode` 在书库里只有 平铺 / 目录 两档） |
 
-### 4.2 二级菜单细则
+**书库里不再有的东西**（v2.1 / v2.2）：二级栏的标签树 / 合集树、「标签管理」入口、「标签 / 合集」两档分组方式、`TagPanel` / `CollectionPanel` 浮层、跨书源的「全部书籍 / 漫画 / 小说」总览条目、筛选条的「书源」胶囊。它们全部搬进 4.5.1 的整理页，或由书源树取代。书本右键菜单里的「加入标签 / 加入合集」**保留**——它是对一本书的即时动作，不是管理界面。
 
-| 区 | 内容 | 规则 |
-| --- | --- | --- |
-| 浏览 | 全部书籍 1,284 · 漫画 · 小说 · 收藏 · 已归档 | 右侧计数等宽；选中 = c2 填充 + 描边 + 小硬投影 |
-| 整理 | **标签**（树，可多级，右侧计数 9；底部「+ 新建标签」）· **合集**（树，手动 / 自动（按作者 / 按状态）；底部「+ 新建合集」） | 标签树沿用 `TagNode.parentId`；合集列表来自现有 `collections` |
-| 来源 | 每个书源一项（本地 / SMB / WebDAV / FTP，右侧书数）· 管理书源 · 网络书库 | 书源条目带状态点（在线 / 扫描中 / 失败） |
-| 维护 | 书库体检（红角标 = 待处理数） | — |
+### 4.2 二级菜单细则（v2.2 重写：按书源分层的可折叠树）
 
-### 4.3 四种显示格式
+```
+来源
+▾ [▣] 我的书库           8      ← 书源行：左箭头 + 彩色图标块（右下角状态点）+ 名称 + 书数
+  ┌──────────────────────┐
+  │ • 全部书籍          7 │      ← 奶油底描边小面板；不含已归档
+  │ • 小说              2 │
+  │ • 漫画              5 │      ← 选中 = 主题色填充
+  │ • 收藏              1 │
+  │ • 已归档            1 │
+  └──────────────────────┘
+▸ [▣] 家庭 NAS            5      ← 折叠着，五档不占位
+▸ [▣] 云端目录            8
+▸ [▣] 工作室 FTP          9
+更多
+    管理书源
+    网络书库
+    书库体检                   12
+```
+
+| 元素 | 规则 |
+| --- | --- |
+| 层级 | 固定两层：**书源 → 分类**。分类五档固定且顺序不变：全部书籍 / 小说 / 漫画 / 收藏 / 已归档。分类下**不再**按目录、作者继续往下钻——目录由内容区的「分组 / 平铺」负责，书多了靠搜索与排序 |
+| 书源行 | 高 48、圆角 14。从左到右：折叠箭头（24×24）· 图标块（30×30，2px 描边 + 2px 硬投影，底色取书源类型色，图标沿用现有 类型图标，**右下角 11px 状态点**：在线 mint / 扫描中 sun / 失败 coral）· 名称（700 字重，超长省略）· 书数（等宽，右对齐）。**点行内任意非箭头位置 = 进入该书源的「全部书籍」并展开它**；点箭头 = 只折叠 / 展开，不改变当前选中 |
+| 折叠面板 | 书源行下方缩进 34px 的一张面板：奶油底、2px 墨线、圆角 14、2px 硬投影，内边距 5。里面是五档分类条目：高 32、13px 字重 600、左侧 6px 圆点，右侧计数等宽。**不用细竖线 + 缩进表示层级**（试用反馈：细线太弱，层级看不出来） |
+| 折叠 | 每个书源各自记住开合，落盘到本地界面偏好（不是设置项）；**当前选中的分类所在的书源必须自动展开**（含从整理页跳来、地址直达、重启恢复）；默认第一个书源展开，其余折叠；允许多个同时展开 |
+| 当前书源被折叠时 | 书源行自己变为选中样式（主题色填充 + 描边 + 硬投影），保证任何时刻都有且只有一个条目高亮；再点箭头展开后，高亮回到分类条目 |
+| 计数 | 书源行 = 该书源总书数（含已归档）；五档 = 各自的数量 |
+| 选中态 | 分类条目选中 = 主题色填充 + 描边 + 2px 硬投影；它所属且已展开的书源行加 2px 描边 + 2px 硬投影、底色纸白（「我在这棵树里」） |
+| 进入书库一级时 | 回到上次所在的范围；没有记录时 = 第一个书源的「全部书籍」 |
+| 记住 | 上次所在的范围随会话保存；重启后仍在原来的书源与分类 |
+| 书源很多时 | 二级栏内滚动；书源 > 8 个时分组标题下出现一个小搜索框（只滤书源名）。不做虚拟滚动 |
+| 没有书源时 | 树位置显示一张空态卡：「还没有书源」+「挂载本地目录」+「挂载远程目录」两个按钮 |
+| 空分类 | 选到数量为 0 的分类时内容区显示空态（「这个分类下还没有书」+ 一句去哪补），不自动跳走 |
+
+标签与合集**不在这棵树里**：二级栏不再出现「整理」组。筛选条里的标签 / 合集胶囊与当前书源范围**取交集**（例如「云端目录 › 全部书籍」再筛「热血」= 云端目录里带热血标签的书）。
+
+整理页里点书卡「去书库看」（`tag` / `collection` 范围）的落点：**上次所在的书源 › 全部书籍** + 筛选条预置该标签 / 合集 token。
+
+### 4.3 五种显示格式
 
 | 格式 | 实现 | 状态 |
 | --- | --- | --- |
 | 网格 | 现有 `ShelfVirtualGrid` / `BookCard` | 保留；卡片改孟菲斯样式 |
 | 列表 | `ShelfList` 升级为规范表格（书名 / 作者 / 分组 / 格式 / 页数 / 大小 / 最近阅读 / 进度 / 操作） | 改造 |
-| 3D 书架 | three.js 真渲染，机位：平视（书脊成排）/ 封面流 | 新增，替代 `ShelfCoverFlow` + `ShelfSpine` |
+| 书脊 | 现有 `ShelfSpine`（`SpineShelf`）：一排排竖着的书，优先用真实封面裁切填充 | **保留为正式格式**（v2.1；v2 曾计划用 3D 书架取代） |
+| 封面流 | three.js 真渲染：一排斜向翻起的封面，中间一本正对；**不分机位**（v2.2，原「平视 / 封面流」两档作废，平视书脊那档由「书脊」格式承担） | 新增，替代 `ShelfCoverFlow` |
 | 爆炸书库 | 按维度（目录 / 标签 / 合集 / 作者 / 系列）聚合成「书堆」，拉近炸开 | 新增 |
 
-**决策 D1**：现有 `coverflow` / `spine` 持久化值读取时迁移为 `shelf3d`；机位 `shelf3dCamera` 默认 `front`。
+**决策 D1（v2.2 修订）**：`spine` 持久化值**不迁移**，页头分段里直接可选。封面流的格式 id 复用现有的 `'coverflow'`：P3 之前读到旧值迁为 `spine`（旧的封面流是 CSS 单列，会重现「分段是网格、内容是单列」的 bug）；P3 起该值就是新格式，**不再迁移**。P3 之前 封面流 / 爆炸两段**禁用**，且**任何时候页头高亮的分段必须与实际渲染的格式一致**。
 
 #### 4.3.1 网格
 封面 2:3，左上角收藏心标，右上角格式标签，底部进度条；按目录分组时每组前有「分组标题行 + 数量」。
@@ -233,11 +317,17 @@
 #### 4.3.2 列表
 表头可点排序；数字列右对齐等宽；行高 44；进度列 60px 迷你条 + 百分比；> 300 行虚拟滚动。
 
-#### 4.3.3 3D 书架
-- 书按当前排序立在层板上，书脊宽 26–48 / 高 96–124（以书 id 哈希取值，确定性）；层板左侧立牌显示分组名与数量。
-- 交互：滚轮 / 拖拽横向移动；`Ctrl + 滚轮` 缩放 0.6–2.5×；悬停抽出 12px 并出信息卡；单击打开；拖拽 > 4px 不算单击；`←/→` 移焦点、`Enter` 打开；右键书本菜单。
-- 机位分段（右上角）：平视 / 封面流。封面流下 `←/→` 切换、`Enter` 打开、`Esc` 回书架。
-- 克制：环境光 + 一盏方向光，无泛光 / 粒子 / 动态阴影。
+#### 4.3.2b 书脊
+- 每个分组一排，书脊宽 30–48 / 高 128–158（按 id 哈希，确定性），底边对齐，下沿 4px 层板线；书脊用真实封面裁切（不拉伸），没有封面时用书名首字竖排 + 色板纯色。
+- 交互：滚轮横向滚动；悬停抽出 6px 并出信息卡；单击打开；右键书本菜单；卡片大小 +/− 同时缩放书脊。
+- 大库：每排只渲染视口内的书脊（沿用 `ShelfSpine` 现有的按需抽封面，并发 ≤ 3）。
+
+#### 4.3.3 封面流（v2.2：改名并去掉机位）
+- 当前书源范围（可再叠加筛选）内的书按当前排序排成一条横向的封面带：封面 200×300，中间一本正对，两侧各向外斜翻 52°、间距 170px，一次可见 5–7 本；左右露出的部分自然裁切在场景内。
+- 场景是主内容区内的一张圆角描边卡，上方留出页头与筛选条，下方一行提示；**没有右上角的机位分段**，没有「平视书架」这一档。
+- 交互：`←/→` 或滚轮翻动；`Enter` 或单击中间那本 = 打开；单击侧面那本 = 先转到中间（再点才打开，防误触）；悬停出信息卡；右键书本菜单；`Esc` 回网格。
+- 性能：只渲染视口内 ± 4 本的封面纹理，其余用纯色占位；拖拽 > 4px 不算单击。
+- 克制：环境光 + 一盏方向光，无泛光 / 粒子 / 动态阴影 / 地面反射。
 
 #### 4.3.4 爆炸书库
 - 页头下方一行「聚合维度」分段（目录 / 标签 / 合集 / 作者 / 系列）+ 全部展开 / 全部收起；默认跟随当前分组方式（`explodedGroupBy = 'auto'`）。
@@ -250,16 +340,16 @@
 | 降级触发 | 无 WebGL2 / 上下文丢失 2 次 / 连续 2 秒帧时间 > 40ms → 切回网格，一次性提示 |
 | 无 WebGL 等价物 | 爆炸书库 → DOM 矩形树图（面积 = 书数，点击下钻，面包屑返回） |
 | 预算 | 5,000 本实例化渲染帧 ≤ 16ms；绘制调用 < 200；纹理内存 ≤ 256MB |
-| 首帧 | 3D 模块 `React.lazy`，默认格式仍是网格，`verify:perf` 启动预算不变 |
+| 首帧 | 封面流 / 爆炸书库模块 `React.lazy`，默认格式仍是网格，`verify:perf` 启动预算不变 |
 | 生命周期 | 离开书库或打开阅读器时卸载 Canvas；`frameloop="demand"` |
 
 #### 4.3.6 技术要点
 - 依赖 `three` + `@react-three/fiber`（不引入 drei）。
-- 纯函数下沉 `packages/core/src/util/shelf3dLayout.ts` + `tools/verify-shelf3d.ts`（注册 `verify:shelf3d`）：`layoutShelf3d`、`layoutClusters`（黄金角螺旋）、`explodeOffset`、`treemap`；断言：确定性、无重叠、数量守恒、20,000 元素 < 50ms。
-- 渲染：一个 `InstancedMesh`；书脊文字 `CanvasTexture` 图集；封面经 `window.reader.coverUrl(id)` 懒加载，LRU 512 张 / 256px；未到时用书名哈希纯色。
-- DOM 钩子：`data-lp-shelf3d="ready|fallback|off"`、`data-lp-shelf3d-count`、`data-lp-shelf3d-focus`。
+- 纯函数下沉 `packages/core/src/util/shelfSceneLayout.ts` + `tools/verify-shelf-scene.ts`（注册 `verify:shelf-scene`；封面流与爆炸书库共用一个文件）：`layoutCoverFlow`（可见窗口与每本的位置 / 角度）、`layoutClusters`（黄金角螺旋）、`explodeOffset`、`treemap`；断言：确定性、无重叠、数量守恒、20,000 元素 < 50ms。
+- 渲染：封面流用最多 9 个平面（只渲染可见的），爆炸书库一个 `InstancedMesh`；封面经 `window.reader.coverUrl(id)` 懒加载，LRU 512 张 / 256px；未到时用书名哈希纯色。
+- DOM 钩子：`data-lp-shelf-scene="ready|fallback|off"`、`data-lp-shelf-scene-focus`。
 
-### 4.4 管理书源页（书库 → 来源 → 管理书源）
+### 4.4 管理书源页（书库 → 更多 → 管理书源）
 
 - 页头右侧两个按钮：「挂载本地目录」「挂载远程目录」（主）。
 - 每个书源一张横向卡：类型图标圆片（颜色按类型）· 名称 · 类型与路径 · 状态标签（在线 / 扫描中 412 / 980 / 连接失败 · 重试）· 书数 · 上次扫描；操作：重新扫描 / 暂停 / 重试连接 · 修改 · 浏览 · ⋯（打开目录 / 重新扫描 / 修改 / 移除书源）。
@@ -272,6 +362,35 @@
 - 右列：**下载队列**（排队中 / 下载中 % / 已暂停 / 失败 · 重试 / 已完成；行内 继续 / 暂停 / 移除；顶部显示「下载到：本地 · 我的书库」）。
 - 页头右侧：「打开书库」「添加网络书库」。默认行为（下载目标、并发、在线优先、预缓存页数）在 `lib.net` 叶子。
 
+### 4.5.1 整理页（一级「整理」，v2.1 新增）
+
+一句话：**标签和合集在这里养，书库里只拿来筛。** 二级两栏：标签 / 合集。页面是「左列选一个，右列管它的书」。
+
+```
+标签 ◆                                              [+ 添加书籍]（主）
+┌ 左列 270 ─────────┐  ┌ 标签信息卡 ──────────────────────────────────────┐
+│ 标签  9   + 新建  │  │ ● 热血   上级：热血冒险   [改名][合并到…][换颜色][删除] │
+│ 热血冒险（分组）   │  └───────────────────────────────────────────────────┘
+│ ▣ 热血        12 │  已包含 12 本                    [🔍 在已包含的书里找]
+│   运动        12 │  [书][书][书][书]
+│ 恋爱日常（分组）   │  [书][书][+ 添加书籍（虚线卡）]
+│   恋爱 / 日常 …  │
+└───────────────────┘
+```
+
+| 区 | 标签页 | 合集页 |
+| --- | --- | --- |
+| 左列 | 标签树（沿用 `TagNode.parentId`，按上级分组显示；圆点 = 标签颜色；右侧计数；底部「+ 新建标签」） | 合集列表（手动 / 自动两类分组；右侧计数；底部「+ 新建合集」） |
+| 信息卡 | 名称、上级标签、书数；操作：改名 / 合并到… / 换颜色 / 设为自动（按作者 / 按状态）/ 删除 | 名称、类型（手动 / 自动）、规则、书数；手动合集多一个「调整顺序」；自动合集不能手动加减书 |
+| 已包含 | 书卡网格（同书库卡，但**不带筛选**）；每卡右上角悬停出现「移出」按钮——只解除归属，不动文件；卡片单击 = 跳到书库并按该标签 / 合集筛选 | 同左 |
+| **添加书籍**（主按钮 + 网格末尾虚线卡） | 弹窗：搜索框 + 类型分段（全部 / 漫画 / 小说）+ 书源下拉 + 多选列表（封面 / 书名 / 作者 / 格式，已在里面的显示「已包含」且不可重复选）；底部「已选 n 本 · 取消 · 加入 n 本」 | 同左 |
+| 删除 | 二次确认：「只是移除标签，书和文件都不会被删」；合并 = 把源标签下的书全部转给目标标签后删除源 | 二次确认；自动合集删除后规则一并删除 |
+
+- 批量：整理页里不做多选；要给很多书打同一个标签，在这里「添加书籍」弹窗里多选。
+- 书库里的快捷路径保留两条：书本右键「加入标签 / 加入合集」、选择模式的批量条「打标签」——它们只是快捷动作，不提供改名 / 删除 / 合并。
+- 页头右侧只有一个主按钮「添加书籍」；新建标签 / 合集是左列卡片头部的次按钮。
+- 空态：没有标签时左列只有一张虚线「新建标签」卡；标签下没有书时右列是虚线「添加书籍」大卡。
+
 ### 4.6 续读页（一级「续读」）
 
 | 二级 | 内容 |
@@ -279,6 +398,16 @@
 | 在读 | 页头（搜索框）+ 大卡片网格（300px 起），每卡：封面、书名、作者、页数、几天前、进度、第 x / y 页、「继续阅读」 |
 | 连续阅读队列 | 「队列范围」分段（仅同分组 / 整个队列）+ 清空队列；可拖拽排序列表（⠿ 序号 封面 标题 进度条 ▶ ×）。规则不变：**顺序在打开书那刻冻结**；范围默认在 `read.common` |
 | 最近读完 | 同「在读」的卡片网格 |
+
+**性能预算（v2.1 新增；P1 试用反馈「点续读会卡顿」）**
+
+| 项 | 规则 |
+| --- | --- |
+| 首屏 | 点一级「续读」到第一张卡片可见 ≤ 150ms；先出骨架卡（封面位留色板纯色），封面后到 |
+| 封面 | 只请求缩略图（400px 那一档），`loading="lazy"` + `decoding="async"`；同一次并发 ≤ 6，其余排队；不调用全尺寸封面接口 |
+| 列表 | 在读 > 60 本、读完 > 120 本时虚拟滚动或分页（每页 60，滚动到底再加载）；不许一次把几千个 `<img>` 挂进 DOM |
+| 后台工作 | 统计 / 排序放进 `useMemo`；不在渲染里调用 `window.reader.*`；不在该页订阅整个 `books` 数组的深比较 |
+| 验收 | 沙箱造 300 本在读 + 1,500 本读完：从书库切到续读，Performance 面板长任务 ≤ 1 个且 < 50ms；切换 10 次无内存增长 |
 
 ### 4.7 笔记页（一级「笔记」）
 
@@ -320,9 +449,9 @@
 
 | 组（贴纸色） | 叶子 id | 页名 | 内容（← 现有来源） |
 | --- | --- | --- | --- |
-| 外观（coral） | `look.theme` | 主题与颜色 | 明暗（跟随系统 / 浅色 / 米黄**默认** / 深色 / 纯黑）· 主题色 10 色 · 阅读器跟随主题色 · 强调色用途 · 进度条用主题色 ← 现有主题 / `accentColor` |
+| 外观（coral） | `look.theme` | 主题与颜色 | 明暗（跟随系统 / 浅色 / 米黄**默认** / 深色 / 纯黑）· 主题色 10 色（**点下去主按钮与选中态立刻换色**，规则见 3.1）· 阅读器跟随主题色 · 强调色用途 · 进度条用主题色 ← 现有主题 / `accentColor` |
 | | `look.font` | 字体与语言 | 界面语言（← `LanguageSection`）· 阅读字体库（内置 / 已导入，导入 .ttf / .otf ← `FontLibrarySection`） |
-| | `look.shelf` | 书库显示 | 默认视图 · 分组方式 · 卡片大小 50–200% · 记住各视图排序 · 封面清晰度 / 宽度上限 / 体积上限 · 远程第一页做封面 · 3D 画质 · 进入相机动画 |
+| | `look.shelf` | 书库显示 | 默认视图（网格 / 列表 / 书脊 / 封面流 / 爆炸书库）· 默认分组（平铺 / 目录）· 卡片大小 50–200% · 记住各视图排序 · 封面清晰度 / 宽度上限 / 体积上限 · 远程第一页做封面 · 封面流与爆炸画质（P3 启用）· 书架进场动画 |
 | | `look.motion` | 动效 | 翻页动画默认（无 / 滑动 / 淡入 / 仿真）· 翻页粒子 · 减弱动效 `reduceMotion` · 书架进场 · 侧栏动画 |
 | 阅读（sun） | `read.common` | 通用 | 跨本连续阅读范围 `continuousScope` · 读完自动接下一本 · 最后一本提示 · 自动记住位置 · 读完判定（自动 / 手动）· 读完保留 3 天 · 快捷键一览 |
 | | `read.comic` | 漫画 | 方向（上下 / 左→右 / 右→左，rtl 数据层反转）· 单双页 · 首页单独 · 跨页拆分 · 页间距 / 中缝 · 纵向宽度 · 亮度 · 暖色 · 自动翻页间隔 |
@@ -349,7 +478,7 @@
 | | `data.logs` | 运行日志 | 只看警告 / 错误 · 自动刷新 · 日志窗 · 导出 / 打开目录 / 清空 ← `LogSection` |
 | | `data.about` | 关于 | 版本 · schema · 分类器 · 移动端说明 · 快捷键一览 · 检查更新 |
 
-叶子页结构：面包屑「设置 › 组 › 叶子」→ 页头（页名 + 一句话）→ 卡片（卡片标题 17px 前置几何块）→ 行（左标签 + 说明，右控件）。**不再有页头「全部重扫」**。
+叶子页结构：面包屑「设置 › 组 › 叶子」→ 页头（页名 + 一句话）→ 卡片（卡片标题 17px 前置几何块）→ 行（左标签 + 说明，右控件）。**不再有页头「全部重扫」**。叶子内部的控件必须按 3.6 的替换清单换成 `src/ui`——「卡片换了孟菲斯、里面还是旧控件」不算完成。
 
 ### 4.11 阅读器
 
@@ -440,7 +569,8 @@
 
 | 页面 | 一级露出（常用） | 收进「⋯」或二级（不常用） |
 | --- | --- | --- |
-| 书库 | 搜索 · 排序 · 四格式 · 五个筛选 · 继续 / 分组切换 | 选择 · 导入文件 · 全库搜索 · 重新扫描全部 · 体检 · 管理书源 |
+| 书库 | 搜索 · 排序 · 五格式 · 五个筛选 · 继续 / 分组切换 | 选择 · 导入文件 · 全库搜索 · 重新扫描全部 · 体检 · 管理书源 |
+| 整理 | 添加书籍 · 在已包含的书里找 | 新建 · 改名 · 合并到… · 换颜色 · 调整顺序 · 删除 |
 | 书库二级 | 全部 / 漫画 / 小说 / 收藏 | 标签树 / 合集树（折叠）· 书源列表 · 管理书源 · 网络书库 · 体检 |
 | 续读 | 在读卡片（直接打开） | 队列调整 · 最近读完 |
 | 笔记 | 类型分段 · 颜色 · 书 / 章 · 导出 | 摘录卡模板 · 导出目标配置 |
@@ -476,24 +606,31 @@ export type SettingsLeafId =
   | 'lib.scan' | 'lib.net' | 'lib.share' | 'lib.files'
   | 'data.loc' | 'data.cache' | 'data.backup' | 'data.sync' | 'data.lock' | 'data.logs' | 'data.about'
 
-export type Rail = 'library' | 'continue' | 'notes' | 'stats' | 'settings'
+export type Rail = 'library' | 'continue' | 'notes' | 'organize' | 'stats' | 'settings'
+
+export type ShelfCategory = 'all' | 'novel' | 'comic' | 'favorites' | 'archived'   // 二级栏树上的五档，顺序固定
 
 export type Route =
   | { name: 'library'; scope: LibraryScope }            // 书库页 / 管理书源 / 网络书库 / 体检 由 scope.kind 区分
   | { name: 'continue'; view: 'reading' | 'queue' | 'done' }
   | { name: 'notes'; view: 'all' | 'highlight' | 'note' | 'pageNote' | 'card' | 'export' }
+  | { name: 'organize'; view: 'tags' | 'collections'; id?: string }   // id = 左列当前选中的标签 / 合集，省略 = 第一个
   | { name: 'stats'; view: 'overview' | 'goals' | 'achievements' | 'sessions' }
   | { name: 'settings'; leaf: SettingsLeafId }
   | { name: 'reader'; bookId: string }
 
 export type LibraryScope =
-  | { kind: 'all' | 'comic' | 'novel' | 'favorites' | 'archived' }
-  | { kind: 'tag' | 'collection' | 'source'; id: string }
+  | { kind: 'books'; sourceId: string; category: ShelfCategory }   // v2.2：书源 → 分类，没有跨书源的总览
   | { kind: 'sources' | 'netcat' | 'health' }           // 三个管理页
+
+// 标签 / 合集不再是范围，只是筛选条上的条件（和类型 / 格式并列）
+export type LibraryFilter = { tagIds: string[]; collectionIds: string[]; kind?: 'comic' | 'novel'; formats?: string[] }
 ```
 
 - 兼容：旧的 `pushRoute({ name: 'settings', section: 'stats' | 'health' })` 在 `pushRoute` 内映射为 `stats` / `library(scope=health)`；旧的 `appearance.* / reading.* / plugins.* / sources.* / data.*` 叶子 id 用一张迁移表映射到新 id，改完调用点后删除。
-- 新增 slice `libraryScope`：现有 `currentSourceId` / `activeTag` / `onlyFavorites` / `showArchived` / `shelfKind` 改为由它派生（保留字段名，写入入口只有一个）。删除 `lp:shelf-search` / `lp:shelf-filter` 自定义事件。
+- 兼容（v2.2）：旧的 `{ kind: 'all' | 'comic' | 'novel' | 'favorites' | 'archived' }`（跨书源）在 `pushRoute` 内映射为 `{ kind: 'books', sourceId: <上次所在书源，没有则第一个>, category }`；旧的 `{ kind: 'source', id }` 映射为 `{ kind: 'books', sourceId: id, category: 'all' }`；旧的 `{ kind: 'tag' | 'collection', id }` 映射为「上次所在范围 + 筛选条预置该标签 / 合集」。
+- `ShelfViewMode` 的 `tags` / `collections` 两档在书库里下线：落盘值若是它们，读取时迁为 `flat`。
+- 新增 slice `libraryScope`：`scope`（上面的 `LibraryScope`）、`filter`（`LibraryFilter`）、`sourceTreeOpen: Record<string, boolean>`。现有 `currentSourceId` / `shelfKind` / `onlyFavorites` / `showArchived` / `activeTag` 改为由 `scope` + `filter` 派生（保留字段名，写入入口只有一个）。分类的派生规则：`favorites` → `onlyFavorites = true`；`archived` → `showArchived = true` 且只列归档书；其余三档都不含已归档。`sourceTreeOpen` 与「上次所在范围」走现有的会话恢复 / 界面偏好持久化，**不进设置项**（不走 7.4 的五处同改）。删除 `lp:shelf-search` / `lp:shelf-filter` 自定义事件。
 - 新增 slice `readerChrome`：
 
 ```ts
@@ -512,10 +649,11 @@ type ReaderChrome = {
 
 | 位置 | 做什么 |
 | --- | --- |
-| `tailwind.config` | `theme.extend.colors` 增加第 3.1 节令牌；`boxShadow` 增加 `hard` / `hard-sm` / `hard-lg`；`borderRadius` 保持默认值但约定使用集合 |
+| `tailwind.config` | `theme.extend.colors` 增加第 3.1 节令牌与 `accent` / `accent-contrast` 别名；`boxShadow` 增加 `hard` / `hard-sm` / `hard-lg`；`borderRadius` 保持默认值但约定使用集合 |
+| `lib/cn.ts` | 按 3.6 用 `extendTailwindMerge` 登记自定义字号，否则主按钮没有文字颜色 | 
 | 全局 CSS | `:root` 变量（含深色 / 米黄映射，跟随现有明暗枚举）；`[data-theme]` 切换只换中性色；一级栏点阵与主内容区底纹用 `data:image/svg+xml`，写成两个 utility class（`.bg-dots`、`.bg-confetti`），禁止在组件内手写 |
-| 基础组件 | `Button`（pri / y / m / b / r / sm）、`Segmented`、`Toggle`、`Slider`、`Chip`、`Token`、`Card`、`IconButton`、`Popover`（硬投影 + 避边）、`Modal`（色带 + 底栏）各一个，放 `src/ui/`；页面只组合 |
-| 图标 | 沿用 Lucide；一级栏五个图标固定 `book / play / note / chart / sliders` |
+| 基础组件 | `Button`（pri / y / m / b / r / sm）、`Segmented`、`Toggle`、`Slider`、`Chip`、`Token`、`Card`、`IconButton`、`Popover`（硬投影 + 避边）、`Modal`（色带 + 底栏）各一个，放 `src/ui/`；页面只组合。**主按钮与所有选中态读主题色** |
+| 图标 | 沿用 Lucide；一级栏六个图标固定 `book / play / note / layers / chart / sliders` |
 | 阅读器 | 只换顶底栏与面板外壳样式，画布样式不动 |
 
 ### 7.3 组件映射（改哪里）
@@ -523,18 +661,19 @@ type ReaderChrome = {
 | 新组件 / 文件 | 来源 | 说明 |
 | --- | --- | --- |
 | `features/shell/AppTitleBar.tsx`（重写） | 现有 | 只留 logo / 名称 / 拖拽区 / 窗口按钮；删除搜索、前进后退、统计 / 体检菜单 |
-| `features/shell/AppRail.tsx` + `AppSubSidebar.tsx` | 拆 `AppSidebar.tsx` | 一级 5 项；二级按 `route.name` 渲染五套：`LibrarySub` / `ContinueSub` / `NotesSub` / `StatsSub` / `SettingsTree` |
-| `features/library/sub/TagTreeNav.tsx`、`CollectionNav.tsx`、`SourcesNav.tsx` | `AppSidebar.tsx` 相关段、`TagPanel.tsx`、`CollectionPanel.tsx`、`SourceSidebar` | 树形导航；`TagPanel` / `CollectionPanel` 的编辑功能保留为弹窗 |
+| `features/shell/AppRail.tsx` + `AppSubSidebar.tsx` | 拆 `AppSidebar.tsx` | 一级 6 项；二级按 `route.name` 渲染六套：`LibrarySub` / `ContinueSub` / `NotesSub` / `OrganizeSub` / `StatsSub` / `SettingsTree` |
+| `features/library/sub/SourceTreeNav.tsx` | `AppSidebar.tsx` 相关段、`SourceSidebar`、`LibrarySub.tsx` 的浏览 / 来源两组 | 按书源分层的可折叠树（4.2）；开合状态与「上次所在范围」存本地界面偏好 |
+| `features/organize/OrganizeScreen.tsx` + `TagListPane.tsx` / `CollectionListPane.tsx` / `MemberPane.tsx` / `AddBooksDialog.tsx`（新增） | `TagPanel.tsx`、`CollectionPanel.tsx`、`BulkTagDialog.tsx` 的选书部分 | 整理页（4.5.1）；`TagPanel` / `CollectionPanel` 浮层与书库二级栏里的标签树 / 合集树**删除**；`BulkTagDialog` 留给书库批量条 |
 | `features/library/LibraryHeader.tsx`（重写）+ `LibraryFilterBar.tsx` | `LibraryHeader.tsx`、`Toolbar.tsx` | 页头 4 控件 + ⋯ 菜单；单行筛选条；删除 `Toolbar.tsx` |
 | `features/library/ContinueStrip.tsx` | 新增 | 「继续阅读」横向卡片条（复用续读卡片） |
 | `features/library/ShelfList.tsx` | 现有 | 规范表格 |
-| `features/library/shelf3d/*`、`packages/core/src/util/shelf3dLayout.ts`、`tools/verify-shelf3d.ts` | 新增 | 3D 书架 / 爆炸书库 / 矩形树图降级 |
+| `features/library/shelf-scene/*`（`CoverFlowCanvas.tsx`、`ExplodedCanvas.tsx`、`ShelfTreemap.tsx`）、`packages/core/src/util/shelfSceneLayout.ts`、`tools/verify-shelf-scene.ts` | 新增 | 封面流 / 爆炸书库 / 矩形树图降级（three.js 懒加载，只在 P3 引入） |
 | `screens/ContinueScreen.tsx` | 新增 | 在读 / 队列（拖拽排序复用现有队列逻辑）/ 读完 |
 | `screens/NotesScreen.tsx` + `NotesExportScreen.tsx` | `AnnotationsDialog.tsx`、`ExcerptCardDialog.tsx`、`AnkiExportDialog.tsx`、`InteropSettingsSection` 导出部分 | 升为页面；导出配置从设置搬来 |
 | `screens/StatsScreen.tsx` | `components/ReadingStatsDialog.tsx` | 升为页面，四视图；`variant="page"` 分支移除 |
 | `screens/HealthScreen.tsx` | `components/LibraryHealthDialog.tsx` | 升为页面；KPI + 页签 + 分组列表 |
 | `screens/SourcesScreen.tsx`、`NetcatScreen.tsx` | `SettingsView` 的 `renderSources()`、`CatalogDialog.tsx`、`RemoteMountDialog.tsx` | 升为页面；弹窗复用 |
-| `SettingsView.tsx`（壳）+ `components/settings/SettingsTree.tsx` + `SettingsLeafPage.tsx` | `SettingsView.tsx`、`SettingsDock.tsx` | 壳只管树 + 叶子；现有 Section 组件原样挂入叶子（只搬位置） |
+| `SettingsView.tsx`（壳）+ `components/settings/SettingsTree.tsx` + `SettingsLeafPage.tsx` | `SettingsView.tsx`、`SettingsDock.tsx` | 壳只管树 + 叶子；现有 Section 组件挂入叶子后**必须按 3.6 换控件**，不是原样搬 |
 | `features/reader-shell/ReaderTopBar.tsx`、`ReaderBottomBar.tsx`、`ReaderPanelHost.tsx`、`ReaderMoreMenu.tsx` | `ReaderShell.tsx` L1176–L1881、`NovelReaderChrome.tsx` | 三种阅读器共用外壳；面板宿主按 `readerChrome.panel` 挂载 |
 | `reader/novel/NovelToc.tsx`、`reader/shared/*Panel` | 现有 | 作为左 / 右面板内容挂入 `ReaderPanelHost` |
 | `components/BookMenu.tsx`（书本菜单）、`EditBookDialog` | 现有书本菜单 + `BookInfoDialog` | 菜单样式统一 |
@@ -543,9 +682,8 @@ type ReaderChrome = {
 
 | 设置项 | 类型 | 默认 | 说明 |
 | --- | --- | --- | --- |
-| `directoryLayout` | 扩展枚举 | `'grid'` | 新增 `'shelf3d'`、`'exploded'`；读取时把 `coverflow` / `spine` 迁移为 `shelf3d` |
-| `shelf3dCamera` | `'front' \| 'flow'` | `'front'` | 3D 书架机位 |
-| `shelf3dQuality` | `'low' \| 'medium' \| 'high'` | `'medium'` | 纹理尺寸与每帧纹理加载数 |
+| `directoryLayout` | 扩展枚举 | `'grid'` | 新增 `'exploded'`；**`'spine'` 保留**（v2.1）；`'coverflow'` 就是封面流（v2.2 复用现有值，不新增 id）——P3 之前读到旧值迁为 `spine`，P3 起不再迁移 |
+| `shelfSceneQuality` | `'low' \| 'medium' \| 'high'` | `'medium'` | 封面流与爆炸书库的纹理尺寸、每帧纹理加载数（v2.2：没有机位设置项） |
 | `explodedGroupBy` | `'auto' \| 'directory' \| 'tag' \| 'collection' \| 'author' \| 'series'` | `'auto'` | 爆炸书库聚合维度 |
 | `readerFollowAccent` | `boolean` | `true` | 阅读器是否跟随主题色（`look.theme`） |
 
@@ -555,11 +693,12 @@ type ReaderChrome = {
 
 | 钩子 | 取值 |
 | --- | --- |
-| `data-rail` | `library` / `continue` / `notes` / `stats` / `settings` |
-| `data-sub-item` | 书库：`all` / `comic` / `novel` / `favorites` / `archived` / `tag:<id>` / `collection:<id>` / `source:<id>` / `sources` / `netcat` / `health`；续读：`reading` / `queue` / `done`；笔记：`all` / `highlight` / `note` / `pageNote` / `card` / `export`；统计：`overview` / `goals` / `achievements` / `sessions`；设置：叶子 id |
+| `data-rail` | `library` / `continue` / `notes` / `organize` / `stats` / `settings` |
+| `data-sub-item` | 书库：`<书源id>:all` / `<书源id>:novel` / `<书源id>:comic` / `<书源id>:favorites` / `<书源id>:archived`（二级栏里**只有**这些分类条目带这个钩子，书源行不带）+ `sources` / `netcat` / `health`；书源行用 `data-sub-source="<书源id>"` + `aria-expanded`；续读：`reading` / `queue` / `done`；笔记：`all` / `highlight` / `note` / `pageNote` / `card` / `export`；整理：`tags` / `collections`；统计：`overview` / `goals` / `achievements` / `sessions`；设置：叶子 id |
 | `data-pane-key` | 设置叶子 id |
-| `data-lp-shelf-format` | `grid` / `list` / `shelf3d` / `exploded` |
-| `data-lp-shelf3d` | `ready` / `fallback` / `off` |
+| `data-org-item` | 整理页左列：`tag:<id>` / `collection:<id>`；当前选中项带 `aria-current` |
+| `data-lp-shelf-format` | `grid` / `list` / `spine` / `coverflow` / `exploded`——必须与页头高亮的分段一致 |
+| `data-lp-shelf-scene` | `ready` / `fallback` / `off` |
 | `data-lp-reader-chrome` | `immersive` / `tools` / `panel` |
 | `data-lp-reader-panel` | `none` 或 `left:toc` / `left:thumbs` / `left:bookmarks` / `left:annotations` / `left:search` / `right:display` / `right:ai` / `right:dictionary` / `right:tts` / `right:ocr` / `right:enhance` / `right:mindmap` / `right:translate` / `right:pdfNotes` / `right:pdfOrganize` / `right:pdfFlow` |
 | `data-lp-menu` | 当前打开的菜单名（`libmore` / `rdmore` / `book` / `filter`…），同一时刻最多一个 |
@@ -578,17 +717,17 @@ type ReaderChrome = {
 | --- | --- | --- |
 | `Ctrl/Cmd + K` | 聚焦**当前页面**的搜索框（书库 / 续读 / 笔记 / 统计记录 / 设置搜索） | 全局（语义从「标题栏搜索」改为「当前页搜索」） |
 | `Ctrl/Cmd + ,` | 打开设置（上次所在叶子） | 全局（新增） |
-| `Alt + 1…5` | 切换一级 | 全局（新增） |
+| `Alt + 1…6` | 切换一级（书库 / 续读 / 笔记 / 整理 / 统计 / 设置） | 全局（新增） |
 | `T` | 左面板 目录 | 阅读器（新增） |
 | `A` | 右面板 显示 | 阅读器（新增；与现有键位冲突时以现有为准并登记） |
 | `B` | 书签当前页 | 阅读器（现有） |
 | `F5` | 自动阅读开关 | 阅读器（现有） |
 | `Esc` | 菜单 → 面板 → 沉浸 → 退出阅读器 | 阅读器（现有语义） |
-| `←/→`、`Enter` | 3D 书架焦点移动 / 打开 | 书库 3D 格式 |
+| `←/→`、`Enter` | 封面流翻动 / 打开 | 书库 封面流格式 |
 
 ### 7.8 需要同步更新的文档与契约
 
-- `AGENTS.md` §5「设置页 dock 五栏固定顺序」一行改为：「一级 5 项固定顺序 书库 → 续读 → 笔记 → 统计 → 设置；设置 5 组 28 叶子（id 见本文 4.10.2）；非当前二级 / 叶子不挂载」。
+- `AGENTS.md` §5「设置页 dock 五栏固定顺序」一行改为：「一级 6 项固定顺序 书库 → 续读 → 笔记 → 整理 → 统计 → 设置；设置 5 组 28 叶子（id 见本文 4.10.2）；非当前二级 / 叶子不挂载；标签 / 合集只在「整理」里管理，书库里只作筛选」。
 - `docs/architecture.md` §2（`App.tsx` / `SettingsView.tsx` / `reader/` / `screens/`）与 §5 契约表。
 - `components/SettingsDock.tsx` 顶部关于栏目顺序的注释。
 - `CHANGELOG.md`：按阶段记录（顶栏瘦身、孟菲斯视觉、统计 / 体检 / 笔记升为页面、「挂载源 → 书源」改名、设置重组）。
@@ -596,7 +735,7 @@ type ReaderChrome = {
 ### 7.9 测试与验收
 
 **必跑现有闸门**（逐条，不跑复合 `npm run verify`）：`typecheck`、`verify:i18n`、`verify:store`、`verify:shelf`、`verify:reading`、`verify:direction`、`verify:perf`（先 `build`，关闭运行中的 Lumenprism）、`qa6:small`、`qa:startup`；改到远程挂载相关文件加 `verify:mount` + `qa:mount`；改到文件操作加 `verify:fileops`。
-**新增**：`verify:shelf3d`。
+**新增**：`verify:shelf-scene`（P3）。
 
 **需同步修改的现有测试**：
 - `qa-harness6` O-3b / O-3c：设置页断言从「一级栏」改为「组 + 叶子」，`openSettingsPane(wc, key)` 接受新叶子 id。
@@ -607,22 +746,27 @@ type ReaderChrome = {
 
 **新增验收清单**（真 Electron）：
 1. 框架：标题栏只有 logo / 名称 / 窗口按钮；每个功能入口在 DOM 中只出现一次；`data-rail` / `data-sub-item` 与路由一致；窗口 1000px 时二级栏为浮层。
-2. 书库：窗口 1000px 时页头 + 筛选条总高 ≤ 96px 且不换行；四格式两两切换后排序与筛选保持；「⋯」菜单同一时刻最多一个（`data-lp-menu` 唯一）。
-3. 3D：无 WebGL 自动降级并只提示一次；5,000 本帧时间 ≤ 16ms；打开阅读器后 Canvas 已卸载。
+2. 书库：窗口 1000px 时页头 + 筛选条总高 ≤ 96px 且不换行；五格式两两切换后排序与筛选保持，**页头高亮的分段 = `data-lp-shelf-format`**；「⋯」同一时刻最多一个（`data-lp-menu` 唯一）；页头 1 列 → 6 列的断点下网格列数正确（1440px 窗口 ≥ 5 列，含 > 300 本走虚拟网格的情况）。
+2a. **书源树（v2.2）**：分类顺序固定为 全部书籍 / 小说 / 漫画 / 收藏 / 已归档；当前分类所在的书源 `aria-expanded="true"`（含重启恢复与从整理页跳来）；点箭头折叠当前书源后，该书源行带高亮且 DOM 中高亮条目恰好 1 个；再展开后高亮回到分类条目；每个书源的「全部书籍」计数 = 小说 + 漫画 + 其它类型（不含已归档）；切换书源后内容区标题 = 「书源名 › 分类名」且书数 = 该分类计数；筛选条没有「书源」胶囊。
+3. 封面流：无 WebGL 自动降级并只提示一次；5,000 本帧时间 ≤ 16ms；打开阅读器后 Canvas 已卸载。
 4. 爆炸书库：切换维度后堆数 = 分组数；搜索后不匹配堆 15%；`Esc` 收起。
-5. 设置：28 叶子都能到达；非当前叶子不在 DOM；旧叶子 id 与旧 `coverflow` / `spine` 值加载后已迁移。
+5. 设置：28 叶子都能到达；非当前叶子不在 DOM；旧叶子 id 加载后已迁移；**每个叶子里没有 1px 灰线控件、没有 `bg-ink-900` 按钮**（截图 + `verify:design-tokens`）。
 6. 阅读器：三种格式下进入工具态后视口顶部那一页仍可见；同一时刻 DOM 中最多一个面板；面板开 / 关后页码不变；`Esc` 逐层退出；窗口 800px 时顶栏槽位无重叠（`getBoundingClientRect` 两两不相交）。
-7. 独立页面：从一级进入续读 / 笔记 / 统计 / 体检 / 书源 / 网络书库，`route.name` 与 `scope.kind` 正确，返回键回到进入前页面。
+7. 独立页面：从一级进入续读 / 笔记 / 整理 / 统计 / 体检 / 书源 / 网络书库，`route.name` 与 `scope.kind` 正确，返回键回到进入前页面。
 8. 视觉：卡片 / 按钮 / 输入描边均为 2px 实线；投影无模糊（`box-shadow` 不含非零 blur）；阅读画布区域无 `background-image`；深色模式下描边与投影颜色随 `ink` 切换（截图对照）。
+9. **主题色（v2.1）**：在 `look.theme` 换任一预设后，主按钮、一级选中项、二级选中条目、分段选中的计算背景色都等于该预设；浅色 / 深色 / 纯黑三种明暗下，全部可见按钮没有一对「文字色 = 背景色」（遍历 `button` 断言）。
+10. **整理页（v2.1）**：新建标签 → 添加书籍（多选 3 本）→ 成员数 +3 → 在书库筛选条选该标签，书数一致 → 移出一本，书库同步 −1；删除标签后书仍在、文件未动；自动合集不显示「添加书籍」。
+11. **续读性能（v2.1）**：按 4.6 预算，沙箱 300 本在读 + 1,500 本读完，切到续读首卡 ≤ 150ms，长任务 ≤ 1 个且 < 50ms。
 
 ### 7.10 分期计划
 
 | 阶段 | 内容 | 完成标志 |
 | --- | --- | --- |
-| **P0 视觉基座 + 框架** | 令牌与全局样式；`src/ui/*`；标题栏瘦身；`AppRail` / `AppSubSidebar`；路由扩为 5 一级 + `libraryScope`；书库页头与筛选条合并；删除重复入口与自定义事件 | 清单 1、2（非 3D）、8 通过；`qa6:small` 绿 |
+| **P0 视觉基座 + 框架** | 令牌与全局样式；`src/ui/*`；标题栏瘦身；`AppRail` / `AppSubSidebar`；路由扩为一级 + `libraryScope`（P0 落地时 5 项，P1.5 扩为 6 项）；书库页头与筛选条合并；删除重复入口与自定义事件 | 清单 1、2（非封面流）、8 通过；`qa6:small` 绿 |
 | **P1 页面 + 设置树** | 续读 / 笔记（含导出）/ 统计（四视图）/ 体检 / 管理书源 / 网络书库 升为页面；设置改为 5 组 28 叶子（只搬位置，拆分朗读 / AI 与词典 / OPDS 三处）；叶子 id 迁移表 | 清单 5、7 通过；`verify:i18n` / `verify:store` / `verify:mount` 绿 |
+| **P1.5 补丁（v2.1 / v2.2 新增，进 P2 之前必须做完）** | ① `cn()` 的 `tailwind-merge` 修复 + 主按钮黑底黑字；② 主题色贯通（`accent` 别名 → 按钮 / 选中态 / 进度 / 焦点环），默认预设改 coral；③ 叶子内部与阅读器面板外壳按 3.6 换控件；④ 书脊格式回归 + 页头五段（网格 / 列表 / 书脊 / 封面流 / 爆炸）与实际格式一致 + 旧 `coverflow` 迁移；⑤ 书库二级栏去标签树 / 合集树，新增一级「整理」与整理页（4.5.1）；⑥ 续读性能预算（4.6）；⑦ **书库二级栏改为按书源分层的折叠树**（4.2：左箭头 + 图标块 + 描边小面板，分类 全部书籍 / 小说 / 漫画 / 收藏 / 已归档），删掉跨书源的浏览组与筛选条的「书源」胶囊 | 清单 2、2a、5、9、10、11 通过；`qa6:small` 绿；`verify:ui-kit` / `verify:design-tokens` / `verify:theme` / `verify:shelf-views` 绿 |
 | **P2 阅读器** | 三态模型；共用顶栏 / 底栏；`ReaderPanelHost`；左面板五页签（含漫画 / PDF 缩略图）；右面板各工具；⋯ 菜单；书本菜单 | 清单 6 通过；`qa:pdf`、`qa:gestures`、`qa:vertical`、`qa:pdf-workflow` 绿 |
-| **P3 3D** | `shelf3dLayout` + `verify:shelf3d`；3D 书架；爆炸书库；矩形树图降级；设置项与迁移 | 清单 2（3D）、3、4、5（迁移）通过；`verify:perf` 启动预算不变 |
+| **P3 封面流与爆炸书库** | `shelfSceneLayout` + `verify:shelf-scene`；封面流（three.js）；爆炸书库；矩形树图降级；设置项与迁移 | 清单 2、3、4、5（迁移）通过；`verify:perf` 启动预算不变 |
 
 每阶段结束 `npm run dist:dir` 并给出 `dist\win-unpacked\Lumenprism.exe`（打包前先 `taskkill /F /IM Lumenprism.exe`）。
 
@@ -638,7 +782,9 @@ type ReaderChrome = {
 | 叶子 id 迁移遗漏 | 迁移表集中在 `route.ts` 一处；`grep` 旧 id 为零后删表 |
 | three 使首屏变慢 | 懒加载；默认格式网格；`verify:perf` 预算不变 |
 | 测试假绿 | 坚持「非当前栏 / 叶子不挂载」；helper 显式检查 `__error__` |
-| 3D 卡顿 | 降级规则 + 画质档 + `frameloop="demand"` |
+| 封面流 / 爆炸书库卡顿 | 降级规则 + 画质档 + `frameloop="demand"`；封面流只渲染可见的 ≤ 9 个平面 |
+| `tailwind-merge` 把自定义字号当颜色（v2.1） | `extendTailwindMerge` 登记字号；`verify:ui-kit` 对每个 `Button` 组合断言「有字号也有颜色」 |
+| 只换外壳不换内核（v2.1） | 3.6 控件替换清单写明范围；清单 5、9 用计算样式断言，不靠目测 |
 
 ---
 

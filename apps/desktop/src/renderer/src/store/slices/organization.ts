@@ -40,6 +40,8 @@ export interface OrganizationSlice {
   panel: PanelMode
   /** 标签筛选：null = 不过滤；否则是工具栏胶囊的 id（`tag:<id>` 或 `flat:<name>`） */
   activeTag: string | null
+  /** 合集筛选：null = 不过滤；v2.2 起合集只是筛选条件，不再是书库范围 */
+  activeCollection: string | null
   /** 只看收藏；与类型 / 格式 / 标签筛选正交，可叠加 */
   onlyFavorites: boolean
   /** B9：只看已归档（与 onlyFavorites 一样是书架范围开关） */
@@ -57,6 +59,7 @@ export interface OrganizationSlice {
   setPanel(panel: PanelMode): void
   /** 设置标签筛选；null = 清除 */
   setActiveTag(tagId: string | null): void
+  setActiveCollection(collectionId: string | null): void
   setOnlyFavorites(enabled: boolean): void
   setShowArchived(enabled: boolean): void
   setFormatFilter(format: BookFormat | null): void
@@ -92,6 +95,7 @@ export const createOrganizationSlice: StateCreator<AppState, [], [], Organizatio
   collections: [],
   panel: 'none',
   activeTag: null,
+  activeCollection: null,
   onlyFavorites: false,
   showArchived: false,
   formatFilter: null,
@@ -105,6 +109,10 @@ export const createOrganizationSlice: StateCreator<AppState, [], [], Organizatio
 
   setActiveTag(tagId) {
     set({ activeTag: tagId })
+  },
+
+  setActiveCollection(collectionId) {
+    set({ activeCollection: collectionId })
   },
 
   setOnlyFavorites(enabled) {

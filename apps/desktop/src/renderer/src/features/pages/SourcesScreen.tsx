@@ -53,7 +53,13 @@ export function SourcesScreen(): JSX.Element {
           <Button variant="secondary" size="sm" icon="plus" onClick={() => void mountLocal()}>
             {t('p1.sources.add-local')}
           </Button>
-          <Button variant="secondary" size="sm" icon="plus" onClick={() => setDialog({})}>
+          <Button
+            variant="secondary"
+            size="sm"
+            icon="plus"
+            data-testid="source-add-remote"
+            onClick={() => setDialog({})}
+          >
             {t('p1.sources.add-remote')}
           </Button>
           <Button variant="primary" size="sm" loading={scanning} onClick={() => void rescanAll()}>
@@ -71,7 +77,7 @@ export function SourcesScreen(): JSX.Element {
               <Button variant="primary" size="sm" onClick={() => void mountLocal()}>
                 {t('p1.sources.add-local')}
               </Button>
-              <Button variant="secondary" size="sm" onClick={() => setDialog({})}>
+              <Button variant="secondary" size="sm" data-testid="source-add-remote" onClick={() => setDialog({})}>
                 {t('p1.sources.add-remote')}
               </Button>
             </div>

@@ -156,6 +156,9 @@ module.exports = {
         sheet: 'var(--lp-radius-sheet)',
         item: 'var(--lp-radius-item)',
         sub: 'var(--lp-radius-sub)',
+        source: 'var(--lp-radius-source)',
+        sourceIcon: 'var(--lp-radius-source-icon)',
+        sourceArrow: 'var(--lp-radius-source-arrow)',
         pill: 'var(--lp-radius-pill)'
       },
       boxShadow: {

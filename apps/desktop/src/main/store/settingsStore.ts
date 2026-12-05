@@ -79,6 +79,11 @@ const SORT_KEYS: ShelfSortKey[] = [
 ]
 const SORT_DIRECTIONS: SortDirection[] = ['asc', 'desc']
 const DIRECTORY_LAYOUTS: DirectoryLayout[] = ['grid', 'list', 'coverflow', 'spine']
+
+/** v2.2 决策 D1：P3 之前旧的 `coverflow` 一律迁成 `spine`。 */
+function migrateDirectoryLayout(layout: DirectoryLayout): DirectoryLayout {
+  return layout === 'coverflow' ? 'spine' : layout
+}
 const READER_DIRECTIONS: ReaderDirection[] = ['ltr', 'rtl', 'ttb']
 const NOVEL_DIRECTIONS: NovelDirection[] = ['ltr', 'vertical', 'rtl', 'vrtl']
 const CONTINUOUS_SCOPES: ContinuousScope[] = ['group', 'queue']
@@ -468,7 +473,11 @@ export function sanitizeSettings(raw: unknown): AppSettings {
     sidebarCollapsed: raw['sidebarCollapsed'] === true,
     // REQ-08.5：非法值回退 zh-Hans（不是 en，也不是 null）
     locale: oneOf(raw['locale'], LOCALES, LOCALE_FALLBACK),
-    directoryLayout: oneOf(raw['directoryLayout'], DIRECTORY_LAYOUTS, base.directoryLayout),
+    // P3 之前 'coverflow' 还是旧的 CSS 单列，直接读会把「分段是网格、
+    // 内容是单列」重现；先迁到书脊，P3 再把这个值当封面流用。
+    directoryLayout: migrateDirectoryLayout(
+      oneOf(raw['directoryLayout'], DIRECTORY_LAYOUTS, base.directoryLayout)
+    ),
     readerZoom: roundTo(
       clampNumber(raw['readerZoom'], READER_ZOOM_MIN, READER_ZOOM_MAX, base.readerZoom),
       2,

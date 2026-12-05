@@ -39,14 +39,15 @@ export function LibraryMoreMenu({
   const setSortDir = useAppStore((state) => state.setSortDir)
   const directoryLayout = useAppStore((state) => state.directoryLayout)
   const updateSettings = useAppStore((state) => state.updateSettings)
-  const format = directoryLayout === 'list' ? 'list' : 'grid'
+  const format =
+    directoryLayout === 'list' || directoryLayout === 'spine' ? directoryLayout : 'grid'
 
   const run = (action: () => void): void => {
     onClose()
     action()
   }
 
-  const onFormat = (value: 'grid' | 'list'): void => {
+  const onFormat = (value: 'grid' | 'list' | 'spine'): void => {
     updateSettings({ directoryLayout: value as DirectoryLayout })
   }
 
@@ -88,7 +89,8 @@ export function LibraryMoreMenu({
                   value={format}
                   options={[
                     { value: 'grid', label: t('shelf.format.grid') },
-                    { value: 'list', label: t('shelf.format.list') }
+                    { value: 'list', label: t('shelf.format.list') },
+                    { value: 'spine', label: t('shelf.format.spine') }
                   ]}
                   onChange={onFormat}
                   label={t('shelf.view.format-label')}

@@ -9,6 +9,8 @@
     --bg: #FBF5E9; --paper: #FFFFFF; --cream: #F3EAD8; --ink: #141414; --ink2: #55524D; --ink3: #8C877E; --dash: #E6DCC8;
     --c1: #FF6B6B; --c2: #FFD23F; --c3: #3BCEAC; --c4: #4D96FF; --c5: #C77DFF; --c6: #FF9F1C;
     --sh: 4px 4px 0 #141414; --sh2: 2px 2px 0 #141414;
+    /* 主题色：由「设置 → 外观 → 主题与颜色」写入，只管 主按钮 / 选中态 / 进度 / 焦点环；孟菲斯六色只做装饰 */
+    --ac: #FF6B6B; --ac-contrast: #fff;
   }
   * { box-sizing: border-box; }
   html, body { height: 100%; margin: 0; }
@@ -38,7 +40,7 @@
   .rail .it .ic { width: 30px; height: 30px; border-radius: 10px; display: grid; place-items: center; background: var(--paper); border: 2px solid var(--ink); }
   .rail .it:hover { transform: translateY(-2px); }
   .rail .it.on { background: var(--paper); border-color: var(--ink); box-shadow: 3px 3px 0 var(--ink); color: var(--ink); }
-  .t1 { background: var(--c1) !important; color: #fff; } .t2 { background: var(--c2) !important; } .t3 { background: var(--c3) !important; } .t4 { background: var(--c4) !important; color: #fff; } .t5 { background: var(--c5) !important; }
+  .t1 { background: var(--c1) !important; color: #fff; } .t2 { background: var(--c2) !important; } .t3 { background: var(--c3) !important; } .t4 { background: var(--c4) !important; color: #fff; } .t5 { background: var(--c5) !important; } .t6 { background: var(--c6) !important; }
   .rail .sp { flex: 1; }
   .rail .help { width: 38px; height: 38px; border-radius: 50%; border: 2px solid var(--ink); background: var(--c2); font-weight: 800; font-size: 15px; box-shadow: var(--sh2); display: grid; place-items: center; }
 
@@ -46,12 +48,12 @@
   .sec .cap { display: flex; align-items: center; gap: 8px; padding: 12px 10px 6px; font-size: 12px; font-weight: 800; color: var(--ink3); letter-spacing: 1px; }
   .sec .cap:before { content: ""; width: 10px; height: 10px; border: 2px solid var(--ink); }
   .sec .cap.r:before { border-radius: 50%; } .sec .cap.y:before { background: var(--c2); transform: rotate(45deg); } .sec .cap.b:before { background: var(--c4); border-radius: 50%; } .sec .cap.p:before { background: var(--c5); border-radius: 2px; transform: rotate(45deg) scale(.8); }
-  .sec .li { display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 10px; margin: 2px 0; border: 2px solid transparent; border-radius: 12px; background: none; width: 100%; text-align: left; font-size: 14px; color: var(--ink); }
-  .sec .li:hover { background: var(--cream); }
-  .sec .li.on { background: var(--c2); border-color: var(--ink); box-shadow: var(--sh2); font-weight: 700; }
-  .sec .li .n { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .sec .li .ct { font-size: 12px; color: var(--ink3); font-weight: 600; }
-  .sec .li.on .ct { color: var(--ink); }
+  .sec .li, .orgl .li { display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 10px; margin: 2px 0; border: 2px solid transparent; border-radius: 12px; background: none; width: 100%; text-align: left; font-size: 14px; color: var(--ink); }
+  .sec .li:hover, .orgl .li:hover { background: var(--cream); }
+  .sec .li.on, .orgl .li.on { background: var(--ac); color: var(--ac-contrast); border-color: var(--ink); box-shadow: var(--sh2); font-weight: 700; }
+  .sec .li .n, .orgl .li .n { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sec .li .ct, .orgl .li .ct { font-size: 12px; color: var(--ink3); font-weight: 600; }
+  .sec .li.on .ct, .orgl .li.on .ct { color: inherit; }
   .sec .li.sub { padding-left: 30px; font-size: 13px; height: 34px; }
   .sec .li .dot { width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--ink); }
   .sec .badge { min-width: 22px; height: 22px; padding: 0 7px; border-radius: 999px; border: 2px solid var(--ink); background: var(--c1); color: #fff; font-size: 12px; font-weight: 800; display: inline-grid; place-items: center; }
@@ -62,6 +64,30 @@
   .sec .tree .cap:after { content: ""; margin-left: auto; width: 8px; height: 8px; border-right: 2px solid var(--ink3); border-bottom: 2px solid var(--ink3); transform: rotate(-45deg); transition: transform .15s; }
   .sec .tree.cl .cap:after { transform: rotate(45deg); }
   .sec .tree.cl .kids { display: none; }
+  /* 书源树：箭头在左。点箭头只折叠 / 展开；点书源行 = 进入它的「全部书籍」并展开。
+     展开的子级装在一个奶油底描边小面板里：全部书籍 / 漫画 / 小说 / 收藏 / 已归档。 */
+  .sec .src { display: flex; align-items: center; gap: 8px; height: 48px; margin: 4px 0; padding: 0 8px 0 4px; border: 2px solid transparent; border-radius: 14px; cursor: pointer; font-weight: 700; transition: background .12s; }
+  .sec .src:hover { background: var(--cream); }
+  .sec .src.cur { border-color: var(--ink); background: var(--paper); box-shadow: var(--sh2); }
+  .sec .src.hit { background: var(--ac); color: var(--ac-contrast); border-color: var(--ink); box-shadow: var(--sh2); }
+  .sec .src .ar { flex: none; width: 24px; height: 24px; margin-right: -2px; border-radius: 8px; display: grid; place-items: center; color: var(--ink3); transform: rotate(-90deg); transition: transform .16s; }
+  .sec .src:hover .ar { color: var(--ink); }
+  .sec .src .ar:hover { background: var(--paper); color: var(--ink); box-shadow: 2px 2px 0 var(--ink); }
+  .sec .src.hit .ar { color: inherit; }
+  .sec .src.open .ar { transform: none; }
+  .sec .tile { position: relative; flex: none; width: 30px; height: 30px; border: 2px solid var(--ink); border-radius: 9px; background: var(--paper); color: var(--ink); display: grid; place-items: center; box-shadow: 2px 2px 0 var(--ink); }
+  .sec .tile .st { position: absolute; right: -6px; bottom: -6px; width: 11px; height: 11px; border: 2px solid var(--ink); border-radius: 50%; background: var(--paper); }
+  .sec .tile .st.ok { background: var(--c3); } .sec .tile .st.wip { background: var(--c2); } .sec .tile .st.err { background: var(--c1); }
+  .sec .src .n { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sec .src .ct { font-size: 12px; font-weight: 600; color: var(--ink3); }
+  .sec .src.hit .ct { color: inherit; }
+  .sec .tree.cl .kids { display: none; }
+  .sec .kids { margin: -4px 4px 10px 34px; padding: 5px; border: 2px solid var(--ink); border-radius: 14px; background: var(--cream); box-shadow: var(--sh2); }
+  .sec .kids .li { height: 32px; margin: 0; padding: 0 10px; gap: 8px; border-radius: 10px; font-size: 13px; font-weight: 600; }
+  .sec .kids .li:before { content: ""; flex: none; width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: .4; }
+  .sec .kids .li.on { background: var(--ac); color: var(--ac-contrast); border-color: var(--ink); box-shadow: 2px 2px 0 var(--ink); }
+  .sec .kids .li.on:before { opacity: 1; }
+  .crumb { margin: 0 6px; color: var(--ink3); font-weight: 600; }
 
   .main { grid-row: 2; min-width: 0; overflow: auto; padding: 26px 30px 90px; background-color: var(--bg); position: relative;
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Ccircle cx='26' cy='34' r='3' fill='%23FF6B6B' fill-opacity='.38'/%3E%3Cpath d='M128 24l9 15h-18z' fill='%23FFD23F' fill-opacity='.6'/%3E%3Cpath d='M64 128h12M70 122v12' stroke='%234D96FF' stroke-opacity='.32' stroke-width='2.5'/%3E%3Crect x='160' y='168' width='9' height='9' rx='2' transform='rotate(24 164 172)' fill='%23C77DFF' fill-opacity='.38'/%3E%3Ccircle cx='34' cy='170' r='7' fill='none' stroke='%233BCEAC' stroke-opacity='.42' stroke-width='2.5'/%3E%3C/svg%3E"); }
@@ -70,13 +96,13 @@
   .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 36px; padding: 0 14px; border: 2px solid var(--ink); border-radius: 999px; background: var(--paper); color: var(--ink); font-size: 13px; font-weight: 700; white-space: nowrap; transition: transform .12s, box-shadow .12s; }
   .btn:hover { box-shadow: 3px 3px 0 var(--ink); transform: translate(-1px, -1px); }
   .btn:active { box-shadow: none; transform: translate(1px, 1px); }
-  .btn.pri { background: var(--ink); color: #fff; } .btn.y { background: var(--c2); } .btn.m { background: var(--c3); } .btn.b { background: var(--c4); color: #fff; } .btn.r { background: var(--c1); color: #fff; }
+  .btn.pri { background: var(--ac); color: var(--ac-contrast); } .btn.y { background: var(--c2); } .btn.m { background: var(--c3); } .btn.b { background: var(--c4); color: #fff; } .btn.r { background: var(--c1); color: #fff; }
   .btn.sm { height: 30px; padding: 0 12px; font-size: 12px; }
   .ib { width: 36px; height: 36px; border-radius: 50%; border: 2px solid transparent; background: none; display: inline-grid; place-items: center; color: var(--ink); flex: none; }
-  .ib:hover { background: var(--cream); } .ib.on { background: var(--ink); color: #fff; }
+  .ib:hover { background: var(--cream); } .ib.on { background: var(--ac); color: var(--ac-contrast); }
   .seg { display: inline-flex; border: 2px solid var(--ink); border-radius: 999px; background: var(--paper); overflow: hidden; max-width: 100%; }
   .seg button { height: 34px; padding: 0 13px; border: 0; border-right: 2px solid var(--ink); background: none; display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; white-space: nowrap; color: var(--ink); }
-  .seg button:last-child { border-right: 0; } .seg button.on { background: var(--ink); color: #fff; } .seg button:not(.on):hover { background: var(--cream); }
+  .seg button:last-child { border-right: 0; } .seg button.on { background: var(--ac); color: var(--ac-contrast); } .seg button:not(.on):hover { background: var(--cream); }
   .seg.s button { height: 28px; padding: 0 10px; font-size: 12px; }
   .in { height: 36px; border: 2px solid var(--ink); border-radius: 999px; padding: 0 12px; background: var(--paper); font-size: 13px; display: flex; align-items: center; gap: 8px; min-width: 0; }
   .in input { border: 0; outline: 0; background: none; font-size: 13px; width: 100%; min-width: 0; }
@@ -100,10 +126,36 @@
 
   /* ---------- 页头 ---------- */
   .ph { display: flex; align-items: flex-start; gap: 16px; margin-bottom: 18px; }
-  .ph h1 { font-size: 28px; font-weight: 800; line-height: 1.2; display: flex; align-items: center; gap: 12px; letter-spacing: -.3px; }
+  .ph > div:first-child { flex: none; }
+  .ph h1 { font-size: 28px; font-weight: 800; line-height: 1.2; display: flex; align-items: center; gap: 12px; letter-spacing: -.3px; white-space: nowrap; }
   .ph h1 .sticker { width: 22px; height: 22px; display: inline-block; border: 2px solid var(--ink); background: var(--c1); border-radius: 50%; transform: translateY(-9px) rotate(-12deg); }
   .ph h1 .sticker.t { background: var(--c2); border-radius: 3px; transform: translateY(-6px) rotate(14deg); }
   .ph h1 .sticker.d { background: var(--c3); border-radius: 3px; transform: rotate(45deg) scale(.82); }
+  .ph h1 .sticker.t6 { background: var(--c6); clip-path: polygon(50% 0, 100% 38%, 82% 100%, 18% 100%, 0 38%); border: 0; transform: rotate(8deg); }
+
+  /* ---------- 整理页：左列标签 / 合集，右列成员书籍 ---------- */
+  .sec .hint { margin: 14px 10px 0; font-size: 12px; line-height: 1.7; color: var(--ink3); }
+  .orgl { padding: 10px; }
+  .orgl .oh { display: flex; align-items: center; gap: 8px; padding: 4px 6px 10px; border-bottom: 2px solid var(--ink); }
+  .orglist { padding-top: 6px; }
+  .sec .li .dot, .orgl .li .dot { width: 12px; height: 12px; border: 2px solid var(--ink); border-radius: 50%; flex: none; }
+  .orgl .cap { display: flex; align-items: center; gap: 8px; padding: 12px 10px 6px; font-size: 12px; font-weight: 800; color: var(--ink3); letter-spacing: 1px; }
+  .orgh + .tools { margin-top: 12px; }
+  .orgh { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .orgh .av { width: 44px; height: 44px; border-radius: 12px; border: 2px solid var(--ink); display: grid; place-items: center; color: #fff; flex: none; }
+  .bc.org { position: relative; }
+  .bc.org .rm { position: absolute; top: 4px; right: 4px; z-index: 3; width: 26px; height: 26px; background: var(--paper); opacity: 0; }
+  .bc.org:hover .rm, .bc.org .rm:focus-visible { opacity: 1; }
+  .addtile { min-height: 100%; border: 2px dashed var(--dash); border-radius: 18px; background: transparent; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; text-align: center; padding: 18px 12px; cursor: pointer; color: var(--ink2); }
+  .addtile span { width: 44px; height: 44px; border: 2px solid var(--ink); border-radius: 50%; background: var(--ac); color: var(--ac-contrast); display: grid; place-items: center; }
+  .addtile:hover { border-color: var(--ink); background: var(--paper); transform: translateY(-2px); }
+  .pickgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+  .pick { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 8px; border: 2px solid var(--ink); border-radius: 14px; background: var(--paper); text-align: left; }
+  .pick .cv { position: relative; width: 34px; height: 46px; flex: none; margin: 0; border-radius: 4px; border: 0; }
+  .pick .t { min-width: 0; flex: 1; font-size: 13px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pick .t small { display: block; font-weight: 400; color: var(--ink3); font-size: 11px; }
+  .pick .ck { width: 22px; height: 22px; flex: none; border: 2px solid var(--ink); border-radius: 50%; background: var(--paper); display: grid; place-items: center; color: var(--ac-contrast); }
+  .pick.on { background: var(--cream); box-shadow: var(--sh2); } .pick.on .ck { background: var(--ac); }
   .ph .sub { margin-top: 4px; color: var(--ink2); font-size: 13px; }
   .ph .r { margin-left: auto; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: flex-end; }
   .ph .in { width: 260px; }
@@ -161,15 +213,8 @@
   .glabel small { font-size: 12px; font-weight: 600; color: var(--ink3); }
 
   .scene { position: relative; height: calc(100vh - 272px); min-height: 400px; border: 2px solid var(--ink); border-radius: 22px; box-shadow: var(--sh); overflow: hidden; background: linear-gradient(180deg, #FFE9D2 0%, #FBF5E9 62%); }
-  .scene .sun { position: absolute; right: 6%; top: 7%; width: 170px; height: 170px; border-radius: 50%; border: 3px solid var(--ink); background: repeating-linear-gradient(0deg, var(--c2) 0 16px, var(--c1) 16px 32px); box-shadow: 6px 6px 0 var(--ink); }
-  .scene .cam { position: absolute; right: 16px; top: 14px; z-index: 5; }
   .scene .note { position: absolute; left: 16px; bottom: 14px; z-index: 5; padding: 6px 12px; border: 2px solid var(--ink); border-radius: 999px; background: #fff; font-size: 12px; box-shadow: var(--sh2); }
-  .stage { position: absolute; inset: 30px 40px 28px 40px; display: flex; flex-direction: column; justify-content: flex-end; transform: perspective(1600px) rotateX(7deg); transform-style: preserve-3d; }
-  .row3 { position: relative; height: 124px; margin-top: 40px; margin-left: 112px; display: flex; align-items: flex-end; gap: 3px; }
-  .spine { position: relative; flex: none; border: 2px solid var(--ink); border-radius: 5px 5px 0 0; display: flex; justify-content: center; padding-top: 8px; color: #fff; font-size: 11px; font-weight: 700; writing-mode: vertical-rl; letter-spacing: 1px; text-shadow: 0 1px 0 var(--ink); transition: transform .15s; cursor: pointer; }
-  .spine:hover { transform: translateZ(22px) translateY(-6px); z-index: 3; }
-  .board { position: absolute; left: -8px; right: -8px; bottom: -12px; height: 12px; border: 2px solid var(--ink); border-radius: 4px; background: var(--paper); box-shadow: 3px 3px 0 var(--ink); }
-  .plate { position: absolute; left: -112px; top: -30px; white-space: nowrap; padding: 1px 9px; border: 2px solid var(--ink); border-radius: 999px; background: var(--c2); font-size: 12px; font-weight: 800; box-shadow: var(--sh2); }
+  .stage { position: absolute; inset: 30px 40px 60px 40px; display: flex; flex-direction: column; justify-content: flex-end; transform: perspective(1600px) rotateX(7deg); transform-style: preserve-3d; }
   .cf { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; transform-style: preserve-3d; }
   .cf .face { position: absolute; width: 200px; height: 300px; border: 3px solid var(--ink); border-radius: 16px 16px 16px 4px; box-shadow: 8px 8px 0 rgba(20,20,20,.85); display: flex; align-items: flex-end; overflow: hidden; }
   .cf .face span { margin: 0 10px 10px; padding: 2px 10px; border: 2px solid var(--ink); border-radius: 999px; background: #fff; font-size: 13px; font-weight: 800; }
@@ -350,19 +395,24 @@
   (function () {
     for (var i = 1; i <= 30; i++) {
       var h = hash('b' + i), k = h % 3 === 2 ? 'novel' : 'comic';
-      BOOKS.push({ id: i, t: '样例书名 ' + (i < 10 ? '0' + i : i), a: ['作者甲', '作者乙', '作者丙', '作者丁', '作者戊'][h % 5], k: k, g: GROUPS[h % 4], p: 80 + h % 380, sz: 20 + h % 420, prog: i <= 6 ? [64, 95, 55, 82, 12, 88][i - 1] : (h % 5 === 0 ? 100 : h % 3 === 0 ? 0 : h % 100), rec: h % 60, fmt: k === 'comic' ? ['CBZ', '图片目录', 'PDF'][h % 3] : ['EPUB', 'TXT', 'MOBI'][h % 3], src: 's' + (1 + h % 3), fav: h % 7 === 1, col: h % PALETTE.length, pat: h % 6 });
+      BOOKS.push({ id: i, t: '样例书名 ' + (i < 10 ? '0' + i : i), a: ['作者甲', '作者乙', '作者丙', '作者丁', '作者戊'][h % 5], k: k, g: GROUPS[h % 4], p: 80 + h % 380, sz: 20 + h % 420, prog: i <= 6 ? [64, 95, 55, 82, 12, 88][i - 1] : (h % 5 === 0 ? 100 : h % 3 === 0 ? 0 : h % 100), rec: h % 60, fmt: k === 'comic' ? ['CBZ', '图片目录', 'PDF'][h % 3] : ['EPUB', 'TXT', 'MOBI'][h % 3], src: 's' + (1 + h % 4), fav: h % 7 === 1, arc: h % 11 === 3, col: h % PALETTE.length, pat: h % 6 });
     }
+    SRCS.forEach(function (s) { s.c = BOOKS.filter(function (b) { return b.src === s.id; }).length; });
   })();
+  /* 书库范围：每个书源下面是 全部书籍 / 漫画 / 小说 / 收藏 / 已归档 */
+  var KINDS = [['all', '全部书籍'], ['novel', '小说'], ['comic', '漫画'], ['fav', '收藏'], ['archived', '已归档']];
+  function scopeOf(sub) { var m = /^(s\d+)\/(\w+)$/.exec(sub || ''); return m ? { src: m[1], kind: m[2] } : null; }
+  function srcOf(id) { return SRCS.filter(function (s) { return s.id === id; })[0]; }
   function covCls(c) { return 'cv p' + c.pat; }
   function covStyle(c) { return 'background-color:' + PALETTE[c.col]; }
   function covOf(id) { var h = hash('c' + id); return { col: h % PALETTE.length, pat: h % 6 }; }
 
   var RAIL = [
-    ['library', '书库', 'book', 't1'], ['continue', '续读', 'play', 't2'], ['notes', '笔记', 'note', 't3'], ['stats', '统计', 'chart', 't4'], ['settings', '设置', 'sliders', 't5']
+    ['library', '书库', 'book', 't1'], ['continue', '续读', 'play', 't2'], ['notes', '笔记', 'note', 't3'], ['organize', '整理', 'layers', 't6'], ['stats', '统计', 'chart', 't4'], ['settings', '设置', 'sliders', 't5']
   ];
-  var S = { rail: 'library', sub: 'all', view: 'grid', grouped: true, filters: ['连载中'], q: '',
-    notesTab: 'all', statsTab: 'overview', healthTab: 0, sg: 'read', leaf: 'read.comic', tw: [],
-    reader: null, chrome: 'tools', panel: null, navTab: 'toc', dispTab: 0, dir: 'ttb', cam: 'front', dim: '目录', ptab: 'organize',
+  var S = { rail: 'library', sub: 's1/all', view: 'grid', grouped: true, filters: ['连载中'], q: '', orgPick: [],
+    notesTab: 'all', statsTab: 'overview', healthTab: 0, sg: 'read', leaf: 'read.comic', tw: ['src:s1'],
+    reader: null, chrome: 'tools', panel: null, navTab: 'toc', dispTab: 0, dir: 'ttb', dim: '目录', ptab: 'organize',
     pop: null, modal: null, help: false, sel: false };
 
   /* ===================== 基础工具 ===================== */
@@ -446,17 +496,32 @@
     return '<div class="tree ' + (open ? '' : 'cl') + '"><div class="cap ' + (color || '') + '" data-act="tw" data-v="' + key + '">' + capHtml + '</div><div class="kids">' + kids + '</div></div>';
   }
   function twOpen(k) { return S.tw.indexOf(k) >= 0; }
+  function oli(id, n, badge) { /* 整理页左列：选中态看 S.orgSel，动作是 orgsel 而不是 sub */
+    return '<button class="li ' + (S.orgSel === id ? 'on ' : '') + '" data-act="orgsel" data-v="' + esc(id) + '"><span class="n">' + n + '</span>' + (badge ? '<span class="ct num">' + badge + '</span>' : '') + '</button>';
+  }
+  /* 书库二级栏：按书源分层的可折叠树。标签 / 合集在这里只作筛选，管理在一级「整理」。 */
+  function srcOpen(id) { return S.tw.indexOf('src:' + id) >= 0; }
   function secLibrary() {
-    var h = cap('浏览', 'r') + li('all', '全部书籍', '1,284') + li('comic', '漫画', '980') + li('novel', '小说', '304') + li('fav', '收藏', '41') + li('archived', '已归档', '12');
-    h += cap('整理', 'y');
-    h += tree(twOpen('tags'), '标签 <span class="ct num">9</span>', TAGS.map(function (t) { return li('tag:' + t[0], t[0], t[1], 'sub'); }).join('') + '<button class="btn sm add" data-act="modal" data-v="tag">' + ic('plus', 14) + '新建标签</button>', 'tags', 'y');
-    h += tree(twOpen('cols'), '合集 <span class="ct num">4</span>', COLS.map(function (c) { return li('col:' + c[0], c[0], c[1].split(' · ')[1], 'sub'); }).join('') + '<button class="btn sm add" data-act="modal" data-v="col">' + ic('plus', 14) + '新建合集</button>', 'cols', 'y');
-    h += cap('来源', 'b') + SRCS.map(function (s) { return li('src:' + s.id, s.n, s.c, 'sub'); }).join('') + li('sources', '管理书源', '') + li('netcat', '网络书库', '');
-    h += cap('维护', 'p') + li('health', '书库体检', '<span class="badge">12</span>');
+    var h = cap('来源', 'b') + '<div role="tree" aria-label="书源">';
+    h += SRCS.map(function (s) {
+      var open = srcOpen(s.id), sc = scopeOf(S.sub), cur = !!sc && sc.src === s.id;
+      var row = '<div class="src ' + (open ? 'open ' : '') + (cur ? (open ? 'cur' : 'hit') : '') + '" role="treeitem" aria-expanded="' + (open ? 'true' : 'false') + '" data-act="sub" data-v="' + s.id + '/all" title="点一下看这个书源的全部书籍">' +
+        '<span class="ar" role="button" data-act="tw" data-v="src:' + s.id + '" title="折叠 / 展开">' + ic('chevd', 14) + '</span>' +
+        '<span class="tile">' + ic(s.ic, 15) + '<i class="st ' + s.st + '" title="' + ({ ok: '在线', wip: '扫描中', err: '连接失败' })[s.st] + '"></i></span>' +
+        '<span class="n">' + esc(s.n) + '</span><span class="ct num">' + s.c + '</span></div>';
+      return '<div class="tree ' + (open ? '' : 'cl') + '">' + row + '<div class="kids" role="group">' +
+        KINDS.map(function (k) { return li(s.id + '/' + k[0], k[1], booksFor(s.id + '/' + k[0]).length); }).join('') + '</div></div>';
+    }).join('') + '</div>';
+    h += cap('更多', 'p') + li('sources', '管理书源', '') + li('netcat', '网络书库', '') + li('health', '书库体检', '<span class="badge">12</span>');
     return h;
+  }
+  function secOrganize() {
+    return cap('整理书籍', 'y') + li('tags', '标签', '9', '') + li('cols', '合集', '4') +
+      '<p class="hint">书库里用标签和合集筛选；添加、改名、合并、删除都在这里做。</p>';
   }
   function secondary() {
     if (S.rail === 'library') return secLibrary();
+    if (S.rail === 'organize') return secOrganize();
     if (S.rail === 'continue') {
       return cap('续读', 'r') + li('reading', '在读', '6') + li('queue', '连续阅读队列', '') + li('done', '最近读完', '18') +
         cap('小提示', 'y') + '<p style="padding:6px 12px;font-size:12px;color:var(--ink3);line-height:1.7">读完一本会按队列自动接下一本；队列范围在「设置 → 阅读 → 通用」里改。</p>';
@@ -473,18 +538,26 @@
 
   /* ===================== 书库 ===================== */
   function titleOf(sub) {
+    var sc = scopeOf(sub), s = sc && srcOf(sc.src), k = sc && KINDS.filter(function (x) { return x[0] === sc.kind; })[0];
+    if (s && k) return esc(s.n) + '<span class="crumb">›</span>' + k[1];
     if (sub.indexOf('tag:') === 0) return '标签 · ' + sub.slice(4);
     if (sub.indexOf('col:') === 0) return '合集 · ' + sub.slice(4);
-    if (sub.indexOf('src:') === 0) { var s = SRCS.filter(function (x) { return x.id === sub.slice(4); })[0]; return s ? '书源 · ' + s.n : '全部书籍'; }
-    return { all: '全部书籍', comic: '漫画', novel: '小说', fav: '收藏', archived: '已归档' }[sub] || '全部书籍';
+    return '书库';
   }
   function booksFor(sub) {
+    var sc = scopeOf(sub);
+    if (sc) {
+      var inSrc = BOOKS.filter(function (b) { return b.src === sc.src; });
+      if (sc.kind === 'comic' || sc.kind === 'novel') return inSrc.filter(function (b) { return b.k === sc.kind && !b.arc; });
+      if (sc.kind === 'fav') return inSrc.filter(function (b) { return b.fav && !b.arc; });
+      if (sc.kind === 'archived') return inSrc.filter(function (b) { return b.arc; });
+      return inSrc.filter(function (b) { return !b.arc; });
+    }
     if (sub === 'comic' || sub === 'novel') return BOOKS.filter(function (b) { return b.k === sub; });
     if (sub === 'fav') return BOOKS.filter(function (b) { return b.fav; });
     if (sub === 'archived') return BOOKS.slice(7, 12);
     if (sub.indexOf('tag:') === 0) { var t = TAGS.filter(function (x) { return x[0] === sub.slice(4); })[0]; return BOOKS.filter(function (b) { return b.g === (t ? t[1] : ''); }); }
     if (sub.indexOf('col:') === 0) return BOOKS.slice(0, 12);
-    if (sub.indexOf('src:') === 0) return BOOKS.filter(function (b) { return b.src === sub.slice(4); });
     return BOOKS;
   }
   function card(b) {
@@ -502,12 +575,13 @@
   function libHead() {
     var right = searchBox('搜索书名、作者、标签') +
       '<select class="sel"><option>最近阅读</option><option>书名</option><option>作者</option><option>添加时间</option><option>页数</option><option>手动排序</option></select>' +
-      seg([['grid', '网格', 'grid'], ['list', '列表', 'list'], ['3d', '3D', 'cube'], ['boom', '爆炸', 'boom']], S.view, 'view') +
+      seg([['grid', '网格', 'grid'], ['list', '列表', 'list'], ['spine', '书脊', 'book'], ['flow', '封面流', 'img'], ['boom', '爆炸', 'boom']], S.view, 'view') +
       '<button class="ib" data-act="pop" data-v="libmore" title="更多操作">' + ic('more') + '</button>';
-    return pageHead(titleOf(S.sub), S.rail === 'library' && S.sub === 'all' ? '' : 't', S.sub === 'all' ? '共 1,284 本 · 86.4 GB · 3 本待确认类型' : '共 ' + booksFor(S.sub).length + ' 本（示意）', right);
+    var bs = booksFor(S.sub), isAll = scopeOf(S.sub) && scopeOf(S.sub).kind === 'all';
+    return pageHead(titleOf(S.sub), isAll ? '' : 't', '共 ' + bs.length + ' 本（示意）' + (isAll ? ' · 不含已归档' : ''), right);
   }
   function libTools() {
-    var chips = ['类型', '标签', '合集', '书源', '格式'].map(function (c) { return '<button class="chip" data-act="pop" data-v="chip:' + c + '">' + c + ic('chevd', 14) + '</button>'; }).join('');
+    var chips = ['类型', '标签', '合集', '格式'].map(function (c) { return '<button class="chip" data-act="pop" data-v="chip:' + c + '">' + c + ic('chevd', 14) + '</button>'; }).join('');
     var toks = S.filters.map(function (f) { return '<span class="tok">' + esc(f) + '<span data-act="untok" data-v="' + esc(f) + '" role="button">✕</span></span>'; }).join('');
     return '<div class="tools"><div class="chips">' + chips + toks + '</div></div>';
   }
@@ -522,30 +596,19 @@
     if (!S.grouped) return '<div class="grid">' + bs.map(card).join('') + '</div>';
     return '<div class="grid">' + GROUPS.map(function (g) {
       var gb = bs.filter(function (b) { return b.g === g; });
+      if (!gb.length) return ''; // 空分组不占位
       return '<div class="glabel"><span class="shp"></span>' + g + '<small>' + gb.length + ' 本 · 点击折叠</small></div>' + gb.map(card).join('');
     }).join('') + '</div>';
   }
-  function scene3d() {
-    var inner = '';
-    if (S.cam === 'flow') {
-      inner = '<div class="cf">' + [0, 1, 2, 3, 4].map(function (i) {
-        var b = BOOKS[[1, 2, 3, 4, 5][i]], off = i - 2, c = covOf(b.id);
-        var tf = off === 0 ? 'z-index:3' : 'transform:translateX(' + off * 170 + 'px) rotateY(' + (off < 0 ? 52 : -52) + 'deg);opacity:' + (Math.abs(off) === 2 ? .6 : .85);
-        return '<div class="face" style="' + covStyle(c) + ';' + tf + '" data-act="open" data-v="' + b.id + '"><span>' + esc(b.t) + (off === 0 ? ' · 已读 ' + b.prog + '%' : '') + '</span></div>';
-      }).join('') + '</div>';
-    } else {
-      inner = GROUPS.slice(0, 3).map(function (g, r) {
-        var books = BOOKS.slice(r * 7, r * 7 + 7), sp = '';
-        for (var k = 0; k < 34; k++) {
-          var b = books[k % books.length], h = hash('s' + r + ':' + k), w = 26 + h % 22, hh = 96 + h % 28;
-          sp += '<div class="spine" style="width:' + w + 'px;height:' + hh + 'px;background-color:' + PALETTE[(h + k) % 8] + '" data-act="open" data-v="' + b.id + '" title="' + esc(b.t) + '">' + b.t.slice(-2) + '</div>';
-        }
-        return '<div class="row3"><div class="plate">' + g + ' · ' + [342, 385, 346][r] + ' 本</div>' + sp + '<div class="board"></div></div>';
-      }).join('');
-    }
-    return '<div class="scene">' + (S.cam === 'front' ? '<div class="sun"></div>' : '') + '<div class="stage">' + inner + '</div>' +
-      '<div class="cam">' + seg([['front', '平视'], ['flow', '封面流']], S.cam, 'cam', 's') + '</div>' +
-      '<div class="note">' + (S.cam === 'front' ? '滚轮 / 拖拽横向移动，Ctrl + 滚轮缩放，悬停抽出，单击打开，右键更多' : '← → 切换，Enter 打开，Esc 回书架') + '</div></div>';
+  /* 封面流：一排斜向翻起的封面，中间一本正对（CSS 示意；实现是 three.js）。 */
+  function sceneFlow() {
+    var inner = '<div class="cf">' + [0, 1, 2, 3, 4].map(function (i) {
+      var b = BOOKS.filter(function (x) { return x.src === 's1'; })[[0, 1, 2, 3, 4][i]] || BOOKS[i], off = i - 2, c = covOf(b.id);
+      var tf = off === 0 ? 'z-index:3' : 'transform:translateX(' + off * 170 + 'px) rotateY(' + (off < 0 ? 52 : -52) + 'deg);opacity:' + (Math.abs(off) === 2 ? .6 : .85);
+      return '<div class="face" style="' + covStyle(c) + ';' + tf + '" data-act="open" data-v="' + b.id + '"><span>' + esc(b.t) + (off === 0 ? ' · 已读 ' + b.prog + '%' : '') + '</span></div>';
+    }).join('') + '</div>';
+    return '<div class="scene">' + '<div class="stage">' + inner + '</div>' +
+      '<div class="note">← → 切换，Enter 打开，滚轮翻动，Esc 回书架</div></div>';
   }
   var CLUS = [[24, 24], [58, 17], [82, 38], [42, 43], [16, 52], [64, 60], [34, 69], [84, 73], [56, 80], [12, 82]];
   function sceneBoom() {
@@ -560,18 +623,36 @@
     return '<div class="dim"><span class="lbl">聚合维度</span>' + seg(Object.keys(dims).map(function (k) { return [k, k]; }), S.dim, 'dim') + '<span class="muted" style="font-size:12px">' + dims[S.dim] + '</span><span class="grow"></span><button class="btn sm" data-act="noop">全部展开</button><button class="btn sm" data-act="noop">全部收起</button></div>' +
       '<div class="scene">' + cl + '<div class="note">滚轮拉近：书堆炸开成单本 · 拖拽平移 · 单击书堆 = 筛选 · 双击 = 进入</div></div>';
   }
+  /* 书脊：一排排竖着的书，优先用真实封面裁切填充（示意）。 */
+  function sceneSpine() {
+    var rows = '';
+    for (var r = 0; r < 3; r++) {
+      var sp = '';
+      for (var k = 0; k < 26; k++) {
+        var b = BOOKS[(r * 9 + k) % BOOKS.length], h = hash('sp' + r + ':' + k), w = 30 + h % 18, hh = 128 + h % 30, c = covOf(b.id);
+        sp += '<div class="' + covCls(c) + '" style="' + covStyle(c) + ';position:relative;flex:0 0 auto;width:' + w + 'px;height:' + hh + 'px;border:2px solid var(--ink);border-radius:4px 6px 6px 4px;box-shadow:3px 3px 0 var(--ink);overflow:hidden" data-act="open" data-v="' + b.id + '" title="' + esc(b.t) + '"><span class="no" style="position:static;display:block;writing-mode:vertical-rl;padding:6px 0 0;color:#fff;font-weight:800;text-shadow:0 1px 2px rgba(0,0,0,.5)">' + esc(b.t.slice(-2)) + '</span></div>';
+      }
+      rows += '<div class="st" style="margin-top:' + (r ? 22 : 0) + 'px"><span class="shp sq"></span>' + GROUPS[r] + '<small>' + [342, 385, 346][r] + ' 本 · 书脊宽窄不一，取真实封面</small></div><div style="display:flex;align-items:flex-end;gap:4px;overflow:hidden;padding:0 0 6px;border-bottom:4px solid var(--ink)">' + sp + '</div>';
+    }
+    return rows;
+  }
   function libraryPage() {
-    var bs = booksFor(S.sub), h = libHead() + libTools();
-    if (S.sub === 'all' && (S.view === 'grid' || S.view === 'list')) {
-      h += '<div class="st"><span class="shp"></span>继续阅读<small>在读 6 本</small><span class="r"><button class="btn sm" data-act="rail" data-v="continue">全部</button></span></div><div class="strip">' + BOOKS.slice(0, 6).map(ccard).join('') + '</div>';
-      h += '<div class="st"><span class="shp sq"></span>全部书籍<small>按目录分组 · ' + bs.length + ' 本</small><span class="r"><button class="btn sm" data-act="grouped">' + (S.grouped ? '平铺' : '分组') + '</button></span></div>';
-    } else if (S.view === 'grid' || S.view === 'list') {
-      h += '<div class="st"><span class="shp sq"></span>列表<small>' + bs.length + ' 本</small><span class="r"><button class="btn sm" data-act="grouped">' + (S.grouped ? '平铺' : '分组') + '</button></span></div>';
+    var bs = booksFor(S.sub), sc = scopeOf(S.sub), h = libHead() + libTools(), kindName = sc ? KINDS.filter(function (x) { return x[0] === sc.kind; })[0][1] : '列表';
+    if (sc && sc.kind === 'all' && (S.view === 'grid' || S.view === 'list')) {
+      var reading = bs.filter(function (b) { return b.prog > 0 && b.prog < 100; }).slice(0, 6);
+      h += '<div class="st"><span class="shp"></span>继续阅读<small>这个书源里在读 ' + reading.length + ' 本</small><span class="r"><button class="btn sm" data-act="rail" data-v="continue">全部</button></span></div><div class="strip">' + reading.map(ccard).join('') + '</div>';
+    }
+    if (S.view === 'grid' || S.view === 'list') {
+      h += '<div class="st"><span class="shp sq"></span>' + kindName + '<small>按目录分组 · ' + bs.length + ' 本</small><span class="r"><button class="btn sm" data-act="grouped">' + (S.grouped ? '平铺' : '分组') + '</button></span></div>';
+    } else if (S.view === 'spine') {
+      h += '<div class="st"><span class="shp sq"></span>' + kindName + '<small>' + bs.length + ' 本</small><span class="r muted" style="font-size:12px">滚轮横向滚动 · 悬停看书名 · 单击打开 · 右键更多</span></div>';
     }
     if (S.view === 'grid') h += gridView(bs);
     else if (S.view === 'list') h += listView(bs);
-    else if (S.view === '3d') h += scene3d();
+    else if (S.view === 'spine') h += sceneSpine();
+    else if (S.view === 'flow') h += sceneFlow();
     else h += sceneBoom();
+    if (!bs.length && S.view !== 'flow' && S.view !== 'boom') h += '<div class="card pad" style="text-align:center;padding:48px;color:var(--ink3)">这个分类下还没有书</div>';
     return h;
   }
   function sourcesPage() {
@@ -581,7 +662,7 @@
         : s.st === 'wip' ? '<button class="btn sm y" data-act="noop">暂停扫描</button><button class="btn sm" data-act="modal" data-v="source">修改</button>'
         : '<button class="btn sm y" data-act="noop">重试连接</button><button class="btn sm" data-act="modal" data-v="source">修改</button>';
       return '<div class="card itc"><div class="h"><span class="av" style="background:' + s.cl + '">' + ic(s.ic, 20) + '</span><div style="min-width:0;flex:1"><b>' + s.n + '</b><small>' + s.t + ' · ' + esc(s.p) + '</small></div><span class="' + st[s.st][0] + '">' + st[s.st][1] + '</span></div>' +
-        '<div class="f"><span class="muted num">' + s.c + ' 本</span><span class="muted">上次扫描：2 小时前</span></div><div class="f">' + a + '<button class="btn sm" data-act="sub" data-v="src:' + s.id + '">浏览</button><button class="ib" data-act="pop" data-v="srcmore" title="更多">' + ic('more') + '</button></div></div>';
+        '<div class="f"><span class="muted num">' + s.c + ' 本</span><span class="muted">上次扫描：2 小时前</span></div><div class="f">' + a + '<button class="btn sm" data-act="sub" data-v="' + s.id + '/all">浏览</button><button class="ib" data-act="pop" data-v="srcmore" title="更多">' + ic('more') + '</button></div></div>';
     }).join('');
     cards += '<div class="card itc" style="border-style:dashed;box-shadow:none;align-items:center;justify-content:center;text-align:center;min-height:150px;background:transparent;cursor:pointer" data-act="pop" data-v="addsrc"><div style="width:44px;height:44px;border-radius:50%;border:2px solid var(--ink);background:var(--c2);display:grid;place-items:center;margin-bottom:8px">' + ic('plus', 20) + '</div><b>添加书源</b><small class="muted">本地目录 / SMB / FTP / WebDAV</small></div>';
     return pageHead('管理书源', 't', '书库从哪里来。挂载成功后自动扫描分类；凭据走系统安全存储，不落明文。', '<button class="btn" data-act="modal" data-v="source">' + ic('folder', 16) + '挂载本地目录</button><button class="btn pri" data-act="modal" data-v="source">' + ic('cloud', 16) + '挂载远程目录</button>') + '<div class="cards">' + cards + '</div>';
@@ -615,8 +696,46 @@
     }
     return h + '<div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:16px">' + bs.map(ccard).join('') + '</div>';
   }
+  /* ===================== 整理（标签 / 合集管理） =====================
+   * 一级「整理」：左列选一个标签或合集，右列看它包含的书；「添加书籍」在这里做。
+   * 书库里标签 / 合集只作筛选，不放管理入口。 */
+  function orgItems() {
+    return S.sub === 'cols'
+      ? COLS.map(function (c, i) { return { id: 'col:' + i, n: c[0], m: c[1], auto: c[1].indexOf('自动') >= 0 }; })
+      : TAGS.map(function (t, i) { return { id: 'tag:' + i, n: t[0], m: '上级：' + t[1], group: t[1] }; });
+  }
+  function mainOrganize() {
+    var isTag = S.sub !== 'cols', items = orgItems();
+    if (!S.orgSel || !items.some(function (x) { return x.id === S.orgSel; })) S.orgSel = items[0] && items[0].id;
+    var cur = items.filter(function (x) { return x.id === S.orgSel; })[0] || items[0];
+    var colors = ['#FF6B6B', '#FF9F1C', '#FFD23F', '#3BCEAC', '#4D96FF', '#C77DFF', '#F06292', '#2EC4B6'];
+    var left = '<div class="card orgl"><div class="oh"><b>' + (isTag ? '标签' : '合集') + '</b><span class="ct num">' + items.length + '</span><span class="grow"></span><button class="btn sm" data-act="modal" data-v="' + (isTag ? 'tag' : 'col') + '">' + ic('plus', 14) + (isTag ? '新建标签' : '新建合集') + '</button></div><div class="orglist">';
+    if (isTag) {
+      var last = '';
+      left += items.map(function (x) {
+        var h = x.group !== last ? '<div class="cap" style="padding-left:10px">' + x.group + '</div>' : '';
+        last = x.group; return h + oli(x.id, '<span class="dot" style="background:' + colors[(+x.id.slice(4)) % 8] + '"></span>' + esc(x.n), '12');
+      }).join('');
+    } else {
+      left += items.map(function (x) { return oli(x.id, esc(x.n), x.auto ? '自动' : '12'); }).join('');
+    }
+    left += '</div></div>';
+    var bs = booksFor(S.sub === 'cols' ? 'col:x' : 'tag:' + TAGS[+cur.id.slice(4)][0]);
+    var members = S.orgPick.length ? bs.concat(BOOKS.slice(20, 20 + S.orgPick.length)) : bs;
+    var head = '<div class="card orgh"><span class="av" style="background:' + (isTag ? colors[(+cur.id.slice(4)) % 8] : 'var(--c4)') + '">' + ic(isTag ? 'tag' : 'layers', 20) + '</span><div style="min-width:0;flex:1"><h2 style="font-size:18px;font-weight:800">' + esc(cur.n) + '</h2><small class="muted">' + esc(cur.m) + (isTag ? '' : cur.auto ? ' · 自动合集不能手动加减书籍' : '') + '</small></div>' +
+      '<button class="btn sm" data-act="noop">' + ic('edit', 14) + '改名</button>' + (isTag ? '<button class="btn sm" data-act="noop">合并到…</button><button class="btn sm" data-act="noop">换颜色</button>' : cur.auto ? '' : '<button class="btn sm" data-act="noop">调整顺序</button>') + '<button class="btn sm r" data-act="pop" data-v="orgdel">' + ic('trash', 14) + '删除</button></div>';
+    var tiles = members.map(function (b) {
+      var extra = S.orgPick.indexOf(b.id) >= 0 ? '<span class="stt g" style="position:absolute;right:6px;top:6px;z-index:2">新加入</span>' : '', whole = card(b), inner = whole.slice(whole.indexOf('>') + 1, -6);
+      return '<div class="bc org" data-act="orgopen" data-v="' + b.id + '" title="单击在书库里按它筛选">' + extra + inner + (isTag || !cur.auto ? '<button class="ib rm" data-act="orgremove" data-v="' + b.id + '" title="从这个' + (isTag ? '标签' : '合集') + '移出（不删文件）">' + ic('close', 13) + '</button>' : '') + '</div>';
+    }).join('');
+    var locked = !isTag && cur.auto;
+    var body = '<div class="tools"><span class="muted" style="font-size:13px">已包含 <b class="num">' + members.length + '</b> 本</span><span class="grow"></span>' + searchBox('在已包含的书里找') + '</div>' +
+      '<div class="grid">' + tiles + (locked ? '' : '<div class="addtile" data-act="modal" data-v="addbooks"><span>' + ic('plus', 22) + '</span><b>添加书籍</b><small class="muted">搜索、按书源 / 类型筛选后多选加入</small></div>') + '</div>';
+    return pageHead(isTag ? '标签' : '合集', 't6', '在这里给标签或合集添加书籍。书库里它们只用来筛选。', '<button class="btn pri" data-act="modal" data-v="addbooks">' + ic('plus', 16) + '添加书籍</button>') + '<div class="two" style="grid-template-columns:270px minmax(0,1fr);align-items:start">' + left + '<div>' + head + body + '</div></div>';
+  }
   function main() {
     if (S.rail === 'continue') return mainContinue();
+    if (S.rail === 'organize') return mainOrganize();
     if (S.rail === 'notes') return mainNotes();
     if (S.rail === 'stats') return mainStats();
     if (S.rail === 'settings') return mainSettings();
@@ -720,21 +839,21 @@
   var SNAP = [['2026-12-05 01:00', '本地 · 自动', '48 MB', '2 小时前'], ['2026-12-04 01:00', '本地 · 自动 + WebDAV 快照', '48 MB', '昨天'], ['2026-12-01 21:30', '本地 · 手动', '46 MB', '4 天前']];
   var LEAF = {
     'look.theme': ['主题与颜色', '整个应用只有这一处管颜色。阅读器、书库、设置页全部跟随。', [
-      ['明暗', [['seg', '明暗', ['跟随系统', '浅色', '米黄', '深色', '纯黑'], 0, '「米黄」是默认值，长时间阅读不刺眼'], ['sw', '主题色', THEME_COLORS, 5], ['tg', '阅读器跟随主题色', 1, '关闭后阅读器始终用纸色背景']]],
-      ['强调色', [['seg', '强调色用途', ['按钮与选中态', '仅选中态'], 0], ['tg', '进度条使用主题色', 1]]]
+      ['明暗', [['seg', '明暗', ['跟随系统', '浅色', '米黄', '深色', '纯黑'], 0, '「米黄」是默认值，长时间阅读不刺眼'], ['sw', '主题色', THEME_COLORS, 0, '点一下就换：主按钮、选中态、进度条、焦点环跟着变'], ['tg', '阅读器跟随主题色', 1, '关闭后阅读器始终用纸色背景']]],
+      ['强调色', [['seg', '强调色用途', ['按钮与选中态', '仅选中态'], 0], ['tg', '进度条使用主题色', 1], ['call', '墨黑只用来描边和写字，不再做按钮底色；珊瑚红 / 柠檬黄这些孟菲斯色只做贴纸、图标底色和统计图。', '']]]
     ]],
     'look.font': ['字体与语言', '界面语言，以及小说阅读可用的字体。', [
       ['界面', [['sel', '界面语言', ['跟随系统', '简体中文', '繁體中文', 'English', '日本語'], 0]]],
       ['阅读字体', [['list', FONT_LIST.map(function (f) { return [f[0], f[1], f[1] === '内置' ? '<span class="stt g">内置</span>' : '<button class="btn sm" data-act="noop">移除</button>']; })], ['act', '字体库', '把 .ttf / .otf 拖进来即可，只对本应用生效', [['导入字体', 'pri', '', 'plus']]]]]
     ]],
     'look.shelf': ['书库显示', '进书库时默认长什么样，以及封面有多大。', [
-      ['默认呈现', [['seg', '默认视图', ['网格', '列表', '3D 书架', '爆炸书库'], 0], ['seg', '分组方式', ['不分组', '按目录', '按标签', '按合集'], 1], ['sld', '书架卡片大小', 120, 50, 200, '%', '也可以在书库用 +/− 随时调'], ['tg', '记住每种视图各自的排序', 1]]],
+      ['默认呈现', [['seg', '默认视图', ['网格', '列表', '书脊', '封面流', '爆炸书库'], 0], ['seg', '分组方式', ['不分组', '按目录'], 1], ['sld', '书架卡片大小', 120, 50, 200, '%', '也可以在书库用 +/− 随时调'], ['tg', '记住每种视图各自的排序', 1]]],
       ['封面', [['seg', '封面清晰度', ['按第一页大小', '统一大小', '自定义'], 0], ['sld', '封面显示宽度上限', 400, 160, 800, 'px'], ['sld', '封面单张体积上限', 512, 64, 2048, 'KB'], ['tg', '远程源用第一页做封面', 1, '缓存可随时重建，不会拖慢扫描']]],
-      ['3D 书架', [['seg', '3D 画质', ['低', '中', '高'], 1, '低画质关闭阴影与抗锯齿'], ['tg', '进入时播放相机动画', 1], ['call', '3D 与爆炸书库在集显上会自动降级为网格，不影响使用。']]]
+      ['封面流', [['seg', '封面流画质', ['低', '中', '高'], 1, '低画质关闭抗锯齿，集显更顺'], ['tg', '进入时播放过渡动画', 1], ['call', '封面流与爆炸书库在集显上会自动降级为网格，不影响使用。']]]
     ]],
     'look.motion': ['动效', '全应用的动画开关。', [
       ['翻页', [['seg', '翻页动画', ['无动画', '滑动', '淡入', '仿真'], 1, '仅左右翻页生效，上下滚动不使用'], ['tg', '翻页粒子特效', 0]]],
-      ['界面', [['tg', '减弱动效', 0, '同时关闭书架进场动画与 3D 惯性'], ['tg', '书架进场动画', 1], ['tg', '侧栏展开动画', 1]]]
+      ['界面', [['tg', '减弱动效', 0, '同时关闭书架进场动画与封面流惯性'], ['tg', '书架进场动画', 1], ['tg', '侧栏展开动画', 1]]]
     ]],
     'read.common': ['通用', '对所有格式生效的阅读行为。格式专属的设置在各自页面。', [
       ['连续阅读', [['seg', '跨本连续阅读范围', ['仅同分组', '整个队列'], 0], ['tg', '读完自动接下一本', 1, '队列顺序在打开书的那刻冻结'], ['tg', '已是最后一本时提示', 1]]],
@@ -953,13 +1072,14 @@
   }
 
   /* ===================== 弹窗 / 弹出菜单 ===================== */
-  var CHIP_OPTS = { '类型': ['漫画', '小说', 'PDF', '图片目录', '压缩包'], '标签': TAGS.map(function (t) { return t[0]; }), '合集': COLS.map(function (c) { return c[0]; }), '书源': SRCS.map(function (s) { return s.n; }), '格式': ['CBZ', 'PDF', 'EPUB', 'MOBI', 'TXT'] };
+  var CHIP_OPTS = { '类型': ['漫画', '小说', 'PDF', '图片目录', '压缩包'], '标签': TAGS.map(function (t) { return t[0]; }), '合集': COLS.map(function (c) { return c[0]; }), '格式': ['CBZ', 'PDF', 'EPUB', 'MOBI', 'TXT'] };
   function popHtml() {
     var k = S.pop, at = S.popAt || [12, 60], h = '';
     var item = function (icon, label, act, v, tail) { return '<button data-act="' + (act || 'noop') + '"' + (v ? ' data-v="' + esc(v) + '"' : '') + '>' + (icon ? ic(icon, 16) : '<span style="width:16px"></span>') + label + (tail ? '<small>' + tail + '</small>' : '') + '</button>'; };
     if (k === 'libmore') h = '<div class="cap2">书库</div>' + item('select', '选择（批量操作）', 'sel') + item('dl', '导入文件…') + item('search', '全库搜索') + item('refresh', '重新扫描全部书源', 'sub', 'sources') + '<div class="hr"></div>' + item('wrench', '书库体检', 'sub', 'health', '12 项') + item('sliders', '管理书源', 'sub', 'sources');
     else if (k === 'rdmore') h = '<div class="cap2">常用</div>' + RTOOLS[S.reader].slice(0, 4).map(function (t) { var d = RTOOL[t]; return item(d[1], d[0], 'rtool', t, d[3] || ''); }).join('') + '<div class="cap2">更多</div>' + RTOOLS[S.reader].slice(4).map(function (t) { var d = RTOOL[t]; return item(d[1], d[0], 'rtool', t, d[3] || ''); }).join('') + '<div class="hr"></div>' + item('sliders', '阅读设置', 'sub', 'read.' + (S.reader === 'novel' ? 'novel' : S.reader === 'pdf' ? 'pdf' : 'comic'));
     else if (k === 'help') h = '<div class="cap2">原型导览 · 点一下直达</div>' + TOUR.map(function (t) { return '<button data-act="go" data-v="' + t[1] + '">' + t[0] + '</button>'; }).join('');
+    else if (k === 'orgdel') h = '<div class="cap2">删除' + (S.sub === 'cols' ? '合集' : '标签') + '</div><p style="padding:8px 10px;font-size:13px;color:var(--ink2);max-width:240px;line-height:1.6">只是移除这个' + (S.sub === 'cols' ? '合集' : '标签') + '，书和文件都不会被删。</p><div style="display:flex;gap:8px;padding:6px"><button class="btn sm" data-act="noop" style="flex:1">取消</button><button class="btn sm r" data-act="noop" style="flex:1">确认删除</button></div>';
     else if (k.indexOf('chip:') === 0) { var c = k.slice(5); h = '<div class="cap2">按' + c + '筛选</div>' + CHIP_OPTS[c].map(function (o) { return item(null, o, 'filter', o); }).join(''); }
     else if (k === 'addsrc') h = item('folder', '挂载本地目录', 'modal', 'source') + item('cloud', '挂载远程目录', 'modal', 'source') + item('globe', '添加网络书库', 'modal', 'netcat');
     else if (k === 'srcmore') h = item('folder', '打开目录') + item('refresh', '重新扫描') + item('edit', '修改挂载源', 'modal', 'source') + '<div class="hr"></div>' + item('trash', '移除书源');
@@ -988,6 +1108,13 @@
     } else if (m === 'netcat') {
       h += '<div class="h"><h2>添加网络书库</h2><span class="grow"></span><button class="ib" data-act="modaloff">' + ic('close') + '</button></div><div class="b"><div class="fgrid">' + '<div class="ff"><label>类型</label><div class="pk"><button class="on">OPDS</button><button>Komga</button><button>Kavita</button><button>LANraragi</button><button>Suwayomi</button></div></div>' + fld('名称', '', '') + fld('地址', '', 'https://…') + fld('用户名（可选）', '', '') + '<div class="ff"><label>密码（可选）</label><div class="in sq"><input type="password"></div></div><div class="w"><div class="callout b">下载到：<b>本地 · 我的书库</b>（可在「设置 → 书库 → 网络书库」更改）</div></div></div></div>';
       f = '<button class="btn" data-act="noop" style="margin-right:auto">测试连接</button><button class="btn" data-act="modaloff">取消</button><button class="btn pri" data-act="modaloff">连接并保存</button>';
+    } else if (m === 'addbooks') {
+      var picked = [2, 5, 9, 14, 21];
+      h += '<div class="h"><h2>添加书籍</h2><small class="muted">加入：' + esc((S.sub === 'cols' ? COLS : TAGS.map(function (t) { return [t[0]]; }))[(S.orgSel || '').indexOf('tag:') === 0 ? +S.orgSel.slice(4) : (S.orgSel || '').indexOf('col:') === 0 ? +S.orgSel.slice(4) : 0][0]) + '</small><span class="grow"></span><button class="ib" data-act="modaloff">' + ic('close') + '</button></div><div class="b"><div class="tools" style="border:0;padding:0 0 12px">' + searchBox('搜索书名、作者') + seg([['all', '全部'], ['comic', '漫画'], ['novel', '小说']], 0, 'noop', 's') + '<span class="sel" style="padding:0 10px">书源：全部 ▾</span></div><div class="pickgrid">' + BOOKS.slice(12, 30).map(function (b) {
+        var on = picked.indexOf(b.id) >= 0, c = covOf(b.id);
+        return '<button class="pick ' + (on ? 'on' : '') + '" data-act="pick" data-v="' + b.id + '"><span class="' + covCls(c) + '" style="' + covStyle(c) + '"></span><span class="t">' + esc(b.t) + '<small>' + esc(b.a) + ' · ' + b.fmt + '</small></span><span class="ck">' + (on ? ic('check', 13) : '') + '</span></button>';
+      }).join('') + '</div></div>';
+      f = '<span class="muted" style="margin-right:auto;font-size:13px">已选 <b class="num">' + picked.length + '</b> 本</span><button class="btn" data-act="modaloff">取消</button><button class="btn pri" data-act="orgadd">加入 ' + picked.length + ' 本</button>';
     } else if (m === 'tag') {
       h += '<div class="h"><h2>新建标签</h2><span class="grow"></span><button class="ib" data-act="modaloff">' + ic('close') + '</button></div><div class="b"><div class="fgrid">' + fld('标签名', '', '') + '<div class="ff"><label>挂在谁下面</label><div class="in sq"><span class="muted">顶级（不挂靠）▾</span></div></div></div></div>';
       f = '<button class="btn" data-act="modaloff">取消</button><button class="btn pri" data-act="modaloff">创建标签</button>';
@@ -1016,10 +1143,12 @@
 
   /* ===================== 事件 ===================== */
   var TOUR = [
-    ['书库 · 网格', 'rail=library&sub=all&view=grid'], ['书库 · 列表', 'rail=library&sub=all&view=list'], ['书库 · 3D 书架', 'rail=library&sub=all&view=3d'], ['书库 · 爆炸书库', 'rail=library&sub=all&view=boom'],
+    ['书库 · 网格', 'rail=library&sub=s1/all&view=grid'], ['书库 · 列表', 'rail=library&sub=s1/all&view=list'], ['书库 · 书脊', 'rail=library&sub=s1/all&view=spine'], ['书库 · 封面流', 'rail=library&sub=s1/all&view=flow'], ['书库 · 爆炸书库', 'rail=library&sub=s1/all&view=boom'],
+    ['书库 · 书源下的小说', 'rail=library&sub=s1/novel&view=grid'], ['书库 · 另一个书源', 'rail=library&sub=s2/all&view=grid'],
     ['管理书源', 'rail=library&sub=sources'], ['网络书库', 'rail=library&sub=netcat'], ['书库体检', 'rail=library&sub=health'],
     ['续读 · 在读', 'rail=continue&sub=reading'], ['连续阅读队列', 'rail=continue&sub=queue'],
     ['笔记', 'rail=notes&sub=all'], ['摘录卡', 'rail=notes&sub=card'], ['笔记导出', 'rail=notes&sub=export'],
+    ['整理 · 标签', 'rail=organize&sub=tags'], ['整理 · 合集', 'rail=organize&sub=cols'],
     ['统计 · 概览', 'rail=stats&sub=overview'], ['阅读目标', 'rail=stats&sub=goals'], ['成就', 'rail=stats&sub=ach'], ['阅读记录', 'rail=stats&sub=sessions'],
     ['设置', 'rail=settings&leaf=look.theme&sub=look.theme']
   ];
@@ -1030,8 +1159,10 @@
     S.pop = null; S.help = false; S.modal = null; S.reader = null;
     spec.split('&').forEach(function (kv) {
       var p = kv.split('='), k = decodeURIComponent(p[0]), v = decodeURIComponent(p[1] || '');
-      S[k] = (v === 'true' || v === 'false') ? v === 'true' : /^\d+$/.test(v) ? +v : v;
+      S[k] = k === 'tw' ? (v ? v.split(',') : []) : (v === 'true' || v === 'false') ? v === 'true' : /^\d+$/.test(v) ? +v : v;
     });
+    var sc = scopeOf(S.sub); // 直达某书源下的条目时，把它所在的书源展开
+    if (sc && S.tw.indexOf('src:' + sc.src) < 0) S.tw.push('src:' + sc.src);
     render();
   }
   function openBook(id) {
@@ -1048,6 +1179,14 @@
     if (a === 'ov') return;
     if (a === 'noop') {
       var segP = el.closest('.seg'), pkP = el.closest('.pk'), swP = el.closest('.sw');
+      if (swP && el.tagName === 'I') {
+        Array.prototype.forEach.call(swP.querySelectorAll('i'), function (c) { c.classList.remove('on'); }); el.classList.add('on');
+        var rgb = el.style.background.match(/\d+/g) || [0, 0, 0], lum = (0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2]) / 255;
+        document.documentElement.style.setProperty('--ac', el.style.background);
+        document.documentElement.style.setProperty('--ac-contrast', lum > 0.72 ? '#141414' : '#fff');
+        var lbl = swP.parentElement.querySelector('.muted'); if (lbl) lbl.textContent = el.title;
+        return;
+      }
       if (segP || pkP || swP) {
         if (pkP) { el.classList.toggle('on'); return; }
         if (segP || swP) { Array.prototype.forEach.call((segP || swP).children, function (c) { c.classList.remove('on'); }); el.classList.add('on'); return; } }
@@ -1056,12 +1195,16 @@
     if (a === 'tg') { el.classList.toggle('on'); return; }
     if (a === 'only') { S.onlyThis = !S.onlyThis; render(); return; }
     S.modal = null; S.pop = null; S.help = false;
-    if (a === 'rail') { S.rail = v; S.sub = { continue: 'reading', notes: 'all', stats: 'overview' }[v] || (v === 'settings' ? S.leaf : 'all'); S.view = S.view || 'grid'; }
-    else if (a === 'sub') { if (/^[a-z]+\.[a-z]+$/.test(v)) { S.rail = 'settings'; S.reader = null; S.leaf = v; } if (S.rail === 'settings') S.leaf = v; S.sub = v; if (v === 'health' || v === 'sources' || v === 'netcat') S.rail = 'library'; }
+    if (a === 'rail') { S.rail = v; S.sub = { continue: 'reading', notes: 'all', stats: 'overview', organize: 'tags' }[v] || (v === 'settings' ? S.leaf : (scopeOf(S.sub) ? S.sub : 's1/all')); S.view = S.view || 'grid'; }
+    else if (a === 'sub') { if (/^[a-z]+\.[a-z]+$/.test(v)) { S.rail = 'settings'; S.reader = null; S.leaf = v; } if (S.rail === 'settings') S.leaf = v; S.sub = v; if (/^s\d+\//.test(v)) { var k = 'src:' + v.split('/')[0]; if (S.tw.indexOf(k) < 0) S.tw.push(k); } if (v === 'health' || v === 'sources' || v === 'netcat') S.rail = 'library'; if (S.rail === 'organize') S.orgPick = []; }
+    else if (a === 'orgsel') { S.orgSel = v; S.orgPick = []; }
+    else if (a === 'orgopen') { S.rail = 'library'; S.sub = scopeOf(S.sub) ? S.sub : 's1/all'; S.filters = ['标签：' + v]; S.orgPick = []; }
+    else if (a === 'orgremove') { S.orgPick = S.orgPick.filter(function (x) { return x !== +v; }); }
+    else if (a === 'pick') { el.classList.toggle('on'); var ck = el.querySelector('.ck'); if (ck) ck.innerHTML = el.classList.contains('on') ? ic('check', 13) : ''; var n = document.querySelectorAll('.pick.on').length, lbl = document.querySelector('[data-act="orgadd"]'); if (lbl) lbl.textContent = '加入 ' + n + ' 本'; var cnt = document.querySelector('.dlg .ft .muted b'); if (cnt) cnt.textContent = n; return; }
+    else if (a === 'orgadd') { S.orgPick = [2, 5, 9, 14, 21]; }
     else if (a === 'tw') { var i = S.tw.indexOf(v); if (i >= 0) S.tw.splice(i, 1); else S.tw.push(v); }
     else if (a === 'view') S.view = v;
     else if (a === 'grouped') S.grouped = !S.grouped;
-    else if (a === 'cam') S.cam = v;
     else if (a === 'dim') S.dim = v;
     else if (a === 'htab') S.healthTab = +v;
     else if (a === 'notestab') S.notesTab = v;

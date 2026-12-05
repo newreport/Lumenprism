@@ -2,6 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import type { AppLockStatus } from '../../../../shared/ipc'
 import { applyLocale, t, useLocale } from '@/lib/i18n'
 import { useAppStore } from '@/store/appStore'
+import { normalizeLibraryScope } from '@/store/slices/scope'
 import { cn } from '@/lib/cn'
 import { LockScreen } from '@/components/LockScreen'
 import { ScanToast } from '@/components/ScanToast'
@@ -33,6 +34,7 @@ const ReaderView = lazy(() =>
  */
 export function AppShell(): JSX.Element {
   const route = useAppStore((state) => state.route)
+  const sources = useAppStore((state) => state.sources)
   const session = useAppStore((state) => state.session)
   const load = useAppStore((state) => state.load)
   const openBook = useAppStore((state) => state.openBook)
@@ -57,6 +59,15 @@ export function AppShell(): JSX.Element {
   useEffect(() => {
     setAppReducedMotion(reduceMotion)
   }, [reduceMotion])
+
+  // v2.2：书库范围只有「书源 › 分类」。历史里的跨书源 / 标签 / 合集范围
+  // 在这里一次性折叠，避免首帧出现「全部书源」的旧总览。
+  useEffect(() => {
+    if (route.name !== 'library') return
+    const next = normalizeLibraryScope(route.scope, sources)
+    if (next === route.scope) return
+    replaceRoute({ name: 'library', scope: next })
+  }, [replaceRoute, route, sources])
 
   // 历史前进 / 后退回到书库时，用 route 上的 scope 恢复筛选镜像。
   useEffect(() => {

@@ -142,6 +142,10 @@
   --lp-radius-sheet: 18px;
   --lp-radius-item: 18px;
   --lp-radius-sub: 12px;
+  /* v2.2 书源树：书源行 / 子级面板 14，箭头块 8，书源图标块 9 */
+  --lp-radius-source: 14px;
+  --lp-radius-source-icon: 9px;
+  --lp-radius-source-arrow: 8px;
   --lp-radius-pill: 999px;
 
   /* 阴影三档：L1 卡片、L2 菜单气泡、L3 对话框 / 抽屉 */

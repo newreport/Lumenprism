@@ -24,6 +24,7 @@ interface LibraryShelfSceneProps {
   query: string
   onQueryChange: (value: string) => void
   activeTag: string | null
+  activeCollection: string | null
   kind: KindFilter
   formatFilter: unknown
   selectMode: boolean
@@ -70,6 +71,7 @@ export function LibraryShelfScene(props: LibraryShelfSceneProps): JSX.Element {
     query,
     onQueryChange,
     activeTag,
+    activeCollection,
     kind,
     formatFilter,
     selectMode,
@@ -121,6 +123,7 @@ export function LibraryShelfScene(props: LibraryShelfSceneProps): JSX.Element {
       browsingDir === null &&
       deferredQuery.trim() === '' &&
       activeTag === null &&
+      activeCollection === null &&
       kind === 'all' &&
       formatFilter === null &&
       !selectMode ? (
@@ -143,7 +146,7 @@ export function LibraryShelfScene(props: LibraryShelfSceneProps): JSX.Element {
           loading={loading}
           totalCount={view.scopeCount}
           query={query}
-          resetKey={`${currentSourceId ?? 'all'}|${deferredQuery.trim().toLowerCase()}|${kind}|${sortKey}|${sortDir}|${shelfView}|${activeTag ?? ''}|${String(formatFilter ?? '')}|${onlyFavorites ? '★' : ''}|${showArchived ? '▣' : ''}|${browsingDir === null ? '∅' : browsingDir}`}
+          resetKey={`${currentSourceId ?? 'all'}|${deferredQuery.trim().toLowerCase()}|${kind}|${sortKey}|${sortDir}|${shelfView}|${activeTag ?? ''}|${activeCollection ?? ''}|${String(formatFilter ?? '')}|${onlyFavorites ? '★' : ''}|${showArchived ? '▣' : ''}|${browsingDir === null ? '∅' : browsingDir}`}
           groupKeyOf={view.groupKeyOf}
           labelOf={view.labelOf}
           showSectionHeaders={shelfView !== 'flat'}

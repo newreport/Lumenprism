@@ -30,6 +30,7 @@ export interface LibraryViewInput {
   onlyFavorites: boolean
   formatFilter: BookFormat | null
   activeTag: string | null
+  activeCollection: string | null
   sortKey: ShelfSortKey
   sortDir: SortDirection
 }
@@ -39,6 +40,7 @@ export function buildLibraryView(input: LibraryViewInput) {
   const sourceBooks = input.books.filter((book) =>
     input.currentSourceId ? book.sourceId === input.currentSourceId : true
   )
+  // v2.2：已归档是独立分类，不是「包含归档」的开关。
   const libraryBooks = sourceBooks.filter((book) =>
     input.showArchived ? book.archived === true : book.archived !== true
   )
@@ -177,14 +179,22 @@ export function buildLibraryView(input: LibraryViewInput) {
     scoped = scoped.filter((book) => matchesFormatFilter(book, formatFilter))
   }
   const byTag = input.activeTag === null ? scoped : scoped.filter((book) => matchesTag(book, input.activeTag as string))
+  const activeCollection =
+    input.activeCollection === null
+      ? null
+      : input.collections.find((collection) => collection.id === input.activeCollection) ?? null
+  const byCollection =
+    activeCollection === null
+      ? byTag
+      : byTag.filter((book) => activeCollection.bookIds.includes(book.id))
   const filtered = keyword
-    ? byTag.filter(
+    ? byCollection.filter(
         (book) =>
           book.title.toLowerCase().includes(keyword) ||
           (book.author !== null && book.author.toLowerCase().includes(keyword)) ||
           (book.series !== null && book.series.toLowerCase().includes(keyword))
       )
-    : byTag.slice()
+    : byCollection.slice()
   const visibleBooks = sortBooks(filtered, input.sortKey, input.sortDir, groupKeyOf)
 
   const favoriteCount = libraryBooks.filter((book) => book.favorite === true).length
@@ -241,7 +251,7 @@ export function buildLibraryView(input: LibraryViewInput) {
   const scopeCount =
     input.kind === 'all'
       ? browsedBooks.length
-      : input.activeTag === null
+      : input.activeTag === null && input.activeCollection === null
         ? browsedKindCount
         : visibleBooks.length
   const pendingCount = libraryBooks.filter(

@@ -52,6 +52,8 @@ export function LibraryWorkspace(): JSX.Element {
   const setReadingContext = useAppStore((state) => state.setReadingContext)
   const activeTag = useAppStore((state) => state.activeTag)
   const setActiveTag = useAppStore((state) => state.setActiveTag)
+  const activeCollection = useAppStore((state) => state.activeCollection)
+  const route = useAppStore((state) => state.route)
   const onlyFavorites = useAppStore((state) => state.onlyFavorites)
   const showArchived = useAppStore((state) => state.showArchived)
   const formatFilter = useAppStore((state) => state.formatFilter)
@@ -76,6 +78,8 @@ export function LibraryWorkspace(): JSX.Element {
   const [bulkTagOpen, setBulkTagOpen] = useState(false)
   const [groupFull, setGroupFull] = useState<ReadonlySet<string>>(() => new Set<string>())
   const deferredQuery = useDeferredValue(query)
+  const scopeCategory =
+    route.name === 'library' && route.scope.kind === 'books' ? route.scope.category : null
 
   const view = useMemo(
     () =>
@@ -93,10 +97,11 @@ export function LibraryWorkspace(): JSX.Element {
         onlyFavorites,
         formatFilter,
         activeTag,
+        activeCollection,
         sortKey,
         sortDir
       }),
-    [activeTag, books, browsingDir, collections, currentSourceId, deferredQuery, formatFilter, kind, onlyFavorites, shelfView, showArchived, sortDir, sortKey, sources, tags]
+    [activeCollection, activeTag, books, browsingDir, collections, currentSourceId, deferredQuery, formatFilter, kind, onlyFavorites, shelfView, showArchived, sortDir, sortKey, sources, tags]
   )
 
   const handleOpen = useCallback(
@@ -181,7 +186,7 @@ export function LibraryWorkspace(): JSX.Element {
 
   useEffect(() => {
     setBrowsingDir(null)
-  }, [currentSourceId])
+  }, [currentSourceId, scopeCategory])
 
   useEffect(() => {
     if (browsingDir === null || browsingDir === '') return
@@ -265,6 +270,9 @@ export function LibraryWorkspace(): JSX.Element {
       : browsingDir === ''
         ? view.statsByGroupKey?.get('') ?? { count: 0, bytes: 0 }
         : (view.directoryStats.get(browsingDir) ?? { count: 0, bytes: 0 })
+  const libraryTitle = `${view.sourceLabel ?? t('shelf.title')}${
+    scopeCategory === null ? '' : ` › ${t(`shelf.category.${scopeCategory}`)}`
+  }`
   const hasSubdirectories = view.folderCards.some((entry) => entry.path !== '')
   const showFolderLayer =
     shelfView === 'directory' &&
@@ -273,6 +281,7 @@ export function LibraryWorkspace(): JSX.Element {
     !loading &&
     deferredQuery.trim() === '' &&
     activeTag === null &&
+    activeCollection === null &&
     !onlyFavorites &&
     formatFilter === null
 
@@ -282,7 +291,7 @@ export function LibraryWorkspace(): JSX.Element {
     <div className="flex h-full min-h-0">
       <main
         data-shelf-view={shelfView}
-        data-lp-shelf-format={directoryLayout === 'list' ? 'list' : 'grid'}
+        data-lp-shelf-format={directoryLayout}
         className="flex min-w-0 flex-1 flex-col"
       >
         {sources.length === 0 ? (
@@ -292,8 +301,8 @@ export function LibraryWorkspace(): JSX.Element {
         ) : (
           <>
             <LibraryHeader
-              title={view.sourceLabel ?? t('shelf.title')}
-              readableCount={view.readableCount}
+              title={libraryTitle}
+              readableCount={view.libraryBooks.length}
               pendingCount={view.pendingCount}
               narrow={narrow}
               compact={compactHeader}
@@ -308,18 +317,16 @@ export function LibraryWorkspace(): JSX.Element {
               className="flex shrink-0 items-center gap-3 border-b-2 border-ink-900 bg-surface px-5 py-1.5"
             >
               <span className="shrink-0 text-caption font-extrabold tracking-caption text-ink-400">
-                {t('shelf.view.format-label')}
+                {t('shelf.view.group-label')}
               </span>
               <SegmentedControl
-                value={shelfView}
+                value={shelfView === 'directory' ? 'directory' : 'flat'}
                 options={[
                   { value: 'flat', label: t('shelf.view.flat') },
-                  { value: 'directory', label: t('shell.sub.directory') },
-                  { value: 'tags', label: t('shelf.view.tags') },
-                  { value: 'collections', label: t('shelf.view.collections') }
+                  { value: 'directory', label: t('shell.sub.directory') }
                 ]}
                 onChange={setShelfView}
-                label={t('shelf.view.format-label')}
+                label={t('shelf.view.group-label')}
                 size="sm"
                 itemData={(value) => ({ 'data-view-mode': value })}
               />
@@ -388,6 +395,7 @@ export function LibraryWorkspace(): JSX.Element {
               query={query}
               onQueryChange={setQuery}
               activeTag={activeTag}
+              activeCollection={activeCollection}
               kind={kind}
               formatFilter={formatFilter}
               selectMode={selectMode}
