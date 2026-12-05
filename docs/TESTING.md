@@ -46,6 +46,7 @@ GUI / Electron / QA 一律在 **Windows 虚拟桌面 2** 里跑，禁止在用�
 ## 4. 沙箱与稳定性
 
 - 端到端统一用 `.tmp/qa*-src` / `.tmp/qa*-data` / `.tmp/qa*-userdata`。
+- `qa6:prepare` 在 Node 里跑，必须先 `npm run sqlite:node`；`qa6:small` 在 Electron 里跑，跑前再 `npm run sqlite:electron`。顺序反了会报 NODE_MODULE_VERSION 不匹配。
 - `qa6:small` 前先 `npm run qa6:prepare`；上一轮残留窗口会让整组假红。
 - Electron 窗口被遮挡会节流 `requestAnimationFrame`；测试窗口放桌面 2 并关闭后台节流，不要靠“多跑几次”掩盖。
 - 截图入库统一放 `docs/prototype/shots/`，文件名写清场景，不写本机路径。

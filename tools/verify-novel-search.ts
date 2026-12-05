@@ -128,13 +128,25 @@ async function main(): Promise<void> {
   check('E6 已取消的信号直接抛 AbortError', preAbort === 'AbortError', String(preAbort))
 
   const midFlight = new AbortController()
-  const timer = setTimeout(() => midFlight.abort(), 0)
+  let abortedAt = 0
   const midResult = await service
-    .search('qa-book', '棱光', 500, { signal: midFlight.signal })
+    .search('qa-book', '棱光', 500, {
+      signal: midFlight.signal,
+      onProgress: (item) => {
+        // 第 16 章后的让出点是确定的取消时机：不用 setTimeout(0) 和 setImmediate 抢跑。
+        if (abortedAt === 0 && item.scanned >= 16) {
+          abortedAt = item.scanned
+          midFlight.abort()
+        }
+      }
+    })
     .then(() => null)
     .catch((error: unknown) => (error instanceof Error ? error.name : String(error)))
-  clearTimeout(timer)
-  check('E7 扫描中取消：让出主线程后立即中止', midResult === 'AbortError', String(midResult))
+  check(
+    'E7 扫描中取消：在确定的让出点立即中止',
+    midResult === 'AbortError' && abortedAt === 16,
+    JSON.stringify({ result: midResult, abortedAt })
+  )
 
   const realNow = Date.now
   let clock = 0
