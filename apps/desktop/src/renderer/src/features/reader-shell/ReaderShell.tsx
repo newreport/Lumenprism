@@ -21,16 +21,13 @@ import { cn } from '@/lib/cn'
 import {
   BookmarkIcon,
   ChevronLeftIcon,
-  FullScreenIcon,
-  GearIcon,
   GridIcon,
   InfoIcon,
-  MinusIcon,
   OutlineIcon,
-  PlusIcon,
   EditIcon,
   SearchIcon
 } from '@/components/icons'
+import { Button, IconButton, SegmentedControl, Slider, Toggle } from '@/ui'
 import { FavoriteButton } from '@/components/FavoriteButton'
 import { ImageEnhanceSettings } from '@/components/ImageEnhanceSettings'
 import { PageTurnAnimationControl } from '@/components/PageTurnAnimationControl'
@@ -40,7 +37,7 @@ import { PdfReader } from '@/reader/PdfReader'
 import { NovelReader } from '@/reader/novel/NovelReader'
 import { usePageBookmarks } from '@/reader/pdf/usePageBookmarks'
 import { useReadingSession } from '@/reader/shared/useReadingSession'
-import { PageNoteDialog, PAGE_NOTE_COLOR_HEX } from '@/reader/shared/PageNoteDialog'
+import { PageNoteDialog } from '@/reader/shared/PageNoteDialog'
 import { PdfTabsBar } from '@/reader/pdf/PdfTabsBar'
 import type { PdfPanelTab } from '@/reader/pdf/PdfSidePanel'
 import { AutoReadControl, useAutoRead } from '@/reader/shared/autoRead'
@@ -111,6 +108,20 @@ const PDF_PANEL_OPTIONS: ReadonlyArray<{ key: PdfPanelTab; label: string; testId
 /** 拖动灵敏度：水平 4px = 1%，向右变大（REQ-10.2） */
 const DRAG_PX_PER_PERCENT = 4
 
+/**
+ * 页批注颜色 → 顶栏按钮上的小圆点配色。
+ *
+ * 用六色令牌而不是批注纸色本身：顶栏是纸白底，纸色小点（低饱和的黄绿）
+ * 压在 2px 墨线上会糊成一片；令牌色在明暗两套主题下都能读出来。
+ */
+const NOTE_DOT_CLASS: Record<string, string> = {
+  yellow: 'bg-c2',
+  green: 'bg-c3',
+  blue: 'bg-c4',
+  pink: 'bg-c1',
+  purple: 'bg-c5'
+}
+
 /** 写盘防抖：拖动时每 4px 就会改一次状态，直接写会每帧打一次 IPC（REQ-10.4） */
 const ZOOM_PERSIST_DEBOUNCE_MS = 200
 
@@ -150,20 +161,16 @@ function isSeamlessCut(bookId: string): boolean {
 function UnsupportedPanel({ onBack }: { onBack(): void }): JSX.Element {
   return (
     <div className="flex h-full items-center justify-center bg-paper-50 px-6">
-      <div className="max-w-[340px] rounded-xl3 border border-paper-50/70 bg-paper-50/80 p-6 text-center shadow-card">
-        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-paper-100 text-ink-500">
+      <div className="max-w-[340px] rounded-card border-2 border-ink-900 bg-surface p-6 text-center shadow-hard">
+        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-pill bg-cream text-ink-700">
           <InfoIcon size={22} />
         </div>
-        <h2 className="mt-3 text-headline font-semibold text-ink-900">{t('reader.error.title')}</h2>
+        <h2 className="mt-3 text-headline font-bold text-ink-900">{t('reader.error.title')}</h2>
         <p className="mt-1.5 text-footnote leading-relaxed text-ink-500">
           {t('reader.error.no-kernel')}</p>
-        <button
-          type="button"
-          onClick={onBack}
-          className="mt-4 inline-flex h-9 items-center gap-1.5 rounded-full bg-ink-900 px-4 text-callout font-medium text-paper-50 transition-colors hover:bg-ink-700"
-        >
-          <ChevronLeftIcon size={14} />
-          {t('reader.back-to-shelf')}</button>
+        <Button variant="primary" size="md" icon="chevron-left" className="mt-4" onClick={onBack}>
+          {t('reader.back-to-shelf')}
+        </Button>
       </div>
     </div>
   )
@@ -1177,21 +1184,17 @@ export function ReaderShell({
         animate={{ y: chrome ? 0 : -64, opacity: chrome ? 1 : 0 }}
         transition={motionTransition('sheet')}
         className={cn(
-          'lp-material-scrim absolute left-3 right-3 top-3 z-30 flex h-12 items-center gap-2 rounded-panel border border-paper-50/10 px-3 shadow-l2',
+          'absolute left-3 right-3 top-3 z-30 flex h-14 items-center gap-2 rounded-panel border-2 border-ink-900 bg-surface px-3 text-ink-900 shadow-hard',
           !chrome && 'pointer-events-none'
         )}
       >
-        <button
-          type="button"
-          onClick={exit}
-          className="flex h-9 items-center gap-1.5 rounded-full border border-paper-50/15 bg-paper-50/10 pl-2.5 pr-3.5 text-footnote font-medium text-paper-50/85 backdrop-blur-xl transition-colors hover:bg-paper-50/20 hover:text-paper-50"
-        >
-          <ChevronLeftIcon size={14} />
-          {t('shelf.title')}</button>
+        <Button variant="secondary" size="sm" icon="chevron-left" className="shrink-0" onClick={exit}>
+          {t('shelf.title')}
+        </Button>
         {/* 收藏星标紧贴返回键：读到一半想收起来，不必退回书架右键 */}
-        <FavoriteButton bookId={book.id} tone="light" testId="reader-favorite" />
+        <FavoriteButton bookId={book.id} testId="reader-favorite" />
         <div className="min-w-0 flex-1 text-center">
-          <p className="truncate text-callout font-medium text-paper-50/90" title={book.title}>
+          <p className="truncate text-callout font-bold text-ink-900" title={book.title}>
             {book.title}
           </p>
         </div>
@@ -1207,7 +1210,7 @@ export function ReaderShell({
               aria-label={t('pdf.nav')}
               data-testid="pdf-panel-toggle"
               data-active={pdfPanel ?? ''}
-              className="flex h-9 shrink-0 items-center gap-0.5 rounded-full border border-paper-50/10 bg-paper-50/10 p-1 backdrop-blur-xl"
+              className="flex h-9 shrink-0 items-center overflow-hidden rounded-pill border-2 border-ink-900 bg-surface"
             >
               {PDF_PANEL_OPTIONS.map((option) => (
                 <button
@@ -1218,10 +1221,10 @@ export function ReaderShell({
                   data-testid={option.testId}
                   onClick={() => togglePdfPanel(option.key)}
                   className={cn(
-                    'flex h-7 items-center gap-1 whitespace-nowrap rounded-full px-2.5 text-caption font-medium transition-colors',
+                    'flex h-full items-center gap-1 whitespace-nowrap border-r-2 border-ink-900 px-2.5 text-caption font-bold transition-colors last:border-r-0',
                     pdfPanel === option.key
-                      ? 'bg-paper-50/85 text-ink-900'
-                      : 'text-paper-50/60 hover:text-paper-50'
+                      ? 'bg-accent text-accent-contrast'
+                      : 'text-ink-700 hover:bg-cream hover:text-ink-900'
                   )}
                 >
                   {option.key === 'outline' ? (
@@ -1240,8 +1243,8 @@ export function ReaderShell({
                     <span
                       data-testid="pdf-bookmark-badge"
                       className={cn(
-                        'rounded-full px-1.5 text-caption tabular-nums leading-4',
-                        pdfPanel === option.key ? 'bg-ink-900/10 text-ink-900' : 'bg-paper-50/20 text-paper-50/85'
+                        'rounded-pill px-1.5 text-caption tabular-nums leading-4',
+                        pdfPanel === option.key ? 'bg-ink-900/20' : 'bg-ink-900/10'
                       )}
                     >
                       {pageBookmarks.list.length}
@@ -1250,55 +1253,53 @@ export function ReaderShell({
                 </button>
               ))}
             </div>
-            <button
-              type="button"
+            <IconButton
+              icon="bookmark"
+              label={
+                pageBookmarks.has(pageIndex)
+                  ? t('reader.bookmark.remove-current')
+                  : t('reader.bookmark.add-current')
+              }
+              title={
+                pageBookmarks.has(pageIndex)
+                  ? t('reader.bookmark.remove-current-hint')
+                  : t('reader.bookmark.add-current-hint')
+              }
               aria-pressed={pageBookmarks.has(pageIndex)}
-              aria-label={pageBookmarks.has(pageIndex) ? t('reader.bookmark.remove-current') : t('reader.bookmark.add-current')}
-              title={pageBookmarks.has(pageIndex) ? t('reader.bookmark.remove-current-hint') : t('reader.bookmark.add-current-hint')}
               data-testid="reader-bookmark-current"
               data-bookmarked={pageBookmarks.has(pageIndex) ? 'true' : 'false'}
+              active={pageBookmarks.has(pageIndex)}
+              variant="solid"
               onClick={() => toggleBookmarkAt(pageIndex)}
-              className={cn(
-                'flex h-9 w-9 shrink-0 items-center justify-center rounded-full border transition-colors',
-                pageBookmarks.has(pageIndex)
-                  ? 'border-paper-50/30 bg-paper-50/85 text-ink-900'
-                  : 'border-paper-50/10 bg-paper-50/10 text-paper-50/70 hover:bg-paper-50/20 hover:text-paper-50'
-              )}
-            >
-              <BookmarkIcon size={13} filled={pageBookmarks.has(pageIndex)} />
-            </button>
+            />
           </>
         ) : null}
         {open.kind === 'comic' ? (
-          <button
-            type="button"
-            aria-label={t('page-note.open')}
-            title={t('page-note.open')}
-            data-testid="reader-page-note"
-            data-has-note={pageNotes.some((item) => item.pageIndex === pageIndex) ? 'true' : 'false'}
-            data-note-color={pageNotes.find((item) => item.pageIndex === pageIndex)?.color ?? undefined}
-            onClick={() => {
-              setPageNoteOpen(true)
-              bumpChrome()
-            }}
-            className={cn(
-              'relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full border transition-colors',
-              pageNotes.some((item) => item.pageIndex === pageIndex)
-                ? 'border-amber-300/40 bg-amber-300/20 text-amber-200'
-                : 'border-paper-50/10 bg-paper-50/10 text-paper-50/70 hover:bg-paper-50/20 hover:text-paper-50'
-            )}
-          >
-            <EditIcon size={13} />
+          <span className="relative shrink-0">
+            <IconButton
+              icon="edit"
+              label={t('page-note.open')}
+              title={t('page-note.open')}
+              variant="solid"
+              active={pageNotes.some((item) => item.pageIndex === pageIndex)}
+              data-testid="reader-page-note"
+              data-has-note={pageNotes.some((item) => item.pageIndex === pageIndex) ? 'true' : 'false'}
+              data-note-color={pageNotes.find((item) => item.pageIndex === pageIndex)?.color ?? undefined}
+              onClick={() => {
+                setPageNoteOpen(true)
+                bumpChrome()
+              }}
+            />
             {pageNotes.some((item) => item.pageIndex === pageIndex) ? (
               <span
-                className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full"
-                style={{
-                  backgroundColor:
-                    PAGE_NOTE_COLOR_HEX[pageNotes.find((item) => item.pageIndex === pageIndex)?.color ?? 'yellow']
-                }}
+                aria-hidden
+                className={cn(
+                  'pointer-events-none absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-pill border-2 border-ink-900',
+                  NOTE_DOT_CLASS[pageNotes.find((item) => item.pageIndex === pageIndex)?.color ?? 'yellow']
+                )}
               />
             ) : null}
-          </button>
+          </span>
         ) : null}
         {/*
           漫画阅读方式（REQ-06）。
@@ -1308,41 +1309,23 @@ export function ReaderShell({
           右侧固定宽度的「布局」菜单，顶栏不再因为切方向而整排跳动。
         */}
         {open.kind === 'comic' ? (
-          <div
-            role="radiogroup"
-            aria-label={t('reader.comic.direction')}
-            data-testid="comic-direction-inline"
-            className="flex h-9 shrink-0 items-center gap-1 rounded-full border border-paper-50/10 bg-paper-50/10 p-1"
-          >
-            {(
-              [
-                { key: 'ttb', label: t('reader.comic.direction-ttb'), hint: t('reader.comic.direction-ttb-hint') },
-                { key: 'ltr', label: t('reader.comic.direction-ltr'), hint: t('reader.comic.direction-ltr-hint') },
-                { key: 'rtl', label: t('reader.comic.direction-rtl'), hint: t('reader.comic.direction-rtl-hint') }
-              ] as const
-            ).map((option) => (
-              <button
-                key={option.key}
-                type="button"
-                role="radio"
-                aria-checked={comicDirection === option.key}
-                data-testid={`comic-direction-inline-${option.key}`}
-                title={option.hint}
-                onClick={() => {
-                  updateSettings({ comicDirection: option.key })
-                  bumpChrome()
-                }}
-                className={cn(
-                  'flex h-7 w-[54px] items-center justify-center whitespace-nowrap rounded-full text-caption font-medium transition-colors',
-                  comicDirection === option.key
-                    ? 'bg-paper-50/85 text-ink-900'
-                    : 'text-paper-50/60 transition-colors hover:text-paper-50'
-                )}
-              >
-                {option.label}
-              </button>
-            ))}
-          </div>
+          <SegmentedControl
+            label={t('reader.comic.direction')}
+            testId="comic-direction-inline"
+            value={comicDirection}
+            size="sm"
+            className="shrink-0"
+            options={[
+              { value: 'ttb', label: t('reader.comic.direction-ttb'), title: t('reader.comic.direction-ttb-hint') },
+              { value: 'ltr', label: t('reader.comic.direction-ltr'), title: t('reader.comic.direction-ltr-hint') },
+              { value: 'rtl', label: t('reader.comic.direction-rtl'), title: t('reader.comic.direction-rtl-hint') }
+            ]}
+            itemData={(value) => ({ 'data-testid': `comic-direction-inline-${value}` })}
+            onChange={(next) => {
+              updateSettings({ comicDirection: next })
+              bumpChrome()
+            }}
+          />
         ) : null}
         {/*
           自动阅读控件（REQ-21）。
@@ -1371,100 +1354,55 @@ export function ReaderShell({
         */}
         {open.kind === 'comic' && open.format !== 'pdf' ? (
           <div ref={comicLayoutRef} className="relative shrink-0">
-            <button
-              type="button"
+            <Button
+              variant="secondary"
+              size="sm"
+              icon="grid"
+              trailingIcon="chevron-down"
               aria-expanded={comicLayoutOpen}
               aria-controls="comic-layout-menu"
               data-testid="comic-layout-toggle"
               title={t('reader.comic.layout-hint')}
+              className={cn('shrink-0', comicLayoutOpen && 'bg-cream')}
               onClick={() => {
                 setComicLayoutOpen((value) => !value)
                 bumpChrome()
               }}
-              className={cn(
-                'flex h-9 items-center gap-1.5 rounded-full border px-3 text-caption font-medium transition-colors',
-                comicLayoutOpen
-                  ? 'border-paper-50/30 bg-paper-50/85 text-ink-900'
-                  : 'border-paper-50/10 bg-paper-50/10 text-paper-50/70 hover:bg-paper-50/20 hover:text-paper-50'
-              )}
             >
-              <GridIcon size={12} />
               {t('reader.comic.layout')}
-              <span className="text-caption opacity-60">▾</span>
-            </button>
+            </Button>
             <div
               id="comic-layout-menu"
               data-testid="comic-layout-menu"
               className={cn(
                 comicLayoutOpen ? 'flex' : 'hidden',
-                'absolute right-0 top-11 z-50 w-[286px] flex-col gap-3 rounded-2xl border border-paper-50/10 bg-ink-900 p-3.5 text-paper-50 shadow-l2'
+                'absolute right-0 top-11 z-50 w-[286px] flex-col gap-3 rounded-panel border-2 border-ink-900 bg-surface p-3.5 text-ink-900 shadow-hard'
               )}
             >
               {!semantics.horizontal ? (
                 <>
-                  <div className="flex items-center justify-between gap-3">
-                    <div className="min-w-0">
-                      <p className="text-footnote font-medium">{t('reader.comic.split-spreads')}</p>
-                      <p className="mt-0.5 text-caption leading-relaxed text-paper-50/45">
-                        {t('reader.comic.split-spreads-hint')}
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-checked={comicSplitSpreads}
-                      aria-label={t('reader.comic.split-spreads')}
-                      data-testid="comic-split-toggle"
-                      data-active={comicSplitSpreads ? 'true' : 'false'}
-                      onClick={() => {
-                        applyComicSplitSpreads(!comicSplitSpreads)
-                        bumpChrome()
-                      }}
-                      className={cn(
-                        'relative h-6 w-11 shrink-0 rounded-full transition-colors',
-                        comicSplitSpreads ? 'bg-paper-50/85' : 'bg-paper-50/20'
-                      )}
-                    >
-                      <span
-                        className={cn(
-                          'absolute top-0.5 h-5 w-5 rounded-full transition-all',
-                          comicSplitSpreads ? 'left-[22px] bg-ink-900' : 'left-0.5 bg-paper-50'
-                        )}
-                      />
-                    </button>
-                  </div>
-                  <div className="flex items-center justify-between gap-3">
-                    <div className="min-w-0">
-                      <p className="text-footnote font-medium">{t('reader.comic.panorama')}</p>
-                      <p className="mt-0.5 text-caption leading-relaxed text-paper-50/45">
-                        {t('reader.comic.panorama-hint')}
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-checked={comicPanorama}
-                      aria-label={t('reader.comic.panorama')}
-                      data-testid="comic-panorama-toggle"
-                      data-active={comicPanorama ? 'true' : 'false'}
-                      onClick={() => {
-                        const next = !comicPanorama
-                        applyComicPanorama(next)
-                        if (!next) setChrome(true)
-                      }}
-                      className={cn(
-                        'relative h-6 w-11 shrink-0 rounded-full transition-colors',
-                        comicPanorama ? 'bg-paper-50/85' : 'bg-paper-50/20'
-                      )}
-                    >
-                      <span
-                        className={cn(
-                          'absolute top-0.5 h-5 w-5 rounded-full transition-all',
-                          comicPanorama ? 'left-[22px] bg-ink-900' : 'left-0.5 bg-paper-50'
-                        )}
-                      />
-                    </button>
-                  </div>
+                  <Toggle
+                    label={t('reader.comic.split-spreads')}
+                    description={t('reader.comic.split-spreads-hint')}
+                    checked={comicSplitSpreads}
+                    testId="comic-split-toggle"
+                    buttonData={{ 'data-active': comicSplitSpreads ? 'true' : 'false' }}
+                    onChange={(next) => {
+                      applyComicSplitSpreads(next)
+                      bumpChrome()
+                    }}
+                  />
+                  <Toggle
+                    label={t('reader.comic.panorama')}
+                    description={t('reader.comic.panorama-hint')}
+                    checked={comicPanorama}
+                    testId="comic-panorama-toggle"
+                    buttonData={{ 'data-active': comicPanorama ? 'true' : 'false' }}
+                    onChange={(next) => {
+                      applyComicPanorama(next)
+                      if (!next) setChrome(true)
+                    }}
+                  />
                   <div
                     data-testid="comic-page-gap"
                     data-gap={comicPageGap}
@@ -1473,125 +1411,83 @@ export function ReaderShell({
                       applyComicPageGap(0)
                       bumpChrome()
                     }}
-                    className="rounded-xl border border-paper-50/10 bg-paper-50/[0.04] px-3 py-2.5"
+                    className="rounded-sub border-2 border-dash px-3 py-2.5"
                   >
-                    <div className="flex items-center justify-between">
-                      <span className="text-caption text-paper-50/70">{t('reader.comic.gap')}</span>
-                      <span className="text-caption tabular-nums text-paper-50/75">{comicPageGap}px</span>
-                    </div>
-                    <input
-                      type="range"
-                      aria-label={t('reader.comic.gap-aria')}
+                    <Slider
+                      label={t('reader.comic.gap')}
+                      value={comicPageGap}
                       min={-40}
                       max={40}
                       step={1}
-                      value={comicPageGap}
-                      onChange={(event) => {
-                        applyComicPageGap(Number(event.target.value))
+                      format={(value) => `${value}px`}
+                      onChange={(next) => {
+                        applyComicPageGap(next)
                         bumpChrome()
                       }}
-                      className="mt-1 h-1 w-full cursor-pointer accent-white/80"
                     />
                   </div>
                 </>
               ) : (
                 <>
                   <div>
-                    <p className="mb-1.5 text-caption text-paper-50/70">{t('reader.comic.spread')}</p>
-                    <div
-                      role="radiogroup"
-                      aria-label={t('reader.comic.spread')}
-                      data-testid="comic-page-mode"
-                      data-page-mode={comicSpread}
-                      className="flex h-8 items-center gap-0.5 rounded-full border border-paper-50/10 bg-paper-50/10 p-0.5"
-                    >
-                      {(
-                        [
-                          { key: 'single', label: t('reader.comic.single') },
-                          { key: 'double', label: t('reader.comic.double') }
-                        ] as const
-                      ).map((option) => (
-                        <button
-                          key={option.key}
-                          type="button"
-                          role="radio"
-                          aria-checked={comicSpread === option.key}
-                          data-testid={`comic-page-mode-${option.key}`}
-                          onClick={() => {
-                            applyComicSpread(option.key)
-                            bumpChrome()
-                          }}
-                          className={cn(
-                            'flex h-7 flex-1 items-center justify-center whitespace-nowrap rounded-full text-caption font-medium transition-colors',
-                            comicSpread === option.key
-                              ? 'bg-paper-50/85 text-ink-900'
-                              : 'text-paper-50/60 hover:text-paper-50'
-                          )}
-                        >
-                          {option.label}
-                        </button>
-                      ))}
-                    </div>
+                    <p className="mb-1.5 text-footnote font-bold text-ink-700">{t('reader.comic.spread')}</p>
+                    <SegmentedControl
+                      label={t('reader.comic.spread')}
+                      testId="comic-page-mode"
+                      value={comicSpread}
+                      size="sm"
+                      className="w-full [&>button]:flex-1"
+                      containerData={{ 'data-page-mode': comicSpread }}
+                      options={[
+                        { value: 'single', label: t('reader.comic.single') },
+                        { value: 'double', label: t('reader.comic.double') }
+                      ]}
+                      itemData={(value) => ({ 'data-testid': `comic-page-mode-${value}` })}
+                      onChange={(next) => {
+                        applyComicSpread(next)
+                        bumpChrome()
+                      }}
+                    />
                   </div>
                   {comicSpread === 'double' ? (
                     <div
                       data-testid="comic-spread-gap"
                       data-gap={comicSpreadGap}
                       data-narrow={doubleActive ? 'false' : 'true'}
-                      className="rounded-xl border border-paper-50/10 bg-paper-50/[0.04] px-3 py-2.5"
+                      className="rounded-sub border-2 border-dash px-3 py-2.5"
                     >
-                      <div className="flex items-center justify-between">
-                        <span className="text-caption text-paper-50/70">{t('reader.comic.gutter')}</span>
-                        <span className="text-caption tabular-nums text-paper-50/75">{comicSpreadGap}px</span>
-                      </div>
-                      <input
-                        type="range"
-                        aria-label={t('reader.comic.gutter-aria')}
+                      <Slider
+                        label={t('reader.comic.gutter')}
+                        value={comicSpreadGap}
                         min={-40}
                         max={40}
                         step={1}
-                        value={comicSpreadGap}
                         disabled={!doubleActive}
-                        onChange={(event) => {
-                          applyComicSpreadGap(Number(event.target.value))
+                        format={(value) => `${value}px`}
+                        onChange={(next) => {
+                          applyComicSpreadGap(next)
                           bumpChrome()
                         }}
-                        className="mt-1 h-1 w-full cursor-pointer accent-white/80"
                       />
                       {!doubleActive ? (
-                        <p data-testid="comic-spread-narrow-hint" className="mt-1 text-caption text-paper-50/40">
+                        <p data-testid="comic-spread-narrow-hint" className="mt-1 text-caption text-ink-400">
                           {t('reader.comic.narrow-single')}
                         </p>
                       ) : null}
                     </div>
                   ) : null}
                   {comicSpread === 'double' ? (
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-checked={comicFirstPageSingle}
-                      data-testid="comic-first-page-single"
-                      data-active={comicFirstPageSingle}
+                    <Toggle
+                      label={t('reader.comic.first-single')}
+                      checked={comicFirstPageSingle}
                       disabled={!doubleActive}
-                      onClick={() => {
-                        applyComicFirstPageSingle(!comicFirstPageSingle)
+                      testId="comic-first-page-single"
+                      buttonData={{ 'data-active': comicFirstPageSingle ? 'true' : 'false' }}
+                      onChange={(next) => {
+                        applyComicFirstPageSingle(next)
                         bumpChrome()
                       }}
-                      className={cn(
-                        'flex h-8 items-center justify-between rounded-lg px-2.5 text-caption transition-colors disabled:opacity-40',
-                        comicFirstPageSingle
-                          ? 'bg-paper-50/15 text-paper-50'
-                          : 'bg-paper-50/[0.04] text-paper-50/60 hover:text-paper-50'
-                      )}
-                    >
-                      {t('reader.comic.first-single')}
-                      <span
-                        className={cn(
-                          'h-2 w-2 rounded-full',
-                          comicFirstPageSingle ? 'bg-emerald-300' : 'bg-paper-50/20'
-                        )}
-                      />
-                    </button>
+                    />
                   ) : null}
                 </>
               )}
@@ -1605,42 +1501,33 @@ export function ReaderShell({
           不经 comicPageSource，也就没有「增强」这条路径 —— 放个点了没用的按钮更糟。
         */}
         {open.kind === 'comic' && open.format !== 'pdf' ? (
-          <button
-            type="button"
+          <Button
+            variant="secondary"
+            size="sm"
+            icon="settings"
             aria-expanded={enhanceOpen}
             data-testid="reader-enhance-toggle"
+            className={cn('shrink-0', enhanceOpen && 'bg-cream')}
             onClick={() => {
               setEnhanceOpen((value) => !value)
               bumpChrome()
             }}
-            className={cn(
-              'flex h-9 shrink-0 items-center gap-1.5 rounded-full border px-3 text-caption font-medium transition-colors',
-              enhanceOpen
-                ? 'border-paper-50/30 bg-paper-50/85 text-ink-900'
-                : 'border-paper-50/10 bg-paper-50/10 text-paper-50/70 hover:bg-paper-50/20 hover:text-paper-50'
-            )}
           >
-            <GearIcon size={12} />
-            {t('reader.settings')}</button>
+            {t('reader.settings')}
+          </Button>
         ) : null}
         {/* 全屏（快捷键 F；Esc 逐层退出）—— 所有阅读类型通用 */}
-        <button
-          type="button"
-          aria-pressed={fullScreen}
-          aria-label={fullScreen ? t('reader.fullscreen.exit') : t('reader.fullscreen.enter')}
+        <IconButton
+          icon={fullScreen ? 'fullscreen-exit' : 'fullscreen'}
+          label={fullScreen ? t('reader.fullscreen.exit') : t('reader.fullscreen.enter')}
           title={fullScreen ? t('reader.fullscreen.exit-hint') : t('reader.fullscreen.enter-hint')}
+          aria-pressed={fullScreen}
           data-testid="reader-fullscreen-toggle"
           data-fullscreen={fullScreen ? 'true' : 'false'}
+          active={fullScreen}
+          variant="solid"
           onClick={toggleFullScreen}
-          className={cn(
-            'flex h-9 w-9 shrink-0 items-center justify-center rounded-full border transition-colors',
-            fullScreen
-              ? 'border-paper-50/30 bg-paper-50/85 text-ink-900'
-              : 'border-paper-50/10 bg-paper-50/10 text-paper-50/70 hover:bg-paper-50/20 hover:text-paper-50'
-          )}
-        >
-          <FullScreenIcon size={13} exit={fullScreen} />
-        </button>
+        />
       </motion.header>
 
       {open.format === 'pdf' ? (
@@ -1652,8 +1539,8 @@ export function ReaderShell({
         点画面 / 再点按钮都会收起（见 handleContentClick）。
       */}
       {enhanceOpen && open.kind === 'comic' ? (
-        <div className="absolute right-4 top-16 z-40 w-[320px] max-w-[calc(100%-2rem)] space-y-2">
-          <div className="rounded-xl3 border border-paper-50/70 bg-paper-50 p-4 shadow-popover">
+        <div className="absolute right-4 top-20 z-40 w-[320px] max-w-[calc(100%-2rem)] space-y-2">
+          <div className="rounded-panel border-2 border-ink-900 bg-surface p-4 text-ink-900 shadow-hard">
             <PageTurnAnimationControl compact horizontal={open.format !== 'pdf'} />
           </div>
           {open.format !== 'pdf' && enhanceActive ? (
@@ -1679,17 +1566,17 @@ export function ReaderShell({
           !chrome && 'pointer-events-none'
         )}
       >
-        <div className="mx-auto flex h-14 w-full max-w-[1180px] items-center gap-3 rounded-panel border border-paper-50/10 bg-ink-900/55 px-3 shadow-l3 backdrop-blur-xl">
+        <div className="mx-auto flex h-14 w-full max-w-[1180px] items-center gap-3 rounded-panel border-2 border-ink-900 bg-surface px-3 text-ink-900 shadow-hard">
           <div
             className="flex shrink-0 flex-col items-center justify-center leading-none"
             title={t('reader.page-progress', { pageIndex: pageIndex + 1, pageCount: pageCount })}
           >
-            <span className="text-callout font-semibold tabular-nums text-paper-50/90">
+            <span className="text-callout font-bold tabular-nums text-ink-900">
               {pageIndex + 1}
             </span>
-            <span className="mt-0.5 text-caption tabular-nums text-paper-50/35">/ {pageCount}</span>
+            <span className="mt-0.5 text-caption tabular-nums text-ink-400">/ {pageCount}</span>
           </div>
-          <span className="w-9 shrink-0 text-caption font-medium tabular-nums text-paper-50/45">
+          <span className="w-9 shrink-0 text-caption font-bold tabular-nums text-ink-500">
             {percent}%
           </span>
 
@@ -1724,14 +1611,14 @@ export function ReaderShell({
             }}
             className="group relative h-9 flex-1 cursor-pointer touch-none select-none"
           >
-            <span className="absolute inset-x-0 top-1/2 h-[5px] -translate-y-1/2 rounded-full bg-paper-50/12" />
+            <span className="absolute inset-x-0 top-1/2 h-[5px] -translate-y-1/2 rounded-pill bg-cream" />
             <span
-              className="absolute left-0 top-1/2 h-[5px] -translate-y-1/2 rounded-full bg-paper-50/85 transition-[width] duration-150"
+              className="absolute left-0 top-1/2 h-[5px] -translate-y-1/2 rounded-pill bg-accent transition-[width] duration-150"
               style={{ width: `${pageCount > 1 ? Math.max(1.5, percent) : 100}%` }}
             />
             <span
               className={cn(
-                'absolute top-1/2 h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-paper-50 shadow-l1 transition-[opacity,transform] duration-150',
+                'absolute top-1/2 h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rounded-pill border-2 border-ink-900 bg-surface transition-[opacity,transform] duration-150',
                 scrubbing ? 'scale-110 opacity-100' : 'opacity-0 group-hover:opacity-100'
               )}
               style={{ left: `${pageCount > 1 ? percent : 100}%` }}
@@ -1794,22 +1681,22 @@ export function ReaderShell({
                 persistZoomNow()
               }
             }}
-            className="relative flex h-9 shrink-0 items-center gap-1 rounded-full border border-paper-50/10 bg-paper-50/10 px-1 backdrop-blur-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-paper-50/40"
+            className="relative flex h-9 shrink-0 items-center gap-1 rounded-pill border-2 border-ink-900 bg-surface px-1 text-ink-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
           >
-            <button
-              type="button"
+            <IconButton
+              icon="minus"
+              label={t('reader.zoom.out')}
+              size="md"
+              variant="solid"
+              className="border-transparent"
               data-testid="reader-zoom-decrease"
-              aria-label={t('reader.zoom.out')}
+              disabled={zoomPercent <= ZOOM_MIN_PERCENT}
               onClick={() => {
                 applyZoomPercent(zoomPercentRef.current - ZOOM_BUTTON_STEP)
                 persistZoomNow()
                 bumpChrome()
               }}
-              disabled={zoomPercent <= ZOOM_MIN_PERCENT}
-              className="flex h-8 w-8 items-center justify-center rounded-full text-paper-50/70 transition-colors hover:bg-paper-50/15 hover:text-paper-50 disabled:opacity-30"
-            >
-              <MinusIcon size={14} />
-            </button>
+            />
 
             {zoomEditing ? (
               <input
@@ -1834,7 +1721,7 @@ export function ReaderShell({
                     setZoomEditing(false)
                   }
                 }}
-                className="w-[44px] rounded-full bg-paper-50/15 px-1 text-center text-caption font-medium tabular-nums text-paper-50 outline-none"
+                className="w-[44px] rounded-pill border-2 border-ink-900 bg-cream px-1 text-center text-caption font-bold tabular-nums text-ink-900 outline-none"
               />
             ) : (
               <span
@@ -1848,8 +1735,8 @@ export function ReaderShell({
                   persistZoomNow()
                 }}
                 className={cn(
-                  'min-w-[44px] cursor-ew-resize touch-none select-none text-center text-caption font-medium tabular-nums text-paper-50/80 transition-colors hover:text-paper-50',
-                  zoomDragging && 'text-paper-50'
+                  'min-w-[44px] cursor-ew-resize touch-none select-none text-center text-caption font-bold tabular-nums text-ink-700 transition-colors hover:text-ink-900',
+                  zoomDragging && 'text-ink-900'
                 )}
               >
                 {zoomPercent}%
@@ -1857,25 +1744,25 @@ export function ReaderShell({
             )}
 
             {zoomDragging ? (
-              <span className="pointer-events-none absolute -top-7 left-1/2 -translate-x-1/2 rounded-full bg-ink-900/75 px-2 py-0.5 text-caption tabular-nums text-paper-50/90">
+              <span className="pointer-events-none absolute -top-8 left-1/2 -translate-x-1/2 rounded-pill border-2 border-ink-900 bg-surface px-2 py-0.5 text-caption font-bold tabular-nums text-ink-900 shadow-hard-sm">
                 {zoomPercent}%
               </span>
             ) : null}
 
-            <button
-              type="button"
+            <IconButton
+              icon="plus"
+              label={t('reader.zoom.in')}
+              size="md"
+              variant="solid"
+              className="border-transparent"
               data-testid="reader-zoom-increase"
-              aria-label={t('reader.zoom.in')}
+              disabled={zoomPercent >= ZOOM_MAX_PERCENT}
               onClick={() => {
                 applyZoomPercent(zoomPercentRef.current + ZOOM_BUTTON_STEP)
                 persistZoomNow()
                 bumpChrome()
               }}
-              disabled={zoomPercent >= ZOOM_MAX_PERCENT}
-              className="flex h-8 w-8 items-center justify-center rounded-full text-paper-50/70 transition-colors hover:bg-paper-50/15 hover:text-paper-50 disabled:opacity-30"
-            >
-              <PlusIcon size={14} />
-            </button>
+            />
           </div>
         </div>
       </motion.footer>
@@ -1888,7 +1775,7 @@ export function ReaderShell({
         )}
         aria-hidden={!hintVisible}
       >
-        <p className="rounded-full bg-ink-900/40 px-3 py-1 text-caption leading-none text-paper-50/50 backdrop-blur-sm">
+        <p className="rounded-pill border-2 border-ink-900 bg-surface px-3 py-1 text-caption font-bold leading-none text-ink-700 shadow-hard-sm">
           {open.format === 'pdf'
             ? t('reader.hint.ttb')
             : semantics.reversed

@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { NovelSearchHit, NovelSearchResult } from '../../../../shared/ipc'
 import { t } from '@/lib/i18n'
-import { ChevronLeftIcon, ChevronRightIcon, SearchIcon, XIcon } from '@/components/icons'
+import { cn } from '@/lib/cn'
+import { Button, IconButton, SearchField } from '@/ui'
 import type { NovelTokens } from './novelTheme'
 
 /** 全书搜索侧栏：输入 → 主进程缓存章节文本 → 结果按章分组。 */
@@ -113,64 +114,46 @@ export function NovelSearchPanel({
   return (
     <aside
       data-testid="novel-search-panel"
-      className="absolute bottom-0 right-0 top-14 z-30 flex w-[360px] max-w-[88vw] flex-col border-l shadow-xl backdrop-blur-xl"
-      style={{ background: tokens.panel, borderColor: tokens.line, color: tokens.text }}
+      className="absolute bottom-0 right-0 top-14 z-30 flex w-[360px] max-w-[88vw] flex-col border-l-2 border-ink-900 bg-surface text-ink-900 shadow-hard"
     >
-      <header className="flex h-11 shrink-0 items-center justify-between border-b px-3" style={{ borderColor: tokens.line }}>
-        <strong className="text-[13px]">{t('novel.search')}</strong>
-        <button
-          type="button"
-          aria-label={t('common.close')}
-          onClick={close}
-          className="flex h-7 w-7 items-center justify-center rounded-full"
-          style={{ background: tokens.control, color: tokens.text }}
-        >
-          <XIcon size={13} />
-        </button>
+      <header className="flex h-14 shrink-0 items-center justify-between border-b-2 border-ink-900 px-3">
+        <strong className="text-callout font-bold">{t('novel.search')}</strong>
+        <IconButton icon="close" label={t('common.close')} size="sm" onClick={close} />
       </header>
-      <div className="border-b p-3" style={{ borderColor: tokens.line }}>
-        <div
-          className="flex h-9 items-center gap-2 rounded-full px-3"
-          style={{ background: tokens.control }}
-        >
-          <SearchIcon size={13} />
-          <input
-            ref={inputRef}
-            value={query}
-            data-testid="novel-search-input"
-            onChange={(event) => setQuery(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter') void submit()
-              if (event.key === 'Escape') close()
-            }}
-            placeholder={t('novel.search-placeholder')}
-            className="min-w-0 flex-1 bg-transparent text-[12px] outline-none"
-            style={{ color: tokens.text }}
-          />
-          <button
-            type="button"
+      <div className="border-b-2 border-ink-900 p-3">
+        <SearchField
+          ref={inputRef}
+          value={query}
+          onChange={setQuery}
+          label={t('novel.search')}
+          clearLabel={t('common.clear')}
+          placeholder={t('novel.search-placeholder')}
+          onSubmit={() => void submit()}
+          data-testid="novel-search-input"
+          // Esc 在这里是「关面板」而不是「清空」：沿用改造前的键盘约定
+          onKeyDown={(event) => {
+            if (event.key === 'Escape') close()
+          }}
+        />
+        <div className="mt-2 flex items-center gap-2">
+          <Button
+            variant="primary"
+            size="sm"
+            className="flex-1"
             onClick={() => void submit()}
             data-testid="novel-search-run"
             disabled={busy || query.trim().length === 0}
-            className="rounded-full px-2 py-1 text-[10.5px] font-medium disabled:opacity-40"
-            style={{ background: tokens.text, color: tokens.bg }}
           >
             {busy ? t('novel.searching') : t('novel.search-action')}
-          </button>
+          </Button>
           {busy ? (
-            <button
-              type="button"
-              onClick={cancel}
-              data-testid="novel-search-cancel"
-              className="rounded-full px-2 py-1 text-[10.5px]"
-              style={{ color: tokens.sub }}
-            >
+            <Button variant="secondary" size="sm" onClick={cancel} data-testid="novel-search-cancel">
               {t('common.cancel')}
-            </button>
+            </Button>
           ) : null}
         </div>
         {progress !== null ? (
-          <p data-testid="novel-search-progress" className="mt-2 text-[10px] leading-4" style={{ color: tokens.sub }}>
+          <p data-testid="novel-search-progress" className="mt-2 text-caption leading-4 text-ink-500">
             {t('novel.search-progress', {
               scanned: progress.scanned,
               total: progress.total,
@@ -179,7 +162,7 @@ export function NovelSearchPanel({
           </p>
         ) : null}
         {result !== null ? (
-          <p className="mt-2 text-[10px] leading-4" style={{ color: tokens.sub }}>
+          <p className="mt-2 text-caption leading-4 text-ink-500">
             {t('novel.search-summary', {
               count: result.hits.length,
               chapters: result.scannedChapters,
@@ -189,20 +172,17 @@ export function NovelSearchPanel({
             {result.timedOut ? ` · ${t('novel.search-timeout')}` : ''}
           </p>
         ) : null}
-        {error !== null ? <p className="mt-2 text-[10.5px]" style={{ color: '#dc2626' }}>{error}</p> : null}
+        {error !== null ? <p className="mt-2 text-caption text-c1">{error}</p> : null}
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto p-2">
         {result !== null && result.hits.length === 0 ? (
-          <p className="px-2 py-8 text-center text-[12px]" style={{ color: tokens.sub }}>
+          <p className="px-2 py-8 text-center text-callout text-ink-500">
             {t('novel.search-empty')}
           </p>
         ) : null}
         {groups.map(([chapterIndex, group]) => (
           <section key={chapterIndex} className="mb-2">
-            <h3
-              className="mb-1 truncate px-1 text-[9.5px] font-medium uppercase tracking-wide"
-              style={{ color: tokens.sub }}
-            >
+            <h3 className="mb-1 truncate px-1 text-caption font-bold uppercase tracking-[0.06em] text-ink-500">
               {group.title || t('annotations.untitled-chapter')}
             </h3>
             {group.hits.map(({ hit, index }) => (
@@ -216,19 +196,20 @@ export function NovelSearchPanel({
                   setActiveHit(index)
                   onJump(hit)
                 }}
-                className="mb-1 block w-full rounded-lg px-2.5 py-2 text-left transition-colors hover:opacity-80"
-                style={{
-                  background: activeHit === index ? tokens.controlHover : tokens.control,
-                  outline: activeHit === index ? `1px solid ${tokens.line}` : 'none'
-                }}
+                className={cn(
+                  'mb-1 block w-full rounded-sub border-2 px-2.5 py-2 text-left transition-colors',
+                  activeHit === index
+                    ? 'border-ink-900 bg-c2 text-ink-900'
+                    : 'border-transparent bg-cream text-ink-900 hover:border-dash'
+                )}
               >
                 <span className="flex items-baseline justify-between gap-2">
-                  <strong className="truncate text-[11px]">{hit.chapterTitle}</strong>
-                  <span className="shrink-0 text-[9px] tabular-nums" style={{ color: tokens.sub }}>
+                  <strong className="truncate text-footnote font-bold">{hit.chapterTitle}</strong>
+                  <span className="shrink-0 text-caption tabular-nums text-ink-500">
                     {hit.offset}
                   </span>
                 </span>
-                <span className="mt-0.5 line-clamp-2 block text-[11px] leading-5" style={{ color: tokens.sub }}>
+                <span className="mt-0.5 line-clamp-2 block text-footnote leading-5 text-ink-500">
                   {hit.snippet}
                 </span>
               </button>
@@ -237,34 +218,27 @@ export function NovelSearchPanel({
         ))}
       </div>
       {result !== null && result.hits.length > 0 ? (
-        <div
-          className="flex shrink-0 items-center justify-between border-t px-2.5 py-2"
-          style={{ borderColor: tokens.line }}
-        >
-          <span className="text-[10px] tabular-nums" style={{ color: tokens.sub }}>
+        <div className="flex shrink-0 items-center justify-between border-t-2 border-ink-900 px-2.5 py-2">
+          <span className="text-caption tabular-nums text-ink-500">
             {activeHit === null ? `- / ${result.hits.length}` : `${activeHit + 1} / ${result.hits.length}`}
           </span>
           <span className="flex items-center gap-1">
-            <button
-              type="button"
+            <IconButton
+              icon="chevron-left"
+              label={t('novel.search-prev')}
+              size="sm"
+              variant="solid"
               data-testid="novel-search-prev"
-              aria-label={t('novel.search-prev')}
               onClick={() => go(-1)}
-              className="flex h-7 w-7 items-center justify-center rounded-full"
-              style={{ background: tokens.control, color: tokens.text }}
-            >
-              <ChevronLeftIcon size={13} />
-            </button>
-            <button
-              type="button"
+            />
+            <IconButton
+              icon="chevron-right"
+              label={t('novel.search-next')}
+              size="sm"
+              variant="solid"
               data-testid="novel-search-next"
-              aria-label={t('novel.search-next')}
               onClick={() => go(1)}
-              className="flex h-7 w-7 items-center justify-center rounded-full"
-              style={{ background: tokens.control, color: tokens.text }}
-            >
-              <ChevronRightIcon size={13} />
-            </button>
+            />
           </span>
         </div>
       ) : null}

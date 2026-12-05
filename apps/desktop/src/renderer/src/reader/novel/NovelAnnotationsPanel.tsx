@@ -1,9 +1,19 @@
 import { useMemo, useState } from 'react'
 import type { Annotation } from '@reader/core'
 import { t } from '@/lib/i18n'
-import { ChevronRightIcon, EditIcon, TrashIcon, XIcon } from '@/components/icons'
+import { cn } from '@/lib/cn'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
+import { Button, IconButton, SearchField } from '@/ui'
 import type { NovelTokens } from './novelTheme'
+
+/** 标注颜色 → 列表里的小色点（六色令牌，不写死十六进制）。 */
+const ANNOTATION_DOT_CLASS: Record<string, string> = {
+  yellow: 'bg-c2',
+  green: 'bg-c3',
+  blue: 'bg-c4',
+  pink: 'bg-c1',
+  purple: 'bg-c5'
+}
 
 /**
  * 小说标注侧栏。
@@ -55,47 +65,38 @@ export function NovelAnnotationsPanel({
     <>
       <aside
       data-testid="novel-annotations-panel"
-      className="absolute bottom-0 right-0 top-16 z-30 flex w-[330px] max-w-[88vw] flex-col border-l shadow-xl backdrop-blur-xl"
-      style={{ background: tokens.panel, borderColor: tokens.line, color: tokens.text }}
+      className="absolute bottom-0 right-0 top-16 z-30 flex w-[330px] max-w-[88vw] flex-col border-l-2 border-ink-900 bg-surface text-ink-900 shadow-hard"
     >
-      <header className="flex h-11 shrink-0 items-center justify-between border-b px-3" style={{ borderColor: tokens.line }}>
+      <header className="flex h-14 shrink-0 items-center justify-between border-b-2 border-ink-900 px-3">
         <div className="flex items-baseline gap-2">
-          <strong className="text-[13px]">{t('annotations.panel-title')}</strong>
-          <span className="text-[10.5px] tabular-nums" style={{ color: tokens.sub }}>
+          <strong className="text-callout font-bold">{t('annotations.panel-title')}</strong>
+          <span className="text-caption tabular-nums text-ink-500">
             {visible.length === annotations.length ? annotations.length : `${visible.length}/${annotations.length}`}
           </span>
         </div>
-        <button
-          type="button"
-          aria-label={t('common.close')}
-          onClick={onClose}
-          className="flex h-7 w-7 items-center justify-center rounded-full"
-          style={{ background: tokens.control, color: tokens.text }}
-        >
-          <XIcon size={13} />
-        </button>
+        <IconButton icon="close" label={t('common.close')} size="sm" onClick={onClose} />
       </header>
 
       <div className="shrink-0 px-3 pt-2.5">
-        <input
+        <SearchField
           value={chapterQuery}
-          onChange={(event) => setChapterQuery(event.target.value)}
+          onChange={setChapterQuery}
+          label={t('annotations.chapter-filter-placeholder')}
+          clearLabel={t('common.clear')}
           placeholder={t('annotations.chapter-filter-placeholder')}
           data-testid="novel-annotations-chapter-filter"
-          className="h-7 w-full rounded-full border px-2.5 text-[11px] outline-none"
-          style={{ background: tokens.control, borderColor: tokens.line, color: tokens.text }}
         />
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto px-3 py-3">
         {visible.length === 0 ? (
-          <p className="px-1 py-8 text-center text-[12px] leading-6" style={{ color: tokens.sub }}>
+          <p className="px-1 py-8 text-center text-callout leading-6 text-ink-500">
             {annotations.length === 0 ? t('annotations.empty') : t('annotations.no-matches')}
           </p>
         ) : (
           groups.map(([chapterIndex, list]) => (
             <section key={chapterIndex} className="mb-4">
-              <h3 className="mb-1.5 truncate text-[10.5px] font-medium uppercase tracking-wide" style={{ color: tokens.sub }}>
+              <h3 className="mb-1.5 truncate text-caption font-bold uppercase tracking-[0.06em] text-ink-500">
                 {list[0]?.chapterTitle || t('annotations.untitled-chapter')}
               </h3>
               <div className="space-y-1.5">
@@ -105,15 +106,14 @@ export function NovelAnnotationsPanel({
                     data-testid="novel-annotation-item"
                     data-annotation-id={annotation.id}
                     data-color={annotation.color}
-                    className="rounded-lg border p-2.5"
-                    style={{ borderColor: tokens.line, background: tokens.control }}
+                    className="rounded-sub border-2 border-dash bg-cream p-2.5"
                   >
                     <button
                       type="button"
                       onClick={() => onJump(annotation)}
                       className="block w-full text-left"
                     >
-                      <p className="line-clamp-3 text-[12px] leading-5" style={{ color: tokens.text }}>
+                      <p className="line-clamp-3 text-callout leading-5 text-ink-900">
                         {annotation.quote.length > 0 ? annotation.quote : t('annotations.no-quote')}
                       </p>
                     </button>
@@ -124,67 +124,63 @@ export function NovelAnnotationsPanel({
                           onChange={(event) => setDraft(event.target.value)}
                           rows={3}
                           autoFocus
-                          className="w-full resize-none rounded-md border p-2 text-[12px] outline-none"
-                          style={{ background: tokens.bg, borderColor: tokens.line, color: tokens.text }}
+                          className="w-full resize-none rounded-sub border-2 border-ink-900 bg-surface p-2 text-callout text-ink-900 outline-none"
                         />
                         <div className="mt-1.5 flex justify-end gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => setEditing(null)}
-                            className="rounded-full px-2.5 py-1 text-[10.5px]"
-                            style={{ background: tokens.controlHover, color: tokens.sub }}
-                          >
+                          <Button variant="secondary" size="sm" onClick={() => setEditing(null)}>
                             {t('common.cancel')}
-                          </button>
-                          <button
-                            type="button"
+                          </Button>
+                          <Button
+                            variant="primary"
+                            size="sm"
                             onClick={() => {
                               onUpdateNote(annotation.id, draft)
                               setEditing(null)
                             }}
-                            className="rounded-full px-2.5 py-1 text-[10.5px] font-medium"
-                            style={{ background: tokens.text, color: tokens.bg }}
                           >
                             {t('common.save')}
-                          </button>
+                          </Button>
                         </div>
                       </div>
                     ) : annotation.note.length > 0 ? (
-                      <p className="mt-1.5 whitespace-pre-wrap text-[11.5px] leading-5" style={{ color: tokens.sub }}>
+                      <p className="mt-1.5 whitespace-pre-wrap text-footnote leading-5 text-ink-500">
                         {annotation.note}
                       </p>
                     ) : null}
-                    <footer className="mt-1.5 flex items-center justify-between" style={{ color: tokens.sub }}>
-                      <span className="inline-flex items-center gap-1 text-[9.5px]">
-                        <i className="inline-block h-2 w-2 rounded-full" style={{ background: annotation.color }} />
+                    <footer className="mt-1.5 flex items-center justify-between text-ink-500">
+                      <span className="inline-flex items-center gap-1 text-caption">
+                        <i
+                          aria-hidden
+                          className={cn(
+                            'inline-block h-2.5 w-2.5 rounded-pill border border-ink-900',
+                            ANNOTATION_DOT_CLASS[annotation.color] ?? 'bg-c2'
+                          )}
+                        />
                         {t(`annotations.kind.${annotation.kind}`)}
                       </span>
                       <span className="flex items-center gap-0.5">
-                        <button
-                          type="button"
-                          aria-label={t('annotations.jump')}
+                        <IconButton
+                          icon="chevron-right"
+                          label={t('annotations.jump')}
+                          size="sm"
+                          variant="quiet"
                           onClick={() => onJump(annotation)}
-                          className="flex h-6 w-6 items-center justify-center rounded-full"
-                        >
-                          <ChevronRightIcon size={12} />
-                        </button>
-                        <button
-                          type="button"
-                          aria-label={t('annotations.edit-note')}
+                        />
+                        <IconButton
+                          icon="edit"
+                          label={t('annotations.edit-note')}
+                          size="sm"
+                          variant="quiet"
                           onClick={() => startEdit(annotation)}
-                          className="flex h-6 w-6 items-center justify-center rounded-full"
-                        >
-                          <EditIcon size={12} />
-                        </button>
-                        <button
-                          type="button"
-                          aria-label={t('annotations.delete')}
+                        />
+                        <IconButton
+                          icon="close"
+                          label={t('annotations.delete')}
+                          size="sm"
+                          variant="danger"
                           data-testid="novel-annotation-delete"
                           onClick={() => setPendingDelete(annotation)}
-                          className="flex h-6 w-6 items-center justify-center rounded-full"
-                        >
-                          <TrashIcon size={12} />
-                        </button>
+                        />
                       </span>
                     </footer>
                   </article>

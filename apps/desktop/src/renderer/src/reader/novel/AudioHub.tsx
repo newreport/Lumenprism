@@ -13,6 +13,7 @@ import type { AudioTrack } from '../../../../shared/ipc'
 import { epubAudioUrl } from '../../../../shared/ipc'
 import { cn } from '@/lib/cn'
 import { t } from '@/lib/i18n'
+import { Button, IconButton, SegmentedControl, Select, Slider } from '@/ui'
 import type { NovelTokens } from './novelTheme'
 
 interface Props {
@@ -69,7 +70,10 @@ function normalizeText(value: string): string {
 }
 
 export function AudioHub(props: Props): JSX.Element | null {
+  // `tokens` 仍由 NovelReader 传入（面板与正文共用同一份主题快照），
+  // 但面板自身已是纸白卡 + 墨线，不再按页面主题上色。
   const { open, bookId, bookTitle, tokens, currentIndex, chapterTitle, overlayCues, overlayChapters, onClose, onJumpChapter } = props
+  void tokens
   const [tab, setTab] = useState<'tracks' | 'overlay'>('tracks')
   const [tracks, setTracks] = useState<AudioTrack[]>([])
   const [loading, setLoading] = useState(false)
@@ -355,99 +359,89 @@ export function AudioHub(props: Props): JSX.Element | null {
 
   if (!open) return null
 
-  const panelStyle = { background: tokens.panel, borderColor: tokens.line, color: tokens.text }
-  const subtle = { color: tokens.sub }
-
   return (
     <aside
       role="dialog"
       aria-label={t('audio.title')}
       data-testid="novel-audio-panel"
-      className="absolute right-3 top-16 z-30 flex w-[350px] max-w-[calc(100%-24px)] flex-col overflow-hidden rounded-2xl border shadow-lift backdrop-blur-2xl"
-      style={{ ...panelStyle, maxHeight: 'calc(100% - 96px)' }}
+      className="absolute right-3 top-16 z-30 flex w-[350px] max-w-[calc(100%-24px)] flex-col overflow-hidden rounded-panel border-2 border-ink-900 bg-surface text-ink-900 shadow-hard"
+      style={{ maxHeight: 'calc(100% - 96px)' }}
     >
-      <div className="flex items-center gap-1 border-b px-3 py-2" style={{ borderColor: tokens.line }}>
+      <div className="flex items-center gap-2 border-b-2 border-ink-900 px-3 py-2">
         <div className="min-w-0 flex-1">
-          <p className="truncate text-[12.5px] font-semibold">{t('audio.title')}</p>
-          <p className="truncate text-[10.5px]" style={subtle}>{bookTitle}</p>
+          <p className="truncate text-callout font-bold">{t('audio.title')}</p>
+          <p className="truncate text-caption text-ink-500">{bookTitle}</p>
         </div>
-        <button
-          type="button"
-          onClick={onClose}
-          className="flex h-7 w-7 items-center justify-center rounded-full text-[15px]"
-          style={{ background: tokens.control }}
-          aria-label={t('audio.close')}
-        >
-          ×
-        </button>
+        <IconButton icon="close" label={t('audio.close')} size="sm" onClick={onClose} />
       </div>
 
-      <div className="flex gap-1 px-3 pt-2">
-        <button
-          type="button"
-          onClick={() => setTab('tracks')}
-          className="h-7 rounded-full px-3 text-[11px] font-medium"
-          style={{ background: tab === 'tracks' ? tokens.controlHover : tokens.control, color: tokens.text }}
-        >
-          {t('audio.tracks')}
-        </button>
-        {hasOverlay ? (
-          <button
-            type="button"
-            onClick={() => setTab('overlay')}
-            className="h-7 rounded-full px-3 text-[11px] font-medium"
-            style={{ background: tab === 'overlay' ? tokens.controlHover : tokens.control, color: tokens.text }}
-          >
-            {t('audio.overlay')}
-          </button>
-        ) : null}
+      <div className="px-3 pt-2.5">
+        <SegmentedControl
+          label={t('audio.title')}
+          value={tab}
+          size="sm"
+          className="w-full [&>button]:flex-1"
+          options={
+            hasOverlay
+              ? [
+                  { value: 'tracks', label: t('audio.tracks') },
+                  { value: 'overlay', label: t('audio.overlay') }
+                ]
+              : [{ value: 'tracks', label: t('audio.tracks') }]
+          }
+          onChange={(next) => setTab(next)}
+        />
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto px-3 py-2.5">
-        {error !== null ? <p className="mb-2 text-[11px]" style={{ color: '#d9534f' }}>{error}</p> : null}
+        {error !== null ? <p className="mb-2 text-footnote text-c1">{error}</p> : null}
 
         {tab === 'tracks' ? (
           <div className="space-y-1.5">
-            {loading ? <p className="text-[11px]" style={subtle}>{t('audio.loading')}</p> : null}
+            {loading ? <p className="text-footnote text-ink-500">{t('audio.loading')}</p> : null}
             {!loading && tracks.length === 0 ? (
-              <p className="rounded-xl border border-dashed p-3 text-[11px] leading-relaxed" style={{ ...subtle, borderColor: tokens.line }}>
+              <p className="rounded-sub border-2 border-dash p-3 text-footnote leading-relaxed text-ink-500">
                 {t('audio.empty')}
               </p>
             ) : null}
             {tracks.map((track) => (
               <div
                 key={track.id}
-                className="flex items-center gap-2 rounded-xl px-2 py-1.5"
-                style={{ background: activeTrackId === track.id ? tokens.controlHover : 'transparent' }}
+                className={cn(
+                  'flex items-center gap-2 rounded-sub border-2 px-2 py-1.5 transition-colors',
+                  activeTrackId === track.id ? 'border-ink-900 bg-cream' : 'border-transparent'
+                )}
               >
                 <button
                   type="button"
                   onClick={() => playTrack(track, true)}
                   className="min-w-0 flex-1 text-left"
                 >
-                  <p className="truncate text-[11.5px] font-medium">{track.name}</p>
-                  <p className="text-[10px]" style={subtle}>
+                  <p className="truncate text-footnote font-bold">{track.name}</p>
+                  <p className="text-caption text-ink-500">
                     {track.duration > 0 ? formatTime(track.duration) : t('audio.duration-unknown')}
                     {track.size > 0 ? ` · ${(track.size / 1024 / 1024).toFixed(1)} MB` : ''}
                   </p>
                 </button>
-                <button
-                  type="button"
+                <IconButton
+                  icon="close"
+                  label={t('audio.remove')}
+                  title={t('audio.remove')}
+                  size="sm"
+                  variant="danger"
                   onClick={() => {
                     if (activeTrackId === track.id) stop()
                     void window.reader.audio.remove(bookId, track.id).then(setTracks)
                   }}
-                  className="flex h-6 w-6 items-center justify-center rounded-full text-[14px]"
-                  style={{ color: tokens.sub }}
-                  aria-label={t('audio.remove')}
-                  title={t('audio.remove')}
-                >
-                  ×
-                </button>
+                />
               </div>
             ))}
-            <button
-              type="button"
+            <Button
+              variant="secondary"
+              size="sm"
+              icon="plus"
+              fullWidth
+              className="mt-1 border-dashed"
               onClick={() => {
                 setLoading(true)
                 window.reader.audio
@@ -456,92 +450,81 @@ export function AudioHub(props: Props): JSX.Element | null {
                   .catch((reason: unknown) => setError(reason instanceof Error ? reason.message : String(reason)))
                   .finally(() => setLoading(false))
               }}
-              className="mt-1 flex h-8 w-full items-center justify-center rounded-full border border-dashed text-[11px]"
-              style={{ borderColor: tokens.line, color: tokens.sub }}
             >
               {t('audio.add')}
-            </button>
+            </Button>
           </div>
         ) : (
           <div className="space-y-2">
-            <p className="text-[10.5px] leading-relaxed" style={subtle}>
+            <p className="text-caption leading-relaxed text-ink-500">
               {t('audio.overlay-hint')}
             </p>
             {currentHasOverlay ? (
               <>
                 <div className="flex items-center gap-2">
-                  <button
-                    type="button"
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    className="flex-1"
                     onClick={() => playCue(activeCue ?? 0)}
-                    className="flex h-8 flex-1 items-center justify-center rounded-full text-[11.5px] font-medium"
-                    style={{ background: '#101014', color: '#fff' }}
                   >
                     {activeCue === null ? t('audio.play-chapter') : t('audio.replay-cue')}
-                  </button>
-                  <button
-                    type="button"
+                  </Button>
+                  <IconButton
+                    icon="chevron-left"
+                    label={t('audio.previous-cue')}
+                    variant="solid"
                     onClick={() => {
                       const index = activeCue ?? 0
                       if (index > 0) playCue(index - 1)
                     }}
-                    className="flex h-8 w-8 items-center justify-center rounded-full"
-                    style={{ background: tokens.control }}
-                    aria-label={t('audio.previous-cue')}
-                  >
-                    ‹
-                  </button>
-                  <button
-                    type="button"
+                  />
+                  <IconButton
+                    icon="chevron-right"
+                    label={t('audio.next-cue')}
+                    variant="solid"
                     onClick={() => {
                       const index = activeCue ?? -1
                       if (index + 1 < overlayCues.length) playCue(index + 1)
                     }}
-                    className="flex h-8 w-8 items-center justify-center rounded-full"
-                    style={{ background: tokens.control }}
-                    aria-label={t('audio.next-cue')}
-                  >
-                    ›
-                  </button>
+                  />
                 </div>
-                <div className="h-1 overflow-hidden rounded-full" style={{ background: tokens.control }}>
-                  <div className="h-full rounded-full" style={{ width: `${overlayPosition}%`, background: tokens.text }} />
+                <div className="h-1.5 overflow-hidden rounded-pill bg-cream">
+                  <div className="h-full rounded-pill bg-accent" style={{ width: `${overlayPosition}%` }} />
                 </div>
-                <p className="text-[10.5px]" style={subtle}>
+                <p className="text-caption text-ink-500">
                   {activeCue === null
                     ? t('audio.cue-count', { count: overlayCues.length })
                     : t('audio.cue-progress', { current: activeCue + 1, total: overlayCues.length })}
                 </p>
                 {overlayCues[activeCue ?? 0]?.text ? (
-                  <p
-                    className="max-h-24 overflow-y-auto rounded-xl p-2 text-[11px] leading-relaxed"
-                    style={{ background: tokens.control, color: tokens.text }}
-                  >
+                  <p className="max-h-24 overflow-y-auto rounded-sub bg-cream p-2 text-footnote leading-relaxed text-ink-900">
                     {overlayCues[activeCue ?? 0]?.text}
                   </p>
                 ) : null}
               </>
             ) : (
-              <div className="rounded-xl border border-dashed p-3" style={{ borderColor: tokens.line }}>
-                <p className="text-[11.5px] font-medium">{t('audio.no-overlay')}</p>
-                <p className="mt-1 text-[10.5px] leading-relaxed" style={subtle}>
+              <div className="rounded-sub border-2 border-dash p-3">
+                <p className="text-footnote font-bold">{t('audio.no-overlay')}</p>
+                <p className="mt-1 text-caption leading-relaxed text-ink-500">
                   {t('audio.no-overlay-hint')}
                 </p>
                 {hasOverlay ? (
-                  <button
-                    type="button"
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    className="mt-2"
                     onClick={() => {
                       const next = overlayChapters.find((index) => index > currentIndex) ?? overlayChapters[0]
                       if (next !== undefined) onJumpChapter(next)
                     }}
-                    className="mt-2 h-7 rounded-full px-3 text-[10.5px]"
-                    style={{ background: tokens.control, color: tokens.text }}
                   >
                     {t('audio.jump-overlay-chapter')}
-                  </button>
+                  </Button>
                 ) : null}
               </div>
             )}
-            <p className="text-[10px]" style={subtle}>
+            <p className="text-caption text-ink-500">
               {t('audio.current-chapter', { index: currentIndex + 1, title: chapterTitle })}
             </p>
           </div>
@@ -569,67 +552,54 @@ export function AudioHub(props: Props): JSX.Element | null {
       />
 
       {mode !== 'idle' ? (
-        <div className="border-t px-3 py-2.5" style={{ borderColor: tokens.line }}>
+        <div className="border-t-2 border-ink-900 px-3 py-2.5">
           <div className="flex items-center gap-2">
-            <button
-              type="button"
+            <IconButton
+              icon={playing ? 'pause' : 'play'}
+              label={playing ? t('audio.pause') : t('audio.play')}
+              size="lg"
+              variant="accent"
               onClick={togglePlay}
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[13px]"
-              style={{ background: tokens.text, color: tokens.bg }}
-              aria-label={playing ? t('audio.pause') : t('audio.play')}
-            >
-              {playing ? '❚❚' : '▶'}
-            </button>
+            />
             <div className="min-w-0 flex-1">
-              <input
-                type="range"
+              <Slider
+                label={t('audio.seek')}
+                value={Math.min(currentTime, duration || currentTime)}
                 min={0}
                 max={Math.max(1, duration || 1)}
                 step={0.1}
-                value={Math.min(currentTime, duration || currentTime)}
-                onChange={(event) => {
+                disabled={mode === 'overlay'}
+                format={formatTime}
+                onChange={(value) => {
                   const audio = audioRef.current
-                  const value = Number(event.target.value)
                   if (audio !== null) audio.currentTime = value
                   setCurrentTime(value)
                 }}
-                className="h-1 w-full accent-current"
-                aria-label={t('audio.seek')}
-                disabled={mode === 'overlay'}
               />
-              <div className="mt-0.5 flex justify-between text-[9.5px] tabular-nums" style={subtle}>
+              <div className="mt-0.5 flex justify-between text-caption tabular-nums text-ink-500">
                 <span>{formatTime(currentTime)}</span>
                 <span>{mode === 'overlay' ? t('audio.overlay') : formatTime(duration)}</span>
               </div>
             </div>
-            <select
-              value={rate}
-              onChange={(event) => {
-                const next = Number(event.target.value)
-                setRate(next)
-                if (audioRef.current !== null) audioRef.current.playbackRate = next
-                saveState(bookId, { ...loadSaved(bookId), rate: next })
+            <Select
+              label={t('audio.speed')}
+              value={String(rate)}
+              className="w-[76px] shrink-0"
+              options={RATES.map((value) => ({ value: String(value), label: `${value}×` }))}
+              onChange={(next) => {
+                const value = Number(next)
+                setRate(value)
+                if (audioRef.current !== null) audioRef.current.playbackRate = value
+                saveState(bookId, { ...loadSaved(bookId), rate: value })
               }}
-              className="h-7 rounded-full border-0 px-2 text-[10.5px]"
-              style={{ background: tokens.control, color: tokens.text }}
-              aria-label={t('audio.speed')}
-            >
-              {RATES.map((value) => (
-                <option key={value} value={value}>{value}×</option>
-              ))}
-            </select>
-            <button
-              type="button"
-              onClick={stop}
-              className="h-7 rounded-full px-2 text-[10.5px]"
-              style={{ background: tokens.control, color: tokens.sub }}
-            >
+            />
+            <Button variant="secondary" size="sm" onClick={stop}>
               {t('audio.stop')}
-            </button>
+            </Button>
           </div>
-          {audioError !== null ? <p className="mt-1 text-[10px]" style={{ color: '#d9534f' }}>{audioError}</p> : null}
-          <div className="mt-1 h-0.5 overflow-hidden rounded-full" style={{ background: tokens.control }}>
-            <div className="h-full rounded-full" style={{ width: `${totalPercent}%`, background: tokens.text }} />
+          {audioError !== null ? <p className="mt-1 text-caption text-c1">{audioError}</p> : null}
+          <div className="mt-1 h-1 overflow-hidden rounded-pill bg-cream">
+            <div className="h-full rounded-pill bg-accent" style={{ width: `${totalPercent}%` }} />
           </div>
         </div>
       ) : null}

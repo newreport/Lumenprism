@@ -56,10 +56,14 @@ function TocList({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  // 当前章用 c2 填充（规格 3.3：目录项与当前页缩略图是仅有的两处 c2 例外），
+  // 其余行悬停给奶油底；行形状用 12px 圆角，与二级条目一致。
   const itemClass = (index: number): string =>
     cn(
-      'flex w-full items-baseline gap-2.5 px-4 py-2.5 text-left text-[12.5px] leading-snug transition-colors',
-      index === current ? 'font-medium' : 'hover:bg-black/[0.035]'
+      'flex w-full items-baseline gap-2.5 rounded-sub px-3 py-2.5 text-left text-callout leading-snug transition-colors',
+      index === current
+        ? 'bg-c2 font-bold text-ink-900'
+        : 'text-ink-900 hover:bg-cream'
     )
 
   if (!virtual) {
@@ -74,14 +78,13 @@ function TocList({
             data-index={chapter.index}
             onClick={() => onSelect(chapter.index)}
             className={itemClass(chapter.index)}
-            style={{
-              color: chapter.index === current ? '#5b6cf9' : tokens.text,
-              background: chapter.index === current ? 'rgba(91,108,249,0.08)' : undefined
-            }}
+
           >
             <span
-              className="w-7 shrink-0 text-right text-[10.5px] tabular-nums"
-              style={{ color: tokens.sub }}
+              className={cn(
+                'w-7 shrink-0 text-right text-caption tabular-nums',
+                chapter.index === current ? 'text-ink-900' : 'text-ink-500'
+              )}
             >
               {chapter.index + 1}
             </span>
@@ -111,14 +114,13 @@ function TocList({
                 data-index={chapter.index}
                 onClick={() => onSelect(chapter.index)}
                 className={itemClass(chapter.index)}
-                style={{
-                  color: chapter.index === current ? '#5b6cf9' : tokens.text,
-                  background: chapter.index === current ? 'rgba(91,108,249,0.08)' : undefined
-                }}
+
               >
                 <span
-                  className="w-7 shrink-0 text-right text-[10.5px] tabular-nums"
-                  style={{ color: tokens.sub }}
+                  className={cn(
+                    'w-7 shrink-0 text-right text-caption tabular-nums',
+                    chapter.index === current ? 'text-ink-900' : 'text-ink-500'
+                  )}
                 >
                   {chapter.index + 1}
                 </span>
@@ -166,7 +168,7 @@ export function NovelTocDrawer({
             exit={{ opacity: 0 }}
             transition={{ duration: 0.24 }}
             onClick={onClose}
-            className="pointer-events-auto absolute inset-0 bg-black/20"
+            className="pointer-events-auto absolute inset-0 bg-ink-900/25"
             style={{ willChange: 'opacity' }}
             aria-hidden
           />
@@ -176,22 +178,14 @@ export function NovelTocDrawer({
             animate={{ x: 0 }}
             exit={{ x: 320 }}
             transition={{ duration: 0.3, ease: EASE }}
-            className="pointer-events-auto absolute bottom-0 right-0 top-16 flex w-[320px] flex-col border-l shadow-lift"
-            style={{
-              background: tokens.bg,
-              borderColor: tokens.line,
-              color: tokens.text,
-              willChange: 'transform'
-            }}
+            className="pointer-events-auto absolute bottom-0 right-0 top-16 flex w-[320px] flex-col border-l-2 border-ink-900 bg-surface text-ink-900 shadow-hard"
+            style={{ willChange: 'transform' }}
             data-testid="novel-toc-drawer"
             aria-label={t('reader.panel.toc')}
           >
-            <div
-              className="flex h-14 shrink-0 items-center justify-between border-b px-4"
-              style={{ borderColor: tokens.line }}
-            >
-              <p className="text-[13px] font-semibold tracking-tight">{t('reader.panel.toc')}</p>
-              <span className="text-[11px] tabular-nums" style={{ color: tokens.sub }}>
+            <div className="flex h-14 shrink-0 items-center justify-between border-b-2 border-ink-900 px-4">
+              <p className="text-callout font-bold tracking-tight">{t('reader.panel.toc')}</p>
+              <span className="text-caption tabular-nums text-ink-500">
                 {t('novel.chapter-count', { count: chapters.length })}</span>
             </div>
             <TocList

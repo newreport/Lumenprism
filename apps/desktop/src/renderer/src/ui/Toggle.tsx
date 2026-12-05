@@ -9,6 +9,8 @@ export interface ToggleProps {
   size?: 'sm' | 'md'
   className?: string
   testId?: string
+  /** 开关按钮上的额外 data-*（如 data-active），只在既有测试契约需要时传。 */
+  buttonData?: Record<string, string>
 }
 
 /**
@@ -23,7 +25,8 @@ export function Toggle({
   disabled = false,
   size = 'md',
   className,
-  testId
+  testId,
+  buttonData
 }: ToggleProps): JSX.Element {
   return (
     <div className={cn('flex items-center justify-between gap-4', disabled && 'opacity-40', className)}>
@@ -37,6 +40,7 @@ export function Toggle({
         aria-checked={checked}
         aria-label={label}
         data-testid={testId}
+        {...buttonData}
         disabled={disabled}
         onClick={() => onChange(!checked)}
         className={cn(

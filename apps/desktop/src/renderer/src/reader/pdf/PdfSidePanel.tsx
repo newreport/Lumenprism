@@ -18,7 +18,8 @@ import {
   type Annotation
 } from '@reader/core'
 import { cn } from '@/lib/cn'
-import { BookmarkIcon, SearchIcon, XIcon } from '@/components/icons'
+import { BookmarkIcon, XIcon } from '@/components/icons'
+import { Button, IconButton, SearchField } from '@/ui'
 import { useElementWidth } from '../shared/hooks'
 import { PdfThumbnail } from './PdfThumbnail'
 import { t } from '@/lib/i18n'
@@ -111,8 +112,8 @@ function PdfThumbnailGrid({
               />
               <span
                 className={cn(
-                  'mt-1 text-[10.5px] tabular-nums leading-none',
-                  pageIndex === current ? 'font-semibold text-white' : 'text-white/45'
+                  'mt-1 text-caption tabular-nums leading-none',
+                  pageIndex === current ? 'font-semibold text-ink-900' : 'text-ink-400'
                 )}
               >
                 {pageLabelOf(labels, pageIndex)}
@@ -164,8 +165,8 @@ function PdfNotesPanel({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid="pdf-notes-panel">
-      <div className="shrink-0 border-b border-white/10 p-3">
-        <p className="text-[10.5px] text-white/40">
+      <div className="shrink-0 border-b border-dash p-3">
+        <p className="text-caption text-ink-400">
           {t('pdf.notes.current', { page: pageLabelOf(labels, current) })}
         </p>
         <textarea
@@ -174,25 +175,25 @@ function PdfNotesPanel({
           rows={3}
           data-testid="pdf-note-input"
           placeholder={t('pdf.notes.placeholder')}
-          className="mt-2 w-full resize-none rounded-lg border border-white/10 bg-white/[0.06] p-2 text-[11.5px] leading-5 text-white outline-none placeholder:text-white/30"
+          className="mt-2 w-full resize-none rounded-sub border border-dash bg-cream p-2 text-footnote leading-5 text-ink-900 outline-none placeholder:text-ink-300"
         />
         <div className="mt-1.5 flex items-center justify-between">
-          <span className="text-[9.5px] text-white/30">{t('pdf.notes.hint')}</span>
+          <span className="text-caption text-ink-300">{t('pdf.notes.hint')}</span>
           <button
             type="button"
             disabled={busy || draft.trim().length === 0}
             onClick={() => void save()}
             data-testid="pdf-note-save"
-            className="rounded-full bg-white/85 px-2.5 py-1 text-[10.5px] font-medium text-ink-900 disabled:opacity-40"
+            className="rounded-pill bg-accent text-accent-contrast px-2.5 py-1 text-caption font-medium text-ink-900 disabled:opacity-40"
           >
             {busy ? t('common.saving') : t('common.save')}
           </button>
         </div>
-        {error !== null ? <p className="mt-1.5 text-[10.5px] text-red-300">{error}</p> : null}
+        {error !== null ? <p className="mt-1.5 text-caption text-c1">{error}</p> : null}
       </div>
       <div className="lp-hide-scrollbar min-h-0 flex-1 overflow-y-auto py-1">
         {currentNotes.length === 0 ? (
-          <p className="px-4 py-5 text-[11.5px] leading-5 text-white/35">{t('pdf.notes.empty-page')}</p>
+          <p className="px-4 py-5 text-footnote leading-5 text-ink-400">{t('pdf.notes.empty-page')}</p>
         ) : null}
         {annotations.map((item) => (
           <article
@@ -200,8 +201,8 @@ function PdfNotesPanel({
             data-testid="pdf-note-item"
             data-annotation-id={item.id}
             className={cn(
-              'group border-b border-white/[0.06] px-3 py-2',
-              item.pageIndex === current && 'bg-white/[0.06]'
+              'group border-b border-dash px-3 py-2',
+              item.pageIndex === current && 'bg-cream'
             )}
           >
             <button
@@ -211,19 +212,19 @@ function PdfNotesPanel({
               }}
               className="flex w-full items-baseline gap-2 text-left"
             >
-              <span className="shrink-0 text-[10px] tabular-nums text-white/40">
+              <span className="shrink-0 text-caption tabular-nums text-ink-400">
                 {item.pageIndex === null
                   ? ''
                   : t('pdf.bookmark.page', { pageIndex: pageLabelOf(labels, item.pageIndex) })}
               </span>
-              <span className="line-clamp-3 text-[11.5px] leading-5 text-white/75">{item.note}</span>
+              <span className="line-clamp-3 text-footnote leading-5 text-ink-700">{item.note}</span>
             </button>
             <button
               type="button"
               aria-label={t('annotations.delete')}
               data-testid="pdf-note-delete"
               onClick={() => onDelete(item.id)}
-              className="mt-1 rounded-full px-2 py-0.5 text-[9.5px] text-red-300/70 opacity-0 transition-opacity hover:bg-red-500/15 hover:text-red-200 group-hover:opacity-100 focus-visible:opacity-100"
+              className="mt-1 rounded-pill px-2 py-0.5 text-caption text-c1 opacity-0 transition-opacity hover:bg-c1/15 hover:text-c1 group-hover:opacity-100 focus-visible:opacity-100"
             >
               {t('common.delete')}
             </button>
@@ -311,45 +312,42 @@ function PdfSearchPanel({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid="pdf-search-panel">
-      <div className="shrink-0 border-b border-white/10 p-3">
-        <div className="flex h-9 items-center gap-2 rounded-full bg-white/10 px-3">
-          <SearchIcon size={13} />
-          <input
-            autoFocus
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter') void run()
-            }}
-            data-testid="pdf-search-input"
-            placeholder={t('pdf.search-placeholder')}
-            className="min-w-0 flex-1 bg-transparent text-[12px] text-white outline-none placeholder:text-white/35"
-          />
-          <button
-            type="button"
-            disabled={busy || query.trim().length === 0}
-            onClick={() => void run()}
-            data-testid="pdf-search-run"
-            className="rounded-full bg-white/85 px-2 py-1 text-[10.5px] font-medium text-ink-900 disabled:opacity-40"
-          >
-            {busy ? t('pdf.searching') : t('pdf.search.action')}
-          </button>
-        </div>
+      <div className="shrink-0 border-b border-dash p-3">
+        <SearchField
+          value={query}
+          onChange={setQuery}
+          label={t('pdf.search.tab')}
+          clearLabel={t('common.clear')}
+          placeholder={t('pdf.search-placeholder')}
+          onSubmit={() => void run()}
+          data-testid="pdf-search-input"
+          autoFocus
+        />
+        <Button
+          variant="primary"
+          size="sm"
+          className="mt-2 w-full"
+          disabled={busy || query.trim().length === 0}
+          onClick={() => void run()}
+          data-testid="pdf-search-run"
+        >
+          {busy ? t('pdf.searching') : t('pdf.search.action')}
+        </Button>
         {busy ? (
-          <p className="mt-2 text-[10px] tabular-nums text-white/40">
+          <p className="mt-2 text-caption tabular-nums text-ink-400">
             {t('pdf.search-progress', { scanned, total: doc.numPages })}
           </p>
         ) : hits !== null ? (
-          <p className="mt-2 text-[10px] tabular-nums text-white/40">
+          <p className="mt-2 text-caption tabular-nums text-ink-400">
             {t('pdf.search-summary', { count: hits.length })}
             {hits.length >= PDF_SEARCH_MAX_HITS ? ` · ${t('pdf.search-truncated')}` : ''}
           </p>
         ) : null}
-        {error !== null ? <p className="mt-2 text-[10.5px] text-red-300">{error}</p> : null}
+        {error !== null ? <p className="mt-2 text-caption text-c1">{error}</p> : null}
       </div>
       <div className="lp-hide-scrollbar min-h-0 flex-1 overflow-y-auto py-1">
         {hits !== null && hits.length === 0 && !busy ? (
-          <p className="px-4 py-6 text-[12px] text-white/45">{t('pdf.search-empty')}</p>
+          <p className="px-4 py-6 text-callout text-ink-400">{t('pdf.search-empty')}</p>
         ) : null}
         {(hits ?? []).map((hit, index) => (
           <button
@@ -358,12 +356,12 @@ function PdfSearchPanel({
             data-testid="pdf-search-hit"
             data-page-index={hit.pageIndex}
             onClick={() => goTo(hit.pageIndex)}
-            className="block w-full px-3 py-2 text-left transition-colors hover:bg-white/10"
+            className="block w-full px-3 py-2 text-left transition-colors hover:bg-cream"
           >
-            <span className="text-[10px] tabular-nums text-white/40">
+            <span className="text-caption tabular-nums text-ink-400">
               {t('pdf.bookmark.page', { pageIndex: pageLabelOf(labels, hit.pageIndex) })}
             </span>
-            <span className="mt-0.5 line-clamp-2 block text-[11.5px] leading-5 text-white/75">
+            <span className="mt-0.5 line-clamp-2 block text-footnote leading-5 text-ink-700">
               {hit.snippet}
             </span>
           </button>
@@ -422,12 +420,12 @@ export function PdfSidePanel({
       data-testid="pdf-panel"
       data-tab={tab}
       data-pdf-overlay="true"
-      className="absolute bottom-0 left-0 top-[104px] z-20 flex w-[300px] flex-col border-r border-white/10 bg-[#141419]/95 backdrop-blur-xl"
+      className="absolute bottom-0 left-0 top-[124px] z-20 flex w-[300px] flex-col border-r-2 border-ink-900 bg-surface text-ink-900"
     >
       <div
         role="tablist"
         aria-label={t('pdf.nav')}
-        className="flex h-11 shrink-0 items-center gap-0.5 border-b border-white/10 px-2"
+        className="flex h-11 shrink-0 items-center gap-1 border-b-2 border-ink-900 px-2"
       >
         {PDF_PANEL_TABS.map((option) => (
           <button
@@ -438,38 +436,39 @@ export function PdfSidePanel({
             data-testid={option.testId}
             onClick={() => onTabChange(option.key)}
             className={cn(
-              'flex h-8 flex-1 items-center justify-center gap-1 rounded-full text-[12px] font-medium transition-colors',
-              tab === option.key ? 'bg-white/85 text-ink-900' : 'text-white/60 hover:bg-white/10 hover:text-white'
+              'flex h-8 flex-1 items-center justify-center gap-1 rounded-pill border-2 font-bold transition-colors',
+              tab === option.key
+                ? 'border-ink-900 bg-accent text-accent-contrast'
+                : 'border-transparent text-ink-700 hover:bg-cream hover:text-ink-900'
             )}
           >
             {option.label}
             {option.key === 'bookmarks' && bookmarks.length > 0 ? (
               <span
                 data-testid="pdf-bookmark-count"
-                className="rounded-full bg-white/20 px-1.5 text-[10px] tabular-nums leading-4"
+                className="rounded-pill bg-ink-900/10 px-1.5 text-caption tabular-nums leading-4"
               >
                 {bookmarks.length}
               </span>
             ) : null}
           </button>
         ))}
-        <button
-          type="button"
-          aria-label={t('reader.panel.collapse')}
+        <IconButton
+          icon="close"
+          label={t('reader.panel.collapse')}
           title={t('reader.panel.collapse-hint')}
+          size="sm"
+          className="ml-1"
           data-testid="pdf-panel-close"
           onClick={onClose}
-          className="ml-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-white/55 transition-colors hover:bg-white/10 hover:text-white"
-        >
-          <XIcon size={13} />
-        </button>
+        />
       </div>
 
       {tab === 'outline' ? (
         outlineLoading ? (
-          <p className="px-4 py-6 text-[12px] text-white/45">{t('pdf.toc-parsing')}</p>
+          <p className="px-4 py-6 text-callout text-ink-400">{t('pdf.toc-parsing')}</p>
         ) : rows.length === 0 ? (
-          <p data-testid="pdf-outline-empty" className="px-4 py-6 text-[12px] leading-relaxed text-white/45">
+          <p data-testid="pdf-outline-empty" className="px-4 py-6 text-callout leading-relaxed text-ink-400">
             {t('pdf.no-toc')}</p>
         ) : (
           <ul
@@ -501,15 +500,15 @@ export function PdfSidePanel({
                     }}
                     style={{ paddingLeft: 12 + row.depth * 14 }}
                     className={cn(
-                      'block w-full truncate py-1.5 pr-3 text-left text-[12px] leading-snug transition-colors',
-                      !selectable && 'cursor-default text-white/30',
-                      selectable && active && 'bg-white/15 font-medium text-white',
-                      selectable && !active && 'text-white/70 hover:bg-white/10 hover:text-white'
+                      'block w-full truncate py-1.5 pr-3 text-left text-callout leading-snug transition-colors',
+                      !selectable && 'cursor-default text-ink-300',
+                      selectable && active && 'bg-cream font-medium text-ink-900',
+                      selectable && !active && 'text-ink-700 hover:bg-cream hover:text-ink-900'
                     )}
                   >
                     {row.title.length > 0 ? row.title : t('pdf.untitled')}
                     {row.pageIndex !== null ? (
-                      <span className="ml-2 text-[10.5px] tabular-nums text-white/35">
+                      <span className="ml-2 text-caption tabular-nums text-ink-400">
                         {pageLabelOf(labels, row.pageIndex)}
                       </span>
                     ) : null}
@@ -538,28 +537,28 @@ export function PdfSidePanel({
 
       {tab === 'bookmarks' ? (
         <div className="flex min-h-0 flex-1 flex-col" data-testid="pdf-bookmark-panel">
-          <div className="shrink-0 border-b border-white/10 p-3">
+          <div className="shrink-0 border-b border-dash p-3">
             <button
               type="button"
               data-testid="pdf-bookmark-current"
               aria-pressed={currentBookmarked}
               onClick={() => onToggleBookmark(current)}
               className={cn(
-                'flex h-9 w-full items-center justify-center gap-1.5 rounded-full border text-[12px] font-medium transition-colors',
+                'flex h-9 w-full items-center justify-center gap-1.5 rounded-pill border text-callout font-medium transition-colors',
                 currentBookmarked
-                  ? 'border-white/30 bg-white/15 text-white'
-                  : 'border-white/15 bg-white/10 text-white/85 hover:bg-white/20'
+                  ? 'border-ink-900 bg-cream text-ink-900'
+                  : 'border-ink-900 bg-cream text-ink-700 hover:bg-ink-900/10'
               )}
             >
               <BookmarkIcon size={12} filled={currentBookmarked} />
               {currentBookmarked ? t('pdf.bookmark.remove', { currentLabel: currentLabel }) : t('pdf.bookmark.add', { currentLabel: currentLabel })}
             </button>
-            <p className="mt-2 text-[10.5px] text-white/35">{t('pdf.bookmark.shortcut')}</p>
+            <p className="mt-2 text-caption text-ink-400">{t('pdf.bookmark.shortcut')}</p>
           </div>
           {!bookmarksLoaded ? (
-            <p className="px-4 py-6 text-[12px] text-white/45">{t('pdf.reading')}</p>
+            <p className="px-4 py-6 text-callout text-ink-400">{t('pdf.reading')}</p>
           ) : bookmarks.length === 0 ? (
-            <p data-testid="pdf-bookmark-empty" className="px-4 py-6 text-[12px] leading-relaxed text-white/45">
+            <p data-testid="pdf-bookmark-empty" className="px-4 py-6 text-callout leading-relaxed text-ink-400">
               {t('pdf.no-bookmarks')}</p>
           ) : (
             <ul aria-label={t('reader.panel.bookmarks')} data-testid="pdf-bookmark-list" className="lp-hide-scrollbar flex-1 overflow-y-auto py-2">
@@ -574,11 +573,11 @@ export function PdfSidePanel({
                       data-active={active ? 'true' : 'false'}
                       onClick={() => goTo(mark.pageIndex)}
                       className={cn(
-                        'block w-full py-1.5 pl-4 pr-9 text-left text-[12px] transition-colors',
-                        active ? 'bg-white/15 font-medium text-white' : 'text-white/75 hover:bg-white/10 hover:text-white'
+                        'block w-full py-1.5 pl-4 pr-9 text-left text-callout transition-colors',
+                        active ? 'bg-cream font-medium text-ink-900' : 'text-ink-700 hover:bg-cream hover:text-ink-900'
                       )}
                     >
-                      <span className="tabular-nums text-white/40">{t('pdf.bookmark.page', { pageIndex: pageLabelOf(labels, mark.pageIndex) })}</span>
+                      <span className="tabular-nums text-ink-400">{t('pdf.bookmark.page', { pageIndex: pageLabelOf(labels, mark.pageIndex) })}</span>
                       {mark.title.length > 0 ? <span className="ml-2">{mark.title}</span> : null}
                     </button>
                     <button
@@ -586,7 +585,7 @@ export function PdfSidePanel({
                       aria-label={t('pdf.bookmark.remove-index', { pageIndex: pageLabelOf(labels, mark.pageIndex) })}
                       data-testid="pdf-bookmark-remove"
                       onClick={() => onToggleBookmark(mark.pageIndex)}
-                      className="absolute right-2 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-full text-white/40 opacity-0 transition-opacity hover:bg-white/15 hover:text-white group-hover:opacity-100 focus-visible:opacity-100"
+                      className="absolute right-2 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-pill text-ink-400 opacity-0 transition-opacity hover:bg-cream hover:text-ink-900 group-hover:opacity-100 focus-visible:opacity-100"
                     >
                       <XIcon size={11} />
                     </button>
@@ -595,7 +594,7 @@ export function PdfSidePanel({
               })}
             </ul>
           )}
-          <p className="shrink-0 border-t border-white/10 px-4 py-2 text-[10px] tabular-nums text-white/30">
+          <p className="shrink-0 border-t border-dash px-4 py-2 text-caption tabular-nums text-ink-300">
             {bookmarks.length} / {BOOKMARKS_PER_BOOK_MAX}
           </p>
         </div>

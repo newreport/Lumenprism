@@ -14,6 +14,8 @@ export interface SegmentedControlProps<T extends string = string> {
   itemData?: (value: T) => Record<string, string>
   /** 容器 testid，端到端测试按它抓整组分段。 */
   testId?: string
+  /** 容器上的额外 data-*（如 data-page-mode），只在既有测试契约需要时传。 */
+  containerData?: Record<string, string>
 }
 
 /**
@@ -28,7 +30,8 @@ export function SegmentedControl<T extends string = string>({
   size = 'md',
   className,
   itemData,
-  testId
+  testId,
+  containerData
 }: SegmentedControlProps<T>): JSX.Element {
   const refs = useRef<Array<HTMLButtonElement | null>>([])
 
@@ -50,6 +53,7 @@ export function SegmentedControl<T extends string = string>({
       role="radiogroup"
       aria-label={label}
       data-testid={testId}
+      {...containerData}
       className={cn(
         'inline-flex max-w-full items-center overflow-hidden rounded-pill border-2 border-ink-900 bg-surface',
         className
@@ -83,6 +87,7 @@ export function SegmentedControl<T extends string = string>({
             role="radio"
             aria-label={option.label}
             aria-checked={selected}
+            title={option.title}
             disabled={option.disabled}
             tabIndex={selected ? 0 : -1}
             {...itemData?.(option.value)}

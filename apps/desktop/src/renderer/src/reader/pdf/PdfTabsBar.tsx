@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { BookItem } from '@reader/core'
 import { useAppStore } from '@/store/appStore'
 import { cn } from '@/lib/cn'
-import { PlusIcon, SearchIcon } from '@/components/icons'
+import { IconButton, SearchField } from '@/ui'
 import { t } from '@/lib/i18n'
 
 /**
@@ -141,7 +141,7 @@ export function PdfTabsBar({
       data-testid="pdf-tabs"
       data-active-tab={bookId}
       className={cn(
-        'absolute inset-x-0 top-16 z-20 flex h-10 items-center gap-1 border-b border-white/[0.06] bg-[#141419]/95 px-4 backdrop-blur-xl transition-opacity',
+        'absolute inset-x-0 top-20 z-20 flex h-11 items-center gap-1 border-b-2 border-ink-900 bg-surface px-4 text-ink-900 transition-opacity',
         chrome ? 'opacity-100' : 'pointer-events-none opacity-0'
       )}
     >
@@ -176,10 +176,10 @@ export function PdfTabsBar({
                 if (book !== undefined) void switchTo(book)
               }}
               className={cn(
-                'group flex h-7 max-w-[220px] min-w-[92px] shrink-0 cursor-default items-center gap-1.5 rounded-md px-2 text-[11.5px] transition-colors',
+                'group flex h-8 max-w-[220px] min-w-[92px] shrink-0 cursor-default items-center gap-1.5 rounded-pill border-2 px-2.5 text-caption font-bold transition-colors',
                 active
-                  ? 'bg-white/85 text-ink-900'
-                  : 'bg-white/[0.06] text-white/65 hover:bg-white/[0.12] hover:text-white'
+                  ? 'border-ink-900 bg-accent text-accent-contrast'
+                  : 'border-transparent bg-cream text-ink-700 hover:border-ink-900 hover:text-ink-900'
               )}
               title={book?.title ?? id}
             >
@@ -193,8 +193,8 @@ export function PdfTabsBar({
                   void closeTab(id)
                 }}
                 className={cn(
-                  'flex h-4 w-4 shrink-0 items-center justify-center rounded text-[13px] leading-none',
-                  active ? 'text-ink-500 hover:bg-black/10 hover:text-ink-900' : 'text-white/35 hover:bg-white/15 hover:text-white'
+                  'flex h-4 w-4 shrink-0 items-center justify-center rounded-pill text-callout font-bold leading-none',
+                  active ? 'text-accent-contrast hover:bg-ink-900/20' : 'text-ink-500 hover:bg-surface hover:text-ink-900'
                 )}
               >
                 ×
@@ -205,44 +205,37 @@ export function PdfTabsBar({
       </div>
 
       <div ref={pickerRef} className="relative shrink-0">
-        <button
-          type="button"
-          aria-label={t('pdf.tabs.add')}
-          title={t('pdf.tabs.add')}
+        <IconButton
+          icon="plus"
+          label={t('pdf.tabs.add')}
+          size="sm"
+          variant="solid"
+          active={pickerOpen}
           data-testid="pdf-tab-add"
           onClick={() => {
             setPickerOpen((open) => !open)
             setQuery('')
           }}
-          className={cn(
-            'flex h-7 w-7 items-center justify-center rounded-md border text-white/70 transition-colors',
-            pickerOpen
-              ? 'border-white/25 bg-white/20 text-white'
-              : 'border-white/10 bg-white/[0.06] hover:bg-white/[0.14] hover:text-white'
-          )}
-        >
-          <PlusIcon size={12} />
-        </button>
+        />
 
         {pickerOpen ? (
           <div
             data-testid="pdf-tab-picker"
-            className="absolute right-0 top-9 z-40 w-[320px] overflow-hidden rounded-xl border border-white/10 bg-[#1b1b22] shadow-2xl"
+            className="absolute right-0 top-10 z-40 w-[320px] overflow-hidden rounded-card border-2 border-ink-900 bg-surface text-ink-900 shadow-hard"
           >
-            <div className="flex items-center gap-2 border-b border-white/10 px-3 py-2">
-              <SearchIcon size={12} />
-              <input
-                autoFocus
+            <div className="border-b-2 border-ink-900 p-2">
+              <SearchField
                 value={query}
-                onChange={(event) => setQuery(event.target.value)}
+                onChange={setQuery}
+                label={t('pdf.tabs.search')}
+                clearLabel={t('common.clear')}
                 placeholder={t('pdf.tabs.search')}
-                aria-label={t('pdf.tabs.search')}
-                className="h-6 min-w-0 flex-1 bg-transparent text-[12px] text-white outline-none placeholder:text-white/35"
+                autoFocus
               />
             </div>
             <div className="max-h-[320px] overflow-y-auto p-1">
               {pdfBooks.length === 0 ? (
-                <p className="px-3 py-6 text-center text-[11.5px] text-white/40">{t('pdf.tabs.empty')}</p>
+                <p className="px-3 py-6 text-center text-callout text-ink-500">{t('pdf.tabs.empty')}</p>
               ) : (
                 pdfBooks.map((book) => (
                   <button
@@ -252,15 +245,15 @@ export function PdfTabsBar({
                     disabled={busy}
                     onClick={() => void switchTo(book)}
                     className={cn(
-                      'flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[12px] transition-colors',
+                      'flex w-full items-center gap-2 rounded-pill px-2.5 py-2 text-left text-callout font-bold transition-colors',
                       book.id === bookId
-                        ? 'bg-white/10 text-white/45'
-                        : 'text-white/80 hover:bg-white/10 hover:text-white'
+                        ? 'bg-accent text-accent-contrast'
+                        : 'text-ink-700 hover:bg-cream hover:text-ink-900'
                     )}
                   >
                     <span className="min-w-0 flex-1 truncate">{book.title}</span>
                     {book.id === bookId ? (
-                      <span className="shrink-0 text-[10px] text-white/35">{t('pdf.tabs.current')}</span>
+                      <span className="shrink-0 text-caption">{t('pdf.tabs.current')}</span>
                     ) : null}
                   </button>
                 ))

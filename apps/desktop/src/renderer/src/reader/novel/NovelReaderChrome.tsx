@@ -8,8 +8,9 @@ import {
 import type { NovelDirection } from '@reader/core'
 import type { CustomFontInfo } from '../../../../shared/ipc'
 import { cn } from '@/lib/cn'
-import { BookIcon, ChevronLeftIcon, ChevronRightIcon, EditIcon, HeadphonesIcon, SearchIcon, SparkIcon } from '@/components/icons'
+import { BookIcon, ChevronRightIcon } from '@/components/icons'
 import { FavoriteButton } from '@/components/FavoriteButton'
+import { Button, IconButton, Select, Slider } from '@/ui'
 import { AutoReadControl, type AutoReadApi } from '../shared/autoRead'
 import type { NovelTtsController } from './useNovelTts'
 import {
@@ -96,24 +97,17 @@ export function NovelTopBar(props: NovelTopBarProps): JSX.Element {
 
   return (
     <header
-      className="z-20 flex h-14 shrink-0 items-center gap-2 border-b px-3 backdrop-blur-xl"
-      style={{ background: tokens.panel, borderColor: tokens.line }}
+      className="z-20 flex h-14 shrink-0 items-center gap-2 border-b-2 border-ink-900 bg-surface px-3 text-ink-900"
     >
-      <button
-        type="button"
-        onClick={onExit}
-        className="flex h-8 shrink-0 items-center gap-1 rounded-full pl-2 pr-3 text-[12.5px] font-medium transition-colors"
-        style={{ background: tokens.control, color: tokens.text }}
-      >
-        <ChevronLeftIcon size={14} />
-        {t('shelf.title')}</button>
+      <Button variant="secondary" size="sm" icon="chevron-left" className="shrink-0" onClick={onExit}>
+        {t('shelf.title')}
+      </Button>
 
       <FavoriteButton
         bookId={bookId}
-        tone={theme === 'dark' ? 'light' : 'dark'}
+        tone="dark"
         size="sm"
         testId="reader-favorite"
-        className="border"
       />
 
       <button
@@ -125,11 +119,11 @@ export function NovelTopBar(props: NovelTopBarProps): JSX.Element {
         disabled={totalChapters === 0}
         className="min-w-0 flex-1 px-1 text-left transition-opacity hover:opacity-75 disabled:cursor-default disabled:hover:opacity-100"
       >
-        <p className="flex min-w-0 items-center gap-1 text-[13px] font-medium" title={bookTitle}>
+        <p className="flex min-w-0 items-center gap-1 text-callout font-bold" title={bookTitle}>
           <BookIcon size={12} />
           <span className="truncate">{bookTitle}</span>
         </p>
-        <p className="mt-0.5 truncate text-[10.5px] tabular-nums" style={{ color: tokens.sub }}>
+        <p className="mt-0.5 truncate text-caption tabular-nums text-ink-500">
           {totalChapters > 0
             ? flow === 'paged'
               ? t('novel.progress-paged', { pagedPage: pagedPage + 1, pagedPages: pagedPages, currentIndex: currentIndex + 1, totalChapters: totalChapters })
@@ -157,8 +151,7 @@ export function NovelTopBar(props: NovelTopBarProps): JSX.Element {
 
       <div
         data-testid="novel-flow"
-        className="flex h-8 shrink-0 items-center rounded-full p-0.5"
-        style={{ background: tokens.control }}
+        className="flex h-9 shrink-0 items-center overflow-hidden rounded-pill border-2 border-ink-900 bg-surface"
         role="group"
         aria-label={t('novel.reading-mode')}
       >
@@ -174,93 +167,81 @@ export function NovelTopBar(props: NovelTopBarProps): JSX.Element {
             disabled={flowLocked}
             title={flowLocked ? t('novel.vertical-mode-locked') : undefined}
             onClick={() => onApplyFlow(item.key)}
-            className="h-7 rounded-full px-2.5 text-[11px] font-medium transition-colors disabled:cursor-not-allowed"
+            className={cn(
+              'h-full border-r-2 border-ink-900 px-3 text-caption font-bold transition-colors last:border-r-0',
+              flow === item.key
+                ? 'bg-accent text-accent-contrast'
+                : 'bg-surface text-ink-700 hover:bg-cream hover:text-ink-900',
+              'disabled:cursor-not-allowed'
+            )}
             data-locked={flowLocked ? 'true' : undefined}
-            style={{
-              background: flow === item.key ? tokens.bg : 'transparent',
-              color: flow === item.key ? tokens.text : tokens.sub,
-              opacity: flowLocked && flow !== item.key ? 0.45 : 1
-            }}
+            style={flowLocked && flow !== item.key ? { opacity: 0.45 } : undefined}
           >
             {item.label}
           </button>
         ))}
       </div>
 
-      <button
-        type="button"
-        aria-label={t('novel.search')}
+      <IconButton
+        icon="search"
+        label={t('novel.search')}
         title={t('novel.search')}
+        variant="solid"
         data-testid="novel-search-toggle"
         onClick={onOpenSearch}
-        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-colors"
-        style={{ background: tokens.control, color: tokens.text }}
-      >
-        <SearchIcon size={14} />
-      </button>
+      />
 
       {aiEnabled === true && onOpenAi !== undefined ? (
-        <button
-          type="button"
-          aria-label={t('ai.title')}
+        <IconButton
+          icon="spark"
+          label={t('ai.title')}
           title={t('ai.title')}
+          variant="solid"
           data-testid="novel-ai-toggle"
           onClick={onOpenAi}
-          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-colors"
-          style={{ background: tokens.control, color: tokens.text }}
-        >
-          <SparkIcon size={14} />
-        </button>
+        />
       ) : null}
 
       {onToggleAudio !== undefined ? (
-        <button
-          type="button"
-          aria-label={t('audio.title')}
-          aria-expanded={audioOpen}
-          title={t('audio.title')}
-          data-testid="novel-audio-toggle"
-          onClick={onToggleAudio}
-          className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-colors"
-          style={{
-            background: audioOpen ? tokens.controlHover : tokens.control,
-            color: tokens.text
-          }}
-        >
-          <HeadphonesIcon size={14} />
+        <span className="relative shrink-0">
+          <IconButton
+            icon="headphones"
+            label={t('audio.title')}
+            title={t('audio.title')}
+            aria-expanded={audioOpen}
+            variant="solid"
+            active={audioOpen}
+            data-testid="novel-audio-toggle"
+            onClick={onToggleAudio}
+          />
           {props.audioAvailable === true ? (
             <span
-              className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full"
-              style={{ background: '#3fb950' }}
+              className="pointer-events-none absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-pill border-2 border-ink-900 bg-c3"
               aria-hidden
             />
           ) : null}
-        </button>
+        </span>
       ) : null}
 
-      <button
-        type="button"
-        aria-label={t('annotations.panel-title')}
-        aria-expanded={annotationsOpen}
-        title={t('annotations.panel-title')}
-        data-testid="novel-annotations-toggle"
-        onClick={onToggleAnnotations}
-        className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-colors"
-        style={{
-          background: annotationsOpen ? tokens.controlHover : tokens.control,
-          color: tokens.text
-        }}
-      >
-        <EditIcon size={14} />
+      <span className="relative shrink-0">
+        <IconButton
+          icon="note"
+          label={t('annotations.panel-title')}
+          title={t('annotations.panel-title')}
+          aria-expanded={annotationsOpen}
+          variant="solid"
+          active={annotationsOpen}
+          data-testid="novel-annotations-toggle"
+          onClick={onToggleAnnotations}
+        />
         {annotationCount > 0 ? (
           <span
-            className="absolute -right-1 -top-1 min-w-[15px] rounded-full px-1 text-center text-[9px] font-semibold leading-[15px]"
-            style={{ background: tokens.text, color: tokens.bg }}
+            className="pointer-events-none absolute -right-1 -top-1 rounded-pill border-2 border-ink-900 bg-c2 px-1 text-center text-caption font-bold leading-4 tabular-nums text-ink-900"
           >
             {annotationCount > 99 ? '99+' : annotationCount}
           </span>
         ) : null}
-      </button>
+      </span>
 
       <button
         type="button"
@@ -268,11 +249,10 @@ export function NovelTopBar(props: NovelTopBarProps): JSX.Element {
         aria-expanded={settingsOpen}
         data-testid="novel-settings-toggle"
         onClick={onToggleSettings}
-        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[14px] font-semibold transition-colors"
-        style={{
-          background: settingsOpen ? tokens.controlHover : tokens.control,
-          color: tokens.text
-        }}
+        className={cn(
+          'h-9 shrink-0 rounded-pill border-2 border-ink-900 px-2.5 text-callout font-bold transition-colors',
+          settingsOpen ? 'bg-accent text-accent-contrast' : 'bg-surface text-ink-900 hover:bg-cream'
+        )}
       >
         Aa
       </button>
@@ -293,7 +273,7 @@ export interface NovelPagedBarProps {
 
 /** 左右翻页模式底部的悬浮翻页条。 */
 export function NovelPagedBar(props: NovelPagedBarProps): JSX.Element {
-  const { tokens, page, pages, chapterIndex, visible = true, onPrev, onNext } = props
+  const { page, pages, chapterIndex, visible = true, onPrev, onNext } = props
 
   return (
     <div
@@ -303,33 +283,23 @@ export function NovelPagedBar(props: NovelPagedBarProps): JSX.Element {
     >
       <div
         data-testid="novel-paged-bar"
-        className="pointer-events-auto flex h-11 items-center gap-1 rounded-2xl border px-1 shadow-lift backdrop-blur-2xl"
-        style={{
-          background: tokens.panel,
-          borderColor: tokens.line,
-          pointerEvents: visible ? 'auto' : 'none'
-        }}
+        className="pointer-events-auto flex h-12 items-center gap-2 rounded-pill border-2 border-ink-900 bg-surface px-2 text-ink-900 shadow-hard"
+        style={{ pointerEvents: visible ? 'auto' : 'none' }}
       >
-        <button
-          type="button"
-          aria-label={t('reader.prev-page')}
+        <IconButton
+          icon="chevron-left"
+          label={t('reader.prev-page')}
+          variant="solid"
           onClick={onPrev}
-          className="flex h-9 w-9 items-center justify-center rounded-xl transition-colors hover:opacity-80"
-          style={{ color: tokens.text }}
-        >
-          <ChevronLeftIcon size={16} />
-        </button>
-        <span className="min-w-[92px] text-center text-[11px] tabular-nums" style={{ color: tokens.sub }}>
+        />
+        <span className="min-w-[92px] text-center text-caption font-bold tabular-nums text-ink-700">
           {t('novel.progress-page-chapter', { page: page + 1, pages: pages, chapterIndex: chapterIndex + 1 })}</span>
-        <button
-          type="button"
-          aria-label={t('reader.next-page')}
+        <IconButton
+          icon="chevron-right"
+          label={t('reader.next-page')}
+          variant="solid"
           onClick={onNext}
-          className="flex h-9 w-9 items-center justify-center rounded-xl transition-colors hover:opacity-80"
-          style={{ color: tokens.text }}
-        >
-          <ChevronRightIcon size={16} />
-        </button>
+        />
       </div>
     </div>
   )
@@ -351,7 +321,7 @@ export interface NovelTtsMenuProps {
 
 /** 正文右键菜单：只提供「从此处开始朗读」。 */
 export function NovelTtsMenu(props: NovelTtsMenuProps): JSX.Element {
-  const { tokens, menu, onClose, onStartHere } = props
+  const { menu, onClose, onStartHere } = props
 
   return (
     <>
@@ -366,24 +336,20 @@ export function NovelTtsMenu(props: NovelTtsMenuProps): JSX.Element {
       />
       <div
         data-testid="novel-tts-context"
-        className="fixed z-50 w-[208px] rounded-xl border p-1.5 shadow-lift backdrop-blur-xl"
+        className="fixed z-50 w-[208px] rounded-card border-2 border-ink-900 bg-surface p-1.5 text-ink-900 shadow-hard"
         style={{
           left: Math.max(8, Math.min(menu.x, window.innerWidth - 224)),
-          top: Math.max(8, Math.min(menu.y, window.innerHeight - 96)),
-          background: tokens.panel,
-          borderColor: tokens.line,
-          color: tokens.text
+          top: Math.max(8, Math.min(menu.y, window.innerHeight - 96))
         }}
       >
         <button
           type="button"
           data-testid="novel-tts-start-here"
           onClick={onStartHere}
-          className="flex h-9 w-full items-center rounded-lg px-2.5 text-left text-[12px] font-medium transition-colors hover:opacity-80"
-          style={{ background: tokens.control }}
+          className="flex h-9 w-full items-center rounded-pill px-2.5 text-left text-callout font-bold transition-colors hover:bg-cream"
         >
           {t('novel.tts.start-here')}</button>
-        <p className="px-2.5 pt-1.5 text-[10px]" style={{ color: tokens.sub }}>
+        <p className="px-2.5 pt-1.5 text-caption text-ink-500">
           {t('novel.tts.position', { chapterIndex: menu.chapterIndex + 1, blockIndex: menu.blockIndex + 1 })}</p>
       </div>
     </>
@@ -484,17 +450,15 @@ export function NovelSettingsPanel(props: NovelSettingsPanelProps): JSX.Element 
             exit={{ opacity: 0, y: -6 }}
             transition={{ duration: 0.22, ease: EASE }}
             data-testid="novel-settings-panel"
-            className="lp-hide-scrollbar absolute right-3 top-[60px] z-40 max-h-[calc(100vh-76px)] w-[272px] overflow-y-auto rounded-xl2 border p-4 shadow-lift backdrop-blur-xl"
-            style={{ background: tokens.panel, borderColor: tokens.line, color: tokens.text }}
+            className="lp-hide-scrollbar absolute right-3 top-16 z-40 max-h-[calc(100vh-92px)] w-[272px] overflow-y-auto rounded-panel border-2 border-ink-900 bg-surface p-4 text-ink-900 shadow-hard"
           >
             <div className="flex items-baseline justify-between">
-              <p className="text-[10.5px] font-semibold uppercase tracking-[0.12em]" style={{ color: tokens.sub }}>
+              <p className="text-caption font-bold uppercase tracking-[0.12em] text-ink-500">
                 {t('novel.font-size')}</p>
               <span
-                className="text-[10.5px] tabular-nums"
+                className="text-caption font-bold tabular-nums text-ink-500"
                 data-testid="novel-font-value"
                 data-font-size={fontSize}
-                style={{ color: tokens.sub }}
               >
                 {fontSize}px
               </span>
@@ -512,10 +476,11 @@ export function NovelSettingsPanel(props: NovelSettingsPanelProps): JSX.Element 
                     aria-pressed={active}
                     title={`${size}px`}
                     onClick={() => onApplyFontSize(size)}
-                    className="flex h-10 flex-1 items-center justify-center rounded-lg transition-colors"
+                    className={cn(
+                      'flex h-10 flex-1 items-center justify-center rounded-pill border-2 border-ink-900 transition-colors',
+                      active ? 'bg-accent text-accent-contrast' : 'bg-surface text-ink-900 hover:bg-cream'
+                    )}
                     style={{
-                      background: active ? 'rgba(91,108,249,0.14)' : tokens.control,
-                      color: active ? '#5b6cf9' : tokens.text,
                       // 「A」的字号用**相对比例**，不用 `size - 7`：
                       // 自由输入放开到 12–40 之后，40px 会算出 33px 的按钮文字，
                       // 把 40px 高的按钮撑变形（REQ-07.3 引入自由输入的直接后果）。
@@ -562,15 +527,14 @@ export function NovelSettingsPanel(props: NovelSettingsPanelProps): JSX.Element 
                     onNudgeFontSize(event.key === 'ArrowUp' ? step : -step)
                   }
                 }}
-                className="h-9 min-w-0 flex-1 rounded-lg border px-2.5 text-center text-[12.5px] tabular-nums outline-none transition-colors focus:border-[#5b6cf9]"
-                style={{ background: tokens.control, borderColor: tokens.line, color: tokens.text }}
+                className="h-9 min-w-0 flex-1 rounded-pill border-2 border-ink-900 bg-cream px-2.5 text-center text-callout font-bold tabular-nums text-ink-900 outline-none transition-shadow focus-visible:shadow-hard-sm"
               />
-              <span className="shrink-0 text-[10.5px] tabular-nums" style={{ color: tokens.sub }}>
+              <span className="shrink-0 text-caption tabular-nums text-ink-400">
                 {NOVEL_FONT_MIN}–{NOVEL_FONT_MAX}
               </span>
             </div>
 
-            <p className="mt-4 text-[10.5px] font-semibold uppercase tracking-[0.12em]" style={{ color: tokens.sub }}>
+            <p className="mt-4 text-caption font-semibold uppercase tracking-[0.12em] text-ink-400">
               {t('novel.font')}</p>
             <div
               className="mt-2 grid grid-cols-5 gap-1"
@@ -590,10 +554,10 @@ export function NovelSettingsPanel(props: NovelSettingsPanelProps): JSX.Element 
                     data-testid={`novel-font-family-${option.key}`}
                     title={option.label}
                     onClick={() => onApplyFontFamily(option.key)}
-                    className="flex h-8 items-center justify-center rounded-lg text-[10.5px] transition-colors"
+                    className="flex h-8 items-center justify-center rounded-pill text-caption transition-colors"
                     style={{
-                      background: active ? 'rgba(91,108,249,0.14)' : tokens.control,
-                      color: active ? '#5b6cf9' : tokens.text,
+                      background: active ? 'rgb(var(--accent))' : 'rgb(var(--lp-memphis-cream))',
+                      color: active ? 'rgb(var(--accent-contrast))' : 'rgb(var(--ink-900))',
                       fontFamily: option.stack,
                       fontWeight: active ? 600 : 500
                     }}
@@ -606,14 +570,14 @@ export function NovelSettingsPanel(props: NovelSettingsPanelProps): JSX.Element 
 
             {customFonts.length > 0 ? (
               <label className="mt-2 flex items-center gap-2" data-testid="novel-custom-font">
-                <span className="shrink-0 text-[10.5px]" style={{ color: tokens.sub }}>
+                <span className="shrink-0 text-caption text-ink-400">
                   {t('novel.custom-font')}
                 </span>
                 <select
                   value={layout.customFontId ?? ''}
                   onChange={(event) => onApplyCustomFont(event.target.value || null)}
-                  className="h-8 min-w-0 flex-1 rounded-lg px-2 text-[11px] outline-none"
-                  style={{ background: tokens.control, color: tokens.text }}
+                  className="h-8 min-w-0 flex-1 rounded-pill px-2 text-footnote outline-none"
+                  style={{ background: 'rgb(var(--lp-memphis-cream))', color: 'rgb(var(--ink-900))' }}
                 >
                   <option value="">{t('novel.custom-font.none')}</option>
                   {customFonts.map((font) => (
@@ -626,9 +590,9 @@ export function NovelSettingsPanel(props: NovelSettingsPanelProps): JSX.Element 
             ) : null}
 
             <div className="mt-3 flex items-center justify-between">
-              <p className="text-[10.5px] font-semibold uppercase tracking-[0.12em]" style={{ color: tokens.sub }}>
+              <p className="text-caption font-bold uppercase tracking-[0.12em] text-ink-500">
                 {t('novel.line-spacing')}</p>
-              <p className="text-[10.5px] font-semibold uppercase tracking-[0.12em]" style={{ color: tokens.sub }}>
+              <p className="text-caption font-bold uppercase tracking-[0.12em] text-ink-500">
                 {t('novel.page-margin')}</p>
             </div>
             <div className="mt-2 flex items-center gap-1.5">
@@ -650,10 +614,10 @@ export function NovelSettingsPanel(props: NovelSettingsPanelProps): JSX.Element 
                       data-testid={`novel-line-spacing-${option.key}`}
                       title={`${option.label} · ${option.ratio}`}
                       onClick={() => onApplyLineSpacing(option.key)}
-                      className="flex h-8 flex-1 items-center justify-center rounded-lg text-[10.5px] transition-colors"
+                      className="flex h-8 flex-1 items-center justify-center rounded-pill text-caption transition-colors"
                       style={{
-                        background: active ? 'rgba(91,108,249,0.14)' : tokens.control,
-                        color: active ? '#5b6cf9' : tokens.text,
+                        background: active ? 'rgb(var(--accent))' : 'rgb(var(--lp-memphis-cream))',
+                        color: active ? 'rgb(var(--accent-contrast))' : 'rgb(var(--ink-900))',
                         fontWeight: active ? 600 : 500
                       }}
                     >
@@ -679,10 +643,10 @@ export function NovelSettingsPanel(props: NovelSettingsPanelProps): JSX.Element 
                       aria-checked={active}
                       data-testid={`novel-page-margin-${option.key}`}
                       onClick={() => onApplyPageMargin(option.key)}
-                      className="flex h-8 flex-1 items-center justify-center rounded-lg text-[10.5px] transition-colors"
+                      className="flex h-8 flex-1 items-center justify-center rounded-pill text-caption transition-colors"
                       style={{
-                        background: active ? 'rgba(91,108,249,0.14)' : tokens.control,
-                        color: active ? '#5b6cf9' : tokens.text,
+                        background: active ? 'rgb(var(--accent))' : 'rgb(var(--lp-memphis-cream))',
+                        color: active ? 'rgb(var(--accent-contrast))' : 'rgb(var(--ink-900))',
                         fontWeight: active ? 600 : 500
                       }}
                     >
@@ -694,9 +658,9 @@ export function NovelSettingsPanel(props: NovelSettingsPanelProps): JSX.Element 
             </div>
 
             <div className="mt-3 flex items-center justify-between">
-              <p className="text-[10.5px] font-semibold uppercase tracking-[0.12em]" style={{ color: tokens.sub }}>
+              <p className="text-caption font-bold uppercase tracking-[0.12em] text-ink-500">
                 {t('novel.pagination')}</p>
-              <span className="text-[10px]" style={{ color: tokens.sub }}>
+              <span className="text-caption text-ink-400">
                 {direction === 'vrtl' ? t('novel.pagination.vertical-hint') : doubleActive ? t('novel.pagination.double') : layout.spread === 'double' ? t('reader.comic.narrow-single') : t('novel.pagination.fit')}
               </span>
             </div>
@@ -722,10 +686,10 @@ export function NovelSettingsPanel(props: NovelSettingsPanelProps): JSX.Element 
                     data-testid={`novel-spread-${option.key}`}
                     disabled={direction === 'vrtl'}
                     onClick={() => onApplySpread(option.key)}
-                    className="flex h-8 flex-1 items-center justify-center rounded-lg text-[11px] transition-colors disabled:cursor-not-allowed disabled:opacity-45"
+                    className="flex h-8 flex-1 items-center justify-center rounded-pill text-footnote transition-colors disabled:cursor-not-allowed disabled:opacity-45"
                     style={{
-                      background: active ? 'rgba(91,108,249,0.14)' : tokens.control,
-                      color: active ? '#5b6cf9' : tokens.text,
+                      background: active ? 'rgb(var(--accent))' : 'rgb(var(--lp-memphis-cream))',
+                      color: active ? 'rgb(var(--accent-contrast))' : 'rgb(var(--ink-900))',
                       fontWeight: active ? 600 : 500
                     }}
                   >
@@ -740,7 +704,7 @@ export function NovelSettingsPanel(props: NovelSettingsPanelProps): JSX.Element 
               漫画那套是「翻页方向」（REQ-06.1），两个视图的字面量还有重合，
               名字取得一样会被误传参数，而且传错了两边都不报错（REQ-06.10）。
             */}
-            <p className="mt-4 text-[10.5px] font-semibold uppercase tracking-[0.12em]" style={{ color: tokens.sub }}>
+            <p className="mt-4 text-caption font-semibold uppercase tracking-[0.12em] text-ink-400">
               {t('novel.direction')}</p>
             <div className="mt-2 flex items-center gap-1.5" role="radiogroup" aria-label={t('novel.direction')} data-testid="novel-direction">
               {NOVEL_DIRECTION_OPTIONS.map((option) => {
@@ -756,10 +720,10 @@ export function NovelSettingsPanel(props: NovelSettingsPanelProps): JSX.Element 
                     data-testid="novel-direction-option"
                     data-direction={option.key}
                     onClick={() => onApplyDirection(option.key)}
-                    className="flex h-9 flex-1 items-center justify-center rounded-lg text-[11.5px] transition-colors"
+                    className="flex h-9 flex-1 items-center justify-center rounded-pill text-footnote transition-colors"
                     style={{
-                      background: active ? 'rgba(91,108,249,0.14)' : tokens.control,
-                      color: active ? '#5b6cf9' : tokens.text,
+                      background: active ? 'rgb(var(--accent))' : 'rgb(var(--lp-memphis-cream))',
+                      color: active ? 'rgb(var(--accent-contrast))' : 'rgb(var(--ink-900))',
                       fontWeight: active ? 600 : 500
                     }}
                   >
@@ -770,7 +734,7 @@ export function NovelSettingsPanel(props: NovelSettingsPanelProps): JSX.Element 
             </div>
 
             {/* 版式：用户要求「居中、垂直这些」都放进阅读菜单，而不是顶栏常驻 */}
-            <p className="mt-4 text-[10.5px] font-semibold uppercase tracking-[0.12em]" style={{ color: tokens.sub }}>
+            <p className="mt-4 text-caption font-semibold uppercase tracking-[0.12em] text-ink-400">
               {t('novel.layout')}</p>
             <div className="mt-2 flex items-center gap-1.5" role="radiogroup" aria-label={t('novel.align')} data-testid="novel-text-align">
               {NOVEL_ALIGN_OPTIONS.map((option) => {
@@ -784,10 +748,10 @@ export function NovelSettingsPanel(props: NovelSettingsPanelProps): JSX.Element 
                     data-testid="novel-text-align-option"
                     data-align={option.key}
                     onClick={() => onApplyTextAlign(option.key)}
-                    className="flex h-9 flex-1 items-center justify-center rounded-lg text-[11.5px] transition-colors"
+                    className="flex h-9 flex-1 items-center justify-center rounded-pill text-footnote transition-colors"
                     style={{
-                      background: active ? 'rgba(91,108,249,0.14)' : tokens.control,
-                      color: active ? '#5b6cf9' : tokens.text,
+                      background: active ? 'rgb(var(--accent))' : 'rgb(var(--lp-memphis-cream))',
+                      color: active ? 'rgb(var(--accent-contrast))' : 'rgb(var(--ink-900))',
                       fontWeight: active ? 600 : 500
                     }}
                   >
@@ -808,10 +772,10 @@ export function NovelSettingsPanel(props: NovelSettingsPanelProps): JSX.Element 
                     data-testid="novel-vertical-align-option"
                     data-align={option.key}
                     onClick={() => onApplyVerticalAlign(option.key)}
-                    className="flex h-9 flex-1 items-center justify-center rounded-lg text-[11.5px] transition-colors"
+                    className="flex h-9 flex-1 items-center justify-center rounded-pill text-footnote transition-colors"
                     style={{
-                      background: active ? 'rgba(91,108,249,0.14)' : tokens.control,
-                      color: active ? '#5b6cf9' : tokens.text,
+                      background: active ? 'rgb(var(--accent))' : 'rgb(var(--lp-memphis-cream))',
+                      color: active ? 'rgb(var(--accent-contrast))' : 'rgb(var(--ink-900))',
                       fontWeight: active ? 600 : 500
                     }}
                   >
@@ -821,8 +785,8 @@ export function NovelSettingsPanel(props: NovelSettingsPanelProps): JSX.Element 
               })}
             </div>
 
-            <div className="mt-4 border-t pt-3" style={{ borderColor: tokens.line }} data-testid="novel-reading-aids">
-              <p className="text-[10.5px] font-semibold uppercase tracking-[0.12em]" style={{ color: tokens.sub }}>
+            <div className="mt-4 border-t pt-3" style={{ borderColor: 'rgb(var(--lp-memphis-dash))' }} data-testid="novel-reading-aids">
+              <p className="text-caption font-bold uppercase tracking-[0.12em] text-ink-500">
                 {t('novel.aids')}</p>
               <div className="mt-2 grid grid-cols-3 gap-1">
                 {[
@@ -856,21 +820,20 @@ export function NovelSettingsPanel(props: NovelSettingsPanelProps): JSX.Element 
                     data-testid={`novel-aid-${option.key}`}
                     data-active={option.active ? 'true' : 'false'}
                     onClick={option.onClick}
-                    className="flex h-9 items-center justify-center rounded-lg px-1 text-[10.5px] font-medium transition-colors"
-                    style={{
-                      background: option.active ? 'rgba(91,108,249,0.14)' : tokens.control,
-                      color: option.active ? '#5b6cf9' : tokens.text
-                    }}
+                    className={cn(
+                      'flex h-9 items-center justify-center rounded-pill border-2 border-ink-900 px-1 text-caption font-bold transition-colors',
+                      option.active ? 'bg-accent text-accent-contrast' : 'bg-surface text-ink-700 hover:bg-cream'
+                    )}
                   >
                     {option.label}
                   </button>
                 ))}
               </div>
-              <p className="mt-1.5 text-[10px] leading-relaxed" style={{ color: tokens.sub }}>
+              <p className="mt-1.5 text-caption leading-relaxed text-ink-400">
                 {t('novel.aids.desc')}</p>
             </div>
 
-            <p className="mt-4 text-[10.5px] font-semibold uppercase tracking-[0.12em]" style={{ color: tokens.sub }}>
+            <p className="mt-4 text-caption font-semibold uppercase tracking-[0.12em] text-ink-400">
               {t('novel.theme')}</p>
             <div className="mt-2 flex items-center gap-2">
               {THEME_OPTIONS.map((option) => {
@@ -882,17 +845,16 @@ export function NovelSettingsPanel(props: NovelSettingsPanelProps): JSX.Element 
                     type="button"
                     aria-pressed={active}
                     onClick={() => onApplyTheme(option.key)}
-                    className="flex flex-1 flex-col items-center gap-1 rounded-lg p-1.5 text-[10.5px] transition-colors"
-                    style={{
-                      background: active ? 'rgba(91,108,249,0.12)' : 'transparent',
-                      color: active ? '#5b6cf9' : tokens.sub
-                    }}
+                    className={cn(
+                      'flex flex-1 flex-col items-center gap-1 rounded-pill border-2 p-1.5 text-caption font-bold transition-colors',
+                      active ? 'border-ink-900 bg-accent text-accent-contrast' : 'border-transparent text-ink-500 hover:bg-cream'
+                    )}
                   >
                     <span
-                      className="flex h-6 w-full items-center justify-center rounded-md border text-[10px]"
+                      className="flex h-6 w-full items-center justify-center rounded-pill border text-caption"
                       style={{
                         background: optionTokens.bg,
-                        borderColor: active ? '#5b6cf9' : optionTokens.line,
+                        borderColor: active ? 'rgb(var(--ink-900))' : optionTokens.line,
                         color: optionTokens.text
                       }}
                     >
@@ -903,8 +865,8 @@ export function NovelSettingsPanel(props: NovelSettingsPanelProps): JSX.Element 
               })}
             </div>
 
-            <div className="mt-4 border-t pt-3" style={{ borderColor: tokens.line }}>
-              <p className="text-[10.5px] font-semibold uppercase tracking-[0.12em]" style={{ color: tokens.sub }}>
+            <div className="mt-4 border-t pt-3" style={{ borderColor: 'rgb(var(--lp-memphis-dash))' }}>
+              <p className="text-caption font-bold uppercase tracking-[0.12em] text-ink-500">
                 {t('reader.animation.title')}</p>
               <div
                 className="mt-2 flex items-center gap-1.5"
@@ -925,10 +887,10 @@ export function NovelSettingsPanel(props: NovelSettingsPanelProps): JSX.Element 
                       aria-checked={active}
                       data-testid={`page-turn-${key}`}
                       onClick={() => onApplyPageTurn(key)}
-                      className="flex h-9 flex-1 items-center justify-center rounded-lg text-[11.5px] transition-colors"
+                      className="flex h-9 flex-1 items-center justify-center rounded-pill text-footnote transition-colors"
                       style={{
-                        background: active ? 'rgba(91,108,249,0.14)' : tokens.control,
-                        color: active ? '#5b6cf9' : tokens.text,
+                        background: active ? 'rgb(var(--accent))' : 'rgb(var(--lp-memphis-cream))',
+                        color: active ? 'rgb(var(--accent-contrast))' : 'rgb(var(--ink-900))',
                         fontWeight: active ? 600 : 500
                       }}
                     >
@@ -946,14 +908,14 @@ export function NovelSettingsPanel(props: NovelSettingsPanelProps): JSX.Element 
             {ttsPluginActive && tts.supported ? (
               <div
                 className="mt-4 border-t pt-3"
-                style={{ borderColor: tokens.line }}
+                style={{ borderColor: 'rgb(var(--lp-memphis-dash))' }}
                 data-testid="novel-tts"
                 data-tts-speaking={tts.speaking ? 'true' : 'false'}
               >
                 <div className="flex items-center justify-between">
-                  <p className="text-[10.5px] font-semibold uppercase tracking-[0.12em]" style={{ color: tokens.sub }}>
+                  <p className="text-caption font-bold uppercase tracking-[0.12em] text-ink-500">
                     {t('novel.tts')}</p>
-                  <span className="text-[10px]" style={{ color: tokens.sub }}>
+                  <span className="text-caption text-ink-400">
                     {tts.engineLabel}
                   </span>
                 </div>
@@ -965,81 +927,79 @@ export function NovelSettingsPanel(props: NovelSettingsPanelProps): JSX.Element 
                     data-tts-speaking={tts.speaking ? 'true' : 'false'}
                     aria-pressed={tts.speaking}
                     onClick={tts.toggle}
-                    className="relative flex h-[18px] w-9 shrink-0 items-center rounded-full transition-colors"
-                    style={{ background: tts.speaking ? '#34d399' : tokens.control }}
+                    className={cn(
+                      'relative flex h-5 w-9 shrink-0 items-center rounded-pill border-2 border-ink-900 transition-colors',
+                      tts.speaking ? 'bg-c3' : 'bg-cream'
+                    )}
                   >
                     <span
                       aria-hidden
                       className={cn(
-                        'absolute top-[2px] h-[14px] w-[14px] rounded-full bg-white shadow-sm transition-transform',
-                        tts.speaking ? 'translate-x-[20px]' : 'translate-x-[2px]'
+                        'absolute top-[2px] h-3 w-3 rounded-pill border-2 border-ink-900 bg-surface transition-transform',
+                        tts.speaking ? 'translate-x-[18px]' : 'translate-x-[2px]'
                       )}
                     />
                   </button>
-                  <p className="text-[11px]" style={{ color: tokens.text }}>
+                  <p className="text-footnote font-bold text-ink-900">
                     {tts.speaking ? t('novel.tts.pause') : t('novel.tts.from-chapter')}
                   </p>
                 </div>
 
                 <div className="mt-3 flex items-center justify-between">
-                  <span className="text-[10.5px]" style={{ color: tokens.sub }}>
+                  <span className="text-caption text-ink-400">
                     {t('novel.tts.speed', { toFixed: tts.rate.toFixed(1) })}</span>
                   <button
                     type="button"
                     data-testid="novel-tts-highlight"
                     aria-pressed={tts.highlight}
                     onClick={() => tts.setHighlight(!tts.highlight)}
-                    className="flex h-6 items-center rounded-full px-2 text-[10.5px]"
-                    style={{
-                      background: tts.highlight ? 'rgba(91,108,249,0.14)' : tokens.control,
-                      color: tts.highlight ? '#5b6cf9' : tokens.sub
-                    }}
+                    className={cn(
+                      'flex h-7 items-center rounded-pill border-2 border-ink-900 px-2.5 text-caption font-bold transition-colors',
+                      tts.highlight ? 'bg-accent text-accent-contrast' : 'bg-surface text-ink-700 hover:bg-cream'
+                    )}
                   >
                     {t('novel.tts.highlight', { highlight: tts.highlight ? t('common.on') : t('common.off') })}</button>
                 </div>
-                <input
-                  type="range"
-                  data-testid="novel-tts-rate"
-                  aria-label={t('novel.tts.speed-aria')}
-                  min={0.5}
-                  max={2}
-                  step={0.1}
-                  value={tts.rate}
-                  onChange={(event) => tts.setRate(Number(event.target.value))}
-                  className="mt-1.5 h-6 w-full"
-                  style={{ accentColor: '#5b6cf9' }}
-                />
+                <div className="mt-1.5">
+                  <Slider
+                    label={t('novel.tts.speed-aria')}
+                    value={tts.rate}
+                    min={0.5}
+                    max={2}
+                    step={0.1}
+                    format={(value) => value.toFixed(1)}
+                    onChange={tts.setRate}
+                    testId="novel-tts-rate"
+                  />
+                </div>
 
-                <p className="mt-2 text-[10.5px]" style={{ color: tokens.sub }}>
+                <p className="mt-2 text-caption text-ink-400">
                   {t('novel.tts.voice')}</p>
                 {tts.engineKind === 'system' ? (
-                  <select
-                    data-testid="novel-tts-voice"
-                    aria-label={t('novel.tts.voice-aria')}
+                  <Select
+                    label={t('novel.tts.voice-aria')}
+                    className="mt-1"
                     value={
                       tts.voices.some((voice) => voice.voiceURI === tts.voiceUri)
                         ? tts.voiceUri
                         : tts.voices[0]?.voiceURI ?? ''
                     }
-                    onChange={(event) => tts.setVoice(event.target.value)}
-                    className="mt-1 h-8 w-full rounded-lg px-2 text-[11px] outline-none"
-                    style={{ background: tokens.control, color: tokens.text, border: `1px solid ${tokens.line}` }}
-                  >
-                    {tts.voices.map((voice) => (
-                      <option key={voice.voiceURI} value={voice.voiceURI}>
-                        {voice.name} · {voice.lang}
-                      </option>
-                    ))}
-                  </select>
+                    options={tts.voices.map((voice) => ({
+                      value: voice.voiceURI,
+                      label: `${voice.name} · ${voice.lang}`
+                    }))}
+                    onChange={tts.setVoice}
+                    data-testid="novel-tts-voice"
+                  />
                 ) : (
-                  <p className="mt-1 text-[10.5px]" style={{ color: tokens.sub }}>
+                  <p className="mt-1 text-caption text-ink-400">
                     {t('novel.tts.voice-in-settings')}</p>
                 )}
                 {tts.lastError !== null ? (
-                  <p className="mt-1.5 text-[10.5px]" style={{ color: '#dc2626' }} role="alert">
+                  <p className="mt-1.5 text-footnote text-c1" role="alert">
                     {tts.lastError}</p>
                 ) : null}
-                <p className="mt-1.5 text-[10px] leading-relaxed" style={{ color: tokens.sub }}>
+                <p className="mt-1.5 text-caption leading-relaxed text-ink-400">
                   {t('novel.tts.desc')}</p>
               </div>
             ) : null}

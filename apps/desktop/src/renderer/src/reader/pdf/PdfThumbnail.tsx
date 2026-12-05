@@ -113,13 +113,16 @@ export function PdfThumbnail({
       aria-label={t('pdf.page-number', { index: index + 1 })}
       onClick={onClick}
       className={cn(
-        'flex items-center justify-center overflow-hidden rounded-md bg-white shadow-sm transition-shadow',
-        current ? 'ring-2 ring-white/90' : 'ring-1 ring-white/10 hover:ring-white/40'
+        'flex items-center justify-center overflow-hidden rounded-pill bg-surface transition-colors',
+        // 当前页不是「描一圈亮边」，而是孟菲斯的 c2 填充 + 墨线（规格 3.3）
+        current
+          ? 'border-2 border-ink-900 bg-c2'
+          : 'border-2 border-dash hover:border-ink-900'
       )}
       style={{ width: maxWidth, height: maxHeight }}
     >
       {status === 'error' ? (
-        <span className="text-[9px] text-black/35">{t('pdf.no-preview')}</span>
+        <span className="text-caption text-ink-400">{t('pdf.no-preview')}</span>
       ) : (
         <canvas
           ref={canvasRef}

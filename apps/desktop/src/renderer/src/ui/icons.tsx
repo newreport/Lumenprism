@@ -20,6 +20,28 @@ const PATHS: Record<IconName, JSX.Element> = {
   chart: <path d="M4 20V6M4 20h16M8 20v-6M12 20V9M16 20v-9M20 20v-4" />,
   sliders: <path d="M4 7h6M14 7h6M4 17h10M18 17h2M12 4v6M16 14v6" />,
   download: <path d="M12 3v12m-5-5 5 5 5-5M4 19h16" />,
+  edit: <path d="M4 20h4l10-10-4-4L4 16zM14 4l4 4" />,
+  bookmark: <path d="M7 4h10v16l-5-3.7L7 20z" />,
+  outline: <path d="M4 6h4M4 12h4M4 18h4M11 6h9M11 12h9M11 18h9" />,
+  fullscreen: (
+    <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />
+  ),
+  'fullscreen-exit': (
+    <path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" />
+  ),
+  headphones: (
+    <>
+      <path d="M4 15v-3a8 8 0 0 1 16 0v3" />
+      <path d="M4 14h2.5a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1zM20 14h-2.5a1 1 0 0 0-1 1v4a1 1 0 0 0 1 1H19a1 1 0 0 0 1-1z" />
+    </>
+  ),
+  pause: (
+    <>
+      <path d="M9 5v14" />
+      <path d="M15 5v14" />
+    </>
+  ),
+  spark: <path d="M12 3.5 13.8 9l5.7 1.8L13.8 12.6 12 18l-1.8-5.4L4.5 10.8 10.2 9zM18.5 16l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z" />,
   check: <path d="m5 12 4.5 4.5L19 7" />,
   close: <path d="M6 6l12 12M18 6 6 18" />,
   search: (

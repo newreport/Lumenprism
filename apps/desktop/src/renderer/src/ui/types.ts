@@ -37,6 +37,14 @@ export type IconName =
   | 'chart'
   | 'sliders'
   | 'download'
+  | 'edit'
+  | 'bookmark'
+  | 'outline'
+  | 'fullscreen'
+  | 'fullscreen-exit'
+  | 'headphones'
+  | 'spark'
+  | 'pause'
 
 /** 浮层锚点：视口坐标，OverlayHost 与 Menu / Popover 共用。 */
 export interface AnchorPoint {
@@ -87,6 +95,8 @@ export interface SegmentedOption<T extends string = string> {
   label: string
   icon?: IconName
   disabled?: boolean
+  /** 悬停提示；不给就不渲染 title。 */
+  title?: string
 }
 
 export interface OverlayRenderContext {

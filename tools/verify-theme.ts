@@ -165,8 +165,24 @@ const walk = (dir: string): void => {
 }
 walk(shelfDir)
 check('书架 / 设置已无写死的 bg-white', offenders.length === 0, offenders)
-const settingsView = read('src/renderer/src/SettingsView.tsx')
-check('设置页有明暗 / 主题色 / 暖色 / 亮度控件', ['data-testid="app-theme"', 'data-testid="accent-swatches"', 'data-testid="comic-warmth"', 'data-testid="comic-brightness"'].every((t) => settingsView.includes(t)))
+// 主题控件在 P1 已从 SettingsView 搬到 features/settings 的叶子里，
+// 断言跟着搬：仍然只认这 4 个 testid，数量与名字都不减。
+const settingsDir = path.join(REPO, 'apps/desktop/src/renderer/src/features/settings')
+const settingsLeaves = fs
+  .readdirSync(settingsDir)
+  .filter((name) => name.endsWith('.tsx'))
+  .map((name) => fs.readFileSync(path.join(settingsDir, name), 'utf8'))
+  .join('\n')
+const THEME_CONTROL_IDS = ['app-theme', 'accent-swatches', 'comic-warmth', 'comic-brightness']
+check(
+  '设置页有明暗 / 主题色 / 暖色 / 亮度控件',
+  THEME_CONTROL_IDS.every(
+    (id) => settingsLeaves.includes(`data-testid="${id}"`) || settingsLeaves.includes(`testId="${id}"`)
+  ),
+  THEME_CONTROL_IDS.filter(
+    (id) => !settingsLeaves.includes(`data-testid="${id}"`) && !settingsLeaves.includes(`testId="${id}"`)
+  )
+)
 
 // ═════════════════
 

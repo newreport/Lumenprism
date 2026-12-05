@@ -493,7 +493,9 @@ export function AutoReadControl(props: AutoReadControlProps): JSX.Element {
   const seconds = msToSeconds(intervalMs)
   const pill = variant === 'pill'
   const bar = variant === 'bar'
-  const dark = variant === 'pill' || (bar && tone === 'dark')
+  // `tone` 仍由调用方传入（漫画 / 小说顶栏共用一份 API），但纸白外壳下不再分深浅：
+  // 顶栏已是纸白卡，深色胶囊的对比度逻辑随 P1.5 一并去掉。
+  void tone
   /**
    * 开关视觉表达「正在自动阅读」而不是「用户曾经开过」：
    * 被手动滚动暂停、或到末尾停止后，轨道自动回到关闭态。
@@ -629,26 +631,23 @@ export function AutoReadControl(props: AutoReadControlProps): JSX.Element {
       className={cn(
         'flex items-center gap-1.5',
         pill
-          ? 'h-9 shrink-0 rounded-full border border-white/10 bg-white/10 p-1'
+          ? 'h-9 shrink-0 rounded-pill border-2 border-ink-900 bg-surface p-1'
           : bar
-            ? cn(
-                'h-9 shrink-0 rounded-full border p-0.5',
-                dark ? 'border-white/10 bg-white/10' : 'border-black/5 bg-black/[0.04]'
-              )
+            ? 'h-9 shrink-0 rounded-pill border-2 border-ink-900 bg-surface p-0.5'
             : 'mt-2 flex-wrap items-center gap-2'
       )}
     >
       <span
         className={cn(
-          'shrink-0 whitespace-nowrap text-[11px] font-medium',
-          dark ? 'text-white/60' : 'opacity-70'
+          'shrink-0 whitespace-nowrap text-caption font-bold',
+          pill || bar ? 'text-ink-700' : 'text-ink-500'
         )}
       >
         {t('auto-read.title')}</span>
       {/*
         开关必须固定尺寸：以前是「自动 / 自动读」文字按钮，开启态改文案会改宽度，
         右侧控件整体位移，用户在原地再点一下就会点错。现在只有轨道 + 滑块，
-        开/关都占同样的 36×18，颜色变化表达状态。
+        开/关都占同样的 36×20，颜色变化表达状态。
       */}
       <button
         type="button"
@@ -665,16 +664,15 @@ export function AutoReadControl(props: AutoReadControlProps): JSX.Element {
           onToggle()
         }}
         className={cn(
-          'relative flex h-[18px] w-9 shrink-0 items-center rounded-full transition-colors',
-          dark ? 'ring-1 ring-white/10' : 'ring-1 ring-black/10',
-          active ? 'bg-emerald-400/90' : dark ? 'bg-white/20' : 'bg-ink-200'
+          'relative flex h-5 w-9 shrink-0 items-center rounded-pill border-2 border-ink-900 transition-colors',
+          active ? 'bg-c3' : 'bg-cream'
         )}
       >
         <span
           aria-hidden
           className={cn(
-            'absolute top-[2px] h-[14px] w-[14px] rounded-full bg-white shadow-sm transition-transform',
-            active ? 'translate-x-[20px]' : 'translate-x-[2px]'
+            'absolute top-[2px] h-3 w-3 rounded-pill border-2 border-ink-900 bg-surface transition-transform',
+            active ? 'translate-x-[18px]' : 'translate-x-[2px]'
           )}
         />
       </button>
@@ -688,10 +686,7 @@ export function AutoReadControl(props: AutoReadControlProps): JSX.Element {
         data-testid="auto-read-interval"
         data-interval-ms={intervalMs}
         data-interval-seconds={seconds}
-        className={cn(
-          'flex shrink-0 items-center rounded-full',
-          dark ? 'h-7 bg-white/5 px-0.5' : 'h-8 bg-black/[0.04] px-1'
-        )}
+        className="flex h-7 shrink-0 items-center rounded-pill bg-cream px-0.5"
       >
         <button
           type="button"
@@ -699,10 +694,7 @@ export function AutoReadControl(props: AutoReadControlProps): JSX.Element {
           aria-label={t('auto-read.slower')}
           onClick={() => stepBy(-1)}
           disabled={seconds <= AUTO_READ_MIN_INTERVAL_MS / 1000}
-          className={cn(
-            'flex h-6 w-6 items-center justify-center rounded-full text-[13px] leading-none transition-colors disabled:opacity-30',
-            dark ? 'text-white/65 hover:bg-white/15 hover:text-white' : 'text-ink-500 hover:bg-black/5'
-          )}
+          className="flex h-6 w-6 items-center justify-center rounded-pill text-callout font-bold leading-none text-ink-700 transition-colors hover:bg-surface disabled:opacity-30"
         >
           −
         </button>
@@ -729,10 +721,7 @@ export function AutoReadControl(props: AutoReadControlProps): JSX.Element {
                 setEditing(false)
               }
             }}
-            className={cn(
-              'w-[42px] rounded-full px-1 text-center text-[11.5px] font-medium tabular-nums outline-none',
-              dark ? 'bg-white/15 text-white' : 'bg-white text-ink-800 ring-1 ring-black/10'
-            )}
+            className="w-[42px] rounded-pill border-2 border-ink-900 bg-surface px-1 text-center text-caption font-bold tabular-nums text-ink-900 outline-none"
           />
         ) : (
           <span
@@ -762,9 +751,8 @@ export function AutoReadControl(props: AutoReadControlProps): JSX.Element {
               }
             }}
             className={cn(
-              'min-w-[42px] cursor-ew-resize touch-none select-none text-center text-[11.5px] font-medium tabular-nums transition-colors',
-              dark ? 'text-white/80 hover:text-white' : 'text-ink-700',
-              dragging && (dark ? 'text-white' : 'text-accent')
+              'min-w-[42px] cursor-ew-resize touch-none select-none text-center text-caption font-bold tabular-nums text-ink-700 transition-colors hover:text-ink-900',
+              dragging && 'text-ink-900'
             )}
           >
             {seconds.toFixed(1)}s
@@ -777,10 +765,7 @@ export function AutoReadControl(props: AutoReadControlProps): JSX.Element {
           aria-label={t('auto-read.faster')}
           onClick={() => stepBy(1)}
           disabled={seconds >= AUTO_READ_MAX_INTERVAL_MS / 1000}
-          className={cn(
-            'flex h-6 w-6 items-center justify-center rounded-full text-[13px] leading-none transition-colors disabled:opacity-30',
-            dark ? 'text-white/65 hover:bg-white/15 hover:text-white' : 'text-ink-500 hover:bg-black/5'
-          )}
+          className="flex h-6 w-6 items-center justify-center rounded-pill text-callout font-bold leading-none text-ink-700 transition-colors hover:bg-surface disabled:opacity-30"
         >
           +
         </button>
