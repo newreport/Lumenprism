@@ -8,7 +8,6 @@ import type { LibraryScope } from '@/store/slices/scope'
 import { Icon } from '@/ui'
 import type { IconName } from '@/ui'
 import { RemoteMountDialog } from '@/components/RemoteMountDialog'
-import { CatalogDialog } from '@/components/CatalogDialog'
 
 /** 书库二级栏：浏览 / 整理 / 来源 / 维护，四组各只出现一次。 */
 export function LibrarySub(): JSX.Element {
@@ -22,7 +21,6 @@ export function LibrarySub(): JSX.Element {
   const setPanel = useAppStore((state) => state.setPanel)
 
   const [remoteOpen, setRemoteOpen] = useState(false)
-  const [catalogOpen, setCatalogOpen] = useState(false)
 
   const scope = route.name === 'library' ? route.scope : null
   const counts = useMemo(() => {
@@ -98,6 +96,19 @@ export function LibrarySub(): JSX.Element {
         </Group>
 
         <Group title={t('shell.sub.sources')} aside={String(sources.length)}>
+          <Row
+            icon="settings"
+            label={t('p1.sources.manage')}
+            active={scope?.kind === 'sources'}
+            onClick={() => choose({ kind: 'sources' })}
+          />
+          <Row
+            icon="server"
+            label={t('catalog.title')}
+            active={scope?.kind === 'network'}
+            onClick={() => choose({ kind: 'network' })}
+          />
+          <div className="my-1 border-t-2 border-dashed border-dash" />
           {sources.map((source) => (
             <Row
               key={source.id}
@@ -117,7 +128,6 @@ export function LibrarySub(): JSX.Element {
             testid="sidebar-mount-remote"
             onClick={() => setRemoteOpen(true)}
           />
-          <Row icon="server" label={t('shell.catalogs')} muted onClick={() => setCatalogOpen(true)} />
         </Group>
 
         <Group title={t('shell.sub.maintain')}>
@@ -126,7 +136,6 @@ export function LibrarySub(): JSX.Element {
       </div>
 
       {remoteOpen ? <RemoteMountDialog onClose={() => setRemoteOpen(false)} /> : null}
-      {catalogOpen ? <CatalogDialog onClose={() => setCatalogOpen(false)} /> : null}
     </aside>
   )
 }

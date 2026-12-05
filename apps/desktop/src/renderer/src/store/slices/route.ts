@@ -17,8 +17,8 @@ import { LIBRARY_ALL, scopeKey } from './scope'
 export type SettingsSection = 'appearance' | 'reading' | 'plugins' | 'sources' | 'data'
 
 export type ContinueView = 'reading' | 'queue' | 'finished'
-export type NotesView = 'all' | 'books' | 'highlights' | 'export'
-export type StatsView = 'overview' | 'heatmap' | 'goals' | 'achievements' | 'export'
+export type NotesView = 'all' | 'card' | 'export'
+export type StatsView = 'overview' | 'goals' | 'achievements' | 'records'
 
 export type Route =
   | { name: 'library'; scope: LibraryScope }

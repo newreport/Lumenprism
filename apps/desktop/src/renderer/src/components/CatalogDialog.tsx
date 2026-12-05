@@ -30,6 +30,8 @@ import {
 
 interface CatalogDialogProps {
   onClose(): void
+  /** page = 书库 → 来源 → 网络书库的独立页面；dialog = 旧弹窗 */
+  variant?: 'dialog' | 'page'
 }
 
 type Tab = 'browse' | 'downloads' | 'cached'
@@ -182,7 +184,8 @@ function Cover({ catalogId, url }: { catalogId: string; url: string | null }): J
   return <img src={src} alt="" className="h-full w-full object-cover" draggable={false} />
 }
 
-export function CatalogDialog({ onClose }: CatalogDialogProps): JSX.Element {
+export function CatalogDialog({ onClose, variant = 'dialog' }: CatalogDialogProps): JSX.Element {
+  const isPage = variant === 'page'
   const sources = useAppStore((state) => state.sources)
   const refreshBooks = useAppStore((state) => state.refreshBooks)
   const openBook = useAppStore((state) => state.openBook)
@@ -352,6 +355,7 @@ export function CatalogDialog({ onClose }: CatalogDialogProps): JSX.Element {
   }, [refreshBooks, refreshJobs])
 
   useEffect(() => {
+    if (isPage) return
     const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null
     const overflow = document.body.style.overflow
     document.body.style.overflow = 'hidden'
@@ -368,7 +372,7 @@ export function CatalogDialog({ onClose }: CatalogDialogProps): JSX.Element {
       window.removeEventListener('keydown', onKeyDown, true)
       previous?.focus()
     }
-  }, [onClose])
+  }, [isPage, onClose])
 
   useEffect(() => {
     if (notice === null) return
@@ -577,18 +581,25 @@ export function CatalogDialog({ onClose }: CatalogDialogProps): JSX.Element {
 
   const card = (
     <div
-      className="fixed inset-0 z-[125] flex items-center justify-center bg-scrim/30 px-4 py-6 backdrop-blur-[3px]"
+      className={cn(
+        isPage ? 'h-full' : 'fixed inset-0 z-[125] flex items-center justify-center bg-scrim/30 px-4 py-6 backdrop-blur-[3px]'
+      )}
       role="presentation"
       onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onClose()
+        if (!isPage && event.target === event.currentTarget) onClose()
       }}
     >
       <div
         role="dialog"
-        aria-modal="true"
+        aria-modal={isPage ? undefined : true}
         aria-labelledby="catalog-dialog-title"
-        data-testid="catalog-dialog"
-        className="animate-reveal relative flex h-[min(780px,calc(100vh-48px))] w-full max-w-[1060px] flex-col overflow-hidden rounded-2xl border border-ink-900/[0.08] bg-surface shadow-lift"
+        data-testid={isPage ? 'network-page' : 'catalog-dialog'}
+        className={cn(
+          'relative flex flex-col overflow-hidden bg-surface',
+          isPage
+            ? 'h-full rounded-card border-2 border-ink-900 shadow-none'
+            : 'animate-reveal h-[min(780px,calc(100vh-48px))] w-full max-w-[1060px] rounded-2xl border border-ink-900/[0.08] shadow-lift'
+        )}
       >
         <header className="flex items-start justify-between gap-4 border-b border-ink-900/[0.06] px-6 pb-4 pt-5">
           <div>
@@ -597,15 +608,17 @@ export function CatalogDialog({ onClose }: CatalogDialogProps): JSX.Element {
             </h2>
             <p className="mt-1 text-[12px] text-ink-400">{t('catalog.subtitle')}</p>
           </div>
-          <button
-            ref={closeRef}
-            type="button"
-            onClick={onClose}
-            aria-label={t('common.close')}
-            className="lp-pressable flex h-8 w-8 items-center justify-center rounded-lg text-ink-400 transition-colors hover:bg-ink-900/[0.05] hover:text-ink-700"
-          >
-            <XIcon size={15} />
-          </button>
+          {isPage ? null : (
+            <button
+              ref={closeRef}
+              type="button"
+              onClick={onClose}
+              aria-label={t('common.close')}
+              className="lp-pressable flex h-8 w-8 items-center justify-center rounded-lg text-ink-400 transition-colors hover:bg-ink-900/[0.05] hover:text-ink-700"
+            >
+              <XIcon size={15} />
+            </button>
+          )}
         </header>
 
         <div className="flex items-center gap-1 border-b border-ink-900/[0.06] px-5">
@@ -1170,5 +1183,5 @@ export function CatalogDialog({ onClose }: CatalogDialogProps): JSX.Element {
     </div>
   )
 
-  return createPortal(card, document.body)
+  return isPage ? card : createPortal(card, document.body)
 }

@@ -18,6 +18,8 @@ export type LibraryScope =
   | { kind: 'tag'; id: string }
   | { kind: 'collection'; id: string }
   | { kind: 'source'; id: string }
+  | { kind: 'sources' }
+  | { kind: 'network' }
   | { kind: 'health' }
 
 export const LIBRARY_ALL: LibraryScope = { kind: 'all' }

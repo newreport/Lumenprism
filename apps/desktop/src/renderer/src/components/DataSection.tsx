@@ -120,7 +120,9 @@ function InfoSkeleton(): JSX.Element {
   )
 }
 
-export function DataSection(): JSX.Element {
+export type DataSectionPart = 'all' | 'location' | 'cache' | 'backup' | 'sync' | 'lock'
+
+export function DataSection({ part = 'all' }: { part?: DataSectionPart } = {}): JSX.Element {
   const pushToast = useAppStore((state) => state.pushToast)
 
   const [info, setInfo] = useState<DataLocationInfo | null>(null)
@@ -255,6 +257,17 @@ export function DataSection(): JSX.Element {
   const envLocked = info?.source === 'env'
   const canMoveToPortable =
     info !== null && !envLocked && info.portableDir !== null && !samePathLike(info.dataDir, info.portableDir)
+
+  if (part === 'cache') {
+    return (
+      <div className="mt-8">
+        <CacheSection />
+      </div>
+    )
+  }
+  if (part === 'backup') return <div className="mt-8"><BackupSection /></div>
+  if (part === 'sync') return <div className="mt-8"><SyncSection /></div>
+  if (part === 'lock') return <div className="mt-8"><AppLockSection /></div>
 
   return (
     <>
@@ -462,7 +475,7 @@ export function DataSection(): JSX.Element {
         ) : null}
 
         {/* 缓存和本地数据是同一个「数据根」的两部分，放在同一张卡片里读起来才完整。 */}
-        <CacheSection embedded />
+        {part === 'all' ? <CacheSection embedded /> : null}
       </div>
 
       <AnimatePresence>
@@ -626,9 +639,13 @@ export function DataSection(): JSX.Element {
         ) : null}
       </AnimatePresence>
       </section>
-      <BackupSection />
-      <SyncSection />
-      <AppLockSection />
+      {part === 'all' ? (
+        <>
+          <BackupSection />
+          <SyncSection />
+          <AppLockSection />
+        </>
+      ) : null}
     </>
   )
 }

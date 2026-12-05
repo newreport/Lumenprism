@@ -1,0 +1,203 @@
+import type { ReactNode } from 'react'
+import { cn } from '@/lib/cn'
+import { coverGradient } from '@/lib/format'
+import { coverSrcWithDisplay } from '@/lib/coverDisplay'
+import type { BookItem } from '@reader/core'
+import { t } from '@/lib/i18n'
+import { Icon } from '@/ui'
+import type { IconName } from '@/ui'
+
+/**
+ * P1 页面通用骨架。
+ *
+ * 一级栏已经是导航：页面里不再出现「返回」按钮，页头只负责标题、一句说明与
+ * ≤5 个最常用控件。滚动交给内容区，二级栏固定不动。
+ */
+export function PageScaffold({
+  title,
+  subtitle,
+  actions,
+  toolbar,
+  children,
+  testid
+}: {
+  title: string
+  subtitle?: string
+  actions?: ReactNode
+  toolbar?: ReactNode
+  children: ReactNode
+  testid?: string
+}): JSX.Element {
+  return (
+    <div className="h-full overflow-y-auto bg-confetti lp-scroll" data-testid={testid}>
+      <div className="mx-auto w-full max-w-[1180px] px-page py-6">
+        <header className="flex flex-wrap items-end justify-between gap-3 border-b-2 border-ink-900 pb-4">
+          <div className="min-w-[10rem] flex-1">
+            <h1 className="text-title-1 font-extrabold tracking-tight text-ink-900">{title}</h1>
+            {subtitle !== undefined ? <p className="mt-1 text-callout text-ink-500">{subtitle}</p> : null}
+          </div>
+          {actions !== undefined ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
+        </header>
+        {toolbar !== undefined ? <div className="mt-4">{toolbar}</div> : null}
+        <div className="mt-5 pb-10">{children}</div>
+      </div>
+    </div>
+  )
+}
+
+export function PageCard({
+  children,
+  className,
+  testid
+}: {
+  children: ReactNode
+  className?: string
+  testid?: string
+}): JSX.Element {
+  return (
+    <section
+      data-testid={testid}
+      className={cn('rounded-card border-2 border-ink-900 bg-surface p-card shadow-hard', className)}
+    >
+      {children}
+    </section>
+  )
+}
+
+export function PageSection({
+  title,
+  aside,
+  icon,
+  children
+}: {
+  title: string
+  aside?: ReactNode
+  icon?: IconName
+  children: ReactNode
+}): JSX.Element {
+  return (
+    <section className="mt-7 first:mt-0">
+      <header className="mb-2 flex items-center justify-between gap-3">
+        <h2 className="flex items-center gap-2 text-subhead font-extrabold text-ink-900">
+          {icon !== undefined ? <Icon name={icon} size={20} /> : null}
+          {title}
+        </h2>
+        {aside}
+      </header>
+      {children}
+    </section>
+  )
+}
+
+export function KpiTile({
+  label,
+  value,
+  hint,
+  tone = 'paper'
+}: {
+  label: string
+  value: string
+  hint?: string
+  tone?: 'paper' | 'coral' | 'sun' | 'mint' | 'sky' | 'lilac'
+}): JSX.Element {
+  const toneClass: Record<string, string> = {
+    paper: 'bg-surface',
+    coral: 'bg-c1',
+    sun: 'bg-c2',
+    mint: 'bg-c3',
+    sky: 'bg-c4',
+    lilac: 'bg-c5'
+  }
+  return (
+    <div className={cn('rounded-card border-2 border-ink-900 px-4 py-3 shadow-hard-sm', toneClass[tone])}>
+      <p className="text-caption font-extrabold tracking-caption text-ink-500">{label}</p>
+      <p className="mt-1 text-title-2 font-extrabold tabular-nums text-ink-900">{value}</p>
+      {hint !== undefined ? <p className="mt-1 text-footnote text-ink-500">{hint}</p> : null}
+    </div>
+  )
+}
+
+export function EmptyPanel({
+  title,
+  body,
+  action
+}: {
+  title: string
+  body?: string
+  action?: ReactNode
+}): JSX.Element {
+  return (
+    <div className="rounded-card border-2 border-dashed border-dash bg-surface/70 px-6 py-10 text-center">
+      <p className="text-body font-extrabold text-ink-900">{title}</p>
+      {body !== undefined ? <p className="mt-1 text-callout text-ink-500">{body}</p> : null}
+      {action !== undefined ? <div className="mt-4 flex justify-center">{action}</div> : null}
+    </div>
+  )
+}
+
+/**
+ * 封面卡：续读 / 读完 / 最近会话共用。
+ * 封面走 `lpcover://` 协议并按清晰度偏好取小图；没有封面时退回几何渐变，
+ * 不阻塞首屏。
+ */
+export function BookPoster({
+  book,
+  footer,
+  onOpen
+}: {
+  book: BookItem
+  footer?: ReactNode
+  onOpen?: () => void
+}): JSX.Element {
+  const src = coverSrcWithDisplay(window.reader.coverUrl(book.id), book.coverCustom ?? undefined)
+  const gradient = coverGradient(book.title)
+  return (
+    <article className="group flex min-w-0 flex-col">
+      <button
+        type="button"
+        onClick={onOpen}
+        className="relative block aspect-[3/4] w-full overflow-hidden rounded-card border-2 border-ink-900 bg-cream text-left shadow-hard-sm lp-pressable"
+        aria-label={book.title}
+      >
+        <span
+          className="absolute inset-0"
+          style={{ background: `linear-gradient(160deg, ${gradient.from}, ${gradient.to})` }}
+          aria-hidden="true"
+        />
+        {book.coverPath !== null ? (
+          <img
+            src={src}
+            alt=""
+            loading="lazy"
+            decoding="async"
+            className="absolute inset-0 h-full w-full object-cover"
+            onError={(event) => {
+              event.currentTarget.style.display = 'none'
+            }}
+          />
+        ) : null}
+        <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-ink-900/70 to-transparent px-2 pb-1.5 pt-6 text-caption font-bold text-paper-100">
+          {book.kind === 'comic'
+            ? t('shelf.kind.comic')
+            : book.kind === 'novel'
+              ? t('shelf.kind.novel')
+              : book.format.toUpperCase()}
+        </span>
+      </button>
+      <button type="button" onClick={onOpen} className="mt-2 truncate text-left text-callout font-extrabold text-ink-900 hover:underline">
+        {book.title}
+      </button>
+      <p className="truncate text-footnote text-ink-500">{book.author ?? book.series ?? '—'}</p>
+      {footer}
+    </article>
+  )
+}
+
+export function MiniBar({ percent }: { percent: number }): JSX.Element {
+  return (
+    <div className="mt-1.5 h-1.5 overflow-hidden rounded-pill border border-ink-900 bg-cream" aria-hidden="true">
+      <div className="h-full bg-c2" style={{ width: `${Math.max(0, Math.min(100, percent))}%` }} />
+    </div>
+  )
+}
+

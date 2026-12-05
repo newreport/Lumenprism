@@ -7,9 +7,12 @@ import { LockScreen } from '@/components/LockScreen'
 import { ScanToast } from '@/components/ScanToast'
 import { DropImportZone } from '@/components/DropImportZone'
 import { LibraryScreen } from '@/screens/LibraryScreen'
-import { StatsScreen } from '@/screens/StatsScreen'
 import { HealthScreen } from '@/screens/HealthScreen'
-import { PlaceholderScreen } from '@/screens/PlaceholderScreen'
+import { ContinueScreen } from '@/features/pages/ContinueScreen'
+import { NotesScreen } from '@/features/pages/NotesScreen'
+import { StatsScreen } from '@/features/pages/StatsScreen'
+import { SourcesScreen } from '@/features/pages/SourcesScreen'
+import { NetworkScreen } from '@/features/pages/NetworkScreen'
 import { setAppReducedMotion } from '@/lib/motion'
 import { AppTitleBar } from './AppTitleBar'
 import { AppRail } from './AppRail'
@@ -163,7 +166,8 @@ export function AppShell(): JSX.Element {
     route.name === 'reader' && (reopening !== null || session?.book.id !== route.bookId)
   const reading = route.name === 'reader' && session !== null && !readerPending
   const shellHidden = reading || readerPending
-  const libraryActive = route.name === 'library' && route.scope.kind !== 'health'
+  const libraryActive =
+    route.name === 'library' && route.scope.kind !== 'health' && route.scope.kind !== 'sources' && route.scope.kind !== 'network'
 
   return (
     <div className="h-full overflow-hidden bg-bg text-ink-900">
@@ -185,25 +189,33 @@ export function AppShell(): JSX.Element {
                 </div>
               ) : null}
 
+              {route.name === 'library' && route.scope.kind === 'sources' ? (
+                <div className="relative h-full">
+                  <SourcesScreen />
+                </div>
+              ) : null}
+
+              {route.name === 'library' && route.scope.kind === 'network' ? (
+                <div className="relative h-full">
+                  <NetworkScreen />
+                </div>
+              ) : null}
+
               {route.name === 'continue' ? (
                 <div className="relative h-full">
-                  <PlaceholderScreen title={t('shell.rail.continue')} />
+                  <ContinueScreen />
                 </div>
               ) : null}
 
               {route.name === 'notes' ? (
                 <div className="relative h-full">
-                  <PlaceholderScreen title={t('shell.rail.notes')} />
+                  <NotesScreen />
                 </div>
               ) : null}
 
               {route.name === 'stats' ? (
                 <div className="relative h-full">
-                  {route.view === 'overview' ? (
-                    <StatsScreen />
-                  ) : (
-                    <PlaceholderScreen title={t(`stats.sub.${route.view}`)} />
-                  )}
+                  <StatsScreen />
                 </div>
               ) : null}
 

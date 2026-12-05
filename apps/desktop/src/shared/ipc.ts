@@ -276,6 +276,7 @@ export const IPC = {
   syncClearCredential: 'sync:clear-credential',
 
   readingStats: 'reading:stats',
+  readingSessions: 'reading:sessions',
   readingRecordSession: 'reading:record-session',
   readingGoal: 'reading:goal',
   readingSetGoal: 'reading:set-goal',
@@ -737,6 +738,17 @@ export interface ReadingStats {
   days: ReadingStatsDay[]
   finishedBooks: number
   readingBooks: number
+}
+
+export interface ReadingSessionRow {
+  id: string
+  bookId: string | null
+  bookTitle: string | null
+  bookKind: BookKind | null
+  startedAt: number
+  endedAt: number
+  seconds: number
+  pagesRead: number
 }
 
 export interface ReadingSessionInput {
@@ -1505,6 +1517,7 @@ export interface ReaderApi {
   /** 阅读统计与会话记录（v7） */
   reading: {
     stats(): Promise<ReadingStats>
+    sessions(limit?: number): Promise<ReadingSessionRow[]>
     recordSession(input: ReadingSessionInput): Promise<ReadingSessionResult>
     goal(): Promise<ReadingGoalInfo>
     setGoal(dailyMinutes: number): Promise<ReadingGoalInfo>

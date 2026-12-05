@@ -3,15 +3,14 @@ import { t } from '@/lib/i18n'
 import type { StatsView } from '@/store/slices/route'
 import { SubGroup, SubRow } from './SubParts'
 
-const VIEWS: Array<{ view: StatsView; label: string; icon: 'chart' | 'grid' | 'star' | 'check' | 'download' }> = [
+const VIEWS: Array<{ view: StatsView; label: string; icon: 'chart' | 'star' | 'check' | 'list' }> = [
   { view: 'overview', label: t('stats.sub.overview'), icon: 'chart' },
-  { view: 'heatmap', label: t('stats.sub.heatmap'), icon: 'grid' },
   { view: 'goals', label: t('stats.sub.goals'), icon: 'star' },
   { view: 'achievements', label: t('stats.sub.achievements'), icon: 'check' },
-  { view: 'export', label: t('stats.sub.export'), icon: 'download' }
+  { view: 'records', label: t('stats.sub.records'), icon: 'list' }
 ]
 
-/** 统计二级栏：P0 概览用现有统计页，其余分组给出入口，内容随 P1 补齐。 */
+/** 统计二级栏：总览 / 目标 / 成就 / 记录。 */
 export function StatsSub(): JSX.Element {
   const route = useAppStore((state) => state.route)
   const pushRoute = useAppStore((state) => state.pushRoute)

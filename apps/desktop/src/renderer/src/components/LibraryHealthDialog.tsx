@@ -240,13 +240,15 @@ export function LibraryHealthDialog({
           <h2 className="text-[15px] font-semibold tracking-tight text-ink-900">{t('health.title')}</h2>
           <p className="mt-0.5 text-[11.5px] text-ink-400">{t('health.subtitle')}</p>
         </div>
-        <button
-          type="button"
-          onClick={onClose}
-          className="lp-pressable h-8 rounded-lg px-3 text-[12.5px] text-ink-500 transition-colors hover:bg-ink-900/[0.05] hover:text-ink-900"
-        >
-          {isPage ? t('common.back') : t('common.close')}
-        </button>
+        {isPage ? null : (
+          <button
+            type="button"
+            onClick={onClose}
+            className="lp-pressable h-8 rounded-lg px-3 text-[12.5px] text-ink-500 transition-colors hover:bg-ink-900/[0.05] hover:text-ink-900"
+          >
+            {t('common.close')}
+          </button>
+        )}
       </div>
 
       <div className={cn('min-h-0 flex-1 overflow-y-auto px-5 py-4', isPage && 'flex-none overflow-visible')}>

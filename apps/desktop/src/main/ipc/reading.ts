@@ -339,6 +339,11 @@ export function registerReadingHandlers(context: IpcContext, ipc: IpcHandle): vo
 
   handle(IPC.readingStats, () => store.readingStats())
 
+  handle(IPC.readingSessions, (limitArg) => {
+    const limit = Number(limitArg)
+    return store.readingSessions(Number.isFinite(limit) ? Math.max(1, Math.min(2000, limit)) : 300)
+  })
+
   handle(IPC.readingGoal, () => store.readingGoal())
 
   handle(IPC.readingSetGoal, (minutesArg) => {

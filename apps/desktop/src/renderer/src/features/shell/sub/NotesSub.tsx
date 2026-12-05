@@ -3,14 +3,13 @@ import { t } from '@/lib/i18n'
 import type { NotesView } from '@/store/slices/route'
 import { SubGroup, SubRow } from './SubParts'
 
-const VIEWS: Array<{ view: NotesView; label: string; icon: 'note' | 'book' | 'star' | 'download' }> = [
+const VIEWS: Array<{ view: NotesView; label: string; icon: 'note' | 'grid' | 'download' }> = [
   { view: 'all', label: t('notes.sub.all'), icon: 'note' },
-  { view: 'books', label: t('notes.sub.books'), icon: 'book' },
-  { view: 'highlights', label: t('notes.sub.highlights'), icon: 'star' },
+  { view: 'card', label: t('notes.sub.card'), icon: 'grid' },
   { view: 'export', label: t('notes.sub.export'), icon: 'download' }
 ]
 
-/** 笔记二级栏：P0 只有导航，页面内容在 P1 落地。 */
+/** 笔记二级栏：全部 / 摘录卡 / 导出到。 */
 export function NotesSub(): JSX.Element {
   const route = useAppStore((state) => state.route)
   const pushRoute = useAppStore((state) => state.pushRoute)

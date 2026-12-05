@@ -80,6 +80,7 @@ import type {
   PluginOpenDirResult,
   ReaderApi,
   ReadingSessionInput,
+  ReadingSessionRow,
   ReadingSessionResult,
   RemoteBookCachedItem,
   RemoteBookPrepareResult,
@@ -819,6 +820,9 @@ const api: ReaderApi = {
   reading: {
     stats() {
       return ipcRenderer.invoke(IPC.readingStats)
+    },
+    sessions(limit = 300): Promise<ReadingSessionRow[]> {
+      return ipcRenderer.invoke(IPC.readingSessions, limit) as Promise<ReadingSessionRow[]>
     },
     recordSession(input: ReadingSessionInput): Promise<ReadingSessionResult> {
       return ipcRenderer.invoke(IPC.readingRecordSession, input) as Promise<ReadingSessionResult>

@@ -1380,6 +1380,33 @@ export class LibraryStore {
     return this.db.listReadingSessions(since)
   }
 
+  /** P1 统计「记录」视图：最近会话带上书名与类型，缺失的书不回滚会话。 */
+  readingSessions(limit = 300): Array<{
+    id: string
+    bookId: string | null
+    bookTitle: string | null
+    bookKind: BookKind | null
+    startedAt: number
+    endedAt: number
+    seconds: number
+    pagesRead: number
+  }> {
+    const byId = new Map(this.state.books.map((book) => [book.id, book]))
+    return this.db.listReadingSessions(Date.now() - 400 * 24 * 60 * 60 * 1000, Math.max(1, Math.min(2000, limit))).map((row) => {
+      const book = row.bookId === null ? undefined : byId.get(row.bookId)
+      return {
+        id: row.id,
+        bookId: row.bookId,
+        bookTitle: book?.title ?? null,
+        bookKind: book?.kind ?? null,
+        startedAt: row.startedAt,
+        endedAt: row.endedAt,
+        seconds: row.seconds,
+        pagesRead: row.pagesRead
+      }
+    })
+  }
+
   /**
    * 应用合并后的远端状态。
    *

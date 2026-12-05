@@ -29,6 +29,11 @@ import { useNarrowViewport } from '@/lib/useViewport'
 import { BlurFade } from '@/components/magic/BlurFade'
 import { ShimmerButton } from '@/components/magic/ShimmerButton'
 import { DataSection } from '@/components/DataSection'
+import { CacheSection } from '@/components/CacheSection'
+import { BackupSection } from '@/components/BackupSection'
+import { SyncSection } from '@/components/SyncSection'
+import { AppLockSection } from '@/components/AppLockSection'
+import { ImageEnhanceSettings } from '@/components/ImageEnhanceSettings'
 import { LogSection } from '@/components/LogSection'
 import { PluginSettingsSection } from '@/components/PluginSettingsSection'
 import { RemoteMountDialog } from '@/components/RemoteMountDialog'
@@ -38,7 +43,15 @@ import { FontLibrarySection } from '@/components/FontLibrarySection'
 import { AiDictionarySection } from '@/components/AiDictionarySection'
 import { LanguageSection } from '@/components/LanguageSection'
 import { InteropSettingsSection, TtsSettingsSection } from '@/components/InteropSettingsSection'
-import { SettingsDock, type SettingsDockKey } from '@/components/SettingsDock'
+import {
+  SETTINGS_LEAF_GROUPS,
+  SettingsDock,
+  SettingsLeafNav,
+  defaultLeafOf,
+  groupOfLeaf,
+  type SettingsDockKey,
+  type SettingsLeafKey
+} from '@/components/SettingsDock'
 import {
   loadComicSpread,
   loadComicSpreadGap,
@@ -95,12 +108,20 @@ function GroupHeading({ children }: { children: string }): JSX.Element {
 function SettingCard({ children }: { children: ReactNode }): JSX.Element {
   return (
     <div
-      className="rounded-xl2 border border-surface/70 bg-surface p-5 shadow-card"
+      className="rounded-card border-2 border-ink-900 bg-surface p-5 shadow-hard"
       style={{ contentVisibility: 'auto', containIntrinsicSize: '320px' }}
     >
       {children}
     </div>
   )
+}
+
+/**
+ * 只挂载当前叶子：非当前叶子的设置子树不进 DOM。
+ * 设置组件里有 IO / 订阅（日志、AI 状态、扫描进度），全部挂着会白跑。
+ */
+function Shown({ when, children }: { when: boolean; children: ReactNode }): JSX.Element | null {
+  return when ? <>{children}</> : null
 }
 
 function SourceGlyph({ kind }: { kind: SourceRecord['kind'] }): JSX.Element {
@@ -126,6 +147,8 @@ export function SettingsView(): JSX.Element {
   const pauseScan = useAppStore((state) => state.pauseScan)
   const resumeScan = useAppStore((state) => state.resumeScan)
   const setView = useAppStore((state) => state.setView)
+  const pushRoute = useAppStore((state) => state.pushRoute)
+  const setLibraryScope = useAppStore((state) => state.setLibraryScope)
   const scanSource = useAppStore((state) => state.scanSource)
   const rescanAll = useAppStore((state) => state.rescanAll)
   const removeSource = useAppStore((state) => state.removeSource)
@@ -188,6 +211,13 @@ export function SettingsView(): JSX.Element {
    * 只放组件内 state —— 不落盘（不新增 settings 键），重开应用回到默认栏目。
    */
   const [active, setActive] = useState<SettingsDockKey>('reading')
+  /** 当前叶子；切组时落到该组第一片叶子。 */
+  const [leaf, setLeaf] = useState<SettingsLeafKey>(defaultLeafOf('reading'))
+
+  function changeGroup(next: SettingsDockKey): void {
+    setActive(next)
+    setLeaf(defaultLeafOf(next))
+  }
 
   const [pending, setPending] = useState<SourceRecord | null>(null)
   const [editing, setEditing] = useState<SourceRecord | null>(null)
@@ -220,12 +250,19 @@ export function SettingsView(): JSX.Element {
   }
 
   /** 外观：明暗与主题色 + 封面尺寸 + 书架卡片大小说明（滑杆在书架工具栏上）。 */
-  function renderAppearance(): JSX.Element {
+  function renderAppearance(current: SettingsLeafKey): JSX.Element {
     return (
       <div className="flex flex-col gap-7">
-        {/* 语言排第一：它是这个栏目的另一个主语（「外观与语言」），也是用户进设置页
-            最可能第一时间找的东西 —— 排在长长的滚动列表下面等于藏起来。 */}
-        <LanguageSection />
+        <Shown when={current === 'look.font'}>
+          <LanguageSection />
+          <section className="space-y-2">
+            <GroupHeading>{t('settings.fonts.title')}</GroupHeading>
+            <SettingCard>
+              <FontLibrarySection />
+            </SettingCard>
+          </section>
+        </Shown>
+        <Shown when={current === 'look.theme'}>
         <section className="space-y-2">
           <GroupHeading>{t('settings.appearance.title')}</GroupHeading>
           <SettingCard>
@@ -358,7 +395,9 @@ export function SettingsView(): JSX.Element {
             </div>
           </SettingCard>
         </section>
+        </Shown>
 
+        <Shown when={current === 'look.shelf'}>
         <section className="space-y-2">
           <GroupHeading>{t('settings.cover.title')}</GroupHeading>
           <SettingCard>
@@ -501,14 +540,120 @@ export function SettingsView(): JSX.Element {
               {t('settings.shelf-cards.hint')}</p>
           </SettingCard>
         </section>
+        </Shown>
+
+        <Shown when={current === 'look.motion'}>
+          <section className="space-y-2">
+            <GroupHeading>{t('settings.leaf.look.motion')}</GroupHeading>
+            <SettingCard>
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <p className="text-[13.5px] font-semibold tracking-tight text-ink-900">
+                    {t('settings.motion.reduce')}
+                  </p>
+                  <p className="mt-1 text-[11.5px] leading-relaxed text-ink-500">
+                    {t('settings.motion.reduce-desc')}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={reduceMotion}
+                  data-testid="reduce-motion-toggle"
+                  onClick={() => setReduceMotion(!reduceMotion)}
+                  className={cn(
+                    'relative h-6 w-11 shrink-0 rounded-full border-2 border-ink-900 transition-colors',
+                    reduceMotion ? 'bg-ink-900' : 'bg-surface'
+                  )}
+                >
+                  <span
+                    className={cn(
+                      'absolute top-0.5 h-4.5 w-4.5 rounded-full border-2 border-ink-900 bg-surface transition-transform',
+                      reduceMotion ? 'translate-x-5' : 'translate-x-0.5'
+                    )}
+                  />
+                </button>
+              </div>
+            </SettingCard>
+          </section>
+        </Shown>
       </div>
     )
   }
-
-  /** 阅读：漫画阅读 + 小说阅读两组，全部与阅读器顶栏读写同一份值。 */
-  function renderReading(): JSX.Element {
+  /** 阅读：按叶子只挂载一组控件；漫画 / 小说仍读写阅读器同一份值。 */
+  function renderReading(current: SettingsLeafKey): JSX.Element {
+    if (current === 'read.pdf') {
+      return (
+        <div className="flex flex-col gap-7">
+          <section className="space-y-2">
+            <GroupHeading>{t('settings.leaf.read.pdf')}</GroupHeading>
+            <SettingCard>
+              <p className="text-[13.5px] font-semibold tracking-tight text-ink-900">
+                {t('settings.leaf.read.pdf')}
+              </p>
+              <p className="mt-1 text-[11.5px] leading-relaxed text-ink-500">
+                {t('settings.leaf.read.pdf-note')}
+              </p>
+            </SettingCard>
+          </section>
+        </div>
+      )
+    }
+    if (current === 'read.auto') {
+      return (
+        <div className="flex flex-col gap-7">
+          <section className="space-y-2">
+            <GroupHeading>{t('settings.leaf.read.auto')}</GroupHeading>
+            <SettingCard>
+              <p className="text-[13.5px] font-semibold tracking-tight text-ink-900">
+                {t('settings.auto-read.comic')}
+              </p>
+              <p className="mt-1 text-[11.5px] leading-relaxed text-ink-500">
+                {t('settings.auto-read.comic-desc')}
+              </p>
+              <input
+                type="range"
+                data-testid="settings-comic-auto-interval"
+                data-interval-ms={autoReadComicIntervalMs}
+                aria-label={t('settings.auto-read.comic-aria')}
+                min={0.1}
+                max={60}
+                step={0.1}
+                value={Number((autoReadComicIntervalMs / 1000).toFixed(1))}
+                onChange={(event) => setAutoReadComicInterval(Number(event.target.value) * 1000)}
+                className="lp-range mt-3 w-full"
+              />
+            </SettingCard>
+            <SettingCard>
+              <p className="text-[13.5px] font-semibold tracking-tight text-ink-900">
+                {t('settings.auto-read.novel')}
+              </p>
+              <p className="mt-1 text-[11.5px] leading-relaxed text-ink-500">
+                {t('settings.auto-read.novel-desc')}
+              </p>
+              <input
+                type="range"
+                data-testid="settings-novel-auto-interval"
+                data-interval-ms={autoReadNovelIntervalMs}
+                aria-label={t('settings.auto-read.novel-aria')}
+                min={0.1}
+                max={60}
+                step={0.1}
+                value={Number((autoReadNovelIntervalMs / 1000).toFixed(1))}
+                onChange={(event) => setAutoReadNovelInterval(Number(event.target.value) * 1000)}
+                className="lp-range mt-3 w-full"
+              />
+            </SettingCard>
+            <p className="px-1 text-[11px] leading-relaxed text-ink-300">
+              {t('settings.auto-read.scope-note')}
+            </p>
+          </section>
+        </div>
+      )
+    }
     return (
       <div className="flex flex-col gap-7">
+        <Shown when={current === 'read.comic'}>
         <section className="space-y-2">
           <GroupHeading>{t('settings.section.comic')}</GroupHeading>
           <SettingCard>
@@ -680,7 +825,9 @@ export function SettingsView(): JSX.Element {
             </div>
           </SettingCard>
         </section>
+        </Shown>
 
+        <Shown when={current === 'read.novel'}>
         <section className="space-y-2">
           <GroupHeading>{t('settings.section.novel')}</GroupHeading>
           <SettingCard>
@@ -846,14 +993,9 @@ export function SettingsView(): JSX.Element {
             </div>
           </SettingCard>
         </section>
+        </Shown>
 
-        <section className="space-y-2">
-          <GroupHeading>{t('settings.fonts.title')}</GroupHeading>
-          <SettingCard>
-            <FontLibrarySection />
-          </SettingCard>
-        </section>
-
+        <Shown when={current === 'read.rules'}>
         <section className="space-y-2">
           <GroupHeading>{t('settings.rules.title')}</GroupHeading>
           <SettingCard>
@@ -939,7 +1081,9 @@ export function SettingsView(): JSX.Element {
             </div>
           </SettingCard>
         </section>
+        </Shown>
 
+        <Shown when={current === 'read.common'}>
         <section className="space-y-2">
           <GroupHeading>{t('settings.continuous.title')}</GroupHeading>
           <SettingCard>
@@ -980,30 +1124,83 @@ export function SettingsView(): JSX.Element {
             </div>
           </SettingCard>
         </section>
+        </Shown>
 
-        <TtsSettingsSection />
+        <Shown when={current === 'read.audio'}>
+          <TtsSettingsSection />
+        </Shown>
 
-        <AiDictionarySection />
+        <Shown when={current === 'read.aids'}>
+          <AiDictionarySection />
+        </Shown>
       </div>
     )
   }
 
-  /** 插件：正式实现由插件框架提供，这里只挂载。 */
-  function renderPlugins(): JSX.Element {
+  /** 智能与扩展：AI / 图像 / OCR / 插件 / 导出，一片叶子只挂一个来源。 */
+  function renderPlugins(current: SettingsLeafKey): JSX.Element {
     return (
       <div className="flex flex-col gap-7">
-        <section className="space-y-2">
-          <GroupHeading>{t('settings.dock.plugins')}</GroupHeading>
-          <PluginSettingsSection />
-        </section>
+        <Shown when={current === 'smart.ai'}>
+          <AiDictionarySection />
+        </Shown>
+        <Shown when={current === 'smart.img'}>
+          <section className="space-y-2">
+            <GroupHeading>{t('settings.leaf.smart.img')}</GroupHeading>
+            <SettingCard>
+              <ImageEnhanceSettings />
+            </SettingCard>
+          </section>
+        </Shown>
+        <Shown when={current === 'smart.ocr'}>
+          <section className="space-y-2">
+            <GroupHeading>{t('settings.leaf.smart.ocr')}</GroupHeading>
+            <SettingCard>
+              <p className="text-[13.5px] font-semibold tracking-tight text-ink-900">
+                {t('settings.leaf.smart.ocr')}
+              </p>
+              <p className="mt-1 text-[11.5px] leading-relaxed text-ink-500">
+                {t('settings.leaf.smart.ocr-note')}
+              </p>
+              <ImageEnhanceSettings />
+            </SettingCard>
+          </section>
+        </Shown>
+        <Shown when={current === 'smart.plugins'}>
+          <section className="space-y-2">
+            <GroupHeading>{t('settings.dock.plugins')}</GroupHeading>
+            <PluginSettingsSection />
+          </section>
+        </Shown>
+        <Shown when={current === 'smart.export'}>
+          <section className="space-y-2">
+            <GroupHeading>{t('settings.leaf.smart.export')}</GroupHeading>
+            <SettingCard>
+              <p className="text-[13.5px] font-semibold tracking-tight text-ink-900">
+                {t('settings.leaf.smart.export')}
+              </p>
+              <p className="mt-1 text-[11.5px] leading-relaxed text-ink-500">
+                {t('settings.leaf.smart.export-note')}
+              </p>
+              <button
+                type="button"
+                onClick={() => pushRoute({ name: 'notes', view: 'export' })}
+                className="mt-3 flex h-9 items-center gap-1.5 rounded-card border-2 border-ink-900 bg-c2 px-3.5 text-[12.5px] font-semibold shadow-hard-sm"
+              >
+                {t('p1.notes.export-now')}
+              </button>
+            </SettingCard>
+          </section>
+        </Shown>
       </div>
     )
   }
 
-  /** 挂载源：源列表 + 扫描 / 移除 + 移除确认弹窗。 */
-  function renderSources(): JSX.Element {
+  /** 书库：扫描 / 网络 / 共享 / 文件四片叶子；挂载源本体在「书库 → 管理书源」。 */
+  function renderSources(current: SettingsLeafKey): JSX.Element {
     return (
       <div className="flex flex-col gap-7">
+        <Shown when={current === 'lib.scan'}>
         <section className="space-y-2">
           <div className="flex items-baseline justify-between px-1">
             <GroupHeading>{t('common.source')}</GroupHeading>
@@ -1167,60 +1364,115 @@ export function SettingsView(): JSX.Element {
           <p className="px-1 text-[11px] leading-relaxed text-ink-300">
             {t('settings.sources.desc')}</p>
         </section>
+        </Shown>
+
+        <Shown when={current === 'lib.net'}>
+          <section className="space-y-2">
+            <GroupHeading>{t('settings.leaf.lib.net')}</GroupHeading>
+            <SettingCard>
+              <p className="text-[13.5px] font-semibold tracking-tight text-ink-900">
+                {t('settings.leaf.lib.net')}
+              </p>
+              <p className="mt-1 text-[11.5px] leading-relaxed text-ink-500">
+                {t('settings.leaf.lib.net-note')}
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  setLibraryScope({ kind: 'sources' })
+                  setView('shelf')
+                }}
+                className="mt-3 flex h-9 items-center gap-1.5 rounded-card border-2 border-ink-900 bg-c2 px-3.5 text-[12.5px] font-semibold shadow-hard-sm"
+              >
+                {t('p1.sources.manage')}
+              </button>
+            </SettingCard>
+          </section>
+        </Shown>
+
+        <Shown when={current === 'lib.share'}>
+          <InteropSettingsSection />
+        </Shown>
+
+        <Shown when={current === 'lib.files'}>
+          <section className="space-y-2">
+            <GroupHeading>{t('settings.leaf.lib.files')}</GroupHeading>
+            <SettingCard>
+              <p className="text-[13.5px] font-semibold tracking-tight text-ink-900">
+                {t('settings.leaf.lib.files')}
+              </p>
+              <p className="mt-1 text-[11.5px] leading-relaxed text-ink-500">
+                {t('settings.leaf.lib.files-note')}
+              </p>
+            </SettingCard>
+          </section>
+        </Shown>
       </div>
     )
   }
-
-  /** 数据与缓存：数据位置迁移、封面缓存清理、版本信息。 */
-  function renderData(): JSX.Element {
+  /** 数据与安全：一片叶子只挂一个后端分区，避免进缓存页也去拉备份 / 同步。 */
+  function renderData(current: SettingsLeafKey): JSX.Element {
     return (
       <div className="flex flex-col gap-7">
-        <DataSection />
-
-        <InteropSettingsSection />
-
-        <LogSection />
-
-        <section className="space-y-2">
-          <GroupHeading>{t('settings.about.title')}</GroupHeading>
-          <SettingCard>
-            <div className="flex items-center justify-between gap-3">
-              <div className="min-w-0">
-                <p className="text-[14px] font-semibold tracking-tight text-ink-900">{t('app.title')}</p>
-                <p className="mt-0.5 text-[11.5px] text-ink-300">{t('settings.about.version', { APP_VERSION: APP_VERSION })}</p>
+        <Shown when={current === 'data.loc'}>
+          <DataSection part="location" />
+        </Shown>
+        <Shown when={current === 'data.cache'}>
+          <CacheSection />
+        </Shown>
+        <Shown when={current === 'data.backup'}>
+          <BackupSection />
+        </Shown>
+        <Shown when={current === 'data.sync'}>
+          <SyncSection />
+        </Shown>
+        <Shown when={current === 'data.lock'}>
+          <AppLockSection />
+        </Shown>
+        <Shown when={current === 'data.logs'}>
+          <LogSection />
+        </Shown>
+        <Shown when={current === 'data.about'}>
+          <section className="space-y-2">
+            <GroupHeading>{t('settings.about.title')}</GroupHeading>
+            <SettingCard>
+              <div className="flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-[14px] font-semibold tracking-tight text-ink-900">{t('app.title')}</p>
+                  <p className="mt-0.5 text-[11.5px] text-ink-300">{t('settings.about.version', { APP_VERSION: APP_VERSION })}</p>
+                </div>
+                <span className="shrink-0 rounded-card border-2 border-ink-900 bg-c4 px-2.5 py-1 text-[10.5px] font-semibold">
+                  Electron
+                </span>
               </div>
-              <span className="shrink-0 rounded-full bg-accent-soft px-2.5 py-1 text-[10.5px] font-medium text-accent-deep">
-                Electron
-              </span>
-            </div>
-            <div className="mt-4 h-px bg-ink-100/80" />
-            <ul className="mt-3 space-y-2 text-[12px] leading-relaxed text-ink-500">
-              <li className="flex items-center gap-2">
-                <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400" />
-                {t('settings.about.s0')}</li>
-              <li className="flex items-center gap-2 text-ink-300">
-                <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-300" />
-                {t('settings.about.s1')}</li>
-              <li className="flex items-center gap-2 text-ink-300">
-                <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-300" />
-                {t('settings.about.s2')}</li>
-            </ul>
-          </SettingCard>
-        </section>
-
-        <p className="text-center text-[10.5px] leading-relaxed text-ink-300">
-          {t('settings.about.security')}</p>
+              <div className="mt-4 h-px bg-ink-100/80" />
+              <ul className="mt-3 space-y-2 text-[12px] leading-relaxed text-ink-500">
+                <li className="flex items-center gap-2">
+                  <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400" />
+                  {t('settings.about.s0')}</li>
+                <li className="flex items-center gap-2 text-ink-300">
+                  <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-300" />
+                  {t('settings.about.s1')}</li>
+                <li className="flex items-center gap-2 text-ink-300">
+                  <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-300" />
+                  {t('settings.about.s2')}</li>
+              </ul>
+            </SettingCard>
+          </section>
+          <p className="text-center text-[10.5px] leading-relaxed text-ink-300">
+            {t('settings.about.security')}</p>
+        </Shown>
       </div>
     )
   }
 
-  /** 只渲染当前栏目：切换即换内容，形式状态都在 store 里，卸载无副作用。 */
+  /** 只渲染当前叶子：切组先落默认叶子，旧的一级 key 只作为组存在。 */
   function renderPane(): JSX.Element {
-    if (active === 'appearance') return renderAppearance()
-    if (active === 'plugins') return renderPlugins()
-    if (active === 'sources') return renderSources()
-    if (active === 'data') return renderData()
-    return renderReading()
+    if (active === 'appearance') return renderAppearance(leaf)
+    if (active === 'plugins') return renderPlugins(leaf)
+    if (active === 'sources') return renderSources(leaf)
+    if (active === 'data') return renderData(leaf)
+    return renderReading(leaf)
   }
 
   return (
@@ -1237,34 +1489,33 @@ export function SettingsView(): JSX.Element {
           narrow ? 'px-5 pb-16 pt-6' : 'h-full px-8 pt-6'
         )}
       >
-        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setView('shelf')}
-              data-testid="settings-back"
-              className="flex h-8 items-center gap-1 rounded-full border border-ink-100 bg-surface/70 pl-2 pr-3 text-[12.5px] font-medium text-ink-500 transition-colors hover:text-ink-900"
-            >
-              <ChevronLeftIcon size={14} />
-              {t('shelf.title')}</button>
-            <h1 className="text-[22px] font-semibold tracking-tight text-ink-900">{t('common.settings')}</h1>
-          </div>
-          <button
-            type="button"
-            onClick={() => void rescanAll()}
-            disabled={scanning || sources.length === 0}
-            className="flex h-8 items-center gap-1.5 rounded-full border border-ink-100 bg-surface/70 px-3 text-[12.5px] text-ink-500 transition-colors hover:text-ink-900 disabled:cursor-not-allowed disabled:opacity-50"
+        <div className="flex shrink-0 flex-col gap-1">
+          <nav
+            aria-label={t('settings.breadcrumb.aria-label')}
+            className="flex items-center gap-1.5 text-[11.5px] text-ink-400"
           >
-            <RefreshIcon size={13} className={cn(scanning && 'animate-spin')} />
-            {t('settings.sources.rescan-all')}</button>
+            <span>{t('common.settings')}</span>
+            <span aria-hidden="true">›</span>
+            <span>{t(SETTINGS_LEAF_GROUPS.find((item) => item.key === active)?.labelKey ?? 'common.settings')}</span>
+            <span aria-hidden="true">›</span>
+            <span className="font-semibold text-ink-900">
+              {t(
+                SETTINGS_LEAF_GROUPS.find((item) => item.key === active)?.leaves.find((item) => item.key === leaf)
+                  ?.labelKey ?? 'common.settings'
+              )}
+            </span>
+          </nav>
+          <h1 className="text-[28px] font-extrabold tracking-tight text-ink-900">{t('common.settings')}</h1>
         </div>
 
-        <div className={cn(narrow ? 'mt-5 flex min-w-0 flex-col' : 'mt-6 flex min-h-0 flex-1 gap-6')}>
-          <SettingsDock active={active} onChange={setActive} narrow={narrow} />
+        <div className={cn(narrow ? 'mt-5 flex min-w-0 flex-col' : 'mt-6 flex min-h-0 flex-1 gap-4')}>
+          <SettingsDock active={active} onChange={changeGroup} narrow={narrow} />
+          <SettingsLeafNav group={active} active={leaf} onChange={setLeaf} narrow={narrow} />
 
           <div
             data-testid="settings-pane"
             data-pane-key={active}
+            data-leaf-key={leaf}
             className={cn(
               // min-w-0：flex 子项默认 min-width:auto，长路径 / 长目录名会把内容区撑出横向滚动条
               narrow

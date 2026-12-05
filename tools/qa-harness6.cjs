@@ -1157,6 +1157,14 @@ const SETTINGS_PANE_KEY_EXPRESSION = `
  *
  * @returns `'ok'` = 点到了且 pane 已经换成目标栏目；否则是诊断串（`not-found` / `pane=xxx`）。
  */
+const SETTINGS_GROUP_PREFIX = {
+  look: 'appearance',
+  read: 'reading',
+  smart: 'plugins',
+  lib: 'sources',
+  data: 'data'
+}
+
 async function openSettingsPane(wc, key) {
   /*
    * 先等 dock 出现再点。
@@ -1172,18 +1180,46 @@ async function openSettingsPane(wc, key) {
     10000
   )
   if (dockReady !== true) return 'no-dock'
+  const leaf = key.includes('.') ? key : null
+  const group = leaf ? SETTINGS_GROUP_PREFIX[leaf.split('.')[0]] : key
+  if (!group) return `unknown=${String(key)}`
   const clicked = await nativeEval(
     wc,
     `
-    const btn = document.querySelector('[data-testid="settings-dock-item"][data-dock-key=${JSON.stringify(key)}]')
+    const btn = document.querySelector('[data-testid="settings-dock-item"][data-dock-key=${JSON.stringify(group)}]')
     if (!btn) return 'not-found'
     btn.click()
     return 'clicked'
   `
   )
   if (clicked !== 'clicked') return String(clicked)
-  const pane = await waitFor(wc, SETTINGS_PANE_KEY_EXPRESSION, (value) => value === key, 8000)
-  return pane === key ? 'ok' : `pane=${String(pane)}`
+  const pane = await waitFor(wc, SETTINGS_PANE_KEY_EXPRESSION, (value) => value === group, 8000)
+  if (pane !== group) return `pane=${String(pane)}`
+  if (leaf === null) return 'ok'
+  const leafReady = await waitFor(
+    wc,
+    `return !!document.querySelector('[data-testid="settings-leaves"]')`,
+    (value) => value === true,
+    8000
+  )
+  if (leafReady !== true) return 'no-leaves'
+  const leafClicked = await nativeEval(
+    wc,
+    `
+    const btn = document.querySelector('[data-testid="settings-leaf-item"][data-leaf-key=${JSON.stringify(leaf)}]')
+    if (!btn) return 'leaf-not-found'
+    btn.click()
+    return 'clicked'
+  `
+  )
+  if (leafClicked !== 'clicked') return String(leafClicked)
+  const leafKey = await waitFor(
+    wc,
+    `const pane = document.querySelector('[data-testid="settings-pane"]'); return pane ? pane.getAttribute('data-leaf-key') : null`,
+    (value) => value === leaf,
+    8000
+  )
+  return leafKey === leaf ? 'ok' : `leaf=${String(leafKey)}`
 }
 
 /**
@@ -3849,12 +3885,8 @@ app.whenReady().then(async () => {
       return 'clicked'
     `
     )
-    const scopeVisible = await waitFor(
-      wc,
-      `return !!document.querySelector('[data-testid="continuous-scope"]')`,
-      (value) => value === true,
-      8000
-    )
+    const commonPane = await openSettingsPane(wc, 'read.common')
+    const scopeVisible = commonPane === 'ok'
     const scopeState = await nativeEval(
       wc,
       `
@@ -3932,6 +3964,8 @@ app.whenReady().then(async () => {
       check('G-0 前置：没读到队列顺序（E 段应已读出）', false, '队列顺序不可用')
     } else {
       // ── G-1 设置里的方向控件 ───────────────────────────────────
+      // F 段最后停在「通用」叶子，方向控件在「漫画」叶子。
+      await openSettingsPane(wc, 'read.comic')
       const dirStateRaw = await nativeEval(
         wc,
         `
@@ -6082,32 +6116,54 @@ app.whenReady().then(async () => {
      * 这里直接读 localStorage，等于验「设置页写的是阅读器会读的那个键」，
      * 不依赖再开一本书（I 段后面还要回书架验封面）。
      */
-    const readingPane = await openSettingsPane(wc, 'reading')
+    const readingPane = await openSettingsPane(wc, 'read.comic')
     check(
-      'REQ-25 设置页能切到「阅读」栏（漫画/小说两个设置组的前置）',
+      'REQ-25 设置页能切到「阅读 → 漫画」叶子',
       readingPane === 'ok',
       String(readingPane)
     )
-    const readingGroups = parseJson(
+    const comicGroups = parseJson(
       await nativeEval(
         wc,
         `
         const comic = document.querySelector('[data-testid="settings-comic-spread"]')
         const gap = document.querySelector('[data-testid="settings-comic-spread-gap"]')
         const pageGap = document.querySelector('[data-testid="settings-comic-page-gap"]')
-        const novel = document.querySelector('[data-testid="settings-novel-flow"]')
-        const novelTurn = document.querySelector('[data-testid="novel-page-turn-animation"]')
         const comicAuto = document.querySelector('[data-testid="settings-comic-auto-interval"]')
-        const novelAuto = document.querySelector('[data-testid="settings-novel-auto-interval"]')
         return JSON.stringify({
           comic: comic !== null,
           gapMin: gap ? gap.getAttribute('min') : null,
           pageGap: pageGap !== null,
           pageGapMin: pageGap ? pageGap.getAttribute('min') : null,
           pageGapMax: pageGap ? pageGap.getAttribute('max') : null,
+          comicAuto: comicAuto !== null,
+          animations: document.querySelectorAll('button[data-testid^="page-turn-"]').length
+        })
+      `
+      )
+    )
+    check(
+      'REQ-25 漫画叶子含中缝、页间距、自动间隔与四档动画',
+      comicGroups?.comic === true &&
+        comicGroups.gapMin === '-40' &&
+        comicGroups.pageGap === true &&
+        comicGroups.pageGapMin === '-40' &&
+        comicGroups.pageGapMax === '40' &&
+        comicGroups.comicAuto === true &&
+        comicGroups.animations === 4,
+      JSON.stringify(comicGroups)
+    )
+    const novelPane = await openSettingsPane(wc, 'read.novel')
+    const novelGroups = parseJson(
+      await nativeEval(
+        wc,
+        `
+        const novel = document.querySelector('[data-testid="settings-novel-flow"]')
+        const novelTurn = document.querySelector('[data-testid="novel-page-turn-animation"]')
+        const novelAuto = document.querySelector('[data-testid="settings-novel-auto-interval"]')
+        return JSON.stringify({
           novel: novel !== null,
           novelTurn: novelTurn !== null,
-          comicAuto: comicAuto !== null,
           novelAuto: novelAuto !== null,
           animations: ['none','slide','fade','simulate'].filter((key) =>
             document.querySelector('[data-testid="novel-page-turn-animation-' + key + '"]') !== null
@@ -6117,39 +6173,29 @@ app.whenReady().then(async () => {
       )
     )
     check(
-      'REQ-25 设置页有漫画阅读 / 小说阅读两组，含中缝、四档动画、两侧自动间隔',
-      readingGroups?.comic === true &&
-        readingGroups.gapMin === '-40' &&
-        readingGroups.novel === true &&
-        readingGroups.novelTurn === true &&
-        readingGroups.comicAuto === true &&
-        readingGroups.novelAuto === true &&
-        readingGroups.animations === 4,
-      JSON.stringify(readingGroups)
+      'REQ-25 小说叶子含阅读方式、自动间隔与四档动画',
+      novelPane === 'ok' &&
+        novelGroups?.novel === true &&
+        novelGroups.novelTurn === true &&
+        novelGroups.novelAuto === true &&
+        novelGroups.animations === 4,
+      `${String(novelPane)} / ${JSON.stringify(novelGroups)}`
     )
     check(
       'REQ-06.15b 设置页有上下页间距控件，档位与中缝一致（-40–40）',
-      readingGroups?.pageGap === true &&
-        readingGroups.pageGapMin === '-40' &&
-        readingGroups.pageGapMax === '40',
-      JSON.stringify(readingGroups)
+      comicGroups?.pageGap === true &&
+        comicGroups.pageGapMin === '-40' &&
+        comicGroups.pageGapMax === '40',
+      JSON.stringify(comicGroups)
     )
 
-    const writeReadingPrefs = await nativeEval(
+    await openSettingsPane(wc, 'read.comic')
+    const writeComicPrefs = await nativeEval(
       wc,
       `
       const click = (id) => document.querySelector('[data-testid="' + id + '"]')?.click()
       click('comic-direction-ttb')
       click('settings-comic-spread-double')
-      click('settings-novel-flow-paged')
-      click('novel-page-turn-animation-simulate')
-      return 'written'
-    `
-    )
-    await sleep(300)
-    const writeGap = await nativeEval(
-      wc,
-      `
       const gap = document.querySelector('[data-testid="settings-comic-spread-gap"]')
       const pageGap = document.querySelector('[data-testid="settings-comic-page-gap"]')
       if (!gap || !pageGap) return 'not-found'
@@ -6161,7 +6207,18 @@ app.whenReady().then(async () => {
       return 'written'
     `
     )
-    await sleep(350)
+    await sleep(250)
+    await openSettingsPane(wc, 'read.novel')
+    const writeNovelPrefs = await nativeEval(
+      wc,
+      `
+      const click = (id) => document.querySelector('[data-testid="' + id + '"]')?.click()
+      click('settings-novel-flow-paged')
+      click('novel-page-turn-animation-simulate')
+      return 'written'
+    `
+    )
+    await sleep(300)
     const readingPrefs = parseJson(
       await nativeEval(
         wc,
@@ -6178,35 +6235,38 @@ app.whenReady().then(async () => {
     )
     check(
       'REQ-25 设置页改双页 / 中缝-12 / 页间距24 / 小说左右 / 仿真，落到的就是阅读器读的五个键',
-      writeReadingPrefs === 'written' &&
-        writeGap === 'written' &&
+      writeComicPrefs === 'written' &&
+        writeNovelPrefs === 'written' &&
         readingPrefs?.spread === 'double' &&
         readingPrefs.gap === '-12' &&
         readingPrefs.pageGap === '24' &&
         readingPrefs.flow === 'paged' &&
         readingPrefs.pageTurn === 'simulate',
-      `${String(writeReadingPrefs)} / ${String(writeGap)} / ${JSON.stringify(readingPrefs)}`
+      `${String(writeComicPrefs)} / ${String(writeNovelPrefs)} / ${JSON.stringify(readingPrefs)}`
     )
     // 复位，避免影响后续封面/书架断言
+    await openSettingsPane(wc, 'read.comic')
     await nativeEval(
       wc,
       `
       const click = (id) => document.querySelector('[data-testid="' + id + '"]')?.click()
       click('settings-comic-spread-single')
-      click('settings-novel-flow-scroll')
-      click('novel-page-turn-animation-slide')
-      return 'reset'
-    `
-    )
-    await sleep(300)
-    await nativeEval(
-      wc,
-      `
       const gap = document.querySelector('[data-testid="settings-comic-spread-gap"]')
       if (!gap) return 'not-found'
       const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set
       setter.call(gap, '0')
       gap.dispatchEvent(new Event('input', { bubbles: true }))
+      return 'reset'
+    `
+    )
+    await sleep(250)
+    await openSettingsPane(wc, 'read.novel')
+    await nativeEval(
+      wc,
+      `
+      const click = (id) => document.querySelector('[data-testid="' + id + '"]')?.click()
+      click('settings-novel-flow-scroll')
+      click('novel-page-turn-animation-slide')
       return 'reset'
     `
     )
@@ -6217,7 +6277,7 @@ app.whenReady().then(async () => {
      * 而「封面尺寸」在外观栏 —— 不切栏的话下面几条断言会全变成「元素不存在」，
      * 看起来像封面尺寸功能被删了。防的就是这种「假红」。
      */
-    const appearancePane1 = await openSettingsPane(wc, 'appearance')
+    const appearancePane1 = await openSettingsPane(wc, 'look.shelf')
     check(
       'REQ-25 能从 dock 切到「外观」栏（后续封面尺寸断言的前置）',
       appearancePane1 === 'ok',
@@ -6389,7 +6449,7 @@ app.whenReady().then(async () => {
     `
     )
     // 同第一处：重新进设置页又落回默认的 `reading` 栏
-    const appearancePane2 = await openSettingsPane(wc, 'appearance')
+    const appearancePane2 = await openSettingsPane(wc, 'look.shelf')
     check(
       'REQ-25 二次进入设置页仍能切到「外观」栏',
       appearancePane2 === 'ok',
@@ -7111,7 +7171,7 @@ app.whenReady().then(async () => {
        * 于是所有 `document.querySelector('[data-testid=...]')` 型的旧断言会在
        * **错误的栏目**上意外命中，变成极难追的假绿。
        */
-      await openSettingsPane(wc, 'appearance')
+      await openSettingsPane(wc, 'look.shelf')
       const inAppearance = await nativeEval(
         wc,
         `
@@ -7134,13 +7194,15 @@ app.whenReady().then(async () => {
           appearanceState.hasScope === false,
         String(inAppearance)
       )
-      await openSettingsPane(wc, 'reading')
+      await openSettingsPane(wc, 'read.comic')
       const inReading = await nativeEval(
         wc,
         `
         return JSON.stringify({
           pane: document.querySelector('[data-testid="settings-pane"]')
             ? document.querySelector('[data-testid="settings-pane"]').getAttribute('data-pane-key') : null,
+          leaf: document.querySelector('[data-testid="settings-pane"]')
+            ? document.querySelector('[data-testid="settings-pane"]').getAttribute('data-leaf-key') : null,
           hasCover: !!document.querySelector('[data-testid="cover-size-mode"]'),
           hasDirection: !!document.querySelector('[data-testid="comic-direction"]'),
           hasScope: !!document.querySelector('[data-testid="continuous-scope"]')
@@ -7148,14 +7210,29 @@ app.whenReady().then(async () => {
       `
       )
       const readingState = parseJson(inReading)
+      const inCommon = await openSettingsPane(wc, 'read.common')
+      const commonScope = await nativeEval(
+        wc,
+        `
+        return JSON.stringify({
+          hasScope: !!document.querySelector('[data-testid="continuous-scope"]'),
+          hasDirection: !!document.querySelector('[data-testid="comic-direction"]')
+        })
+      `
+      )
+      const commonState = parseJson(commonScope)
       check(
-        'O-3c 阅读栏里只有阅读控件：漫画方向/连续阅读范围在、封面尺寸**不在 DOM**',
+        'O-3c 阅读叶子互斥：漫画叶只有漫画方向，通用叶只有连续阅读范围，封面尺寸都不在 DOM',
         readingState !== null &&
           readingState.pane === 'reading' &&
+          readingState.leaf === 'read.comic' &&
           readingState.hasDirection === true &&
-          readingState.hasScope === true &&
-          readingState.hasCover === false,
-        String(inReading)
+          readingState.hasScope === false &&
+          readingState.hasCover === false &&
+          inCommon === 'ok' &&
+          commonState?.hasScope === true &&
+          commonState.hasDirection === false,
+        `${String(inReading)} / ${String(inCommon)} / ${String(commonScope)}`
       )
 
       /*
@@ -7301,7 +7378,3 @@ app.whenReady().then(async () => {
     process.exit(failed === 0 ? 0 : 1)
   }
 })
-
-
-
-
