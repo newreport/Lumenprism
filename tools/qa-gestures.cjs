@@ -273,6 +273,13 @@ app.whenReady().then(async () => {
   if (results.includes(false)) console.log('INFO 事件取证（A / B）', await wc.executeJavaScript(`window.__ev ? JSON.stringify(window.__ev) : 'n/a'`))
 
   /* ---------- C 窄窗口双页 ---------- */
+  // 控件在右面板里：先打开，再从真实面板点击。
+  await wc.executeJavaScript(`(() => {
+    const toggle = document.querySelector('[data-lp-reader-action="right-panel"]')
+    if (toggle && toggle.getAttribute('aria-pressed') !== 'true') toggle.click()
+    return true
+  })()`)
+  await sleep(300)
   await wc.executeJavaScript(`document.querySelector('[data-testid="comic-page-mode-double"]')?.click()`)
   const wideReady = await waitFor(wc, `document.querySelector('[data-lp-comic-pager]')?.querySelectorAll('[data-spread="true"]').length > 0`, 6000)
   const wide = wideReady ? await wc.executeJavaScript(`document.querySelector('[data-lp-comic-pager]').querySelectorAll('[data-spread="true"]').length`) : 0
@@ -323,6 +330,14 @@ app.whenReady().then(async () => {
   win.setSize(1280, 800)
   const wideAgain = await waitFor(wc, `document.querySelector('[data-lp-comic-pager]')?.querySelectorAll('[data-spread="true"]').length > 0`, 6000)
   check('C5 拉宽后双页恢复', wideAgain === true, wideAgain)
+
+  // 面板先收起，否则 Esc 的第一层会落在面板上，D 组全屏断言失焦。
+  await wc.executeJavaScript(`(() => {
+    const toggle = document.querySelector('[data-lp-reader-action="right-panel"]')
+    if (toggle && toggle.getAttribute('aria-pressed') === 'true') toggle.click()
+    return true
+  })()`)
+  await sleep(250)
 
   /* ---------- D 全屏 ---------- */
   await wc.executeJavaScript(`document.querySelector('[data-testid="reader-fullscreen-toggle"]')?.click()`)

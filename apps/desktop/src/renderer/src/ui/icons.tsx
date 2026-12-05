@@ -41,6 +41,12 @@ const PATHS: Record<IconName, JSX.Element> = {
       <path d="M15 5v14" />
     </>
   ),
+  pin: (
+    <>
+      <path d="M9 3h6l-1 6 3 3v2H7v-2l3-3z" />
+      <path d="M12 14v7" />
+    </>
+  ),
   spark: <path d="M12 3.5 13.8 9l5.7 1.8L13.8 12.6 12 18l-1.8-5.4L4.5 10.8 10.2 9zM18.5 16l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z" />,
   check: <path d="m5 12 4.5 4.5L19 7" />,
   close: <path d="M6 6l12 12M18 6 6 18" />,

@@ -45,6 +45,7 @@ export type IconName =
   | 'headphones'
   | 'spark'
   | 'pause'
+  | 'pin'
 
 /** 浮层锚点：视口坐标，OverlayHost 与 Menu / Popover 共用。 */
 export interface AnchorPoint {

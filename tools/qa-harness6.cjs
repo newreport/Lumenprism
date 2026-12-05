@@ -4242,6 +4242,273 @@ app.whenReady().then(async () => {
         `${openedRaw} / ${String(gBook)}；期望 ${String(gFirstId)}`
       )
 
+      /*
+       * 左面板固定五页签：目录 → 缩略图 → 书签 → 标注 → 搜索。
+       * 缩略图滚到底必须能看到最后一页，证明 120 页硬上限已经取消。
+       */
+      {
+        await nativeEval(
+          wc,
+          `
+          const toggle = document.querySelector('[data-lp-reader-action="left-panel"]')
+          if (toggle && toggle.getAttribute('aria-pressed') !== 'true') toggle.click()
+          return 'ok'
+        `
+        )
+        const leftReady = await waitFor(
+          wc,
+          `return !!document.querySelector('[data-testid="reader-left-panel"] [role="tablist"]')`,
+          (value) => value === true,
+          5000
+        )
+        const tabShape = parseJson(
+          await nativeEval(
+            wc,
+            `
+            const panel = document.querySelector('[data-testid="reader-left-panel"]')
+            const tabs = panel ? [...panel.querySelectorAll('[role="tab"]')] : []
+            return JSON.stringify({
+              count: tabs.length,
+              order: tabs.map((tab) => tab.getAttribute('data-panel-tab')),
+              selected: tabs.filter((tab) => tab.getAttribute('aria-selected') === 'true').map((tab) => tab.getAttribute('data-panel-tab')),
+              footer: !!panel?.querySelector('[data-testid="reader-left-footer"]')
+            })
+          `
+          )
+        )
+        check(
+          '清单6 左面板五页签顺序 + 底部进度',
+          leftReady === true &&
+            tabShape?.count === 5 &&
+            JSON.stringify(tabShape?.order) === JSON.stringify(['toc', 'thumbs', 'bookmarks', 'notes', 'search']) &&
+            JSON.stringify(tabShape?.selected) === JSON.stringify(['toc']) &&
+            tabShape?.footer === true,
+          String(JSON.stringify(tabShape))
+        )
+
+        const thumbsRaw = await nativeEval(
+          wc,
+          `
+          const tab = document.querySelector('[data-testid="reader-nav-tab-thumbs"]')
+          if (!tab) return 'no-tab'
+          tab.click()
+          return 'clicked'
+        `
+        )
+        await sleep(350)
+        await nativeEval(
+          wc,
+          `
+          const grid = document.querySelector('[data-testid="comic-thumb-grid"]')
+          if (grid) grid.scrollTop = grid.scrollHeight
+          return 'scrolled'
+        `
+        )
+        await sleep(400)
+        const thumbShape = parseJson(
+          await nativeEval(
+            wc,
+            `
+            const grid = document.querySelector('[data-testid="comic-thumb-grid"]')
+            const panel = document.querySelector('[data-testid="reader-left-panel"]')
+            const total = Number(document.querySelector('[data-lp-reader-book]')?.getAttribute('data-lp-reader-pages') ?? 0)
+            if (!grid) return JSON.stringify({ found: false })
+            const pages = [...panel.querySelectorAll('[data-testid="comic-thumb"]')].map((node) => Number(node.getAttribute('data-page')))
+            return JSON.stringify({
+              found: true,
+              columns: Number(grid.getAttribute('data-columns')),
+              total,
+              maxRendered: pages.length > 0 ? Math.max(...pages) : null,
+              hasLast: pages.includes(total - 1),
+              hasLegacyNotice: document.body.innerText.includes('120')
+            })
+          `
+          )
+        )
+        check(
+          thumbsRaw === 'clicked' &&
+            thumbShape?.columns === 4 &&
+            thumbShape?.hasLast === true &&
+            thumbShape?.hasLegacyNotice === false,
+          String(JSON.stringify(thumbShape))
+        )
+
+        const otherTabs = []
+        for (const key of ['bookmarks', 'notes', 'search']) {
+          const clicked = await nativeEval(
+            wc,
+            `const tab = document.querySelector('[data-testid="reader-nav-tab-${key}"]'); if (!tab) return 'no-tab'; tab.click(); return 'clicked'`
+          )
+          await sleep(200)
+          const contentVisible = await nativeEval(
+            wc,
+            `return !!document.querySelector('[data-testid="reader-nav-${key}"]')`
+          )
+          otherTabs.push({ key, clicked, contentVisible })
+        }
+        check(
+          '清单6 左面板书签 / 标注 / 搜索内容可到达',
+          otherTabs.every((item) => item.clicked === 'clicked' && item.contentVisible === true),
+          JSON.stringify(otherTabs)
+        )
+
+        await nativeEval(
+          wc,
+          `const toggle = document.querySelector('[data-lp-reader-action="left-panel"]'); if (toggle) toggle.click(); return 'closed'`
+        )
+        await sleep(250)
+      }
+
+      /*
+       * 清单 6：进入工具态后视口顶部那一页仍可见。
+       * 纵向按 scrollTop 锚定；这里比较切换前后顶部页号与 scrollTop，
+       * 横向翻页器则要求当前页号不丢（不把翻页流程重置回第 0 页）。
+       */
+      const toolsAnchor = parseJson(
+        await nativeEval(
+          wc,
+          `
+          const scroller = document.querySelector('[data-lp-comic-scroll]')
+          if (scroller) {
+            const box = scroller.getBoundingClientRect()
+            const pages = [...scroller.querySelectorAll('[data-lp-comic-page-index]')]
+            const topPage = pages.find((node) => node.getBoundingClientRect().bottom > box.top + 1)
+            return JSON.stringify({
+              mode: 'scroll',
+              scrollTop: Math.round(scroller.scrollTop),
+              topIndex: topPage ? Number(topPage.getAttribute('data-lp-comic-page-index')) : null,
+              visible: topPage ? topPage.getBoundingClientRect().top < box.bottom : false
+            })
+          }
+          const root = document.querySelector('[data-lp-reader-book]')
+          return JSON.stringify({ mode: 'pager', page: root ? Number(root.getAttribute('data-lp-reader-page')) : null })
+        `
+        )
+      )
+
+      // 右面板不再是「隐藏副本」：控件必须在真正的面板里，先打开再选。
+      const rightOpenedRaw = await nativeEval(
+        wc,
+        `
+        const toggle = document.querySelector('[data-lp-reader-action="right-panel"]')
+        if (!toggle) return 'no-toggle'
+        if (toggle.getAttribute('aria-pressed') !== 'true') toggle.click()
+        return 'opened'
+      `
+      )
+      const rightPanelReady = await waitFor(
+        wc,
+        `return !!document.querySelector('[data-testid="reader-right-panel"] [data-testid="comic-page-gap"]')`,
+        (value) => value === true,
+        5000
+      )
+      check(
+        'G-2b 先打开右面板再选漫画控件（hidden 副本已删除）',
+        rightOpenedRaw === 'opened' && rightPanelReady === true,
+        `${rightOpenedRaw} / 面板控件=${String(rightPanelReady)}`
+      )
+
+      const rightTabs = parseJson(
+        await nativeEval(
+          wc,
+          `
+          const panel = document.querySelector('[data-testid="reader-right-panel"]')
+          const tabs = panel ? [...panel.querySelectorAll('[role="tab"]')] : []
+          return JSON.stringify(tabs.map((tab) => tab.getAttribute('data-panel-tab')))
+        `
+        )
+      )
+      check(
+        '清单6 漫画右面板三页签顺序：显示 / 识别 / 增强',
+        JSON.stringify(rightTabs) === JSON.stringify(['display', 'ocr', 'enhance']),
+        String(JSON.stringify(rightTabs))
+      )
+
+      const pinBefore = await nativeEval(
+        wc,
+        `const panel = document.querySelector('[data-testid="reader-right-panel"]'); return panel ? panel.getAttribute('data-lp-reader-panel-pinned') : 'missing'`
+      )
+      const pinClicked = await nativeEval(
+        wc,
+        `const pin = document.querySelector('[data-testid="reader-panel-pin"]'); if (!pin) return 'missing'; pin.click(); return 'clicked'`
+      )
+      await sleep(200)
+      const pinAfter = await nativeEval(
+        wc,
+        `const panel = document.querySelector('[data-testid="reader-right-panel"]'); return panel ? panel.getAttribute('data-lp-reader-panel-pinned') : 'missing'`
+      )
+      await nativeEval(
+        wc,
+        `const pin = document.querySelector('[data-testid="reader-panel-pin"]'); if (pin) pin.click(); return 'unpinned'`
+      )
+      await sleep(150)
+      check(
+        '清单6 右面板图钉默认不固定且可切换',
+        pinBefore === 'false' && pinClicked === 'clicked' && pinAfter === 'true',
+        `${pinBefore} → ${pinAfter} / ${pinClicked}`
+      )
+
+      const toolsAnchorAfter = parseJson(
+        await nativeEval(
+          wc,
+          `
+          const scroller = document.querySelector('[data-lp-comic-scroll]')
+          if (scroller) {
+            const box = scroller.getBoundingClientRect()
+            const pages = [...scroller.querySelectorAll('[data-lp-comic-page-index]')]
+            const topPage = pages.find((node) => node.getBoundingClientRect().bottom > box.top + 1)
+            return JSON.stringify({
+              mode: 'scroll',
+              scrollTop: Math.round(scroller.scrollTop),
+              topIndex: topPage ? Number(topPage.getAttribute('data-lp-comic-page-index')) : null,
+              visible: topPage ? topPage.getBoundingClientRect().top < box.bottom : false
+            })
+          }
+          const root = document.querySelector('[data-lp-reader-book]')
+          return JSON.stringify({ mode: 'pager', page: root ? Number(root.getAttribute('data-lp-reader-page')) : null })
+        `
+        )
+      )
+      check(
+        '清单6 进入工具态后视口顶部那一页仍可见',
+        toolsAnchorAfter?.visible === true &&
+          (toolsAnchor?.mode === 'scroll'
+            ? toolsAnchorAfter?.topIndex === toolsAnchor?.topIndex
+            : toolsAnchorAfter?.page === toolsAnchor?.page),
+        `${JSON.stringify(toolsAnchor)} → ${JSON.stringify(toolsAnchorAfter)}`
+      )
+      {
+        const originalBounds = win.getBounds()
+        win.setBounds({ ...originalBounds, width: 800 })
+        await sleep(500)
+        const overlapRaw = await nativeEval(
+          wc,
+          `
+          const slots = [...document.querySelectorAll('[data-lp-reader-slot]')]
+            .map((node) => ({ name: node.getAttribute('data-lp-reader-slot'), rect: node.getBoundingClientRect() }))
+            .filter((item) => item.rect.width > 0 && item.rect.height > 0)
+          const overlaps = []
+          for (let i = 0; i < slots.length; i += 1) {
+            for (let j = i + 1; j < slots.length; j += 1) {
+              const a = slots[i].rect
+              const b = slots[j].rect
+              const overlap = Math.min(a.right, b.right) - Math.max(a.left, b.left)
+              if (overlap > 0.5) overlaps.push(slots[i].name + '×' + slots[j].name + ':' + Math.round(overlap))
+            }
+          }
+          return JSON.stringify({ width: window.innerWidth, count: slots.length, overlaps })
+        `
+        )
+        win.setBounds(originalBounds)
+        await sleep(300)
+        const overlap = parseJson(overlapRaw)
+        check(
+          '清单6 800px 顶栏槽位两两不相交',
+          overlap?.width <= 801 && overlap?.count >= 4 && overlap?.overlaps?.length === 0,
+          String(overlapRaw)
+        )
+      }
+
       const readerPages = Number(
         await nativeEval(
           wc,

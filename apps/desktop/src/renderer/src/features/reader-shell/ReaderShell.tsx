@@ -27,7 +27,7 @@ import {
   EditIcon,
   SearchIcon
 } from '@/components/icons'
-import { Button, IconButton, SegmentedControl, Slider, Toggle } from '@/ui'
+import { Button, IconButton, SearchField, SegmentedControl, Slider, Toggle } from '@/ui'
 import { FavoriteButton } from '@/components/FavoriteButton'
 import { ImageEnhanceSettings } from '@/components/ImageEnhanceSettings'
 import { PageTurnAnimationControl } from '@/components/PageTurnAnimationControl'
@@ -37,6 +37,7 @@ import { ReaderTopBar } from './ReaderTopBar'
 import { ReaderBottomBar } from './ReaderBottomBar'
 import { ReaderPanelHost } from './ReaderPanelHost'
 import { ReaderMoreMenu, type ReaderMoreItem } from './ReaderMoreMenu'
+import { ComicThumbGrid } from './ComicThumbGrid'
 import { PdfReader } from '@/reader/PdfReader'
 import { NovelReader } from '@/reader/novel/NovelReader'
 import { usePageBookmarks } from '@/reader/pdf/usePageBookmarks'
@@ -45,6 +46,7 @@ import { PageNoteDialog } from '@/reader/shared/PageNoteDialog'
 import { PdfTabsBar } from '@/reader/pdf/PdfTabsBar'
 import type { PdfPanelTab } from '@/reader/pdf/PdfSidePanel'
 import { AutoReadControl, useAutoRead } from '@/reader/shared/autoRead'
+import { ComicOcrDialog } from '@/reader/shared/ComicOcrDialog'
 import { comicRevision, comicPageUrl } from '../../../../shared/ipc'
 import { EdgeHintBar, useContinuousReading } from '@/reader/shared/useContinuousReading'
 import {
@@ -107,6 +109,16 @@ const PDF_PANEL_OPTIONS: ReadonlyArray<{ key: PdfPanelTab; label: string; testId
   { key: 'bookmarks', get label() { return t('reader.panel.bookmarks') }, testId: 'pdf-panel-toggle-bookmarks' },
   { key: 'notes', get label() { return t('pdf.notes.tab') }, testId: 'pdf-panel-toggle-notes' },
   { key: 'search', get label() { return t('pdf.search.tab') }, testId: 'pdf-panel-toggle-search' }
+]
+
+/** 左面板固定五页签（漫画 / PDF 共用同一顺序；小说由 NovelReader 自己渲染同序页签）。 */
+type ReaderNavTab = 'toc' | 'thumbs' | 'bookmarks' | 'notes' | 'search'
+const READER_NAV_OPTIONS: ReadonlyArray<{ key: ReaderNavTab; label: string; testId: string }> = [
+  { key: 'toc', get label() { return t('reader.panel.toc') }, testId: 'reader-nav-tab-toc' },
+  { key: 'thumbs', get label() { return t('reader.panel.thumbnails') }, testId: 'reader-nav-tab-thumbs' },
+  { key: 'bookmarks', get label() { return t('reader.panel.bookmarks') }, testId: 'reader-nav-tab-bookmarks' },
+  { key: 'notes', get label() { return t('reader.panel.notes') }, testId: 'reader-nav-tab-notes' },
+  { key: 'search', get label() { return t('reader.panel.search') }, testId: 'reader-nav-tab-search' }
 ]
 
 /** 拖动灵敏度：水平 4px = 1%，向右变大（REQ-10.2） */
@@ -334,6 +346,11 @@ export function ReaderShell({
   const [moreOpen, setMoreOpen] = useState(false)
   /** 左面板（漫画缩略图 / 页批注；PDF 由 PdfReader 自己的侧栏承担）。 */
   const [leftPanelOpen, setLeftPanelOpen] = useState(false)
+  const [leftTab, setLeftTab] = useState<ReaderNavTab>('toc')
+  const [leftQuery, setLeftQuery] = useState('')
+  const [pinnedRight, setPinnedRight] = useState(false)
+  const [rightTab, setRightTab] = useState<'display' | 'ocr' | 'enhance'>('display')
+  const [ocrOpen, setOcrOpen] = useState(false)
   /** 右面板（布局 / 自动阅读 / 翻页动画 / 增强）。 */
   const [rightPanelOpen, setRightPanelOpen] = useState(false)
   const [scrubbing, setScrubbing] = useState(false)
@@ -1056,7 +1073,7 @@ export function ReaderShell({
        */
       if (leftPanelOpen || rightPanelOpen || moreOpen) {
         setLeftPanelOpen(false)
-        setRightPanelOpen(false)
+        if (!pinnedRight) setRightPanelOpen(false)
         setMoreOpen(false)
         bumpChrome()
         return
@@ -1101,7 +1118,7 @@ export function ReaderShell({
         })
       }
     },
-    [autoRead.notifyUserAction, bumpChrome, enhanceOpen, semantics, leftPanelOpen, rightPanelOpen, moreOpen]
+    [autoRead.notifyUserAction, bumpChrome, enhanceOpen, semantics, leftPanelOpen, rightPanelOpen, moreOpen, pinnedRight]
   )
 
   /* ---------- 底部进度条拖拽跳页 ---------- */
@@ -1324,6 +1341,202 @@ export function ReaderShell({
     </>
   )
 
+  /*
+   * 漫画没有章节元数据，目录按 100 页一卷分组：这是**真实页范围**的派生，
+   * 不伪造卷名；当前页所在卷默认展开并标成 accent。
+   */
+  const comicVolumes = useMemo(() => {
+    const size = 100
+    const total = Math.max(0, pageCount)
+    const groups: Array<{ start: number; end: number }> = []
+    for (let start = 0; start < total; start += size) {
+      groups.push({ start, end: Math.min(total, start + size) - 1 })
+    }
+    return groups
+  }, [pageCount])
+
+  const navHits = useMemo(() => {
+    const q = leftQuery.trim()
+    if (q.length === 0) return []
+    const lower = q.toLowerCase()
+    const hits: Array<{ pageIndex: number; snippet: string }> = []
+    for (const note of pageNotes) {
+      const text = (note.note ?? note.quote ?? '').trim()
+      if (note.pageIndex !== null && text.toLowerCase().includes(lower)) {
+        hits.push({ pageIndex: note.pageIndex, snippet: text })
+      }
+    }
+    for (const mark of pageBookmarks.list) {
+      const text = mark.title.trim()
+      if (text.toLowerCase().includes(lower) || String(mark.pageIndex + 1).includes(q)) {
+        hits.push({ pageIndex: mark.pageIndex, snippet: text.length > 0 ? text : t('pdf.bookmark.page', { pageIndex: mark.pageIndex + 1 }) })
+      }
+    }
+    return hits.sort((a, b) => a.pageIndex - b.pageIndex)
+  }, [leftQuery, pageNotes, pageBookmarks.list])
+
+  const comicNavBody =
+    leftTab === 'toc' ? (
+      <div data-testid="reader-nav-toc" className="space-y-1">
+        {comicVolumes.length === 0 ? (
+          <p className="px-2 py-6 text-callout text-ink-400">{t('reader.panel.empty')}</p>
+        ) : (
+          comicVolumes.map((group) => {
+            const active = pageIndex >= group.start && pageIndex <= group.end
+            return (
+              <details key={group.start} open={active || group.start === 0} className="rounded-sub">
+                <summary
+                  className={cn(
+                    'flex cursor-pointer list-none items-center justify-between rounded-sub border-2 px-2 py-1.5 text-caption font-bold',
+                    active ? 'border-ink-900 bg-accent text-accent-contrast' : 'border-transparent bg-cream text-ink-700'
+                  )}
+                >
+                  <span>{t('reader.panel.volume-range', { FROM: group.start + 1, TO: group.end + 1 })}</span>
+                  <span className="tabular-nums">{group.end - group.start + 1}</span>
+                </summary>
+                <ul className="mt-1 space-y-0.5 pl-2">
+                  {Array.from({ length: Math.min(20, group.end - group.start + 1) }).map((_, offset) => {
+                    const index = group.start + offset
+                    return (
+                      <li key={index}>
+                        <button
+                          type="button"
+                          onClick={() => readerRef.current?.goTo(index)}
+                          data-page={index}
+                          className={cn(
+                            'flex w-full items-center justify-between rounded-sub px-2 py-1 text-left text-caption',
+                            index === pageIndex ? 'bg-accent/15 font-bold text-ink-900' : 'text-ink-600 hover:bg-cream'
+                          )}
+                        >
+                          <span>{t('reader.panel.page-number', { PAGE: index + 1 })}</span>
+                          <span className="tabular-nums text-ink-400">{index + 1}</span>
+                        </button>
+                      </li>
+                    )
+                  })}
+                  {group.end - group.start + 1 > 20 ? (
+                    <li>
+                      <button
+                        type="button"
+                        onClick={() => setLeftTab('thumbs')}
+                        className="w-full rounded-sub px-2 py-1 text-left text-caption font-bold text-ink-500 hover:bg-cream"
+                      >
+                        {t('reader.panel.view-all-thumbs')}
+                      </button>
+                    </li>
+                  ) : null}
+                </ul>
+              </details>
+            )
+          })
+        )}
+      </div>
+    ) : leftTab === 'thumbs' ? (
+      <ComicThumbGrid
+        pageCount={pageCount}
+        current={pageIndex}
+        pageUrl={(index) => comicPageUrl(book.id, index, comicFileRevision)}
+        goTo={(index) => readerRef.current?.goTo(index)}
+      />
+    ) : leftTab === 'bookmarks' ? (
+      <div data-testid="reader-nav-bookmarks">
+        {pageBookmarks.list.length === 0 ? (
+          <p className="px-2 py-6 text-callout text-ink-400">{t('reader.panel.no-bookmarks')}</p>
+        ) : (
+          <ul className="space-y-1">
+            {pageBookmarks.list.map((mark) => (
+              <li key={mark.pageIndex} className="group flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => readerRef.current?.goTo(mark.pageIndex)}
+                  className={cn(
+                    'flex min-w-0 flex-1 flex-col rounded-sub border-2 px-2 py-1.5 text-left',
+                    mark.pageIndex === pageIndex ? 'border-ink-900 bg-cream' : 'border-transparent hover:border-ink-900'
+                  )}
+                >
+                  <span className="text-caption font-bold tabular-nums">
+                    {t('pdf.bookmark.page', { pageIndex: mark.pageIndex + 1 })}
+                  </span>
+                  {mark.title.trim().length > 0 ? (
+                    <span className="truncate text-caption text-ink-400">{mark.title}</span>
+                  ) : null}
+                </button>
+                <IconButton
+                  icon="close"
+                  label={t('pdf.bookmark.remove-index', { pageIndex: mark.pageIndex + 1 })}
+                  size="sm"
+                  variant="quiet"
+                  onClick={() => toggleBookmarkAt(mark.pageIndex)}
+                />
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    ) : leftTab === 'notes' ? (
+      <div data-testid="reader-nav-notes">
+        {pageNotes.length === 0 ? (
+          <p className="px-2 py-6 text-callout text-ink-400">{t('reader.panel.no-notes')}</p>
+        ) : (
+          <ul className="space-y-1">
+            {pageNotes
+              .filter((note): note is typeof note & { pageIndex: number } => note.pageIndex !== null)
+              .map((note) => (
+              <li key={note.id}>
+                <button
+                  type="button"
+                  onClick={() => readerRef.current?.goTo(note.pageIndex)}
+                  className={cn(
+                    'w-full rounded-sub border-2 px-2 py-1.5 text-left',
+                    note.pageIndex === pageIndex ? 'border-ink-900 bg-cream' : 'border-transparent hover:border-ink-900'
+                  )}
+                >
+                  <span className="text-caption font-bold tabular-nums">
+                    {t('pdf.bookmark.page', { pageIndex: note.pageIndex + 1 })}
+                  </span>
+                  <span className="mt-0.5 line-clamp-2 block text-footnote leading-5 text-ink-700">
+                    {note.note ?? note.quote}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    ) : (
+      <div data-testid="reader-nav-search" className="flex min-h-full flex-col">
+        <SearchField
+          value={leftQuery}
+          onChange={setLeftQuery}
+          label={t('reader.panel.search')}
+          clearLabel={t('common.clear')}
+          placeholder={t('reader.panel.search-placeholder')}
+          onSubmit={() => {
+            if (navHits[0] !== undefined) readerRef.current?.goTo(navHits[0].pageIndex)
+          }}
+        />
+        <p className="mt-2 px-1 text-caption tabular-nums text-ink-400" data-testid="reader-nav-hit-count">
+          {t('reader.panel.search-hits', { COUNT: navHits.length })}
+        </p>
+        <ul className="mt-1 space-y-1">
+          {navHits.map((hit) => (
+            <li key={`${hit.pageIndex}-${hit.snippet}`}>
+              <button
+                type="button"
+                onClick={() => readerRef.current?.goTo(hit.pageIndex)}
+                className="w-full rounded-sub px-2 py-1.5 text-left hover:bg-cream"
+              >
+                <span className="text-caption font-bold tabular-nums">
+                  {t('pdf.bookmark.page', { pageIndex: hit.pageIndex + 1 })}
+                </span>
+                <span className="mt-0.5 line-clamp-2 block text-footnote leading-5 text-ink-600">{hit.snippet}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      </div>
+    )
+
   const comicPanelBody = (
     <>
       <div ref={comicLayoutRef} className="relative">
@@ -1356,14 +1569,35 @@ export function ReaderShell({
       <div className="mt-3 border-t-2 border-ink-900/15 pt-3">
         <PageTurnAnimationControl compact horizontal={open.format !== 'pdf'} />
       </div>
-
-      {enhanceActive ? (
-        <div className="mt-3 border-t-2 border-ink-900/15 pt-3">
-          <ImageEnhanceSettings previewBookId={book.id} previewPageIndex={pageIndex} />
-        </div>
-      ) : null}
     </>
   )
+  const comicEnhanceBody = enhanceActive ? (
+    <ImageEnhanceSettings previewBookId={book.id} previewPageIndex={pageIndex} />
+  ) : (
+    <p className="px-1 text-callout text-ink-400">{t('reader.panel.enhance-unavailable')}</p>
+  )
+  const comicOcrBody = (
+    <div data-testid="comic-ocr-entry" className="space-y-3">
+      <p className="text-callout text-ink-600">{t('reader.panel.ocr-hint')}</p>
+      <Button variant="secondary" size="sm" fullWidth onClick={() => setOcrOpen(true)}>
+        {t('reader.panel.ocr-open')}
+      </Button>
+      {ocrOpen ? (
+        <ComicOcrDialog
+          bookId={book.id}
+          fileRevision={comicFileRevision}
+          pageIndex={pageIndex}
+          pageLabel={t('reader.panel.page-number', { PAGE: pageIndex + 1 })}
+          onClose={() => setOcrOpen(false)}
+        />
+      ) : null}
+    </div>
+  )
+  const comicRightTabs: ReadonlyArray<{ key: 'display' | 'ocr' | 'enhance'; label: string; testId: string }> = [
+    { key: 'display', get label() { return t('reader.panel.display') }, testId: 'comic-right-tab-display' },
+    { key: 'ocr', get label() { return t('reader.panel.ocr') }, testId: 'comic-right-tab-ocr' },
+    { key: 'enhance', get label() { return t('reader.panel.enhance') }, testId: 'comic-right-tab-enhance' }
+  ]
 
 
   return (
@@ -1589,39 +1823,26 @@ export function ReaderShell({
 
       <div className="flex min-h-0 flex-1">
         {open.kind === 'comic' && leftPanelOpen ? (
-          <ReaderPanelHost
+          <ReaderPanelHost<ReaderNavTab>
             side="left"
-            title={t('reader.panel.thumbnails')}
+            title={t('reader.panel.toc')}
             closeLabel={t('reader.panel.collapse')}
             onClose={() => setLeftPanelOpen(false)}
             testId="reader-left-panel"
+            tabs={READER_NAV_OPTIONS}
+            activeTab={leftTab}
+            onTabChange={(key) => {
+              setLeftTab(key)
+              bumpChrome()
+            }}
+            scroll={leftTab !== 'thumbs'}
+            footer={
+              <span data-testid="reader-left-footer">
+                {t('reader.panel.progress', { PERCENT: Math.round(((pageIndex + 1) / Math.max(1, pageCount)) * 100), READ: pageIndex + 1, TOTAL: pageCount })}
+              </span>
+            }
           >
-            <div className="grid grid-cols-2 gap-2">
-              {Array.from({ length: Math.min(pageCount, 120) }).map((_, index) => (
-                <button
-                  key={index}
-                  type="button"
-                  onClick={() => readerRef.current?.goTo(index)}
-                  className={cn(
-                    'flex flex-col gap-1 rounded-sub border-2 p-1 text-left transition-colors',
-                    index === pageIndex
-                      ? 'border-ink-900 bg-accent text-accent-contrast'
-                      : 'border-transparent bg-cream text-ink-700 hover:border-ink-900'
-                  )}
-                >
-                  <img
-                    src={comicPageUrl(book.id, index, comicFileRevision)}
-                    alt=""
-                    loading="lazy"
-                    className="aspect-[3/4] w-full rounded-sm object-cover"
-                  />
-                  <span className="px-0.5 text-caption font-bold tabular-nums">{index + 1}</span>
-                </button>
-              ))}
-            </div>
-            {pageCount > 120 ? (
-              <p className="mt-2 text-caption text-ink-400">{t('reader.panel.thumbnails-more', { PAGE_COUNT: pageCount - 120 })}</p>
-            ) : null}
+            {comicNavBody}
           </ReaderPanelHost>
         ) : null}
 
@@ -1638,14 +1859,20 @@ export function ReaderShell({
         </div>
 
         {open.kind === 'comic' && rightPanelOpen ? (
-          <ReaderPanelHost
+          <ReaderPanelHost<'display' | 'ocr' | 'enhance'>
             side="right"
             title={t('reader.settings')}
             closeLabel={t('reader.panel.collapse')}
             onClose={() => setRightPanelOpen(false)}
             testId="reader-right-panel"
+            tabs={comicRightTabs}
+            activeTab={rightTab}
+            onTabChange={setRightTab}
+            pinned={pinnedRight}
+            pinLabel={pinnedRight ? t('reader.panel.unpin') : t('reader.panel.pin')}
+            onTogglePin={() => setPinnedRight((value) => !value)}
           >
-            {comicPanelBody}
+            {rightTab === 'display' ? comicPanelBody : rightTab === 'ocr' ? comicOcrBody : comicEnhanceBody}
           </ReaderPanelHost>
         ) : null}
       </div>
@@ -1866,7 +2093,6 @@ export function ReaderShell({
           </div>
       </ReaderBottomBar>
 
-      {open.kind === 'comic' && !rightPanelOpen ? <div className="hidden">{comicPanelBody}</div> : null}
 
       <div
         className={cn(

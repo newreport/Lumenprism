@@ -620,6 +620,16 @@ export function WindowCloseIcon(): JSX.Element {
 }
 
 /** 应用锁：锁体 + 锁梁，单色描边，跟随 currentColor */
+/** 图钉：右面板「固定」入口 */
+export function PinIcon({ size = 14 }: { size?: number }): JSX.Element {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M9 3h6l-1 6 3 3v2H7v-2l3-3-1-6Z" stroke="currentColor" strokeWidth="1.6" fill="none" strokeLinejoin="round" />
+      <path d="M12 14v7" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+    </svg>
+  )
+}
+
 export function LockIcon({ size = 18 }: { size?: number }): JSX.Element {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">

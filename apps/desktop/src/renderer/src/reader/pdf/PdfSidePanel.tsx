@@ -599,6 +599,17 @@ export function PdfSidePanel({
           </p>
         </div>
       ) : null}
+
+      <p
+        data-testid="pdf-panel-footer"
+        className="shrink-0 border-t-2 border-ink-900/15 px-3 py-2 text-caption font-bold tabular-nums text-ink-500"
+      >
+        {t('reader.panel.progress', {
+          PERCENT: doc.numPages > 1 ? Math.round((current / (doc.numPages - 1)) * 100) : 0,
+          READ: current + 1,
+          TOTAL: doc.numPages
+        })}
+      </p>
     </motion.aside>
   )
 }

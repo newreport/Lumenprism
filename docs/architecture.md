@@ -99,7 +99,7 @@
 | `SettingsView.tsx` | 设置页骨架；P0 沿用 dock 五栏，P1 换 5 组 28 叶子 |
 | `store/appStore.ts` + `store/slices/` | zustand：壳只剩组合，状态按 slice 拆（`library` / `sources` / `scan` / `session` / `progress` / `preferences` / `organization` / `enhance` / `toast`） |
 | `components/` | 书架网格 / 列表 / 目录卡、右键菜单、各类对话框、设置分区 |
-| `features/reader-shell/` | 阅读器共用外壳：`ReaderTopBar`（固定槽位）/ `ReaderBottomBar` / `ReaderPanelHost`（320px 停靠面板）/ `ReaderMoreMenu`；三态写 `data-lp-reader-chrome=immersive\|tools\|panel` |
+| `features/reader-shell/` | 阅读器共用外壳：`ReaderTopBar`（固定槽位）/ `ReaderBottomBar` / `ReaderPanelHost`（320px 停靠面板 + `tabs` / `activeTab` / `pinned` / `footer`）/ `ComicThumbGrid`（4 列虚拟缩略图）/ `ReaderMoreMenu`；三态写 `data-lp-reader-chrome=immersive\|tools\|panel`。漫画已用满五页签与右面板三页签；PDF 左栏仍是 `PdfSidePanel` 自带五页签，小说仍是目录抽屉 / 设置浮层 |
 | `reader/ReaderView.tsx` | 阅读器外壳：顶栏、进度、目录抽屉、自动阅读、跨本连读；按格式分派给子阅读器 |
 | `reader/novel/NovelReader.tsx` | 小说引擎：连续滚动 + 按页翻页、章缓存窗口、自动阅读、边缘判定、TTS 接线 |
 | `reader/novel/NovelReaderChrome.tsx` | 小说纯视图：顶栏、翻页浮条、Aa 设置面板、右键朗读菜单（状态全部靠 props 传入） |
@@ -184,7 +184,7 @@ SQLite 的 17 张表、迁移六步与缓存策略见 [STORAGE.md](STORAGE.md)�
 | 一级栏 | 6 项固定顺序：书库 → 续读 → 笔记 → 整理 → 统计 → 设置；整理页管理标签 / 合集，书库只做筛选 |
 | 续读大库 | 在读 / 读完每页 60，滚到底追加；页内先挂 24 张再按帧补到 60；页头显示真实总数，不用隐藏或改排序换性能 |
 | 阅读器弹窗 | 纸白 + 2px 墨线 + 8px 硬投影；`data-testid` / `aria-label` / Esc / 焦点留在原组件，不强行套统一 Dialog |
-| 阅读器三态 | `immersive`（顶/底栏 `hidden`，正文占满）→ `tools`（顶/底栏可见）→ `panel`（左右面板在正常流里挤压正文，同一时刻最多一个）；Esc 按「更多菜单 → 面板 → PDF 侧栏 → 全屏 → 工具态 → 退出」逐层收；开关面板不改页码 |
+| 阅读器三态 | `immersive`（顶/底栏 `hidden`，正文占满）→ `tools`（顶/底栏可见）→ `panel`（左右面板在正常流里挤压正文，同一时刻最多一个）；Esc 按「更多菜单 → 面板 → PDF 侧栏 → 全屏 → 工具态 → 退出」逐层收；开关面板不改页码。漫画左面板固定「目录 → 缩略图 → 书签 → 标注 → 搜索」+ 底部阅读进度，右面板「显示 / 识别 / 增强」+ 可选图钉；缩略图 4 列虚拟化，不设页数上限 |
 | 插件 | 目录名 === `plugin.json` 的 `id`；源码必须是 IIFE；九项权限；路径穿越判定先解码再判；AI 未启用时不得拿算法结果冒充 AI；`catalog` 插件只声明订阅源，不内置站点/书源 |
 | 远程挂载 | 实际路径固定 `\\host\share\path`；共享名不进共享内路径；URL 规范化后再交给客户端。SMB 自定义端口走内置 smb2 + NTLMv2；Windows 445 且无显式凭据走系统客户端；WebDAV/FTP 的范围读不得整包下载 |
 | 数据 | 改数据根只改指针，不删旧目录 |
@@ -230,6 +230,7 @@ SQLite 的 17 张表、迁移六步与缓存策略见 [STORAGE.md](STORAGE.md)�
 2. **旧 userData 路径不再被读取**：应用名固定为 `Lumenprism` 后，`%APPDATA%\@lumenprism\desktop\bootstrap.json` 里的旧指针与 `credentials.json` 都读不到；只有旧指针的存量用户升级后会看到空书架，远程密码要重输。修法是 `dataRoot.ts` / `CredentialStore` 多探一次旧路径，先给 `verify-store` 补断言再动（详见 [STORAGE.md §九](STORAGE.md)）。
 3. 纵向虚拟列表（`ComicScrollReader`）在**第一次**打开一本新书、且进度在较后页时仍按估算行高落位：上方页没解码、尺寸也还没入库，落点会偏前。第二次打开有 `comic_page_sizes`，落位与首屏总高已准确。彻底修法是首次落位后逐帧校正（PDF 已用 `flowLayout` 这么做），漫画侧还没接。
 4. PDF 目录只保留层级缩进，不做折叠；缩略图网格每次打开重新渲染。
+5. 小说与 PDF 的左右面板尚未迁入 `ReaderPanelHost` 页签模型：小说仍是目录抽屉 + Aa 浮层 + AI / 词典 / 朗读独立浮层，PDF 仍是 `PdfSidePanel` 自带五页签（已补底部进度）；PDF 右面板「显示 / 批注 / 整理 / 工作流」、小说右面板「显示 / AI / 词典 / 朗读」与图钉仍未落地。
 5. **B11 长尾格式仍是「能读」而非「全功能」**：旧版 `.ppt` 只取文字（`ppt-to-text` 不解析图片记录）；DjVu 只按 150dpi 渲染当前页，没有文本层、目录与全文搜索；CHM 只把 HTML 页当章节，不执行脚本；UMD 混合版的图片没有行内位置，统一附在正文末尾。`npm install` 仍报 16 个依赖告警，B11 只做了许可确认，未跑 `npm audit`，发版前应单独审一次。
 6. **B12 互操作只做到协议闭环，未全部接真实服务**：Edge TTS 未接 `127.0.0.1:7897` 代理，国内网络实际能否合成未验证；kosync 只连本地 mock，未连真实 KOReader 服务；OPDS 只验本机 HTTP，未用真实阅读器 / 局域网客户端拉取；Notion 只测 mock，PDF 标注导出只验调用链、未逐页目检排版。音频播放器也还没做打包后的真实文件 / 媒体键验收。这些都要在发版说明里如实标注，不能当成端到端已验。
 7. **网络书库的远程阅读只做了最小闭环**：LANraragi / Suwayomi 目前只有 mock 验证，
