@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { BookItem, CoverSizeMode, ShelfFormat, ShelfSortKey } from '@reader/core'
 import {
   isDegradedCardWidth
@@ -12,7 +12,6 @@ import { ChevronRightIcon, GripIcon, MinusIcon, PlusIcon, SearchIcon } from '@/c
 import { cn } from '@/lib/cn'
 import { coverGradient, formatBytes } from '@/lib/format'
 import { coverSrcWithDisplay } from '@/lib/coverDisplay'
-import { ensureBookCover } from '@/lib/coverQueue'
 import {
   planSections,
   type GroupViewState,
@@ -21,7 +20,7 @@ import {
 import { useMediaQuery } from '@/lib/useViewport'
 import { useAppStore } from '@/store/appStore'
 import { t } from '@/lib/i18n'
-import { EMPTY_KEY_SET, GRID_GAP_X, GRID_GAP_Y, LIST_COMPACT_QUERY, LIST_STYLE, PAGE_SIZE, libraryCardWidthPx, sectionize, findScrollParent } from './shelfGridLayout'
+import { EMPTY_KEY_SET, GRID_GAP_X, GRID_GAP_Y, LIST_COMPACT_QUERY, LIST_STYLE, libraryCardWidthPx, sectionize } from './shelfGridLayout'
 import { SkeletonCard } from './ShelfSkeleton'
 import { ShelfPager } from './ShelfPager'
 import { FALLBACK_PLAN, SectionBlock } from './ShelfSectionBlock'
@@ -40,8 +39,14 @@ interface ShelfGridProps {
   query: string
   /** 类型筛选生效时的空态文案；不传走默认「这个源还没有内容」 */
   emptyTitle?: string
-  /** 源 / 搜索 / 筛选 / 排序任一变化时重置分批游标 */
-  resetKey: string
+  page: number
+  pageCount: number
+  pageBookCount: number
+  total: number
+  pageSize: 20 | 50 | 100
+  paged: boolean
+  onPageChange(next: number): void
+  onPageSizeChange(next: number): void
   groupKeyOf(book: BookItem): string
   labelOf(key: string): string
   showSectionHeaders?: boolean
@@ -74,7 +79,14 @@ export function ShelfGrid({
   totalCount,
   query,
   emptyTitle,
-  resetKey,
+  page,
+  pageCount,
+  pageBookCount,
+  total,
+  pageSize,
+  paged,
+  onPageChange,
+  onPageSizeChange,
   groupKeyOf,
   labelOf,
   showSectionHeaders = true,
@@ -100,16 +112,10 @@ export function ShelfGrid({
   onSort,
   onLongPress = () => undefined
 }: ShelfGridProps): JSX.Element {
-  const [page, setPage] = useState(0)
   const gridRef = useRef<HTMLDivElement | null>(null)
-  const scrollerRef = useRef<HTMLElement | null>(null)
   const compactList = useMediaQuery(LIST_COMPACT_QUERY)
-  const pageCount = Math.max(1, Math.ceil(books.length / PAGE_SIZE))
-  const pageStart = page * PAGE_SIZE
-  const pageBooks = useMemo(
-    () => books.slice(pageStart, pageStart + PAGE_SIZE),
-    [books, pageStart]
-  )
+  /** 上层已经切好页；这里不再二次 slice，避免「全量数组进了网格」。 */
+  const pageBooks = books
   const cardWidthPx = useMemo(() => libraryCardWidthPx(shelfCardScale), [shelfCardScale])
   const containerStyle = useMemo(
     () =>
@@ -223,74 +229,15 @@ export function ShelfGrid({
     </div>
   ) : null
 
-  // 筛选 / 搜索 / 排序 / 切换源：回到第一页。
-  // 折叠状态（groupCollapse / groupFull）**刻意不在 resetKey 里**
-  // —— REQ-04.8 要求折叠前后搜索词、筛选、排序都不变，也不该把滚动位置弹回顶部。
-  useEffect(() => {
-    setPage(0)
-  }, [resetKey])
-
-  useEffect(() => {
-    setPage((value) => Math.min(value, pageCount - 1))
-  }, [pageCount])
-
   /**
-   * 平铺大库的「首屏后补封面」。
-   *
-   * 首屏只渲染 48 本（PAGE_SIZE）。以前这里把剩下几千本全部串行预热，
-   * 4200 本的库会持续解压 zip / 解码图片，用户感知就是「一直卡卡的」。
-   * 现在只预热紧跟首屏的两打（24 本），再往后的封面交给 BookCard 自己的
-   * IntersectionObserver，滚到附近才抽，避免后台无意义地跑几个小时。
+   * 平铺大库的「首屏后补封面」已随分页上移删除：
+   * 一页最多 100 本，BookCard 自己的 IntersectionObserver 足够；
+   * 再预读「下一页」会把尚未渲染的页也拉进解码队列。
    */
-  useEffect(() => {
-    if (showSectionHeaders) return
-    const remaining = books.slice(pageStart + PAGE_SIZE, pageStart + PAGE_SIZE + 24)
-    if (remaining.length === 0) return
-    let cancelled = false
-    let cursor = 0
-    const schedule =
-      typeof window.requestIdleCallback === 'function'
-        ? (callback: () => void): number =>
-            window.requestIdleCallback(callback, { timeout: 1800 })
-        : (callback: () => void): number => window.setTimeout(callback, 80)
-    const cancel =
-      typeof window.cancelIdleCallback === 'function'
-        ? (handle: number): void => window.cancelIdleCallback(handle)
-        : (handle: number): void => window.clearTimeout(handle)
-    let handle = 0
-    const pump = (): void => {
-      if (cancelled || cursor >= remaining.length) return
-      const book = remaining[cursor]
-      cursor += 1
-      if (book === undefined) return
-      void window.reader.covers
-        .ensure(book.id)
-        .catch(() => undefined)
-        .finally(() => {
-          if (!cancelled) handle = schedule(pump)
-        })
-    }
-    handle = schedule(pump)
-    return () => {
-      cancelled = true
-      cancel(handle)
-    }
-  }, [books, showSectionHeaders, resetKey])
 
   /** 分页跳转时把书架滚回顶部，避免从第 1 页切到第 8 页还停在旧滚动位置。 */
   const goToPage = (next: number): void => {
-    const target = Math.min(Math.max(0, next), pageCount - 1)
-    if (target === page) return
-    setPage(target)
-    window.requestAnimationFrame(() => {
-      const node = gridRef.current
-      let scroller = scrollerRef.current
-      if (!scroller || !scroller.isConnected) {
-        scroller = findScrollParent(node)
-        scrollerRef.current = scroller
-      }
-      scroller?.scrollTo({ top: 0, behavior: 'auto' })
-    })
+    onPageChange(next)
   }
 
   /**
@@ -346,15 +293,17 @@ export function ShelfGrid({
     }
   }, [groupState, showSectionHeaders])
 
-  /** 每组本次渲染条数（折叠组 0 条，且不消费预算） */
+  /** 每组本次渲染条数（折叠组 0 条，且不消费预算）。
+   *  预算上限 = 每页设置：目录一页若含超大组，也只先铺一页的量，
+   *  其余由组头的「显示全部」按需展开，不能把整组一次塞进 DOM。 */
   const plans = useMemo(
     () =>
       planSections(
         effectiveGroupState,
         allSections.map((section) => ({ key: section.key, size: section.books.length })),
-        pageBooks.length
+        Math.min(pageBooks.length, pageSize)
       ),
-    [allSections, effectiveGroupState, pageBooks.length]
+    [allSections, effectiveGroupState, pageBooks.length, pageSize]
   )
 
   if (loading) {
@@ -489,7 +438,17 @@ export function ShelfGrid({
           />
         )
       })}
-      <ShelfPager page={page} pageCount={pageCount} onChange={goToPage} />
+      {paged && total > 0 ? (
+        <ShelfPager
+          page={page}
+          pageCount={pageCount}
+          pageBookCount={pageBookCount}
+          total={total}
+          pageSize={pageSize}
+          onChange={goToPage}
+          onPageSizeChange={onPageSizeChange}
+        />
+      ) : null}
     </div>
   )
 }

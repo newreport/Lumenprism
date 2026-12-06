@@ -164,6 +164,8 @@ export function LookShelfLeaf(): JSX.Element {
   const {
     coverSizeMode,
     setCoverSizeMode,
+    shelfPageSize,
+    setShelfPageSize,
     reduceMotion,
     setReduceMotion,
     coverDisplay,
@@ -211,6 +213,30 @@ export function LookShelfLeaf(): JSX.Element {
             {coverSizeMode === 'uniform'
               ? t('settings.cover.summary-uniform')
               : t('settings.cover.summary-first-page')}
+          </p>
+        </SettingsCard>
+      </SettingsSection>
+
+      <SettingsSection title={t('settings.shelf-page.title')}>
+        <SettingsCard>
+          <SettingsCardTitle
+            title={t('settings.shelf-page.title')}
+            description={t('settings.shelf-page.desc')}
+          />
+          <SegmentedControl
+            value={String(shelfPageSize)}
+            options={['20', '50', '100'].map((value) => ({
+              value,
+              label: t('settings.shelf-page.option', { count: Number(value) })
+            }))}
+            onChange={(value) => setShelfPageSize(Number(value) as 20 | 50 | 100)}
+            label={t('settings.shelf-page.title')}
+            testId="shelf-page-size"
+            itemData={(value) => ({ 'data-testid': `shelf-page-size-${value}` })}
+            className="mt-4"
+          />
+          <p className="mt-3 text-footnote leading-relaxed text-ink-400">
+            {t('settings.shelf-page.hint')}
           </p>
         </SettingsCard>
       </SettingsSection>

@@ -6,6 +6,7 @@ import { t } from '@/lib/i18n'
 import { useAppStore } from '@/store/appStore'
 import { ShelfGrid } from './ShelfGrid'
 import { SceneHost, supportsWebgl2, type ShelfSceneHealth } from './shelf-scene/SceneHost'
+import { recordShelfSceneChunk } from './shelf-scene/shelfSceneTiming'
 import { ShelfExplodedView } from './shelf-scene/ShelfExplodedView'
 import { ContinueReadingRow } from '@/components/ContinueReadingRow'
 import { ShelfBreadcrumb, ShelfFolderCards } from '@/components/ShelfFolderCards'
@@ -13,12 +14,20 @@ import type { KindFilter } from './shelfControls'
 import type { LibraryView } from './libraryView'
 import type { MenuState } from './LibraryOverlays'
 
-const CoverFlowCanvas = lazy(() =>
-  import('./shelf-scene/CoverFlowCanvas').then((module) => ({ default: module.CoverFlowCanvas }))
-)
-const ExplodedCanvas = lazy(() =>
-  import('./shelf-scene/ExplodedCanvas').then((module) => ({ default: module.ExplodedCanvas }))
-)
+const CoverFlowCanvas = lazy(() => {
+  const startedAt = performance.now()
+  return import('./shelf-scene/CoverFlowCanvas').then((module) => {
+    recordShelfSceneChunk('coverflow', performance.now() - startedAt)
+    return { default: module.CoverFlowCanvas }
+  })
+})
+const ExplodedCanvas = lazy(() => {
+  const startedAt = performance.now()
+  return import('./shelf-scene/ExplodedCanvas').then((module) => {
+    recordShelfSceneChunk('exploded', performance.now() - startedAt)
+    return { default: module.ExplodedCanvas }
+  })
+})
 
 function SceneWarmup(): JSX.Element {
   return (
@@ -43,6 +52,15 @@ interface LibraryShelfSceneProps {
   onScroll: (event: React.UIEvent<HTMLDivElement>) => void
   narrow: boolean
   view: LibraryView
+  /** 当前页只包含这些书（封面流 / 爆炸时是全量） */
+  pageBooks: BookItem[]
+  page: number
+  pageCount: number
+  pageBookCount: number
+  pageSize: 20 | 50 | 100
+  paged: boolean
+  onPageChange: (next: number) => void
+  onPageSizeChange: (next: number) => void
   browsingDir: string | null
   onBrowsingDirChange: (dir: string | null) => void
   browsingStat: { count: number; bytes: number } | null
@@ -89,6 +107,14 @@ export function LibraryShelfScene(props: LibraryShelfSceneProps): JSX.Element {
     onScroll,
     narrow,
     view,
+    pageBooks,
+    page,
+    pageCount,
+    pageBookCount,
+    pageSize,
+    paged,
+    onPageChange,
+    onPageSizeChange,
     browsingDir,
     onBrowsingDirChange,
     browsingStat,
@@ -165,11 +191,18 @@ export function LibraryShelfScene(props: LibraryShelfSceneProps): JSX.Element {
 
   const grid = (
     <ShelfGrid
-      books={view.visibleBooks}
+      books={pageBooks}
       loading={loading}
       totalCount={view.scopeCount}
       query={query}
-      resetKey={`${currentSourceId ?? 'all'}|${deferredQuery.trim().toLowerCase()}|${kind}|${sortKey}|${sortDir}|${shelfFormat}|${activeTag ?? ''}|${activeCollection ?? ''}|${String(formatFilter ?? '')}|${onlyFavorites ? '★' : ''}|${showArchived ? '▣' : ''}|${browsingDir === null ? '∅' : browsingDir}`}
+      page={page}
+      pageCount={pageCount}
+      pageBookCount={pageBookCount}
+      total={view.visibleBooks.length}
+      pageSize={pageSize}
+      paged={paged}
+      onPageChange={onPageChange}
+      onPageSizeChange={onPageSizeChange}
       groupKeyOf={view.groupKeyOf}
       labelOf={view.labelOf}
       showSectionHeaders={shelfFormat === 'folder'}

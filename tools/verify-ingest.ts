@@ -248,13 +248,21 @@ check('E4 dragenter / dragleave 用计数器（子元素间穿行不闪烁）', 
 check('E5 导入后刷新书架并按结果报 toast', dropSrc.includes('await refreshBooks()') && dropSrc.includes('describeImport(result.summary)'))
 check('E6 记住上次选的导入目标', dropSrc.includes("localStorage.getItem(TARGET_KEY)") && dropSrc.includes("localStorage.setItem(TARGET_KEY"))
 const settingsSrc = read('apps/desktop/src/renderer/src/SettingsView.tsx')
-check('E7 日志段在设置页「数据」里', settingsSrc.includes('<LogSection />'))
+const dataLeavesSrc = read('apps/desktop/src/renderer/src/features/settings/DataLeaves.tsx')
+check(
+  'E7 日志段在设置页「数据」里',
+  settingsSrc.includes('SettingsLeafPane') &&
+    read('apps/desktop/src/renderer/src/features/settings/SettingsLeafPane.tsx').includes(
+      './DataLeaves'
+    ) &&
+    dataLeavesSrc.includes('<LogSection />')
+)
 const bridgeSrc = read('apps/desktop/src/renderer/src/lib/runtimeLogBridge.ts')
 check('E8 界面报错桥：console.error / warn + 未捕获异常 + Promise 拒绝', bridgeSrc.includes("console.error =") && bridgeSrc.includes("window.addEventListener('error'") && bridgeSrc.includes("window.addEventListener('unhandledrejection'"))
 check('E9 界面报错有限流（不让死循环刷爆 IPC）', bridgeSrc.includes('MAX_PER_SECOND = 40') && bridgeSrc.includes('sent >= MAX_PER_SECOND'))
 check('E10 报错桥在入口装上', read('apps/desktop/src/renderer/src/main.tsx').includes('installRuntimeLogBridge()'))
 const dataSection = read('apps/desktop/src/renderer/src/components/DataSection.tsx')
-check('E11 占用三段真的渲染在数据卡片里', dataSection.includes('<UsageBar') && dataSection.includes('usage-segment-${segment.key}') && ['key: \'library\'', 'key: \'cache\'', 'key: \'data\''].every((key) => dataSection.includes(key)))
+check('E11 数据卡片里是两条独立占用条（旧堆叠条与两张桶卡已删）', dataSection.includes('<StorageBar') && dataSection.includes('storage-bar-library') && dataSection.includes('storage-bar-data') && dataSection.includes('data-bytes={props.total}') && dataSection.includes('storage-segment-${segment.key}') && ['comic', 'novel', 'unsupported', 'covers', 'database', 'backups'].every((key) => dataSection.includes(`key: '${key}'`)) && !dataSection.includes('<UsageBar') && !dataSection.includes('<StorageBucket'))
 const logSection = read('apps/desktop/src/renderer/src/components/LogSection.tsx')
 check('E12 日志段四个动作都在', ['log-refresh', 'log-export', 'log-clear', 'log-open-dir'].every((key) => logSection.includes(key)))
 

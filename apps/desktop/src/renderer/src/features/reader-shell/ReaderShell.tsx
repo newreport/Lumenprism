@@ -335,13 +335,6 @@ export function ReaderShell({
     if (comicPanorama) setChrome(false)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [comicPanorama])
-  /**
-   * 图像增强面板是否展开（仅漫画）。
-   *
-   * 不做跨页跳转（当前没有路由机制），所以在阅读器里就地开一个浮层：
-   * 「这张图要不要增强、放大几倍」必须看着画面调，去设置页调完再回来的成本太高。
-   */
-  const [enhanceOpen, setEnhanceOpen] = useState(false)
   /** 「更多」菜单；与左右面板互斥，避免同时叠三层浮层。 */
   const [moreOpen, setMoreOpen] = useState(false)
   /** 左面板（漫画缩略图 / 页批注；PDF 由 PdfReader 自己的侧栏承担）。 */
@@ -1084,17 +1077,6 @@ export function ReaderShell({
         bumpChrome()
         return
       }
-      /*
-       * 增强面板开着时，点画面只负责把它收起来。
-       *
-       * 不能让这一下同时触发「左右翻页」：用户点画面的意图是「关掉这个浮层」，
-       * 顺手翻一页会让人以为是自己点错了位置。
-       */
-      if (enhanceOpen) {
-        setEnhanceOpen(false)
-        bumpChrome()
-        return
-      }
       // PDF 侧栏开着时，点正文中间只收面板（同上：不要顺手翻页）
       if (pdfPanelRef.current !== null) {
         const rectForPanel = event.currentTarget.getBoundingClientRect()
@@ -1124,7 +1106,7 @@ export function ReaderShell({
         })
       }
     },
-    [autoRead.notifyUserAction, bumpChrome, enhanceOpen, semantics, leftPanelOpen, rightPanelOpen, moreOpen, pinnedRight]
+    [autoRead.notifyUserAction, bumpChrome, semantics, leftPanelOpen, rightPanelOpen, moreOpen, pinnedRight]
   )
 
   /* ---------- 底部进度条拖拽跳页 ---------- */
@@ -1691,23 +1673,6 @@ export function ReaderShell({
                 }}
               />
             ) : null}
-            {open.kind === 'comic' ? (
-              <Button
-                variant="secondary"
-                size="sm"
-                icon="settings"
-                aria-expanded={enhanceOpen}
-                data-testid="reader-enhance-toggle"
-                className={cn('shrink-0', enhanceOpen && 'bg-cream')}
-                onClick={() => {
-                  setEnhanceOpen((value) => !value)
-                  setRightPanelOpen(true)
-                  bumpChrome()
-                }}
-              >
-                {t('reader.settings')}
-              </Button>
-            ) : null}
             <IconButton
               icon={fullScreen ? 'fullscreen-exit' : 'fullscreen'}
               label={fullScreen ? t('reader.fullscreen.exit') : t('reader.fullscreen.enter')}
@@ -1741,7 +1706,7 @@ export function ReaderShell({
               {
                 key: 'immersive',
                 label: t('reader.immersive'),
-                icon: 'fullscreen-exit' as const,
+                icon: 'immersive' as const,
                 onSelect: () => {
                   setMoreOpen(false)
                   setChrome(false)

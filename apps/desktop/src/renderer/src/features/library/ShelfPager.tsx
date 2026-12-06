@@ -1,16 +1,28 @@
 import { ChevronRightIcon } from '@/components/icons'
 import { cn } from '@/lib/cn'
 import { t } from '@/lib/i18n'
+import { formatNumber } from '@/lib/format'
+import type { ShelfPageSize } from './shelfPaging'
+
+const PAGE_SIZES: ShelfPageSize[] = [20, 50, 100]
+
 export function ShelfPager({
   page,
   pageCount,
-  onChange
+  pageBookCount,
+  total,
+  pageSize,
+  onChange,
+  onPageSizeChange
 }: {
   page: number
   pageCount: number
+  pageBookCount: number
+  total: number
+  pageSize: ShelfPageSize
   onChange(next: number): void
-}): JSX.Element | null {
-  if (pageCount <= 1) return null
+  onPageSizeChange(next: ShelfPageSize): void
+}): JSX.Element {
   const pages: Array<number | 'gap'> = []
   for (let index = 0; index < pageCount; index += 1) {
     const near = Math.abs(index - page) <= 1
@@ -22,6 +34,7 @@ export function ShelfPager({
       data-testid="shelf-pager"
       data-page={page}
       data-pages={pageCount}
+      data-page-size={pageSize}
       aria-label={t('shelf.pager.aria')}
       className="col-span-full mt-6 flex w-full flex-wrap items-center justify-center gap-1.5 border-t border-ink-100/70 pt-4"
     >
@@ -54,7 +67,7 @@ export function ShelfPager({
                 : 'text-ink-500 hover:bg-paper-100 hover:text-ink-900'
             )}
           >
-            {item + 1}
+            {formatNumber(item + 1)}
           </button>
         )
       )}
@@ -71,20 +84,36 @@ export function ShelfPager({
       <span className="ml-1 text-caption tabular-nums text-ink-300">
         {t('shelf.pager.summary', { page: page + 1, pages: pageCount })}
       </span>
+
+      <span className="ml-auto flex items-center gap-1.5 text-caption text-ink-400">
+        <span className="hidden sm:inline">{t('shelf.pager.page-size')}</span>
+        {PAGE_SIZES.map((size) => (
+          <button
+            key={size}
+            type="button"
+            data-testid={`shelf-page-size-option-${size}`}
+            aria-pressed={pageSize === size}
+            aria-label={t('shelf.pager.page-size-option', { count: size })}
+            onClick={() => onPageSizeChange(size)}
+            className={cn(
+              'h-7 min-w-8 rounded-lg px-2 text-caption font-medium tabular-nums transition-colors',
+              pageSize === size
+                ? 'bg-accent text-paper-100'
+                : 'text-ink-500 hover:bg-paper-100 hover:text-ink-900'
+            )}
+          >
+            {formatNumber(size)}
+          </button>
+        ))}
+      </span>
+      <span className="sr-only" data-testid="shelf-page-counts" data-page-books={pageBookCount} data-total={total}>
+        {t('shelf.pager.summary-full', {
+          page: page + 1,
+          pages: pageCount,
+          count: pageBookCount,
+          total
+        })}
+      </span>
     </nav>
   )
 }
-
-/**
- * 组标题（REQ-04.2 / 04.3）。
- *
- * 两套文案是**验收按模板精确比对**的，不要"顺手统一"：
- *
- *   展开态： `标题` `N 本 · X GB` + （分批未铺完时）`已显示 120 / 共 248`
- *   折叠态： `标题` `N 本 · X GB` + `已折叠 · 点击展开`
- *
- * 折叠态**不显示**「已显示 N」：组里一条都没渲染，写 0 只会让人以为数据丢了。
- *
- * 交互元素是 `<button aria-expanded>`（REQ-04.1 的断言读这个属性），
- * 另外挂 `data-collapsed` —— 读 data 属性比读 ARIA 更抗重构。
- */

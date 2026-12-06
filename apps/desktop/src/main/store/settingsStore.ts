@@ -69,6 +69,9 @@ const SETTINGS_VERSION = 2
 
 /** 显示格式白名单（六档，v2.3）。 */
 const SHELF_FORMATS: ShelfFormat[] = ['flat', 'folder', 'list', 'spine', 'coverflow', 'exploded']
+/** 书库每页数量只允许三档：平铺/列表/书脊按本，目录按分组。 */
+const SHELF_PAGE_SIZES = [20, 50, 100] as const
+type ShelfPageSize = (typeof SHELF_PAGE_SIZES)[number]
 const SORT_KEYS: ShelfSortKey[] = [
   'recent',
   'title',
@@ -173,6 +176,8 @@ export interface AppSettings {
    * 旧版 `viewMode` + `directoryLayout` 两维在加载时合并到这里。
    */
   shelfFormat: ShelfFormat
+  /** 书库每页数量：平铺/列表/书脊按本，目录按分组；只允许 20 / 50 / 100 */
+  shelfPageSize: ShelfPageSize
   /** 漫画阅读缩放倍率，0.6~2.0（REQ-10.6），精确到 0.01 */
   readerZoom: number
   /** 漫画阅读方向 */
@@ -326,6 +331,7 @@ export function defaultSettings(): AppSettings {
   return {
     cacheDir: null,
     shelfFormat: 'folder',
+    shelfPageSize: 100,
     sortKey: 'recent',
     sortDir: 'desc',
     sidebarCollapsed: false,
@@ -513,6 +519,9 @@ export function sanitizeSettings(raw: unknown): AppSettings {
     cacheDir:
       typeof cacheDir === 'string' && cacheDir.trim().length > 0 ? path.resolve(cacheDir) : null,
     shelfFormat: migrateShelfFormat(raw),
+    shelfPageSize: (SHELF_PAGE_SIZES as readonly unknown[]).includes(raw['shelfPageSize'])
+      ? (raw['shelfPageSize'] as ShelfPageSize)
+      : base.shelfPageSize,
     sortKey: oneOf(raw['sortKey'], SORT_KEYS, base.sortKey),
     sortDir: oneOf(raw['sortDir'], SORT_DIRECTIONS, base.sortDir),
     sidebarCollapsed: raw['sidebarCollapsed'] === true,

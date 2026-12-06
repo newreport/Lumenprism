@@ -1558,6 +1558,8 @@ export interface ReaderApi {
 }
 
 /** 设置项（与主进程 settingsStore 的 AppSettings 对应） */
+export type ShelfPageSize = 20 | 50 | 100
+
 export interface AppSettingsPayload {
   /** 缓存目录绝对路径；null = 用默认位置 */
   cacheDir: string | null
@@ -1573,6 +1575,11 @@ export interface AppSettingsPayload {
   locale: Locale
   /** 书架显示格式（六档） */
   shelfFormat: ShelfFormat
+  /**
+   * 书库每页数量：平铺 / 列表 / 书脊按「本」，目录按「分组」。
+   * 当前页码不落盘，筛选或排序变化回第 1 页。
+   */
+  shelfPageSize: ShelfPageSize
   /** 漫画缩放倍率 0.6~2.0（与主进程 AppSettings 一致） */
   readerZoom: number
   /** 漫画阅读方向 */

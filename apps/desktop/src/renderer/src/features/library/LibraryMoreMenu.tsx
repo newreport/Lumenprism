@@ -32,7 +32,6 @@ export function LibraryMoreMenu({
   const shelfCardScale = useAppStore((state) => state.shelfCardScale)
   const setShelfCardScale = useAppStore((state) => state.setBookCardScale)
   const scanning = useAppStore((state) => state.scanning)
-  const setLibraryScope = useAppStore((state) => state.setLibraryScope)
   const sortKey = useAppStore((state) => state.sortKey)
   const setSortKey = useAppStore((state) => state.setSortKey)
   const sortDir = useAppStore((state) => state.sortDir)
@@ -130,15 +129,6 @@ export function LibraryMoreMenu({
             onClick={() => run(onRescan)}
           >
             {t('shelf.more.rescan')}
-          </Button>
-          <Button
-            variant="quiet"
-            size="sm"
-            icon="warning"
-            className="justify-start"
-            onClick={() => run(() => setLibraryScope({ kind: 'health' }))}
-          >
-            {t('health.title')}
           </Button>
         </div>
 

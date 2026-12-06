@@ -15,6 +15,11 @@ import {
   coverTextureStats,
   useBookCoverTexture
 } from './coverTextures'
+import {
+  beginShelfSceneTiming,
+  recordShelfSceneLayout,
+  recordShelfSceneReady
+} from './shelfSceneTiming'
 
 export interface CoverFlowCanvasProps {
   books: BookItem[]
@@ -103,6 +108,7 @@ function SceneProbe({
   useFrame(() => {
     if (!started.current) {
       started.current = true
+      recordShelfSceneReady()
       onReady()
     }
     if (!scheduled.current) {
@@ -272,10 +278,12 @@ function SceneStage({
   onStats: (stats: SceneStats) => void
   onContextLost: () => void
 }): JSX.Element {
-  const layout = useMemo(
-    () => layoutCoverFlow(books.length, focusIndex, viewport),
-    [books.length, focusIndex, viewport]
-  )
+  const layout = useMemo(() => {
+    const startedAt = performance.now()
+    const result = layoutCoverFlow(books.length, focusIndex, viewport)
+    recordShelfSceneLayout(performance.now() - startedAt, result.planes.length)
+    return result
+  }, [books.length, focusIndex, viewport])
   const maxX = useMemo(
     () =>
       layout.planes.reduce(
@@ -329,6 +337,11 @@ export function CoverFlowCanvas({
   onContextLost,
   onFrame
 }: CoverFlowCanvasProps): JSX.Element {
+  const timingStarted = useRef(false)
+  if (!timingStarted.current) {
+    timingStarted.current = true
+    beginShelfSceneTiming('coverflow', books.length)
+  }
   const containerRef = useRef<HTMLDivElement | null>(null)
   const [viewport, setViewport] = useState({ width: 0, height: 0 })
   const [hovered, setHovered] = useState<BookItem | null>(null)

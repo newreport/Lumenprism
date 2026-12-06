@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
 import type { BookItem, ShelfSceneQuality } from '@reader/core'
+import { recordShelfSceneTexture } from './shelfSceneTiming'
 
 /**
  * 封面纹理缓存（规格 4.3.3 / 4.3.5）：
@@ -70,9 +71,13 @@ function textureBytes(texture: THREE.Texture): number {
 async function loadEntry(book: BookItem, quality: ShelfSceneQuality): Promise<CacheEntry | null> {
   const key = keyOf(book, quality)
   if (book.coverPath === null) return null
+  const startedAt = performance.now()
   try {
     const ready = await window.reader.covers.ensure(book.id)
-    if (!ready) return null
+    if (!ready) {
+      recordShelfSceneTexture(performance.now() - startedAt)
+      return null
+    }
     const width = COVER_TEXTURE_TIERS[quality].width
     const revision = book.coverCustom ?? 0
     const url = `${window.reader.coverUrl(book.id)}?w=${width}&kb=80&v=${revision}`
@@ -91,8 +96,10 @@ async function loadEntry(book: BookItem, quality: ShelfSceneQuality): Promise<Ca
       refs: 0
     }
     insert(entry, quality)
+    recordShelfSceneTexture(performance.now() - startedAt)
     return entry
   } catch {
+    recordShelfSceneTexture(performance.now() - startedAt)
     return null
   }
 }

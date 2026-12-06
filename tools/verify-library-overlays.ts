@@ -117,6 +117,13 @@ for (const file of migrated) {
   check(`已迁组件无 fixed inset-0：${file}`, !read(file).includes('fixed inset-0'))
 }
 
+const moreMenu = read('features/library/LibraryMoreMenu.tsx')
+const librarySub = read('features/shell/sub/LibrarySub.tsx')
+check(
+  'C-5 书库 ⋯ 菜单不再重复「书库体检」，侧栏入口仍保留',
+  !moreMenu.includes("health.title") && librarySub.includes('itemKey="health"') && librarySub.includes("shell.menu.health")
+)
+
 check('OverlayHost 存在', existsSync(join(REPO, RENDERER, 'ui/OverlayHost.tsx')))
 
 if (failures > 0) {

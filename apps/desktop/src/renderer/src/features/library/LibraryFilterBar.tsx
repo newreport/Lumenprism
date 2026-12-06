@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import type { BookFormat } from '@reader/core'
 import type { AnchorPoint, MenuItem } from '@/ui'
 import { t } from '@/lib/i18n'
+import { formatNumber } from '@/lib/format'
 import { useAppStore } from '@/store/appStore'
 import { SHELF_FORMAT_FILTERS, matchesFormatFilter } from '@/store/slices/organization'
 import { Chip, Menu, Token } from '@/ui'
@@ -15,6 +16,10 @@ export interface LibraryFilterBarProps {
   archivedCount: number
   total: number
   shown: number
+  page: number
+  pageCount: number
+  pageBookCount: number
+  paged: boolean
 }
 
 type MenuKey = 'kind' | 'tag' | 'collection' | 'format'
@@ -35,7 +40,11 @@ export function LibraryFilterBar({
   tags,
   formatCounts,
   total,
-  shown
+  shown,
+  page,
+  pageCount,
+  pageBookCount,
+  paged
 }: LibraryFilterBarProps): JSX.Element {
   const kind = useAppStore((state) => state.shelfKind) as KindFilter
   const setKind = useAppStore((state) => state.setShelfKind)
@@ -151,8 +160,26 @@ export function LibraryFilterBar({
           {formatLabel ?? t('filter.format')}
         </Chip>
 
-        <span className="ml-auto text-footnote text-ink-500">
-          <span className="lp-tnum font-bold text-ink-900">{shown}</span> / {total}
+        <span
+          className="ml-auto text-footnote text-ink-500"
+          data-testid="shelf-page-summary"
+          data-page={paged ? page : undefined}
+          data-pages={paged ? pageCount : undefined}
+          data-page-books={paged ? pageBookCount : undefined}
+          data-total={total}
+        >
+          {paged ? (
+            t('shelf.pager.summary-full', {
+              page: formatNumber(page + 1),
+              pages: formatNumber(pageCount),
+              count: formatNumber(pageBookCount),
+              total: formatNumber(total)
+            })
+          ) : (
+            <>
+              <span className="lp-tnum font-bold text-ink-900">{formatNumber(shown)}</span> / {formatNumber(total)}
+            </>
+          )}
         </span>
       </div>
 

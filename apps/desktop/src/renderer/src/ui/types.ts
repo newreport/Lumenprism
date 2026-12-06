@@ -42,6 +42,7 @@ export type IconName =
   | 'outline'
   | 'fullscreen'
   | 'fullscreen-exit'
+  | 'immersive'
   | 'headphones'
   | 'spark'
   | 'pause'

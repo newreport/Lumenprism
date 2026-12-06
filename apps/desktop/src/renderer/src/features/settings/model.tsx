@@ -62,6 +62,8 @@ export function useSettingsModel() {
   const setAutoReadNovelInterval = useAppStore((state) => state.setAutoReadNovelInterval)
   const coverSizeMode = useAppStore((state) => state.coverSizeMode)
   const setCoverSizeMode = useAppStore((state) => state.setCoverSizeMode)
+  const shelfPageSize = useAppStore((state) => state.shelfPageSize)
+  const setShelfPageSize = useAppStore((state) => state.setShelfPageSize)
   const shelfSceneQuality = useAppStore((state) => state.shelfSceneQuality)
   const explodedGroupBy = useAppStore((state) => state.explodedGroupBy)
   const reduceMotion = useAppStore((state) => state.reduceMotion)
@@ -147,6 +149,8 @@ export function useSettingsModel() {
     setAutoReadNovelInterval,
     coverSizeMode,
     setCoverSizeMode,
+    shelfPageSize,
+    setShelfPageSize,
     shelfSceneQuality,
     explodedGroupBy,
     reduceMotion,

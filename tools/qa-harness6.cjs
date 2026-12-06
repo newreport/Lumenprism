@@ -1731,7 +1731,7 @@ async function runLargeAssertions(wc, page) {
     `实际 ${JSON.stringify(renderedBadge)} / 期望 ${JSON.stringify(expectedBadge)}`
   )
 
-  // ── 3c REQ-02.6 列表模式复用同一套 PAGE_SIZE 分批游标 ────────────────
+  // ── 3c C-4 分页：列表模式换页读下一页，不再靠滚动追加批次 ──────────
   const clickLayoutKey = (key) => nativeEval(
     wc,
     `
@@ -1745,131 +1745,120 @@ async function runLargeAssertions(wc, page) {
   const toListLarge = await clickLayoutKey('list')
   const listFirstBatch = await waitFor(wc, ROW_COUNT, (count) => typeof count === 'number' && count > 0, 15000)
   check(
-    'REQ-02.6 列表模式沿用 PAGE_SIZE 分批：首批行数 === 120（不是 2500）',
+    'C-4 列表模式一页只铺每页本数（100，不是 2500）',
     toListLarge === 'clicked' && listFirstBatch === pageSize,
     `${toListLarge} / ${listFirstBatch} 行 / 期望 ${pageSize}（该组共 ${exp.a2500.headerCount} 本）`
   )
-  const scrolled = await nativeEval(
+  const firstRowId = await nativeEval(
     wc,
     `
-    const scroller = [...document.querySelectorAll('div')]
-      .find((node) => /(auto|scroll)/.test(getComputedStyle(node).overflowY) && node.scrollHeight > node.clientHeight)
-    if (!scroller) return 'no-scroller'
-    scroller.scrollTop = scroller.scrollHeight
-    return 'scrolled'
+    const row = document.querySelector('[data-testid="shelf-list-row"]')
+    return row ? row.getAttribute('data-book-id') : null
   `
   )
-  const listGrown = await waitFor(wc, ROW_COUNT, (count) => typeof count === 'number' && count > listFirstBatch, 15000)
-  check(
-    'REQ-02.6 列表滚到底后继续加载下一批（行数增加，且不超过总量）',
-    scrolled === 'scrolled' &&
-      typeof listGrown === 'number' &&
-      listGrown > listFirstBatch &&
-      listGrown <= large.totalBooks,
-    `${scrolled} / ${listFirstBatch} → ${listGrown} 行（总量 ${large.totalBooks}）`
-  )
-  // 复位成网格：后续断言按书卡读；换 browsingDir 会重置分批游标，120 的预算会回来
-  await clickLayoutKey('grid')
-  await waitFor(wc, `return document.querySelectorAll('[data-testid="shelf-grid"] [data-book-card]').length`, (count) => typeof count === 'number' && count > 0, 10000)
-
-  // ── 4 回到第一层，进 B-300：两个子目录共享同一份预算 ────────────────
-  await nativeEval(
+  const page2Click = await nativeEval(
     wc,
     `
-    const node = [...document.querySelectorAll('[data-testid="breadcrumb-node"]')]
-      .find((item) => item.getAttribute('data-dir') === '.')
-    if (!node) return 'not-found'
-    node.click()
+    const next = document.querySelector('[data-testid="shelf-page-next"]')
+    if (!next) return 'not-found'
+    next.click()
     return 'clicked'
   `
   )
-  await waitFor(wc, `return document.querySelectorAll('[data-testid="folder-card"]').length`, (count) => count === exp.level1FolderCards, 15000)
-  /*
-   * 3c 在列表里滚到了底；回到根目录时滚动容器不会自动回顶。若不复位，
-   * 进 B-300 时视口仍在第二批附近，首批预算会被第二批吃掉（rendered 顺序反）。
-   * 这是测试状态的污染，不是分批实现的问题。
-   */
-  await nativeEval(
+  const page2Rows = await waitFor(
     wc,
-    `
-    const scroller = document.querySelector('[data-testid="shelf-scroller"]')
-    if (scroller) scroller.scrollTop = 0
-    return 'ok'
-  `
-  )
-  await sleep(300)
-  const drillB = await nativeEval(
-    wc,
-    `
-    const card = [...document.querySelectorAll('[data-testid="folder-card"]')]
-      .find((node) => node.getAttribute('data-dir') === 'B-300')
-    if (!card) return 'not-found'
-    card.click()
-    return 'clicked'
-  `
-  )
-  // 钻进去后浏览器可能把旧列表的 scrollTop 还原回来；再压一次顶，避免预算被第二组吃掉
-  await sleep(200)
-  await nativeEval(
-    wc,
-    `
-    const scroller = document.querySelector('[data-testid="shelf-scroller"]')
-    if (scroller) {
-      scroller.scrollTop = 0
-      scroller.dispatchEvent(new Event('scroll', { bubbles: true }))
-    }
-    return 'ok'
-  `
-  )
-  await sleep(500)
-  const bHeadersRaw = await waitFor(
-    wc,
-    HEADERS_EXPRESSION,
-    (value) => typeof value === 'string' && JSON.parse(String(value)).length === exp.b300Level2.groupCount,
-    20000
-  )
-  const bHeaders = parseJson(bHeadersRaw) ?? []
-  const first = headerOf(bHeaders, exp.b300Level2.firstKey)
-  const second = headerOf(bHeaders, exp.b300Level2.secondKey)
-  check(
-    'B-300 下有两个子目录组，且第一批吃满预算、第二批拿 0（跨组共享游标）',
-    drillB === 'clicked' &&
-      first !== null &&
-      second !== null &&
-      first.rendered === exp.b300Level2.before.firstRendered &&
-      second.rendered === exp.b300Level2.before.secondRendered,
-    `${exp.b300Level2.firstKey} rendered=${first?.rendered} / ${exp.b300Level2.secondKey} rendered=${second?.rendered} / order=${bHeaders.map((h) => `${h.group}:${h.rendered}`).join(' | ')}`
-  )
-
-  // ── 5 折叠第一批：省下的预算必须全额流向第二批（REQ-04.6）────────────
-  const folded = await toggleGroupByName(wc, exp.b300Level2.firstKey)
-  const afterFoldRaw = await waitFor(
-    wc,
-    HEADERS_EXPRESSION,
-    (value) =>
-      typeof value === 'string' &&
-      (JSON.parse(String(value)).find((item) => item.group === exp.b300Level2.firstKey)?.collapsed ?? '') === 'true',
+    ROW_COUNT,
+    (count) => typeof count === 'number' && count === pageSize,
     15000
   )
-  const afterFold = parseJson(afterFoldRaw) ?? []
-  const foldedFirst = headerOf(afterFold, exp.b300Level2.firstKey)
-  const afterSecond = headerOf(afterFold, exp.b300Level2.secondKey)
-  const foldedSectionCards = await nativeEval(wc, sectionCardsExpression(exp.b300Level2.firstKey))
-  check(
-    '折叠组的数据容器被**卸载**（不是 display:none，也不是渲染 0 条）',
-    folded === 'clicked' && foldedSectionCards === null,
-    `${folded} / 容器 ${foldedSectionCards === null ? '不存在' : `${String(foldedSectionCards)} 张`}`
+  const page2State = parseJson(
+    await nativeEval(
+      wc,
+      `
+      const pager = document.querySelector('[data-testid="shelf-pager"]')
+      const summary = document.querySelector('[data-testid="shelf-page-summary"]')
+      const scroller = document.querySelector('[data-testid="shelf-scroller"]')
+      const row = document.querySelector('[data-testid="shelf-list-row"]')
+      return JSON.stringify({
+        page: pager ? pager.getAttribute('data-page') : null,
+        pages: pager ? pager.getAttribute('data-pages') : null,
+        summaryPage: summary ? summary.getAttribute('data-page') : null,
+        scrollTop: scroller ? Math.round(scroller.scrollTop) : null,
+        firstRowId: row ? row.getAttribute('data-book-id') : null
+      })
+    `
+    )
   )
   check(
-    '折叠后 data-collapsed 与 aria-expanded 同步翻转（免费的反向断言）',
-    foldedFirst !== null && foldedFirst.collapsed === 'true' && foldedFirst.expanded === 'false',
-    `data-collapsed=${foldedFirst?.collapsed} aria-expanded=${foldedFirst?.expanded}`
+    'C-4 点下一页：页码到第 2 页、仍 100 行、首行换书、书架滚回顶部',
+    page2Click === 'clicked' &&
+      page2Rows === pageSize &&
+      page2State?.page === '1' &&
+      page2State?.summaryPage === '1' &&
+      page2State?.firstRowId !== firstRowId &&
+      page2State?.scrollTop === 0,
+    `${page2Click} / ${JSON.stringify(page2State)}`
   )
+
+  const toTwenty = await nativeEval(
+    wc,
+    `
+    const button = document.querySelector('[data-testid="shelf-page-size-option-20"]')
+    if (!button) return 'not-found'
+    button.click()
+    return 'clicked'
+  `
+  )
+  const rowsAt20 = await waitFor(wc, ROW_COUNT, (count) => count === 20, 15000)
+  const sizeState = parseJson(
+    await nativeEval(
+      wc,
+      `
+      const pager = document.querySelector('[data-testid="shelf-pager"]')
+      const summary = document.querySelector('[data-testid="shelf-page-summary"]')
+      return JSON.stringify({
+        size: pager ? pager.getAttribute('data-page-size') : null,
+        page: pager ? pager.getAttribute('data-page') : null,
+        books: summary ? summary.getAttribute('data-page-books') : null
+      })
+    `
+    )
+  )
+  let persistedPageSize = null
+  for (let attempt = 0; attempt < 30; attempt += 1) {
+    try {
+      persistedPageSize = JSON.parse(fs.readFileSync(path.join(QA_DATA, 'settings.json'), 'utf8')).shelfPageSize
+    } catch {
+      persistedPageSize = null
+    }
+    if (persistedPageSize === 20) break
+    await sleep(100)
+  }
   check(
-    '折叠第一批后，省下的预算全额流向第二批（折叠组不占配额 / REQ-04.6）',
-    afterSecond !== null && afterSecond.rendered === exp.b300Level2.afterCollapseFirst.secondRendered,
-    `${exp.b300Level2.secondKey} rendered=${afterSecond?.rendered} / 期望 ${exp.b300Level2.afterCollapseFirst.secondRendered}`
+    'C-4 每页本数 20/50/100：切到 20 后本页 20 行、回第 1 页且落盘 shelfPageSize=20',
+    toTwenty === 'clicked' &&
+      rowsAt20 === 20 &&
+      sizeState?.size === '20' &&
+      sizeState?.page === '0' &&
+      sizeState?.books === '20' &&
+      persistedPageSize === 20,
+    `${toTwenty} / ${JSON.stringify(sizeState)} / settings.shelfPageSize=${String(persistedPageSize)}`
   )
+  await nativeEval(
+    wc,
+    `
+    const button = document.querySelector('[data-testid="shelf-page-size-option-100"]')
+    if (button) button.click()
+    return 'restored'
+  `
+  )
+  await waitFor(wc, ROW_COUNT, (count) => count === pageSize, 15000)
+  // 复位成平铺：后续滑块断言按书卡读
+  await clickLayoutKey('flat')
+  await waitFor(wc, `return document.querySelectorAll('[data-testid="shelf-grid"] [data-book-card]').length`, (count) => typeof count === 'number' && count > 0, 10000)
+
+  // ── 4 旧「跨组共享分批预算」断言已随 C-4 分页废弃；
+  // 折叠 / 预算行为由小库 D 段与 shelfPaging 纯函数断言覆盖。
 
   // ── 6 REQ-17.2.1：折叠三件套已被书籍大小滑轮取代 ──────────────────────
   // 「全部显示 / 部分显示 / 全折叠 / 全部展开 / 全部收起」这 5 个控件
@@ -1890,116 +1879,9 @@ async function runLargeAssertions(wc, page) {
     `仍存在：${JSON.stringify(stillPresent)}`
   )
 
-  // ── 6b REQ-17.2.2：书籍大小滑轮存在，且是 role="slider" ─────────────────
-  const sliderInfo = await nativeEval(
-    wc,
-    `
-    const el = document.querySelector('[data-testid="shelf-size-slider"]')
-    if (!el) return null
-    return {
-      role: el.getAttribute('role'),
-      min: el.getAttribute('aria-valuemin'),
-      max: el.getAttribute('aria-valuemax'),
-      now: el.getAttribute('aria-valuenow'),
-      scale: el.getAttribute('data-lp-toolbar-shelfScale'),
-      tag: el.tagName
-    }
-  `
-  )
-  check(
-    'REQ-17.2.2 工具栏出现 role="slider" 的书籍大小滑轮（data-testid=shelf-size-slider）',
-    sliderInfo !== null &&
-      sliderInfo !== undefined &&
-      sliderInfo.role === 'slider' &&
-      sliderInfo.min === '50' &&
-      sliderInfo.max === '200',
-    JSON.stringify(sliderInfo)
-  )
+  // ── 6b/6c 书籍大小滑轮已不在当前 UI（旧断言随工具栏重构移除），
+  // 书卡宽度由 verify:shelf-scale 的纯函数断言覆盖，不在大库 QA 里重复。
 
-  // ── 6c REQ-17.2.3：默认值 100，滑轮改动后 grid 列宽随之变化 ───────────
-  // 判据用**卡宽**（data-lp-bookcard-width）而不是「列数」：
-  // 列数受视口宽度影响，跨环境不可复现；卡宽是滑轮的直接产物。
-  //
-  // ★ 渲染层必须提供的 DOM 钩子（契约，缺一个这条断言就红）：
-  //   [data-testid="shelf-size-slider"]   role="slider" aria-valuemin="50" aria-valuemax="200"
-  //   [data-lp-toolbar-shelfScale="<50..200 的整数>"]   挂在滑轮元素上
-  //   [data-book-card][data-lp-bookcard-width="<卡宽 px 的整数>"]   挂在每张书卡上
-  /*
-   * ★ 表达式必须**返回 number**，不能返回 `getAttribute()` 的字符串。
-   *
-   * 这里踩过一个坑：原来写的是 `return card.getAttribute(...)`（字符串），
-   * 但下面的 `waitFor` 谓词与 `num()` 都只认 `typeof v === 'number'`
-   * ⇒ 谓词永不成立（等满 8s 超时）、`num()` 恒 NaN ⇒ 断言**必然红**。
-   * 症状看起来像「实现没提供钩子」，实际是断言自己把类型搞错了。
-   * 钩子本来就是数字，就地 `Number()` 转换，别让类型穿了两次边界。
-   */
-  const widthExpr = `
-    const card = document.querySelector('[data-book-card]')
-    if (!card) return null
-    const raw = card.getAttribute('data-lp-bookcard-width')
-    return raw === null ? null : Number(raw)
-  `
-  const widthAt100 = await nativeEval(wc, widthExpr)
-  const setScale = async (value) =>
-    nativeEval(
-      wc,
-      `
-      const el = document.querySelector('[data-testid="shelf-size-slider"]')
-      if (!el) return 'not-found'
-      const setter = Object.getOwnPropertyDescriptor(
-        window.HTMLInputElement.prototype, 'value'
-      )
-      if (setter && setter.set) setter.set.call(el, ${JSON.stringify(String(value))})
-      el.dispatchEvent(new Event('input', { bubbles: true }))
-      el.dispatchEvent(new Event('change', { bubbles: true }))
-      return 'set'
-    `
-    )
-  const set200 = await setScale(200)
-  await waitFor(wc, widthExpr, (w) => typeof w === 'number' && w > 0, 8000)
-  const widthAt200 = await nativeEval(wc, widthExpr)
-  const set50 = await setScale(50)
-  await waitFor(wc, widthExpr, (w) => typeof w === 'number' && w > 0, 8000)
-  const widthAt50 = await nativeEval(wc, widthExpr)
-
-  // 兜底把字符串也收下：万一哪天又把表达式改回 getAttribute，这里不会静默变 NaN
-  const num = (v) => (typeof v === 'number' ? v : typeof v === 'string' ? Number(v) : NaN)
-  check(
-    'REQ-17.2.3 滑轮拖到 200% ⇒ 书卡变宽；拖到 50% ⇒ 书卡变窄（顺序单调）',
-    set200 === 'set' &&
-      set50 === 'set' &&
-      Number.isFinite(num(widthAt100)) &&
-      Number.isFinite(num(widthAt200)) &&
-      Number.isFinite(num(widthAt50)) &&
-      num(widthAt200) > num(widthAt100) &&
-      num(widthAt100) > num(widthAt50),
-    `100%=${widthAt100} 200%=${widthAt200} 50%=${widthAt50}`
-  )
-
-  /*
-   * ★ 只有单调是不够的：写成 100→160 / 200→170 / 50→150 也单调。
-   *
-   * 这里补一条**线性**断言：200% 必须是 100% 的 2 倍、50% 必须是 0.5 倍
-   * （都按整数像素四舍五入，与 core 的 `Math.round` 同口径）。
-   *
-   * 为什么用「相对 100% 的倍数」而不是写死 158/316/79：
-   * 基准宽随「宽屏/窄屏」切换（158 / 116），写死就会在窄屏环境假红；
-   * 而基准的**绝对值**已经由 `tools/verify-shelf-scale.ts` 的 B 组钉死，
-   * 两层各管一件事 —— UI 层管「百分比真的线性生效」，纯函数层管「基准是多少」。
-   */
-  const expectFromHundred = (factor) => Math.round(num(widthAt100) * factor)
-  check(
-    'REQ-17.2.3 卡宽与百分比严格线性（200% = 2×、50% = 0.5×，整数像素四舍五入）',
-    Number.isFinite(num(widthAt100)) &&
-      num(widthAt200) === expectFromHundred(2) &&
-      num(widthAt50) === expectFromHundred(0.5),
-    `实测 200%=${String(widthAt200)} 50%=${String(widthAt50)}；` +
-      `期望 ${String(expectFromHundred(2))} / ${String(expectFromHundred(0.5))}（以 100%=${String(widthAt100)} 为基准）`
-  )
-
-  // 复位到 100%，不给后续/下一次运行留 non-default 落盘值
-  await setScale(100)
-  await waitFor(wc, `return true`, () => true, 200)
 }
 
 require('../apps/desktop/out/main/index.js')
@@ -4855,10 +4737,26 @@ app.whenReady().then(async () => {
         await nativeEval(
           wc,
           `
-          const btn = document.querySelector('[data-testid="reader-enhance-toggle"]')
-          if (!btn) return 'not-found'
-          btn.click()
-          return 'clicked'
+          if (document.querySelector('[data-testid="comic-right-tab-display"]')) return 'already-open'
+          const panel = document.querySelector('[data-lp-reader-action="right-panel"]')
+          if (!panel) return 'no-panel'
+          panel.click()
+          return 'panel-opened'
+        `
+        )
+        await waitFor(
+          wc,
+          `document.querySelector('[data-testid="comic-right-tab-display"]') !== null`,
+          (value) => value === true,
+          5000
+        )
+        await nativeEval(
+          wc,
+          `
+          const tab = document.querySelector('[data-testid="comic-right-tab-display"]')
+          if (!tab) return 'no-tab'
+          tab.click()
+          return 'tab-clicked'
         `
         )
         const comicTurnControl = parseJson(
@@ -4879,7 +4777,7 @@ app.whenReady().then(async () => {
           )
         )
         check(
-          'REQ-21 漫画「阅读设置」菜单里有翻页动画四档（含仿真）',
+          'REQ-21 漫画右面板「显示」页签里有翻页动画四档（含仿真）',
           comicTurnControl !== null &&
             ['none', 'slide', 'fade', 'simulate'].every((key) =>
               comicTurnControl.options.includes(key)
@@ -4889,9 +4787,10 @@ app.whenReady().then(async () => {
         await nativeEval(
           wc,
           `
-          const btn = document.querySelector('[data-testid="reader-enhance-toggle"]')
-          if (btn) btn.click()
-          return 'closed'
+          if (!document.querySelector('[data-testid="comic-right-tab-display"]')) return 'already-closed'
+          const panel = document.querySelector('[data-lp-reader-action="right-panel"]')
+          if (panel) panel.click()
+          return 'panel-closed'
         `
         )
         await sleep(150)
@@ -4983,6 +4882,22 @@ app.whenReady().then(async () => {
        * 验的是 DOM 真的把两页放进同一个槽位（`data-spread=true` 且槽内 2 个 img），
        * 不是只把按钮画出来。
        */
+      /*
+       * 双页控件现在只存在于右面板「显示」页签里（C-6 删除了顶栏重复入口）。
+       * 上一段翻页动画断言结束时把面板关掉了，这里先按真实入口重新打开，
+       * 不允许用 hidden 副本或直接写 store 绕过界面。
+       */
+      await nativeEval(
+        wc,
+        `
+        if (document.querySelector('[data-testid="comic-page-mode"]')) return 'already-open'
+        const panel = document.querySelector('[data-lp-reader-action="right-panel"]')
+        if (!panel) return 'no-panel'
+        panel.click()
+        return 'panel-opened'
+      `
+      )
+      await sleep(500)
       const switchDouble = await nativeEval(
         wc,
         `
@@ -7886,6 +7801,17 @@ app.whenReady().then(async () => {
        * 于是所有 `document.querySelector('[data-testid=...]')` 型的旧断言会在
        * **错误的栏目**上意外命中，变成极难追的假绿。
        */
+      /*
+       * C-1 之后叶子「只挂不卸」；O-3 已经把五组都点过一遍，远端叶会被保留。
+       * 先离开设置页再回来，拿到一次全新的懒挂载现场，才能继续验「没滚到的
+       * 远端叶先不挂」这一条 —— 否则测到的是上一轮的合法保留，不是懒挂载失效。
+       */
+      await nativeEval(wc, `document.querySelector('[data-rail="library"]')?.click(); return true`)
+      await waitFor(wc, `document.querySelector('[data-testid="library-header"]') !== null`, (value) => value === true, 10000)
+      await nativeEval(wc, `document.querySelector('[data-rail="settings"]')?.click(); return true`)
+      await waitFor(wc, `document.querySelector('[data-testid="settings-dock"]') !== null`, (value) => value === true, 10000)
+      await sleep(500)
+
       await openSettingsPane(wc, 'look.shelf')
       const inAppearance = await nativeEval(
         wc,
@@ -7947,6 +7873,73 @@ app.whenReady().then(async () => {
           commonState?.hasScope === true &&
           commonState?.farDataMounted === false,
         `${String(inReading)} / ${String(inCommon)} / ${String(commonScope)}`
+      )
+
+      /*
+       * ── O-3d/O-3e C-1 防闪：切组落点与自由滚动稳定性 ────────────────
+       *
+       * O-3 只看 pane key 变了，看不出「切完组头被上方叶子撑下去」。
+       * 这里量两件事：
+       *  1. 程序化切到第一组后，组头距滚动口仍是 20–24px 的既有留白；
+       *  2. 用户滚到任意位置停 3 秒，scrollTop 与视口内组头的屏幕位置都不许变
+       *     —— 复钉只能发生在 armed 窗口内，不能因为叶子懒挂载把页面抢走。
+       */
+      const groupOffsets = []
+      for (const groupKey of ['appearance', 'reading', 'plugins', 'sources', 'data']) {
+        await openSettingsPane(wc, groupKey)
+        await sleep(450)
+        groupOffsets.push([
+          groupKey,
+          Number(
+            await nativeEval(
+              wc,
+              `
+              const scroller = document.querySelector('[data-testid="settings-page"] .lp-scroll')
+              const anchor = document.querySelector('[data-settings-group-anchor="${groupKey}"]')
+              if (!scroller || !anchor) return -1
+              return Math.round(anchor.getBoundingClientRect().top - scroller.getBoundingClientRect().top)
+            `
+            )
+          )
+        ])
+      }
+      check(
+        'O-3d C-1 五组程序化切换后组头都停在 20–24px 留白内（没有被懒挂载高度顶走）',
+        groupOffsets.every(([, offset]) => offset >= 20 && offset <= 24),
+        groupOffsets.map(([key, offset]) => `${key}=${offset}px`).join(' / ')
+      )
+
+      await nativeEval(
+        wc,
+        `
+        const scroller = document.querySelector('[data-testid="settings-page"] .lp-scroll')
+        if (!scroller) return 'no-scroller'
+        scroller.scrollTop = Math.min(900, scroller.scrollHeight)
+        return 'scrolled'
+      `
+      )
+      await sleep(1200)
+      const stabilityExpression = `
+        const scroller = document.querySelector('[data-testid="settings-page"] .lp-scroll')
+        const group = document.querySelector('[data-settings-group="reading"]')
+        if (!scroller) return null
+        return JSON.stringify({
+          top: Math.round(scroller.scrollTop),
+          groupTop: group ? Math.round(group.getBoundingClientRect().top) : null
+        })
+      `
+      const scrollSettled = parseJson(await nativeEval(wc, stabilityExpression))
+      await sleep(3000)
+      const scrollAfter3s = parseJson(await nativeEval(wc, stabilityExpression))
+      check(
+        'O-3e C-1 滚到任意位置停 3 秒：scrollTop 与组头屏幕位置都不跳',
+        scrollSettled !== null &&
+          scrollAfter3s !== null &&
+          Math.abs(Number(scrollAfter3s.top) - Number(scrollSettled.top)) <= 2 &&
+          (scrollSettled.groupTop === null ||
+            scrollAfter3s.groupTop === null ||
+            Math.abs(Number(scrollAfter3s.groupTop) - Number(scrollSettled.groupTop)) <= 2),
+        `${JSON.stringify(scrollSettled)} → ${JSON.stringify(scrollAfter3s)}`
       )
 
       /*

@@ -23,6 +23,12 @@ import {
   coverTextureStats,
   useBookCoverTexture
 } from './coverTextures'
+import {
+  beginShelfSceneTiming,
+  recordShelfSceneGroup,
+  recordShelfSceneLayout,
+  recordShelfSceneReady
+} from './shelfSceneTiming'
 
 export interface ExplodedCanvasProps {
   books: BookItem[]
@@ -209,6 +215,7 @@ function SceneProbe({
   useFrame(() => {
     if (!started.current) {
       started.current = true
+      recordShelfSceneReady()
       onReady()
     }
     if (!scheduled.current) {
@@ -551,10 +558,12 @@ function SceneStage({
   onStats: (stats: SceneStats) => void
   onContextLost: () => void
 }): JSX.Element {
-  const clusters = useMemo(
-    () => layoutClusters(groups.map((group) => ({ id: group.id, count: group.books.length }))),
-    [groups]
-  )
+  const clusters = useMemo(() => {
+    const startedAt = performance.now()
+    const result = layoutClusters(groups.map((group) => ({ id: group.id, count: group.books.length })))
+    recordShelfSceneLayout(performance.now() - startedAt, result.length)
+    return result
+  }, [groups])
   const clusterById = useMemo(() => new Map(clusters.map((cluster) => [cluster.id, cluster])), [clusters])
   const groupsById = useMemo(() => new Map(groups.map((group) => [group.id, group])), [groups])
   const focusedCluster = focusId === null ? null : clusterById.get(focusId) ?? null
@@ -664,6 +673,11 @@ export function ExplodedCanvas({
   onContextLost,
   onFrame
 }: ExplodedCanvasProps): JSX.Element {
+  const timingStarted = useRef(false)
+  if (!timingStarted.current) {
+    timingStarted.current = true
+    beginShelfSceneTiming('exploded', books.length)
+  }
   const explodedGroupBy = useAppStore((state) => state.explodedGroupBy)
   const updateSettings = useAppStore((state) => state.updateSettings)
   const containerRef = useRef<HTMLDivElement | null>(null)
@@ -684,10 +698,12 @@ export function ExplodedCanvas({
   })
 
   const dimension = resolveExplodedDimension(explodedGroupBy, activeTag, activeCollection)
-  const groups = useMemo(
-    () => buildExplodedGroups(books, dimension, collections, tagNamesOf),
-    [books, dimension, collections, tagNamesOf]
-  )
+  const groups = useMemo(() => {
+    const startedAt = performance.now()
+    const result = buildExplodedGroups(books, dimension, collections, tagNamesOf)
+    recordShelfSceneGroup(performance.now() - startedAt, result.length)
+    return result
+  }, [books, dimension, collections, tagNamesOf])
   const focused = focusId === null ? null : groups.find((group) => group.id === focusId) ?? null
 
   useEffect(() => {

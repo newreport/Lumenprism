@@ -176,14 +176,42 @@ app.whenReady().then(async () => {
   check('C1 进设置页', opened === 'ok', opened)
   await waitFor(wc, `document.querySelector('[data-testid="settings-dock"]') !== null`)
   await js(wc, `document.querySelector('[data-testid="settings-dock-item"][data-dock-key="data"]')?.click(); return 'ok';`)
-  const usage = await waitFor(wc, `(() => { const el = document.querySelector('[data-testid="usage-breakdown"]'); if (!el) return false; const seg = (k) => Number(document.querySelector('[data-testid="usage-segment-' + k + '"]')?.getAttribute('data-bytes') ?? -1); return { library: seg('library'), cache: seg('cache'), data: seg('data'), width: el.querySelector('div')?.getBoundingClientRect().width ?? 0 } })()`, 10000)
-  check('C2 数据卡片里有占用三段', usage !== null, usage)
-  check('C2b 三段都有数、书库段 > 0、数据段 > 0（数据库在本机）', usage !== null && usage.library > 0 && usage.cache >= 0 && usage.data > 0, usage)
+  const usage = await waitFor(wc, `(() => {
+    const lib = document.querySelector('[data-testid="storage-bar-library"]');
+    const data = document.querySelector('[data-testid="storage-bar-data"]');
+    if (!lib || !data) return false;
+    const seg = (k) => Number(document.querySelector('[data-testid="storage-segment-' + k + '"]')?.getAttribute('data-bytes') ?? 0);
+    return {
+      libraryTotal: Number(lib.getAttribute('data-bytes') ?? 0),
+      dataTotal: Number(data.getAttribute('data-bytes') ?? 0),
+      comic: seg('comic'), novel: seg('novel'), unsupported: seg('unsupported'),
+      covers: seg('covers'), database: seg('database'), backups: seg('backups'),
+      widthLibrary: lib.querySelector('[role="img"]')?.getBoundingClientRect().width ?? 0,
+      widthData: data.querySelector('[role="img"]')?.getBoundingClientRect().width ?? 0
+    };
+  })()`, 10000)
+  check('C2 数据卡片里有两条独立占用条', usage !== null && usage.widthLibrary > 0 && usage.widthData > 0, usage)
+  check('C2b 每条都以自身总量为 100%：书库 > 0、数据库 > 0、封面/备份可读', usage !== null && usage.libraryTotal > 0 && usage.database > 0 && usage.covers >= 0 && usage.backups >= 0, usage)
   const libraryKnown = await wc.executeJavaScript(`window.reader.data.info().then((i) => i.libraryBytes)`)
-  check('C2c 界面上的书库段 = dataInfo 的 libraryBytes', usage !== null && usage.library === libraryKnown, { ui: usage?.library, ipc: libraryKnown })
+  check('C2c 书库条 data-bytes = dataInfo.libraryBytes，三段之和 = 总量', usage !== null && usage.libraryTotal === libraryKnown && usage.comic + usage.novel + usage.unsupported === usage.libraryTotal, { ui: usage?.libraryTotal, ipc: libraryKnown, segments: usage ? usage.comic + usage.novel + usage.unsupported : 0 })
   const dataInfo = await wc.executeJavaScript(`window.reader.data.info()`)
-  check('C2d dataInfo 三段口径：library > 0、database > 0、total 含数据库', dataInfo.libraryBytes > 0 && dataInfo.databaseBytes > 0 && dataInfo.totalBytes >= dataInfo.databaseBytes + dataInfo.coverBytes, { library: dataInfo.libraryBytes, db: dataInfo.databaseBytes, total: dataInfo.totalBytes })
+  check('C2d 数据条 total = 封面 + 数据库 + 备份；dataInfo 含数据库', usage !== null && usage.dataTotal === dataInfo.coverBytes + dataInfo.databaseBytes + dataInfo.backupBytes && dataInfo.libraryBytes > 0 && dataInfo.databaseBytes > 0 && dataInfo.totalBytes >= dataInfo.databaseBytes + dataInfo.coverBytes, { ui: usage?.dataTotal, covers: dataInfo.coverBytes, db: dataInfo.databaseBytes, backups: dataInfo.backupBytes, total: dataInfo.totalBytes })
 
+
+  /*
+   * C-1 之后设置叶是「滚进预挂载区才挂、挂上不卸」：数据页顶部是两条占用条，
+   * 日志叶在下方，必须像真实用户一样滚到它那里，不能假设整页叶子一次性全挂。
+   */
+  await js(
+    wc,
+    `
+    const scroller = document.querySelector('[data-testid="settings-page"] .lp-scroll')
+    if (!scroller) return 'no-scroller'
+    scroller.scrollTop = scroller.scrollHeight
+    return 'scrolled'
+  `
+  )
+  await sleep(500)
   const logReady = await waitFor(wc, `document.querySelector('[data-testid="log-lines"]')?.textContent.length > 10`, 10000)
   check('C3 日志段在设置页里，且有内容', logReady !== null, logReady)
   const logText = await wc.executeJavaScript(`document.querySelector('[data-testid="log-lines"]').textContent`)

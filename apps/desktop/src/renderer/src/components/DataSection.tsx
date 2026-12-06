@@ -337,23 +337,17 @@ export function DataSection({ part = 'all' }: { part?: DataSectionPart } = {}): 
 
             <PathRow path={info.dataDir} onCopy={(path) => void copyPath(path)} />
 
-            <UsageBar
-              libraryBytes={info.libraryBytes}
-              cacheBytes={info.coverBytes}
-              dataBytes={info.databaseBytes + info.backupBytes}
-              bookCount={info.bookCount}
-            />
-
-            {/*
-              B15：用户要求把「书库文件」和「数据文件」拆成两个清楚的桶。
-              书库文件按类型再分漫画 / 小说 / 未判；数据文件分封面缓存（可再生）、
-              数据库、备份。字节数仍来自书目记录，不遍历源目录，避免几千本时卡设置页。
-            */}
-            <div className="mt-3 grid gap-2 sm:grid-cols-2">
-              <StorageBucket
+            <div className="mt-3 space-y-4" data-testid="data-storage-bars">
+              <StorageBar
+                testId="storage-bar-library"
                 title={t('data.bucket.library')}
                 total={info.libraryBytes}
-                rows={[
+                meta={
+                  info.bookCount > 0
+                    ? `${formatBytes(info.libraryBytes)} · ${t('common.books', { count: info.bookCount })}`
+                    : formatBytes(info.libraryBytes)
+                }
+                segments={[
                   {
                     key: 'comic',
                     label: t('data.bucket.comic'),
@@ -377,16 +371,18 @@ export function DataSection({ part = 'all' }: { part?: DataSectionPart } = {}): 
                   }
                 ]}
               />
-              <StorageBucket
+              <StorageBar
+                testId="storage-bar-data"
                 title={t('data.bucket.files')}
                 total={info.coverBytes + info.databaseBytes + info.backupBytes}
-                rows={[
+                meta={`${formatBytes(info.coverBytes + info.databaseBytes + info.backupBytes)} · ${t('data.storage.regenerable')} ${formatBytes(info.coverBytes)}`}
+                segments={[
                   {
                     key: 'covers',
                     label: t('data.bucket.covers'),
                     bytes: info.coverBytes,
                     hint: t('data.bucket.regenerable'),
-                    dotClass: 'bg-accent/40'
+                    dotClass: 'bg-accent/45'
                   },
                   {
                     key: 'database',
@@ -398,7 +394,7 @@ export function DataSection({ part = 'all' }: { part?: DataSectionPart } = {}): 
                     key: 'backups',
                     label: t('data.bucket.backups'),
                     bytes: info.backupBytes,
-                    dotClass: 'bg-amber-300/70'
+                    dotClass: 'bg-amber-300'
                   }
                 ]}
               />
@@ -651,85 +647,56 @@ export function DataSection({ part = 'all' }: { part?: DataSectionPart } = {}): 
 }
 
 /**
- * 一个存储桶：组标题 + 三行明细。
+ * 一条独立占用条：整条以自身总量为 100%，下方一行图例。
  *
- * 只做展示，不再发 IPC —— 数据都来自一次 `data.info()`；几千本书也只遍历
- * 一次书目记录，避免设置页打开时重复统计。
+ * 两条（书库文件 / 数据文件）各自归一化，不再混在一个跨桶总量里：
+ * 混在一起时，几百 MB 的数据库会被几 GB 的漫画压成看不见的一像素，
+ * 用户想清的「缓存」到底占多少反而看不出来。
  */
-function StorageBucket(props: {
+function StorageBar(props: {
+  testId: string
   title: string
   total: number
-  rows: Array<{ key: string; label: string; bytes: number; hint?: string; dotClass: string }>
+  meta: string
+  segments: Array<{ key: string; label: string; bytes: number; hint?: string; dotClass: string }>
 }): JSX.Element {
   return (
-    <div data-testid="data-bucket" className="rounded-xl border border-ink-100/70 bg-paper-50/60 px-3 py-2.5">
-      <div className="flex items-baseline justify-between gap-2">
-        <p className="text-[11px] font-semibold text-ink-600">{props.title}</p>
-        <p className="font-mono text-[11px] tabular-nums text-ink-400">{formatBytes(props.total)}</p>
+    <div data-testid={props.testId} data-bytes={props.total} data-total={props.total}>
+      <div className="flex items-baseline justify-between gap-3">
+        <p className="text-[11.5px] font-semibold text-ink-700">{props.title}</p>
+        <p className="font-mono text-[11px] tabular-nums text-ink-400">{props.meta}</p>
       </div>
-      <dl className="mt-1.5 space-y-1">
-        {props.rows.map((row) => (
-          <div key={row.key} className="flex items-baseline justify-between gap-2 text-[11px]">
-            <dt className="flex min-w-0 items-center gap-1.5 text-ink-500">
-              <span className={cn('h-1.5 w-1.5 shrink-0 rounded-full', row.dotClass)} />
-              <span className="truncate">{row.label}</span>
-              {row.hint !== undefined && row.hint !== '' ? (
-                <span className="shrink-0 text-ink-300">· {row.hint}</span>
-              ) : null}
-            </dt>
-            <dd className="shrink-0 font-mono text-[11px] tabular-nums text-ink-700">
-              {formatBytes(row.bytes)}
-            </dd>
-          </div>
-        ))}
-      </dl>
-    </div>
-  )
-}
-
-/**
- * 磁盘占用三段：书库文件 / 封面缓存 / 数据（数据库与备份）。
- *
- * 只给一个总数时，用户不知道「到底是谁占了地方」；分成三段、各标上数字，
- * 一眼就能看出该清缓存还是该删书。三段用同一主题色的深浅，换哪套主题都分得开。
- */
-function UsageBar(props: { libraryBytes: number; cacheBytes: number; dataBytes: number; bookCount: number }): JSX.Element {
-  const segments = [
-    { key: 'library', label: t('data.storage.library'), bytes: props.libraryBytes, hint: props.bookCount > 0 ? t('common.books', { count: props.bookCount }) : '', className: 'bg-accent' },
-    { key: 'cache', label: t('data.storage.covers'), bytes: props.cacheBytes, hint: t('data.storage.regenerable'), style: { background: 'rgb(var(--accent) / 0.55)' } },
-    { key: 'data', label: t('data.storage.database'), bytes: props.dataBytes, hint: '', style: { background: 'rgb(var(--accent) / 0.25)' } }
-  ]
-  const total = segments.reduce((sum, segment) => sum + segment.bytes, 0)
-  return (
-    <div className="mt-3" data-testid="usage-breakdown" data-total={total}>
-      <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-paper-100">
-        {total > 0
-          ? segments.map((segment) => (
-              <span
-                key={segment.key}
-                data-testid={`usage-segment-${segment.key}`}
-                data-bytes={segment.bytes}
-                className={segment.className ?? ''}
-                style={{ width: `${(segment.bytes / total) * 100}%`, ...('style' in segment ? segment.style : undefined) }}
-              />
-            ))
+      <div
+        role="img"
+        aria-label={`${props.title} ${props.meta}`}
+        className="mt-1.5 flex h-3 w-full overflow-hidden rounded-full bg-paper-100"
+      >
+        {props.total > 0
+          ? props.segments.map((segment) =>
+              segment.bytes > 0 ? (
+                <span
+                  key={segment.key}
+                  data-testid={`storage-segment-${segment.key}`}
+                  data-bytes={segment.bytes}
+                  className={cn('h-full', segment.dotClass)}
+                  style={{ width: `${(segment.bytes / props.total) * 100}%`, minWidth: 3 }}
+                />
+              ) : null
+            )
           : null}
       </div>
-      <dl className="mt-2 grid grid-cols-3 gap-2 text-[11px]">
-        {segments.map((segment) => (
-          <div key={segment.key} className="min-w-0">
-            <dt className="flex items-center gap-1.5 truncate text-ink-400">
-              <span
-                className={cn('h-2 w-2 shrink-0 rounded-full', segment.className ?? '')}
-                style={'style' in segment ? segment.style : undefined}
-              />
-              {segment.label}
-              {segment.hint !== '' ? <span className="text-ink-300">· {segment.hint}</span> : null}
-            </dt>
-            <dd className="mt-0.5 font-mono text-[11.5px] text-ink-700">{formatBytes(segment.bytes)}</dd>
-          </div>
+      <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px]">
+        {props.segments.map((segment) => (
+          <span key={segment.key} className="inline-flex min-w-0 items-center gap-1.5">
+            <span className={cn('h-2 w-2 shrink-0 rounded-full', segment.dotClass)} />
+            <span className="text-ink-500">{segment.label}</span>
+            {segment.hint !== undefined && segment.hint !== '' ? (
+              <span className="text-ink-300">· {segment.hint}</span>
+            ) : null}
+            <span className="font-mono tabular-nums text-ink-700">{formatBytes(segment.bytes)}</span>
+          </span>
         ))}
-      </dl>
+      </div>
     </div>
   )
 }

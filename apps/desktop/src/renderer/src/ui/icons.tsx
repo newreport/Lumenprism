@@ -29,6 +29,9 @@ const PATHS: Record<IconName, JSX.Element> = {
   'fullscreen-exit': (
     <path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" />
   ),
+  immersive: (
+    <path d="M4 4h16M4 20h16M8 8l4 4 4-4M8 16l4-4 4 4" />
+  ),
   headphones: (
     <>
       <path d="M4 15v-3a8 8 0 0 1 16 0v3" />

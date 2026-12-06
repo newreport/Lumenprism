@@ -158,8 +158,6 @@ export const LIST_STYLE: React.CSSProperties = {
   gap: '6px'
 }
 
-export const PAGE_SIZE = 400
-
 export interface ShelfSection {
   key: string
   title: string

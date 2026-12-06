@@ -35,12 +35,11 @@ export function SettingsView(): JSX.Element {
   const contentRef = useRef<HTMLDivElement>(null)
   const groupRefs = useRef<Record<string, HTMLElement | null>>({})
   const didInitRef = useRef(false)
-  /** 切组后等待懒挂载落定；落定前一旦上方内容变高，就重钉到组头。 */
-  const pendingGroupRef = useRef<SettingsDockKey | null>(null)
+  /** 程序化切组后仍允许「按实测偏移重钉」的窗口；用户一旦滚动或按键就解除。 */
+  const armedGroupRef = useRef<SettingsDockKey | null>(null)
+  const targetScrollTopRef = useRef<number | null>(null)
   const anchorOffsetRef = useRef<number | null>(null)
-  const pinSettledRef = useRef(false)
-  const autoPinningRef = useRef(false)
-  const pinnedScrollTopRef = useRef<number | null>(null)
+  const rePinInFlightRef = useRef(false)
 
   const group = SETTINGS_LEAF_GROUPS.find((item) => item.key === active)
   const groupLabel = t(group?.labelKey ?? 'common.settings')
@@ -52,34 +51,43 @@ export function SettingsView(): JSX.Element {
     return node.getBoundingClientRect().top - content.getBoundingClientRect().top
   }
 
-  function pinGroup(key: SettingsDockKey, behavior: ScrollBehavior): void {
-    const node = groupRefs.current[key]
-    if (node === null || node === undefined) return
-    pendingGroupRef.current = key
-    pinSettledRef.current = false
-    autoPinningRef.current = true
-    node.scrollIntoView({ behavior, block: 'start' })
-    // 记录的是内容流里的偏移，不受滚动位置影响。
-    anchorOffsetRef.current = anchorOffsetOf(node)
-    pinnedScrollTopRef.current = scrollRef.current?.scrollTop ?? null
-    // 自动定位是同步完成的；下一帧才把 settled 打开，让定位自身产生的
-    // scroll 事件被忽略，而用户随后（含 QA 程序化滚动）的第一个 scroll
-    // 能立刻释放 pending。
-    requestAnimationFrame(() => {
-      autoPinningRef.current = false
-      if (pendingGroupRef.current === key) pinSettledRef.current = true
-    })
+  function disarmPin(): void {
+    armedGroupRef.current = null
+    targetScrollTopRef.current = null
+    anchorOffsetRef.current = null
+    rePinInFlightRef.current = false
   }
 
-  function autoPinGroup(key: SettingsDockKey): void {
-    pinGroup(key, 'auto')
+  function pinGroup(key: SettingsDockKey): void {
+    const node = groupRefs.current[key]
+    const root = scrollRef.current
+    if (node === null || node === undefined || root === null) return
+    /*
+     * 自己算目标位置，而不是 `scrollIntoView`：
+     * - 目标值可以在滚动事件里逐像素核对，用来区分「这次滚动是定位」还是「用户动了」；
+     * - `scrollIntoView` 的平滑/瞬时行为由浏览器决定，重钉时可能叠两次。
+     * `scroll-mt-6`（24px）是组头与滚动口之间的既有留白，必须保留。
+     */
+    const margin = Number.parseFloat(window.getComputedStyle(node).scrollMarginTop) || 0
+    const top = Math.max(
+      0,
+      root.scrollTop + node.getBoundingClientRect().top - root.getBoundingClientRect().top - margin
+    )
+    armedGroupRef.current = key
+    anchorOffsetRef.current = anchorOffsetOf(node)
+    rePinInFlightRef.current = true
+    root.scrollTo({ top, behavior: 'auto' })
+    targetScrollTopRef.current = root.scrollTop
+    requestAnimationFrame(() => {
+      rePinInFlightRef.current = false
+    })
   }
 
   function changeGroup(next: SettingsDockKey): void {
     setActive(next)
     setLeaf(defaultLeafOf(next))
     if (narrow) return
-    pinGroup(next, 'auto')
+    pinGroup(next)
   }
 
   useEffect(() => {
@@ -110,74 +118,65 @@ export function SettingsView(): JSX.Element {
     }
 
     const onScroll = (): void => {
-      // 切组已经落定后，再出现的滚动只可能来自用户滚轮 / 拖动 / 键盘。
-      // 此时释放 pending，让滚动检测接管高亮；程序化重钉自己产生的滚动不算。
-      if (
-        pendingGroupRef.current !== null &&
-        pinSettledRef.current &&
-        !autoPinningRef.current
-      ) {
-        pendingGroupRef.current = null
-        anchorOffsetRef.current = null
-        pinnedScrollTopRef.current = null
+      const target = targetScrollTopRef.current
+      if (armedGroupRef.current !== null && target !== null) {
+        /*
+         * 只认「自己写进去的那个 scrollTop」。差 2px 以内是浏览器取整；
+         * 超出的每一次滚动都当作非程序写入，立刻解除 armed —— 用户滚动后
+         * 上方叶子再变高也不能把页面抢回组头。
+         */
+        if (Math.abs(root.scrollTop - target) <= 2) {
+          rePinInFlightRef.current = false
+        } else {
+          disarmPin()
+        }
       }
       if (frame !== 0) return
       frame = requestAnimationFrame(update)
     }
 
-    const cancelPin = (): void => {
-      pendingGroupRef.current = null
-      anchorOffsetRef.current = null
-      pinnedScrollTopRef.current = null
-      pinSettledRef.current = false
-    }
-
     /*
-     * 懒挂载改变上方叶子高度时，ResizeObserver 会在同一帧布局后回调。
-     * 此时把目标组头重新钉到滚动口：一次真实的「偏移复核」，不靠 setTimeout 猜时间。
-     * 用户滚进组内后 pending 已被 onScroll 释放，这里不会再抢回组头。
+     * 懒挂载 / 叶子实测高度回填会改变上方偏移。只在 armed 窗口内、并且
+     * 滚动位置仍停在上次程序化目标时复钉；用户已经接管滚动就不碰。
      */
     const observer = new ResizeObserver(() => {
-      const key = pendingGroupRef.current
-      if (key === null) return
+      const key = armedGroupRef.current
+      if (key === null || rePinInFlightRef.current) return
       const node = groupRefs.current[key]
-      if (node === null || node === undefined) return
-      const pinnedTop = pinnedScrollTopRef.current
-      if (pinnedTop !== null && Math.abs(root.scrollTop - pinnedTop) > 4) {
-        // scrollTop 不再是上次钉住的位置：这是用户 / QA 自己滚了，不是布局变化。
-        pendingGroupRef.current = null
-        anchorOffsetRef.current = null
-        pinnedScrollTopRef.current = null
-        pinSettledRef.current = false
+      const target = targetScrollTopRef.current
+      if (node === null || node === undefined || target === null) return
+      if (Math.abs(root.scrollTop - target) > 2) {
+        disarmPin()
         return
       }
       const offset = anchorOffsetOf(node)
       const previous = anchorOffsetRef.current
       if (previous !== null && Math.abs(offset - previous) >= 0.5) {
-        autoPinGroup(key)
+        pinGroup(key)
+      } else {
+        anchorOffsetRef.current = offset
       }
-      anchorOffsetRef.current = anchorOffsetOf(node)
     })
     observer.observe(content)
 
     root.addEventListener('scroll', onScroll, { passive: true })
-    root.addEventListener('wheel', cancelPin, { passive: true })
-    root.addEventListener('pointerdown', cancelPin)
-    root.addEventListener('keydown', cancelPin)
+    root.addEventListener('wheel', disarmPin, { passive: true })
+    root.addEventListener('pointerdown', disarmPin)
+    root.addEventListener('keydown', disarmPin)
     if (!didInitRef.current) {
       // 既有契约默认落在「阅读」：瀑布流从顶部开始会让滚动检测把外观判成当前组，
       // 所以首帧把阅读组滚到顶部，再交给滚动检测接管。
       didInitRef.current = true
-      pinGroup('reading', 'auto')
+      pinGroup('reading')
     } else {
       update()
     }
     return () => {
       observer.disconnect()
       root.removeEventListener('scroll', onScroll)
-      root.removeEventListener('wheel', cancelPin)
-      root.removeEventListener('pointerdown', cancelPin)
-      root.removeEventListener('keydown', cancelPin)
+      root.removeEventListener('wheel', disarmPin)
+      root.removeEventListener('pointerdown', disarmPin)
+      root.removeEventListener('keydown', disarmPin)
       if (frame !== 0) cancelAnimationFrame(frame)
     }
   }, [narrow])

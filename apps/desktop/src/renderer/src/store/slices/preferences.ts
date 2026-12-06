@@ -12,7 +12,8 @@
 import type { StateCreator } from 'zustand'
 import type {
   AiProvider,
-  AppSettingsPayload
+  AppSettingsPayload,
+  ShelfPageSize
 } from '../../../../shared/ipc'
 import type {
   AccentId,
@@ -47,6 +48,8 @@ import type { AppState } from '../appStore'
 export interface PreferencesSlice {
   /** 书架显示格式（平铺 / 目录 / 列表 / 书脊 / 封面流 / 爆炸） */
   shelfFormat: ShelfFormat
+  /** 书库每页数量：平铺/列表/书脊按本，目录按分组（20/50/100，落盘） */
+  shelfPageSize: ShelfPageSize
   /** 排序口径 */
   sortKey: ShelfSortKey
   /** 排序方向 */
@@ -158,6 +161,8 @@ export interface PreferencesSlice {
 
   /** 切换书架显示格式（持久化到 settings.json） */
   setShelfFormat(format: ShelfFormat): void
+  /** 切换书库每页数量（持久化；当前页码不落盘） */
+  setShelfPageSize(size: ShelfPageSize): void
   /** 切排序口径 */
   setSortKey(key: ShelfSortKey): void
   /** 切排序方向 */
@@ -207,6 +212,7 @@ export interface PreferencesSlice {
  */
 export const PREFERENCE_KEYS = [
   'shelfFormat',
+  'shelfPageSize',
   'sortKey',
   'sortDir',
   'sidebarCollapsed',
@@ -275,6 +281,7 @@ export type StoredPreferences = Pick<PreferencesSlice, StoredPreferenceKey>
 /** 偏好字段的初值（IPC 回来之前）；与 main/store/settingsStore.ts 的 defaultSettings() 一致。 */
 export const PREFERENCE_DEFAULTS: StoredPreferences = {
   shelfFormat: 'folder',
+  shelfPageSize: 100,
   sortKey: 'recent',
   sortDir: 'desc',
   sidebarCollapsed: false,
@@ -340,6 +347,7 @@ export const PREFERENCE_DEFAULTS: StoredPreferences = {
 export function settingsIntoStore(settings: AppSettingsPayload): StoredPreferences {
   return {
     shelfFormat: settings.shelfFormat,
+    shelfPageSize: settings.shelfPageSize,
     sortKey: settings.sortKey,
     sortDir: settings.sortDir,
     sidebarCollapsed: settings.sidebarCollapsed,
@@ -521,6 +529,11 @@ export const createPreferencesSlice: StateCreator<AppState, [], [], PreferencesS
     // 格式只决定「怎么摆 / 分不分组」，标签与合集是筛选条件，必须跨格式保留。
     set({ shelfFormat: format })
     void window.reader.settings.set({ shelfFormat: format })
+  },
+
+  setShelfPageSize(size) {
+    set({ shelfPageSize: size })
+    void window.reader.settings.set({ shelfPageSize: size })
   },
 
   setSortKey(key) {

@@ -162,7 +162,7 @@ export function SpineShelf({
       style={{ perspective: '1200px' }}
       className="flex flex-wrap items-end gap-1.5 rounded-xl border border-ink-900/[0.05] bg-paper-50/60 px-3 pb-3 pt-4"
     >
-      {books.slice(0, 80).map((book, bookIndex) => {
+      {books.map((book, bookIndex) => {
         const hasCover =
           book.coverPath != null || book.coverCustom != null || ensuredCovers.has(book.id)
         const coverSrc = hasCover

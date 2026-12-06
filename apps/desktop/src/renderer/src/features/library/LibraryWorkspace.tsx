@@ -18,6 +18,7 @@ import { useShelfScroller } from './useShelfScroller'
 import { LibraryOverlays, type MenuState } from './LibraryOverlays'
 import { LibraryMoreMenu } from './LibraryMoreMenu'
 import { LibraryShelfScene } from './LibraryShelfScene'
+import { paginateShelfBooks } from './shelfPaging'
 import type { AnchorPoint } from '@/ui'
 
 export function LibraryWorkspace(): JSX.Element {
@@ -35,6 +36,8 @@ export function LibraryWorkspace(): JSX.Element {
   const collections = useAppStore((state) => state.collections)
   const shelfFormat = useAppStore((state) => state.shelfFormat)
   const setShelfFormat = useAppStore((state) => state.setShelfFormat)
+  const shelfPageSize = useAppStore((state) => state.shelfPageSize)
+  const setShelfPageSize = useAppStore((state) => state.setShelfPageSize)
   const sortKey = useAppStore((state) => state.sortKey)
   const setSortKey = useAppStore((state) => state.setSortKey)
   const sortDir = useAppStore((state) => state.sortDir)
@@ -101,6 +104,54 @@ export function LibraryWorkspace(): JSX.Element {
         sortDir
       }),
     [activeCollection, activeTag, books, browsingDir, collections, currentSourceId, deferredQuery, formatFilter, kind, onlyFavorites, shelfFormat, showArchived, sortDir, sortKey, sources, tags]
+  )
+
+  /**
+   * 分页只在这里发生：下面传进网格的是「当前页的书」，不是 4,132 本全量。
+   * 重置键不含折叠状态 —— 折叠 / 展开不该把用户弹回第 1 页。
+   */
+  const paginationResetKey = `${currentSourceId ?? 'all'}|${deferredQuery.trim().toLowerCase()}|${kind}|${sortKey}|${sortDir}|${shelfFormat}|${activeTag ?? ''}|${activeCollection ?? ''}|${formatFilter ?? ''}|${onlyFavorites ? '★' : ''}|${showArchived ? '▣' : ''}|${browsingDir ?? '∅'}`
+  const [shelfPage, setShelfPage] = useState(0)
+  const paged = useMemo(
+    () =>
+      paginateShelfBooks({
+        books: view.visibleBooks,
+        page: shelfPage,
+        pageSize: shelfPageSize,
+        format: shelfFormat,
+        groupKeyOf: view.groupKeyOf
+      }),
+    [shelfFormat, shelfPage, shelfPageSize, view.groupKeyOf, view.visibleBooks]
+  )
+
+  useEffect(() => {
+    setShelfPage(0)
+  }, [paginationResetKey])
+
+  useEffect(() => {
+    if (paged.page !== shelfPage) setShelfPage(paged.page)
+  }, [paged.page, shelfPage])
+
+  const resetShelfScroll = useCallback((): void => {
+    scrollerRef.current?.scrollTo({ top: 0, behavior: 'auto' })
+  }, [scrollerRef])
+
+  const changeShelfPage = useCallback(
+    (next: number): void => {
+      setShelfPage(Math.min(Math.max(0, next), paged.pageCount - 1))
+      resetShelfScroll()
+    },
+    [paged.pageCount, resetShelfScroll]
+  )
+
+  const changeShelfPageSize = useCallback(
+    (next: number): void => {
+      if (next !== 20 && next !== 50 && next !== 100) return
+      setShelfPageSize(next)
+      setShelfPage(0)
+      resetShelfScroll()
+    },
+    [resetShelfScroll, setShelfPageSize]
   )
 
   const handleOpen = useCallback(
@@ -322,6 +373,10 @@ export function LibraryWorkspace(): JSX.Element {
               archivedCount={view.archivedCount}
               total={view.scopeCount}
               shown={view.visibleBooks.length}
+              page={paged.page}
+              pageCount={paged.pageCount}
+              pageBookCount={paged.pageBookCount}
+              paged={paged.paginated}
             />
 
             <LibraryMoreMenu
@@ -369,6 +424,14 @@ export function LibraryWorkspace(): JSX.Element {
               onScroll={handleShelfScroll}
               narrow={narrow}
               view={view}
+              pageBooks={paged.books}
+              page={paged.page}
+              pageCount={paged.pageCount}
+              pageBookCount={paged.pageBookCount}
+              pageSize={shelfPageSize}
+              paged={paged.paginated}
+              onPageChange={changeShelfPage}
+              onPageSizeChange={changeShelfPageSize}
               browsingDir={browsingDir}
               onBrowsingDirChange={setBrowsingDir}
               browsingStat={browsingStat}

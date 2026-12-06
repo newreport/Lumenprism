@@ -21,6 +21,7 @@ export function pickSettingsPatch(patchArg: unknown): Partial<AppSettingsPayload
     patch.cacheDir = typeof raw['cacheDir'] === 'string' && (raw['cacheDir'] as string).length > 0 ? (raw['cacheDir'] as string) : null
   }
   if ('shelfFormat' in raw) patch.shelfFormat = raw['shelfFormat'] as AppSettingsPayload['shelfFormat']
+  if ('shelfPageSize' in raw) patch.shelfPageSize = raw['shelfPageSize'] as AppSettingsPayload['shelfPageSize']
   if ('sortKey' in raw) patch.sortKey = raw['sortKey'] as AppSettingsPayload['sortKey']
   if ('sortDir' in raw) patch.sortDir = raw['sortDir'] as AppSettingsPayload['sortDir']
   if ('sidebarCollapsed' in raw) patch.sidebarCollapsed = raw['sidebarCollapsed'] === true

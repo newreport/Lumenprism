@@ -9,6 +9,7 @@
  */
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { paginateShelfBooks } from '../apps/desktop/src/renderer/src/features/library/shelfPaging'
 
 const ROOT = process.cwd()
 const base = join(ROOT, 'apps/desktop/src/renderer/src/features/library')
@@ -52,7 +53,10 @@ check('Cover Flow 逐平面渲染可见窗口', /layout\.planes\.map/.test(cover
 check('Cover Flow 有键盘与滚轮入口', /ArrowLeft/.test(coverflow) && /addEventListener\('wheel'/.test(coverflow))
 check('Cover Flow 按需渲染', /frameloop="demand"/.test(coverflow))
 
-check('书脊视图上限 80', /books\.slice\(0, 80\)/.test(spine))
+check(
+  '书脊不再二次截断 80 本（页宽由分页保证，否则 100 本的页会静默少 20 本）',
+  /books\.map\(/.test(spine) && !/books\.slice\(0, 80\)/.test(spine)
+)
 check('书脊使用 CSS 3D', /preserve-3d|rotateY|rotateX/.test(spine))
 
 check('列表行高 56', /h-14/.test(list))
@@ -61,6 +65,68 @@ check('列头可点排序', /data-sort-key/.test(list) && /onSort/.test(list))
 check('六种视图由同一工作区切换', /layout === 'list'/.test(grid) && /layout === 'spine'/.test(grid) && /shelfFormat === 'coverflow'/.test(views) && /shelfFormat === 'exploded'/.test(views) && /ShelfListHeader/.test(views))
 check('Ctrl+滚轮调卡片大小', /ctrlKey \|\| event\.metaKey/.test(scroller))
 check('滚动条停 800ms 后淡出', /800/.test(scroller))
+
+const makeBooks = (sizes: number[]): Array<{ id: string; groupPath: string }> =>
+  sizes.flatMap((size, group) =>
+    Array.from({ length: size }, (_, index) => ({ id: `${group}-${index}`, groupPath: `g${group}` }))
+  )
+const pagingOptions = { groupKeyOf: (book: { groupPath: string }) => book.groupPath }
+
+const flatFirst = paginateShelfBooks({
+  books: makeBooks([45]) as never,
+  page: 0,
+  pageSize: 20,
+  format: 'flat',
+  ...pagingOptions
+})
+const flatLast = paginateShelfBooks({
+  books: makeBooks([45]) as never,
+  page: 2,
+  pageSize: 20,
+  format: 'flat',
+  ...pagingOptions
+})
+check(
+  '分页：平铺 45 本 / 20 一页 = 3 页，首末页本数正确',
+  flatFirst.paginated &&
+    flatFirst.pageCount === 3 &&
+    flatFirst.books.length === 20 &&
+    flatLast.books.length === 5 &&
+    flatLast.pageBookCount === 5
+)
+const folderSmall = paginateShelfBooks({
+  books: makeBooks([6, 6, 6]) as never,
+  page: 0,
+  pageSize: 20,
+  format: 'folder',
+  ...pagingOptions
+})
+const folderBig = paginateShelfBooks({
+  books: makeBooks([45]) as never,
+  page: 1,
+  pageSize: 20,
+  format: 'folder',
+  ...pagingOptions
+})
+check(
+  '分页：目录小分组整组装页；超页大分组按页宽切开仍可翻页',
+  folderSmall.pageCount === 1 &&
+    folderSmall.books.length === 18 &&
+    folderBig.pageCount === 3 &&
+    folderBig.books.length === 20 &&
+    folderBig.books[0]?.id === '0-20'
+)
+const coverflowPaging = paginateShelfBooks({
+  books: makeBooks([45]) as never,
+  page: 0,
+  pageSize: 20,
+  format: 'coverflow',
+  ...pagingOptions
+})
+check(
+  '分页：封面流 / 爆炸不分页（仍给全量）',
+  !coverflowPaging.paginated && coverflowPaging.books.length === 45 && coverflowPaging.pageCount === 1
+)
 
 if (failures > 0) {
   console.error(`\nshelf-views: ${failures} 项失败`)

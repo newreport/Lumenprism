@@ -102,15 +102,19 @@ export function SettingsLeafPane({ leaf }: { leaf: SettingsLeafKey }): JSX.Eleme
   }
 }
 
-/** 未挂载时的占位高度；滚到 600px 内立刻换成真内容。 */
+/** 未挂载时的兜底高度；一旦某片叶子被实测过，就用它自己的高度回填。 */
 const PLACEHOLDER_HEIGHT = 460
+
+/** 跨路由切换保留实测高度：再次进设置页时，未挂载的叶子占位不再从 460 跳一下。 */
+const measuredLeafHeights = new Map<SettingsLeafKey, number>()
 
 /**
  * 一片叶子在瀑布流里的容器。
  *
- * - `content-visibility:auto` + `contain-intrinsic-size` 让浏览器跳过屏外绘制；
- * - `IntersectionObserver` 以滚动容器为 root、600px 提前量挂载/卸载；
- * - 未挂载时保留固定占位，避免滚动条在 28 片叶子之间来回跳。
+ * - `content-visibility:auto` 让浏览器跳过屏外绘制；
+ * - `IntersectionObserver` 以滚动容器为 root、600px 提前量**只挂不卸**：
+ *   滚过去的叶子保留 DOM，回滚时不会再出现「占位 → 真内容」的高度跳变；
+ * - 未挂载时用该叶子上次实测高度（没有则 460）占位，避免滚动条乱跳。
  */
 export function SettingsLeafSlot({
   leaf,
@@ -121,6 +125,9 @@ export function SettingsLeafSlot({
 }): JSX.Element {
   const hostRef = useRef<HTMLDivElement>(null)
   const [mounted, setMounted] = useState(false)
+  const [placeholderHeight, setPlaceholderHeight] = useState(
+    () => measuredLeafHeights.get(leaf.key) ?? PLACEHOLDER_HEIGHT
+  )
 
   useEffect(() => {
     const node = hostRef.current
@@ -128,7 +135,10 @@ export function SettingsLeafSlot({
     const observer = new IntersectionObserver(
       (entries) => {
         const entry = entries[0]
-        if (entry !== undefined) setMounted(entry.isIntersecting)
+        if (entry?.isIntersecting !== true) return
+        // 挂载一次就永久保留：卸载重挂是设置页滚动闪烁的根因。
+        setMounted(true)
+        observer.disconnect()
       },
       { root: rootRef.current, rootMargin: '600px 0px' }
     )
@@ -136,10 +146,26 @@ export function SettingsLeafSlot({
     return () => observer.disconnect()
   }, [rootRef])
 
-  const style = {
+  useEffect(() => {
+    if (!mounted) return
+    const node = hostRef.current
+    if (node === null) return
+    const observer = new ResizeObserver(() => {
+      const height = Math.round(node.getBoundingClientRect().height)
+      if (height <= 0) return
+      measuredLeafHeights.set(leaf.key, height)
+      setPlaceholderHeight((current) => (Math.abs(current - height) < 1 ? current : height))
+    })
+    observer.observe(node)
+    return () => observer.disconnect()
+  }, [leaf.key, mounted])
+
+  // 挂载后也保留实测高度：content-visibility:auto 屏外会启用尺寸包含，
+  // 没有 contain-intrinsic-size 时高度会塌成 0，回滚就再跳一次。
+  const style: CSSProperties = {
     contentVisibility: 'auto',
-    containIntrinsicSize: `auto ${PLACEHOLDER_HEIGHT}px`
-  } as CSSProperties
+    containIntrinsicSize: `auto ${placeholderHeight}px`
+  }
 
   return (
     <div
@@ -153,7 +179,7 @@ export function SettingsLeafSlot({
       {mounted ? (
         <SettingsLeafPane leaf={leaf.key} />
       ) : (
-        <div aria-hidden="true" style={{ height: PLACEHOLDER_HEIGHT }} />
+        <div aria-hidden="true" style={{ height: placeholderHeight }} />
       )}
     </div>
   )
