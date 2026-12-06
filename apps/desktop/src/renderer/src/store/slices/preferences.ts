@@ -19,11 +19,13 @@ import type {
   AppTheme,
   ContinuousScope,
   CoverSizeMode,
+  ExplodedGroupBy,
   NovelDirection,
   PageTurnAnimation,
   ReaderDirection,
   ReaderTextRules,
   ShelfFormat,
+  ShelfSceneQuality,
   ShelfSortKey,
   SortDirection
 } from '@reader/core'
@@ -79,6 +81,10 @@ export interface PreferencesSlice {
   shelfCardScale: number
   /** 封面尺寸模式：uniform（统一大小，默认）/ firstPage（按第一页大小） */
   coverSizeMode: CoverSizeMode
+  /** 3D 书库画质（P3）：只影响纹理尺寸与每帧加载数 */
+  shelfSceneQuality: ShelfSceneQuality
+  /** 爆炸书库聚合维度（P3）：auto 跟随当前筛选 */
+  explodedGroupBy: ExplodedGroupBy
   /** 目录卡是否使用组内随机封面（REQ-20） */
   folderCardCover: boolean
   /** 应用内「减弱动效」 */
@@ -215,6 +221,8 @@ export const PREFERENCE_KEYS = [
   'continuousScope',
   'shelfCardScale',
   'coverSizeMode',
+  'shelfSceneQuality',
+  'explodedGroupBy',
   'folderCardCover',
   'reduceMotion',
   'autoReadEnabled',
@@ -281,6 +289,8 @@ export const PREFERENCE_DEFAULTS: StoredPreferences = {
   continuousScope: 'group',
   shelfCardScale: SHELF_SCALE_DEFAULT,
   coverSizeMode: 'uniform',
+  shelfSceneQuality: 'medium',
+  explodedGroupBy: 'auto',
   folderCardCover: true,
   reduceMotion: false,
   autoReadEnabled: false,
@@ -344,6 +354,8 @@ export function settingsIntoStore(settings: AppSettingsPayload): StoredPreferenc
     continuousScope: settings.continuousScope,
     shelfCardScale: settings.shelfCardScale,
     coverSizeMode: settings.coverSizeMode,
+    shelfSceneQuality: settings.shelfSceneQuality,
+    explodedGroupBy: settings.explodedGroupBy,
     folderCardCover: settings.folderCardCover,
     reduceMotion: settings.reduceMotion,
     autoReadEnabled: settings.autoReadEnabled,

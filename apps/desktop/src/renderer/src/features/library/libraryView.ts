@@ -225,6 +225,7 @@ export function buildLibraryView(input: LibraryViewInput) {
     sourceLabel: input.sources.find((source) => source.id === input.currentSourceId)?.label ?? null,
     sourceBooks,
     libraryBooks,
+    collections: input.collections,
     archivedCount,
     directoryStats,
     folderCards: folderCards as DirectoryEntry[],
@@ -239,6 +240,11 @@ export function buildLibraryView(input: LibraryViewInput) {
     tagNamesOf,
     readableCount,
     visibleBooks,
+    /**
+     * 爆炸书库用的「搜索前」集合：已叠加类型 / 收藏 / 格式 / 标签 / 合集，
+     * 但保留不匹配搜索的书。这样搜索时组不会整块消失，只淡化。
+     */
+    sceneBooks: byCollection,
     favoriteCount,
     formatCounts,
     continueBooks,

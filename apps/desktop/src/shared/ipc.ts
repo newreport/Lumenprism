@@ -19,6 +19,7 @@ import type {
   CollectionRule,
   ContinuousScope,
   CoverSizeMode,
+  ExplodedGroupBy,
   ImportEntryResult,
   ImportSummary,
   LibraryHealthReport,
@@ -39,6 +40,7 @@ import type {
   ScanProgress,
   ScanResult,
   ShelfFormat,
+  ShelfSceneQuality,
   ShelfSortKey,
   SortDirection,
   SourceRecord,
@@ -1583,6 +1585,10 @@ export interface AppSettingsPayload {
   shelfCardScale: number
   /** 封面尺寸模式：uniform（统一大小，默认）/ firstPage（按第一页大小） */
   coverSizeMode: CoverSizeMode
+  /** 3D 书库画质：low / medium（默认）/ high，只影响纹理尺寸与每帧加载数 */
+  shelfSceneQuality: ShelfSceneQuality
+  /** 爆炸书库聚合维度：auto（默认）跟随当前筛选，其余显式指定 */
+  explodedGroupBy: ExplodedGroupBy
   /** 目录卡是否使用组内随机封面（REQ-20）；false = 只画文件夹图标 */
   folderCardCover: boolean
   /** 应用内「减弱动效」；与系统 prefers-reduced-motion 取或 */

@@ -164,6 +164,26 @@ export type ReadingStatus = 'unread' | 'reading' | 'finished' | 'paused'
  */
 export type ShelfFormat = 'flat' | 'folder' | 'list' | 'spine' | 'coverflow' | 'exploded'
 
+/**
+ * 3D 书库画质档（P3 规格 7.4）：只影响纹理尺寸与每帧纹理加载数。
+ *
+ * `medium` 是默认：低配机降 `low` 不至于糊成一片，高配机升 `high` 才有收益。
+ */
+export type ShelfSceneQuality = 'low' | 'medium' | 'high'
+
+/**
+ * 爆炸书库的聚合维度（P3 规格 4.3.4 / 7.4）。
+ *
+ * `auto` 默认跟随当前筛选：有标签按标签、有合集按合集，否则按目录。
+ */
+export type ExplodedGroupBy =
+  | 'auto'
+  | 'directory'
+  | 'tag'
+  | 'collection'
+  | 'author'
+  | 'series'
+
 
 /**
  * 漫画阅读方向。

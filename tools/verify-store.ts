@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url'
 import { resolveDataRoot, writeDataRoot } from '../apps/desktop/src/main/store/dataRoot'
 import { migrateDataRoot } from '../apps/desktop/src/main/store/migrateStore'
 import { LibraryStore } from '../apps/desktop/src/main/store/libraryStore'
+import { defaultSettings, sanitizeSettings } from '../apps/desktop/src/main/store/settingsStore'
 
 const ROOT = fs.mkdtempSync(path.join(os.tmpdir(), 'lp-store-'))
 const U = path.join(ROOT, 'userData')
@@ -36,6 +37,72 @@ function check(name: string, ok: boolean, detail = ''): void {
   console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${detail ? ' :: ' + detail : ''}`)
   if (!ok) process.exitCode = 1
 }
+
+/* ───────────────────────── P3：3D 书库设置清洗 ───────────────────────── */
+//
+// 两个新枚举都属于「未知值退回默认」，不是猜最接近的档位：
+// 手改 settings.json 写成 "ultra" 时，静默变成 high 比直接回 medium 更难排查。
+
+const sceneDefaults = defaultSettings()
+check(
+  'P3 shelfSceneQuality 默认 medium',
+  sceneDefaults.shelfSceneQuality === 'medium',
+  sceneDefaults.shelfSceneQuality
+)
+check(
+  'P3 explodedGroupBy 默认 auto',
+  sceneDefaults.explodedGroupBy === 'auto',
+  sceneDefaults.explodedGroupBy
+)
+
+const scenePreserved = sanitizeSettings({
+  shelfSceneQuality: 'high',
+  explodedGroupBy: 'series'
+})
+check(
+  'P3 设置清洗保留合法值',
+  scenePreserved.shelfSceneQuality === 'high' && scenePreserved.explodedGroupBy === 'series',
+  `${scenePreserved.shelfSceneQuality} / ${scenePreserved.explodedGroupBy}`
+)
+
+const sceneInvalid = sanitizeSettings({
+  shelfSceneQuality: 'ultra',
+  explodedGroupBy: 'publisher'
+})
+check(
+  'P3 未知枚举退回默认',
+  sceneInvalid.shelfSceneQuality === 'medium' && sceneInvalid.explodedGroupBy === 'auto',
+  `${sceneInvalid.shelfSceneQuality} / ${sceneInvalid.explodedGroupBy}`
+)
+
+const sceneWrongType = sanitizeSettings({
+  shelfSceneQuality: 3,
+  explodedGroupBy: null
+})
+check(
+  'P3 类型不符退回默认',
+  sceneWrongType.shelfSceneQuality === 'medium' && sceneWrongType.explodedGroupBy === 'auto',
+  `${String(sceneWrongType.shelfSceneQuality)} / ${String(sceneWrongType.explodedGroupBy)}`
+)
+
+const sceneMissing = sanitizeSettings({})
+check(
+  'P3 缺字段补齐默认',
+  sceneMissing.shelfSceneQuality === 'medium' && sceneMissing.explodedGroupBy === 'auto',
+  `${sceneMissing.shelfSceneQuality} / ${sceneMissing.explodedGroupBy}`
+)
+
+const allDimensions = ['auto', 'directory', 'tag', 'collection', 'author', 'series'] as const
+check(
+  'P3 explodedGroupBy 六个合法值全部保留',
+  allDimensions.every((value) => sanitizeSettings({ explodedGroupBy: value }).explodedGroupBy === value)
+)
+
+const allQualities = ['low', 'medium', 'high'] as const
+check(
+  'P3 shelfSceneQuality 三个合法值全部保留',
+  allQualities.every((value) => sanitizeSettings({ shelfSceneQuality: value }).shelfSceneQuality === value)
+)
 
 /**
  * 从 `libraryStore.ts` 源码读出当前的 `SNAPSHOT_VERSION`。

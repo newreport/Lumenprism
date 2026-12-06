@@ -17,6 +17,7 @@ import * as path from 'node:path'
 import type { BookItem } from '@reader/core'
 import { LibraryStore } from '../apps/desktop/src/main/store/libraryStore'
 import { AppSqlite, openSqliteDatabase } from '../apps/desktop/src/main/store/sqliteStore'
+import { sanitizeSettings } from '../apps/desktop/src/main/store/settingsStore'
 import {
   matchesFormatFilter,
   SHELF_FORMAT_FILTERS
@@ -40,6 +41,32 @@ function check(name: string, ok: boolean, detail?: unknown): void {
 
 const SRC = 'src-shelf'
 const store = new LibraryStore(path.join(TEMP, 'data'))
+
+/* ───────────────────────── P3：shelfFormat 迁移口径（D1） ───────────────────────── */
+//
+// 从 P3 起 coverflow 是**新格式**，显式值必须原样留下；旧 directoryLayout 的
+// coverflow 是另一个键，仍按老口径迁 spine。这两条不能混。
+
+check(
+  'P3 显式 coverflow 不再迁 spine',
+  sanitizeSettings({ shelfFormat: 'coverflow' }).shelfFormat === 'coverflow'
+)
+check(
+  'P3 显式 exploded 原样保留',
+  sanitizeSettings({ shelfFormat: 'exploded' }).shelfFormat === 'exploded'
+)
+check(
+  'P3 旧 directoryLayout=coverflow 仍迁 spine',
+  sanitizeSettings({ directoryLayout: 'coverflow' }).shelfFormat === 'spine'
+)
+check(
+  'P3 显式 coverflow 优先于旧键',
+  sanitizeSettings({ shelfFormat: 'coverflow', directoryLayout: 'coverflow' }).shelfFormat === 'coverflow'
+)
+check(
+  'P3 非法 shelfFormat 回退旧键 / 默认',
+  sanitizeSettings({ shelfFormat: 'diagonal', directoryLayout: 'list' }).shelfFormat === 'list'
+)
 
 function makeBook(id: string, partial: Partial<BookItem> = {}): BookItem {
   return {
@@ -255,7 +282,12 @@ check('书架网格卡片外框启用 content-visibility', shelfGridText.include
 check('书架网格卡片外框写 contain-intrinsic-size', shelfGridText.includes('containIntrinsicSize:') && shelfGridText.includes('data-lp-card-box'))
 check('封面卡接收外层固定高（不再靠文字撑高）', cardText.includes('cardHeightPx') && cardText.includes('coverHeightPx') && cardText.includes("fixedBox && 'flex h-full flex-col overflow-hidden'"))
 check('书脊卡保留 content-visibility + intrinsic size', shelfGridText.includes("contentVisibility: 'auto'") && shelfGridText.includes("containIntrinsicSize: `${width}px ${height}px`"))
-check('漫画顶栏有收藏星标', [renderer('reader/ReaderView.tsx'), renderer('features/reader-shell/ReaderShell.tsx')].join('\n').includes('<FavoriteButton'))
+check(
+  '漫画顶栏有收藏星标',
+  [renderer('features/reader-shell/ReaderTopBar.tsx'), renderer('reader/ReaderView.tsx'), renderer('features/reader-shell/ReaderShell.tsx')]
+    .join('\n')
+    .includes('<FavoriteButton')
+)
 check('小说顶栏有收藏星标', renderer('reader/novel/NovelReaderChrome.tsx').includes('<FavoriteButton'))
 const collectionText = renderer('components/CollectionPanel.tsx')
 check('合集面板支持挂靠上级 / 移动', collectionText.includes('createParentId') && collectionText.includes('updateCollection(collection.id, { parentId })'))

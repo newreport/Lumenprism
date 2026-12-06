@@ -1,8 +1,11 @@
+import { useState } from 'react'
 import type { BookItem, CoverSizeMode, ShelfFormat, ShelfSortKey } from '@reader/core'
 import type { GroupViewState } from '@/lib/groupCollapse'
 import { cn } from '@/lib/cn'
 import { t } from '@/lib/i18n'
 import { ShelfGrid } from './ShelfGrid'
+import { SceneHost } from './shelf-scene/SceneHost'
+import { ShelfExplodedView } from './shelf-scene/ShelfExplodedView'
 import { ContinueReadingRow } from '@/components/ContinueReadingRow'
 import { ShelfBreadcrumb, ShelfFolderCards } from '@/components/ShelfFolderCards'
 import type { KindFilter } from './shelfControls'
@@ -98,6 +101,62 @@ export function LibraryShelfScene(props: LibraryShelfSceneProps): JSX.Element {
     onReorder,
     onLongPress
   } = props
+  const [explodedFocus, setExplodedFocus] = useState<string | null>(null)
+  const sceneActive = shelfFormat === 'coverflow' || shelfFormat === 'exploded'
+
+  const grid = (
+    <ShelfGrid
+      books={view.visibleBooks}
+      loading={loading}
+      totalCount={view.scopeCount}
+      query={query}
+      resetKey={`${currentSourceId ?? 'all'}|${deferredQuery.trim().toLowerCase()}|${kind}|${sortKey}|${sortDir}|${shelfFormat}|${activeTag ?? ''}|${activeCollection ?? ''}|${String(formatFilter ?? '')}|${onlyFavorites ? '★' : ''}|${showArchived ? '▣' : ''}|${browsingDir === null ? '∅' : browsingDir}`}
+      groupKeyOf={view.groupKeyOf}
+      labelOf={view.labelOf}
+      showSectionHeaders={shelfFormat === 'folder'}
+      tagNamesOf={view.tagNamesOf}
+      statsByGroupKey={view.statsByGroupKey}
+      layout={shelfFormat}
+      shelfCardScale={shelfCardScale}
+      coverSizeMode={coverSizeMode}
+      groupState={groupState}
+      onToggleCollapse={onToggleCollapse}
+      onToggleFull={onToggleFull}
+      drillableKeys={view.drillableKeys}
+      onDrill={onBrowsingDirChange}
+      emptyTitle={emptyTitle}
+      onOpen={onOpen}
+      onMenu={onMenu}
+      onClearQuery={() => onQueryChange('')}
+      selectMode={selectMode}
+      selectedIds={selectedIds}
+      reorderable={sortKey === 'manual' && !selectMode}
+      onReorder={onReorder}
+      onLongPress={onLongPress}
+      sortKey={sortKey}
+      sortDir={sortDir}
+      onSort={(next) => {
+        if (next === sortKey) onSortDirChange(sortDir === 'asc' ? 'desc' : 'asc')
+        else onSortChange(next)
+      }}
+    />
+  )
+
+  const sceneFallback =
+    shelfFormat === 'exploded' ? (
+      <ShelfExplodedView
+        books={view.sceneBooks}
+        query={deferredQuery}
+        activeTag={activeTag}
+        activeCollection={activeCollection}
+        collections={view.collections}
+        tagNamesOf={view.tagNamesOf}
+        onOpen={(book) => onOpen(book)}
+        onFocusChange={setExplodedFocus}
+      />
+    ) : (
+      grid
+    )
 
   return (
     <div
@@ -129,51 +188,25 @@ export function LibraryShelfScene(props: LibraryShelfSceneProps): JSX.Element {
       ) : null}
 
       {showFolderLayer ? (
-        <ShelfFolderCards
-          folders={view.folderCards}
-          layout={shelfFormat}
-          shelfCardScale={shelfCardScale}
-          showCover={folderCardCover}
-          coverCandidatesOf={coverCandidatesOf}
-          coverRerollSeed={coverRerollEpoch}
-          onOpenDir={onBrowsingDirChange}
-        />
+        <SceneHost active={false} fallback={null}>
+          <ShelfFolderCards
+            folders={view.folderCards}
+            layout={shelfFormat}
+            shelfCardScale={shelfCardScale}
+            showCover={folderCardCover}
+            coverCandidatesOf={coverCandidatesOf}
+            coverRerollSeed={coverRerollEpoch}
+            onOpenDir={onBrowsingDirChange}
+          />
+        </SceneHost>
       ) : (
-        <ShelfGrid
-          books={view.visibleBooks}
-          loading={loading}
-          totalCount={view.scopeCount}
-          query={query}
-          resetKey={`${currentSourceId ?? 'all'}|${deferredQuery.trim().toLowerCase()}|${kind}|${sortKey}|${sortDir}|${shelfFormat}|${activeTag ?? ''}|${activeCollection ?? ''}|${String(formatFilter ?? '')}|${onlyFavorites ? '★' : ''}|${showArchived ? '▣' : ''}|${browsingDir === null ? '∅' : browsingDir}`}
-          groupKeyOf={view.groupKeyOf}
-          labelOf={view.labelOf}
-          showSectionHeaders={shelfFormat === 'folder'}
-          tagNamesOf={view.tagNamesOf}
-          statsByGroupKey={view.statsByGroupKey}
-          layout={shelfFormat}
-          shelfCardScale={shelfCardScale}
-          coverSizeMode={coverSizeMode}
-          groupState={groupState}
-          onToggleCollapse={onToggleCollapse}
-          onToggleFull={onToggleFull}
-          drillableKeys={view.drillableKeys}
-          onDrill={onBrowsingDirChange}
-          emptyTitle={emptyTitle}
-          onOpen={onOpen}
-          onMenu={onMenu}
-          onClearQuery={() => onQueryChange('')}
-          selectMode={selectMode}
-          selectedIds={selectedIds}
-          reorderable={sortKey === 'manual' && !selectMode}
-          onReorder={onReorder}
-          onLongPress={onLongPress}
-          sortKey={sortKey}
-          sortDir={sortDir}
-          onSort={(next) => {
-            if (next === sortKey) onSortDirChange(sortDir === 'asc' ? 'desc' : 'asc')
-            else onSortChange(next)
-          }}
-        />
+        <SceneHost
+          active={sceneActive}
+          focus={shelfFormat === 'exploded' ? explodedFocus : shelfFormat === 'coverflow' ? 0 : null}
+          fallback={sceneFallback}
+        >
+          {grid}
+        </SceneHost>
       )}
     </div>
   )

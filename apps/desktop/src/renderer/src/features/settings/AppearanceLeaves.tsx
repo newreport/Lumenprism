@@ -6,7 +6,9 @@ import {
   COMIC_WARMTH_MIN,
   accentOf,
   themeModeOf,
-  type AppTheme
+  type AppTheme,
+  type ExplodedGroupBy,
+  type ShelfSceneQuality
 } from '@reader/core'
 import {
   COVER_KB_MAX,
@@ -17,6 +19,7 @@ import {
 } from '@/lib/coverDisplay'
 import { t } from '@/lib/i18n'
 import { Button, SegmentedControl, Slider, Toggle } from '@/ui'
+import { Select } from '@/ui/Select'
 import { FontLibrarySection } from '@/components/FontLibrarySection'
 import { LanguageSection } from '@/components/LanguageSection'
 import { useSettings } from './model'
@@ -158,8 +161,31 @@ export function LookFontLeaf(): JSX.Element {
 }
 
 export function LookShelfLeaf(): JSX.Element {
-  const { coverSizeMode, setCoverSizeMode, reduceMotion, setReduceMotion, coverDisplay, setCoverDisplay } =
-    useSettings()
+  const {
+    coverSizeMode,
+    setCoverSizeMode,
+    reduceMotion,
+    setReduceMotion,
+    coverDisplay,
+    setCoverDisplay,
+    shelfSceneQuality,
+    explodedGroupBy,
+    updateSettings
+  } = useSettings()
+
+  const qualityOptions: Array<{ value: ShelfSceneQuality; label: string }> = [
+    { value: 'low', label: t('settings.shelf-scene.quality.low') },
+    { value: 'medium', label: t('settings.shelf-scene.quality.medium') },
+    { value: 'high', label: t('settings.shelf-scene.quality.high') }
+  ]
+  const groupOptions: Array<{ value: ExplodedGroupBy; label: string }> = [
+    { value: 'auto', label: t('settings.shelf-scene.group.auto') },
+    { value: 'directory', label: t('settings.shelf-scene.group.directory') },
+    { value: 'tag', label: t('settings.shelf-scene.group.tag') },
+    { value: 'collection', label: t('settings.shelf-scene.group.collection') },
+    { value: 'author', label: t('settings.shelf-scene.group.author') },
+    { value: 'series', label: t('settings.shelf-scene.group.series') }
+  ]
 
   return (
     <div className="flex w-full flex-col gap-4">
@@ -219,6 +245,42 @@ export function LookShelfLeaf(): JSX.Element {
           </div>
           <p className="mt-3 text-footnote leading-relaxed text-ink-400">
             {t('settings.cover.quality-hint')}
+          </p>
+        </SettingsCard>
+      </SettingsSection>
+
+      <SettingsSection title={t('settings.shelf-scene.title')}>
+        <SettingsCard>
+          <SettingsCardTitle
+            title={t('settings.shelf-scene.title')}
+            description={t('settings.shelf-scene.desc')}
+          />
+          <div className="mt-4 grid gap-4 lg:grid-cols-2">
+            <label className="flex flex-col gap-2 text-footnote font-semibold text-ink-700">
+              <span>{t('settings.shelf-scene.quality')}</span>
+              <Select
+                label={t('settings.shelf-scene.quality')}
+                value={shelfSceneQuality}
+                options={qualityOptions}
+                onChange={(value) =>
+                  void updateSettings({ shelfSceneQuality: value as ShelfSceneQuality })
+                }
+                data-testid="shelf-scene-quality"
+              />
+            </label>
+            <label className="flex flex-col gap-2 text-footnote font-semibold text-ink-700">
+              <span>{t('settings.shelf-scene.group')}</span>
+              <Select
+                label={t('settings.shelf-scene.group')}
+                value={explodedGroupBy}
+                options={groupOptions}
+                onChange={(value) => void updateSettings({ explodedGroupBy: value as ExplodedGroupBy })}
+                data-testid="exploded-group-by"
+              />
+            </label>
+          </div>
+          <p className="mt-3 text-footnote leading-relaxed text-ink-400">
+            {t('settings.shelf-scene.hint')}
           </p>
         </SettingsCard>
       </SettingsSection>

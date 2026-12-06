@@ -48,11 +48,13 @@ import type {
   AppTheme,
   ContinuousScope,
   CoverSizeMode,
+  ExplodedGroupBy,
   NovelDirection,
   PageTurnAnimation,
   ReaderDirection,
   ReaderTextRules,
   ShelfFormat,
+  ShelfSceneQuality,
   ShelfSortKey,
   SortDirection,
   SyncSetting
@@ -105,6 +107,17 @@ const CONTINUOUS_SCOPES: ContinuousScope[] = ['group', 'queue']
 const NOVEL_THEMES: Array<'light' | 'sepia' | 'dark'> = ['light', 'sepia', 'dark']
 /** 封面尺寸模式白名单（REQ-18）：统一大小 / 按第一页大小 */
 const COVER_SIZE_MODES: CoverSizeMode[] = ['uniform', 'firstPage']
+/** 3D 书库画质白名单（P3 规格 7.4）。 */
+const SHELF_SCENE_QUALITIES: ShelfSceneQuality[] = ['low', 'medium', 'high']
+/** 爆炸书库聚合维度白名单（P3 规格 7.4）。 */
+const EXPLODED_GROUP_BY: ExplodedGroupBy[] = [
+  'auto',
+  'directory',
+  'tag',
+  'collection',
+  'author',
+  'series'
+]
 const TTS_ENGINES: Array<'system' | 'edge' | 'openai'> = ['system', 'edge', 'openai']
 const OPDS_BINDS: Array<'127.0.0.1' | '0.0.0.0'> = ['127.0.0.1', '0.0.0.0']
 
@@ -200,6 +213,20 @@ export interface AppSettings {
   shelfCardScale: number
   /** 封面尺寸模式（REQ-18）：统一大小 / 按第一页大小 */
   coverSizeMode: CoverSizeMode
+  /**
+   * 3D 书库画质（P3）。
+   *
+   * 只决定纹理尺寸与每帧纹理加载数：low 512 / 2，medium 1024 / 4，high 2048 / 8。
+   * 默认 medium —— 3060 级别能跑满，核显降 low 也不至于糊。
+   */
+  shelfSceneQuality: ShelfSceneQuality
+  /**
+   * 爆炸书库聚合维度（P3）。
+   *
+   * `auto` 不写死：有标签按标签、有合集按合集，否则按目录 ——
+   * 用户当前在看什么，炸开后就该按什么分堆。
+   */
+  explodedGroupBy: ExplodedGroupBy
   /**
    * 目录卡是否使用「组内随机封面」（REQ-20）。
    *
@@ -323,6 +350,9 @@ export function defaultSettings(): AppSettings {
     shelfCardScale: SHELF_SCALE_DEFAULT,
     // 封面尺寸：默认统一大小（整架书视觉齐整，与现有行为一致）
     coverSizeMode: 'uniform',
+    // P3：默认中画质；爆炸书库默认跟随当前筛选，不替用户选维度。
+    shelfSceneQuality: 'medium',
+    explodedGroupBy: 'auto',
     // 目录卡封面：默认开（REQ-20 的核心观感，「一个目录长什么样」一张小图就说清了）
     folderCardCover: true,
     reduceMotion: false,
@@ -504,6 +534,9 @@ export function sanitizeSettings(raw: unknown): AppSettings {
     // REQ-17：越界夹紧 + 吸附到步长网格（手改 settings.json 写 137 也归到 135）
     shelfCardScale: clampShelfScale(readShelfScaleRaw(raw)),
     coverSizeMode: oneOf(raw['coverSizeMode'], COVER_SIZE_MODES, base.coverSizeMode),
+    // P3：未知画质 / 维度退回默认，不猜最接近的档位（猜错会让老旧 settings 静默变画质）。
+    shelfSceneQuality: oneOf(raw['shelfSceneQuality'], SHELF_SCENE_QUALITIES, base.shelfSceneQuality),
+    explodedGroupBy: oneOf(raw['explodedGroupBy'], EXPLODED_GROUP_BY, base.explodedGroupBy),
     folderCardCover: boolOr(raw['folderCardCover'], base.folderCardCover),
     reduceMotion: boolOr(raw['reduceMotion'], base.reduceMotion),
     // REQ-21：布尔类型不符退默认；间隔夹紧到 core 的 1.0–60.0s 并取整到毫秒。

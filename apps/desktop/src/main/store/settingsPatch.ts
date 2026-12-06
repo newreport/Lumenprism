@@ -54,6 +54,12 @@ export function pickSettingsPatch(patchArg: unknown): Partial<AppSettingsPayload
   if ('coverSizeMode' in raw) {
     patch.coverSizeMode = raw['coverSizeMode'] as AppSettingsPayload['coverSizeMode']
   }
+  if ('shelfSceneQuality' in raw) {
+    patch.shelfSceneQuality = raw['shelfSceneQuality'] as AppSettingsPayload['shelfSceneQuality']
+  }
+  if ('explodedGroupBy' in raw) {
+    patch.explodedGroupBy = raw['explodedGroupBy'] as AppSettingsPayload['explodedGroupBy']
+  }
   if ('folderCardCover' in raw) {
     patch.folderCardCover = raw['folderCardCover'] === true
   }
@@ -144,6 +150,8 @@ export const SETTINGS_PATCH_KEYS: ReadonlyArray<keyof AppSettingsPayload> = [
   'continuousScope',
   'shelfCardScale',
   'coverSizeMode',
+  'shelfSceneQuality',
+  'explodedGroupBy',
   'folderCardCover',
   'autoReadEnabled',
   'autoReadComicIntervalMs',
