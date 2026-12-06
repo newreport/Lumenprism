@@ -8,7 +8,12 @@ import { ConfirmDialog } from './ConfirmDialog'
 import { t, useT } from '@/lib/i18n'
 
 interface TagPanelProps {
-  onClose(): void
+  onClose?(): void
+  /**
+   * drawer = 书库侧栏抽屉（默认，保留关闭按钮与固定 300px 宽）；
+   * picker = 整理页左侧选择器（不显示关闭按钮，宽度交给父容器）。
+   */
+  mode?: 'drawer' | 'picker'
 }
 
 interface TagTreeNode {
@@ -50,7 +55,8 @@ function buildTree(tags: TagNode[]): TagTreeNode[] {
   return roots
 }
 
-export function TagPanel({ onClose }: TagPanelProps): JSX.Element {
+export function TagPanel({ onClose, mode = 'drawer' }: TagPanelProps): JSX.Element {
+  const picker = mode === 'picker'
   // 删除确认文案是 useMemo 缓存出来的，必须跟着语言变化重建
   const t = useT()
   const tags = useAppStore((state) => state.tags)
@@ -60,6 +66,7 @@ export function TagPanel({ onClose }: TagPanelProps): JSX.Element {
   const mergeTags = useAppStore((state) => state.mergeTags)
   const deleteTag = useAppStore((state) => state.deleteTag)
   const setActiveTag = useAppStore((state) => state.setActiveTag)
+  const activeTag = useAppStore((state) => state.activeTag)
 
   const [draft, setDraft] = useState('')
   /** 正在给哪个标签加子级；null = 建顶级 */
@@ -165,7 +172,12 @@ export function TagPanel({ onClose }: TagPanelProps): JSX.Element {
     nodes.flatMap((node) => [
       <div
         key={node.tag.id}
-        className="group flex items-center gap-1.5 rounded-lg px-2 py-1.5 transition-colors hover:bg-ink-900/[0.035]"
+        className={cn(
+          'group flex items-center gap-1.5 rounded-lg border px-2 py-1.5 transition-colors',
+          picker && activeTag === node.tag.id
+            ? 'border-accent bg-accent-soft/70'
+            : 'border-transparent hover:bg-ink-900/[0.035]'
+        )}
         style={{ paddingLeft: `${8 + node.depth * 14}px` }}
       >
         {editingId === node.tag.id ? (
@@ -197,10 +209,14 @@ export function TagPanel({ onClose }: TagPanelProps): JSX.Element {
             type="button"
             onClick={() => {
               setActiveTag(node.tag.id)
-              onClose()
+              if (!picker) onClose?.()
             }}
+            aria-pressed={picker ? activeTag === node.tag.id : undefined}
             title={t('tags.filter-hint', { name: node.tag.name })}
-            className="min-w-0 flex-1 truncate text-left text-[13px] text-ink-700 hover:text-accent-deep"
+            className={cn(
+              'min-w-0 flex-1 truncate text-left text-[13px] hover:text-accent-deep',
+              picker && activeTag === node.tag.id ? 'font-semibold text-accent-deep' : 'text-ink-700'
+            )}
           >
             {node.tag.name}
           </button>
@@ -258,17 +274,25 @@ export function TagPanel({ onClose }: TagPanelProps): JSX.Element {
     ])
 
   return (
-    <div className="flex h-full w-[300px] shrink-0 flex-col border-l border-ink-900/[0.06] bg-surface/70">
+    <div
+      data-testid="tag-panel"
+      className={cn(
+        'flex w-full min-w-0 flex-col bg-surface/70',
+        picker ? 'max-h-[calc(100vh-11rem)]' : 'h-full w-[300px] shrink-0 border-l border-ink-900/[0.06]'
+      )}
+    >
       <div className="flex items-center justify-between px-4 pb-2 pt-5">
         <h2 className="text-[15px] font-semibold tracking-tight text-ink-700">{t('common.tag')}</h2>
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label={t('tags.close-panel')}
-          className="lp-pressable flex h-7 w-7 items-center justify-center rounded-lg text-ink-400 transition-colors hover:bg-ink-900/[0.04] hover:text-ink-700"
-        >
-          <ChevronRightIcon size={14} />
-        </button>
+        {!picker ? (
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label={t('tags.close-panel')}
+            className="lp-pressable flex h-7 w-7 items-center justify-center rounded-lg text-ink-400 transition-colors hover:bg-ink-900/[0.04] hover:text-ink-700"
+          >
+            <ChevronRightIcon size={14} />
+          </button>
+        ) : null}
       </div>
 
       <p className="px-4 text-[11px] leading-relaxed text-ink-400">
@@ -353,7 +377,12 @@ export function TagPanel({ onClose }: TagPanelProps): JSX.Element {
         </div>
       ) : null}
 
-      <div className="lp-hide-scrollbar mt-3 min-h-0 flex-1 overflow-y-auto px-2">
+      <div
+        className={cn(
+          'lp-hide-scrollbar mt-3 min-h-0 overflow-y-auto px-2',
+          picker ? 'max-h-[calc(100vh-20rem)]' : 'flex-1'
+        )}
+      >
         {tags.length === 0 ? (
           <p className="px-2 py-8 text-center text-[12px] text-ink-400">
             {t('tags.empty-title')}<br />

@@ -81,6 +81,7 @@ import type {
   ReaderApi,
   ReadingSessionInput,
   ReadingSessionRow,
+  ReadingBookTotals,
   ReadingSessionResult,
   RemoteBookCachedItem,
   RemoteBookPrepareResult,
@@ -244,6 +245,9 @@ const api: ReaderApi = {
   library: {
     list() {
       return ipcRenderer.invoke(IPC.libraryList)
+    },
+    rows(bookIds: string[]) {
+      return ipcRenderer.invoke(IPC.libraryRows, bookIds)
     },
     scan(sourceId: string) {
       return ipcRenderer.invoke(IPC.libraryScan, sourceId)
@@ -820,6 +824,9 @@ const api: ReaderApi = {
   reading: {
     stats() {
       return ipcRenderer.invoke(IPC.readingStats)
+    },
+    bookTotals(): Promise<ReadingBookTotals> {
+      return ipcRenderer.invoke(IPC.readingBookTotals) as Promise<ReadingBookTotals>
     },
     sessions(limit = 300): Promise<ReadingSessionRow[]> {
       return ipcRenderer.invoke(IPC.readingSessions, limit) as Promise<ReadingSessionRow[]>

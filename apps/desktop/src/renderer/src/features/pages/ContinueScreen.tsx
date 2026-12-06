@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { BookItem } from '@reader/core'
+import type { ReadingBookTotals } from '../../../../shared/ipc'
 import { useAppStore } from '@/store/appStore'
 import { t } from '@/lib/i18n'
 import { cn } from '@/lib/cn'
-import { formatRelative } from '@/lib/format'
+import { formatDuration, formatRelative } from '@/lib/format'
 import { Button, Icon, SearchField, SegmentedControl } from '@/ui'
 import { BookPoster, EmptyPanel, MiniBar, PageCard, PageScaffold, PageSection } from './PageKit'
 
@@ -70,7 +71,27 @@ export function ContinueScreen(): JSX.Element {
   const updateSettings = useAppStore((state) => state.updateSettings)
   const openBook = useAppStore((state) => state.openBook)
   const [query, setQuery] = useState('')
+  const [bookTotals, setBookTotals] = useState<ReadingBookTotals>({})
   const view = route.name === 'continue' ? route.view : 'reading'
+
+  useEffect(() => {
+    let cancelled = false
+    void window.reader.reading
+      .bookTotals()
+      .then((totals) => {
+        if (!cancelled) setBookTotals(totals)
+      })
+      .catch(() => undefined)
+    return () => {
+      cancelled = true
+    }
+  }, [books.length])
+
+  /** 没有会话记录时显示破折号，不把 0 秒说成「不到 1 分钟」。 */
+  function durationOf(bookId: string): string {
+    const seconds = bookTotals[bookId]?.seconds ?? 0
+    return seconds > 0 ? formatDuration(seconds) : '—'
+  }
 
   const reading = useMemo(() => {
     const keyword = query.trim().toLowerCase()
@@ -166,6 +187,12 @@ export function ContinueScreen(): JSX.Element {
                         <span className="truncate text-callout font-extrabold text-ink-900">{book.title}</span>
                         <span className="shrink-0 text-footnote tabular-nums text-ink-500">{percent}%</span>
                       </span>
+                      <span className="mt-0.5 block truncate text-caption text-ink-400">
+                        {t('p1.continue.last-read', {
+                          when: formatRelative(book.progress?.updatedAt ?? book.mtime)
+                        })}{' '}
+                        · {t('p1.continue.duration', { duration: durationOf(book.id) })}
+                      </span>
                       <MiniBar percent={percent} />
                     </span>
                     <Icon name="play" size={20} className="shrink-0 text-ink-700" />
@@ -202,9 +229,14 @@ export function ContinueScreen(): JSX.Element {
                   book={book}
                   onOpen={() => void openBook(book)}
                   footer={
-                    <p className="mt-1 text-caption text-ink-500">
-                      {t('p1.continue.finished-at', { when: formatRelative(book.progress?.updatedAt ?? book.mtime) })}
-                    </p>
+                    <div className="mt-1 space-y-0.5 text-caption text-ink-500">
+                      <p>
+                        {t('p1.continue.finished-at', {
+                          when: formatRelative(book.progress?.updatedAt ?? book.mtime)
+                        })}
+                      </p>
+                      <p>{t('p1.continue.duration', { duration: durationOf(book.id) })}</p>
+                    </div>
                   }
                 />
               ))}
@@ -266,6 +298,9 @@ export function ContinueScreen(): JSX.Element {
                         pages: book.pageCount ?? '—',
                         when: formatRelative(book.progress?.updatedAt ?? book.mtime)
                       })}
+                    </p>
+                    <p className="text-caption text-ink-400">
+                      {t('p1.continue.duration', { duration: durationOf(book.id) })}
                     </p>
                     <div className="mt-auto">
                       <div className="flex items-baseline justify-between text-caption text-ink-500">

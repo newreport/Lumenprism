@@ -24,6 +24,7 @@ import type {
   ProviderEntry,
   ScanProgress,
   ScanResult,
+  ScanCommitInfo,
   SourceRecord,
 } from '@reader/core'
 import { classifyBook, isImageName, parseFolderName, sortNatural } from '@reader/core'
@@ -517,9 +518,10 @@ export class Scanner {
     /** 已落库的候选下标：分批落库不能把同一本反复写 */
     const committed = new Set<number>()
     let lastCommitAt = Date.now()
-    const commit = (): void => {
+    let lastCommitInfoAt: number | null = null
+    const commit = (): ScanCommitInfo | null => {
       // 源在扫描途中被移除：绝不把结果写回去（见阶段 3 的同一道判断）
-      if (this.store.getSource(sourceId) === null) return
+      if (this.store.getSource(sourceId) === null) return null
       const batch: BookItem[] = []
       const changedFiles: string[] = []
       for (let index = 0; index < builtBooks.length; index += 1) {
@@ -541,13 +543,28 @@ export class Scanner {
           changedFiles.push(book.id)
         }
       }
-      if (batch.length === 0) return
+      if (batch.length === 0) return null
       if (changedFiles.length > 0) this.store.deletePageSizes(changedFiles)
+      const startedAt = process.hrtime.bigint()
       this.store.upsertBooks(batch)
-      lastCommitAt = Date.now()
+      const now = Date.now()
+      const info: ScanCommitInfo = {
+        batchSize: batch.length,
+        changedIds: batch.map((book) => book.id),
+        durationMs: Number(process.hrtime.bigint() - startedAt) / 1e6,
+        sincePreviousMs: lastCommitInfoAt === null ? null : now - lastCommitInfoAt,
+        at: now,
+      }
+      lastCommitInfoAt = now
+      lastCommitAt = now
+      return info
     }
     // 暂停 / 取消时要能立刻把「已识别未落库」的书目交出去
-    control.flush = commit
+    control.flush = () => {
+      const info = commit()
+      // 暂停前最后一批也要把变化的 id 推给渲染层，否则书架会漏掉这一批
+      if (info !== null) emitNow({ ...current, commit: info }, true)
+    }
 
     current = { ...current, phase: 'probing', scanned: 0, total, counts: { ...counts }, currentPath: '' }
     emitNow(current, true)
@@ -794,7 +811,8 @@ export class Scanner {
         emitNow(current)
         // 分批落库：暂停 / 断网 / 关窗口之前识别出的书也要能用
         if (processed % COMMIT_EVERY === 0 || Date.now() - lastCommitAt >= COMMIT_INTERVAL_MS) {
-          commit()
+          const info = commit()
+          if (info !== null) emitNow({ ...current, commit: info }, true)
         }
         // 让出事件循环：避免 2 万次 stat/解析把窗口拖到无响应
         await new Promise<void>((resolve) => setImmediate(resolve))
@@ -832,7 +850,28 @@ export class Scanner {
     const books = builtBooks.filter((book): book is BookItem => book !== null)
 
     // 全量补一次：分批落库按「已识别」写，这里保证最终集合一致（upsert 幂等）
+    const rest = builtBooks.filter(
+      (book, index): book is BookItem => book !== null && !committed.has(index)
+    )
+    const finalStartedAt = process.hrtime.bigint()
     this.store.upsertBooks(books)
+    const finalAt = Date.now()
+    if (rest.length > 0) {
+      // 不足一个 commit 批次（<20 本源 / 最后余数）也要推变化 id，扫描结束书架才不会停在旧列表
+      emitNow(
+        {
+          ...current,
+          commit: {
+            batchSize: rest.length,
+            changedIds: rest.map((book) => book.id),
+            durationMs: Number(process.hrtime.bigint() - finalStartedAt) / 1e6,
+            sincePreviousMs: lastCommitInfoAt === null ? null : finalAt - lastCommitInfoAt,
+            at: finalAt,
+          },
+        },
+        true
+      )
+    }
     control.flush = () => undefined
     const finishedAt = Date.now()
     if (listedAny) {

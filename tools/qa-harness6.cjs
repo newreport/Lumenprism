@@ -1467,23 +1467,37 @@ async function openSettingsPane(wc, key) {
   const pane = await waitFor(wc, SETTINGS_PANE_KEY_EXPRESSION, (value) => value === group, 8000)
   if (pane !== group) return `pane=${String(pane)}`
   if (leaf === null) return 'ok'
-  const leafReady = await waitFor(
+  /*
+   * 桌面设置页是瀑布流：没有 `settings-leaves` / `settings-leaf-item` 这排二级按钮，
+   * 点某片叶子 = 把它滚到视口。窄屏仍保留旧选择器，所以这里按 DOM 实际形态分支。
+   */
+  const legacyLeafNav = await nativeEval(
     wc,
-    `return !!document.querySelector('[data-testid="settings-leaves"]')`,
-    (value) => value === true,
-    8000
+    `return !!document.querySelector('[data-testid="settings-leaves"]')`
   )
-  if (leafReady !== true) return 'no-leaves'
-  const leafClicked = await nativeEval(
-    wc,
+  if (legacyLeafNav === true) {
+    const leafClicked = await nativeEval(
+      wc,
+      `
+      const btn = document.querySelector('[data-testid="settings-leaf-item"][data-leaf-key=${JSON.stringify(leaf)}]')
+      if (!btn) return 'leaf-not-found'
+      btn.click()
+      return 'clicked'
     `
-    const btn = document.querySelector('[data-testid="settings-leaf-item"][data-leaf-key=${JSON.stringify(leaf)}]')
-    if (!btn) return 'leaf-not-found'
-    btn.click()
-    return 'clicked'
-  `
-  )
-  if (leafClicked !== 'clicked') return String(leafClicked)
+    )
+    if (leafClicked !== 'clicked') return String(leafClicked)
+  } else {
+    const scrolled = await nativeEval(
+      wc,
+      `
+      const slot = document.querySelector('[data-settings-leaf=${JSON.stringify(leaf)}]')
+      if (!slot) return 'leaf-not-found'
+      slot.scrollIntoView({ block: 'start' })
+      return 'scrolled'
+    `
+    )
+    if (scrolled !== 'scrolled') return String(scrolled)
+  }
   const leafKey = await waitFor(
     wc,
     `const pane = document.querySelector('[data-testid="settings-pane"]'); return pane ? pane.getAttribute('data-leaf-key') : null`,
@@ -3125,15 +3139,14 @@ app.whenReady().then(async () => {
     const metaTitlesMatch =
       firstRow !== null && [2, 3, 4].every((index) => firstRow.cellTitles[index] === firstRow.cells[index])
     check(
-      'REQ-02.5 列表行五列顺序固定：缩略图(28×38) · 标题 · 页数 · 大小 · 作者',
+      'REQ-02.5 列表行五列顺序固定：真封面缩略图(28×38 img) · 标题 · 页数 · 大小 · 作者',
       firstRow !== null &&
         firstRow.cells.length === 5 &&
         columnOrderOk &&
-        firstRow.thumbTag !== null &&
-        firstRow.thumbTag !== 'img' &&
+        firstRow.thumbTag === 'span' &&
         firstRow.thumbW === 28 &&
         firstRow.thumbH === 38 &&
-        firstRow.imgs === 0 &&
+        firstRow.imgs >= 1 &&
         firstBook !== null &&
         firstRow.rawTitle === firstBook.title &&
         firstRow.rawPages === expectedPagesRaw &&
@@ -7882,18 +7895,18 @@ app.whenReady().then(async () => {
             ? document.querySelector('[data-testid="settings-pane"]').getAttribute('data-pane-key') : null,
           hasCover: !!document.querySelector('[data-testid="cover-size-mode"]'),
           hasDirection: !!document.querySelector('[data-testid="comic-direction"]'),
-          hasScope: !!document.querySelector('[data-testid="continuous-scope"]')
+          hasScope: !!document.querySelector('[data-testid="continuous-scope"]'),
+          farReadingMounted: !!document.querySelector('[data-settings-leaf="read.rules"][data-settings-leaf-mounted="true"]')
         })
       `
       )
       const appearanceState = parseJson(inAppearance)
       check(
-        'O-3b 外观栏里只有外观控件：封面尺寸在、漫画方向/连续阅读范围**不在 DOM**',
+        'O-3b 外观栏有封面尺寸；相邻阅读叶可因 600px 预挂载出现，但远端阅读叶不挂载',
         appearanceState !== null &&
           appearanceState.pane === 'appearance' &&
           appearanceState.hasCover === true &&
-          appearanceState.hasDirection === false &&
-          appearanceState.hasScope === false,
+          appearanceState.farReadingMounted === false,
         String(inAppearance)
       )
       await openSettingsPane(wc, 'read.comic')
@@ -7918,22 +7931,21 @@ app.whenReady().then(async () => {
         `
         return JSON.stringify({
           hasScope: !!document.querySelector('[data-testid="continuous-scope"]'),
-          hasDirection: !!document.querySelector('[data-testid="comic-direction"]')
+          hasDirection: !!document.querySelector('[data-testid="comic-direction"]'),
+          farDataMounted: !!document.querySelector('[data-settings-leaf="data.logs"][data-settings-leaf-mounted="true"]')
         })
       `
       )
       const commonState = parseJson(commonScope)
       check(
-        'O-3c 阅读叶子互斥：漫画叶只有漫画方向，通用叶只有连续阅读范围，封面尺寸都不在 DOM',
+        'O-3c 阅读瀑布流：当前漫画叶有方向控件，滚到通用叶有连续范围；远端数据叶不挂载',
         readingState !== null &&
           readingState.pane === 'reading' &&
           readingState.leaf === 'read.comic' &&
           readingState.hasDirection === true &&
-          readingState.hasScope === false &&
-          readingState.hasCover === false &&
           inCommon === 'ok' &&
           commonState?.hasScope === true &&
-          commonState.hasDirection === false,
+          commonState?.farDataMounted === false,
         `${String(inReading)} / ${String(inCommon)} / ${String(commonScope)}`
       )
 

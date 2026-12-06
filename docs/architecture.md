@@ -59,7 +59,7 @@
 | `ipc/ingest.ts` | 拖拽导入 + 运行日志（新加的「与外部世界的杂务」放这里，不混进挂载域） |
 | `sync/webdavClient.ts` | 极简 WebDAV：GET/PUT 字节流、MKCOL、DELETE、`If-Match` 条件写、超时与中文错误 |
 | `sync/syncService.ts` | 同步编排：导出本地状态 → 下载合并 → 应用 → gzip 回写；412 重拉重试；自动同步计时 |
-| `store/libraryStore.ts` | 书库业务规则（增删改、进度、覆盖表、schema 版本） |
+| `store/libraryStore.ts` | 书库业务规则（增删改、进度、覆盖表、schema 版本）；`listBooks()` 缓存 `compareForShelf` 排序数组，写入口只失效缓存 |
 | `store/sqliteStore.ts` | SQLite 持久层：行 ↔ 内存对象映射、ABI 选择、WAL |
 | `store/settingsStore.ts` | 偏好读写与清洗（枚举白名单、数值夹紧） |
 | `store/dataRoot.ts` / `cacheRoot.ts` | 数据根 / 缓存根的解析、指针写入、便携判定 |
@@ -98,7 +98,7 @@
 | `features/library/LibraryWorkspace.tsx` | 书库主体：页头 / 筛选条 / 四视图网格；旧 `components/Toolbar.tsx` 已删除，入口拆到 `LibraryHeader` / `LibraryFilterBar` / `LibraryMoreMenu` |
 | `features/library/shelf-scene/` | 3D 书库：`SceneHost` 统一写 `data-lp-shelf-scene=ready\|fallback\|off`，只有画布 `onCreated` 首帧建立后才 ready；收口 WebGL2 / 上下文丢失 / 帧时间降级。`CoverFlowCanvas` / `ExplodedCanvas` 都由 `React.lazy` 动态加载 three.js，几何只读 `@reader/core` 的 `layoutCoverFlow` / `layoutClusters` / `explodeOffset`；`coverTextures` 负责封面纹理 LRU 与按 quality 档位取尺寸，`explodedGroups` 是画布与 DOM 树图共用的分组 / 维度 / 搜索匹配来源。无 WebGL 或降级时封面流回网格、爆炸回 `ShelfTreemap` DOM 树图；`ShelfExplodedView` 保留维度切换 / 搜索淡化 / Esc，与画布语义一致 |
 | `store/slices/route.ts` + `scope.ts` | 单一导航真值：`Route` 6 种（library+scope / continue / notes / stats / reader / settings）；`view` 只作兼容镜像 |
-| `SettingsView.tsx` | 设置页骨架；P0 沿用 dock 五栏，P1 换 5 组 28 叶子 |
+| `SettingsView.tsx` | 设置页骨架：桌面左 dock + 右 5 组 28 叶瀑布流，窄屏横向 chip + 单叶；叶子懒挂载 |
 | `store/appStore.ts` + `store/slices/` | zustand：壳只剩组合，状态按 slice 拆（`library` / `sources` / `scan` / `session` / `progress` / `preferences` / `organization` / `enhance` / `toast`） |
 | `components/` | 书架网格 / 列表 / 目录卡、右键菜单、各类对话框、设置分区 |
 | `features/reader-shell/` | 阅读器共用外壳：`ReaderTopBar`（固定槽位）/ `ReaderBottomBar` / `ReaderPanelHost`（320px 停靠面板 + `tabs` / `activeTab` / `pinned` / `footer`）/ `ComicThumbGrid`（4 列虚拟缩略图）/ `ReaderMoreMenu`；三态写 `data-lp-reader-chrome=immersive\|tools\|panel`。漫画 / PDF 左面板五页签、小说左面板三页签（无缩略图与页书签），右面板按格式分别为漫画「显示 / 识别 / 增强」、小说「显示 / AI / 词典 / 朗读」+「⋯」导图 / 翻译、PDF「显示 / 批注 / 整理 / 工作流」；各格式在自身组件内挂载宿主 |
@@ -181,7 +181,7 @@ SQLite 的 17 张表、迁移六步与缓存策略见 [STORAGE.md](STORAGE.md)�
 | 小说左右翻页 | 多列排版几何必须满足「列宽 + 列间距 = 视口宽」：列容器宽度严格等于 `视口宽 − 48`，左右各 24px 页边、列间距 48。列容器一旦被拉宽，列步长就比视口宽多 24，每翻一页正文右移 24px（2026-11-29 修的就是这个）。翻页用舞台 `transform: translate3d(-p * 视口宽)`，不用 `scrollLeft`（末列右缘不含右侧页边，会被夹紧）。页数 = `ceil(列内容宽 / 视口宽)` |
 | 自动阅读 | 只有 `ttb` 有「平滑滚到下一页 → 距末尾 ≤3 页预读下一本 → 无缝切书」；`ltr`/`rtl` 只按页翻，末页停住 |
 | 缩放步长 | 阅读器顶栏 `+/−` 每次 10%；方向键与滚轮 1%；书架卡片大小 `+/−` 也是 10%（50–200%） |
-| 设置页 dock | 五栏固定顺序：外观 → 阅读 → 智能与扩展 → 书库 → 数据；**非当前栏不挂载**。壳层只做组 / 叶子导航，叶子内容在 `features/settings/*Leaves.tsx` |
+| 设置页 dock | 五栏固定顺序：外观 → 阅读 → 智能与扩展 → 书库 → 数据。桌面为「左一级 dock + 右瀑布流」：5 组 28 叶纵向铺开，页头与 dock sticky，点 dock 平滑滚到组；叶子由 `SettingsLeafSlot` 以滚动容器为 root、600px rootMargin 懒挂载，滚远卸载，未挂载保留 460px 占位；相邻叶子可同时挂载，远端组不挂载。窄屏仍横向 chip + 单叶。默认落「阅读」。叶子内容在 `features/settings/*Leaves.tsx` |
 | 书库显示格式 | 固定六档 `ShelfFormat`：`flat` 平铺 / `folder` 目录 / `list` 列表 / `spine` 书脊 / `coverflow` 封面流 / `exploded` 爆炸；页头搜索框右侧一段切换，无独立「分组方式」行。六档全部可用；旧 `directoryLayout='coverflow'` 仍迁 `spine` |
 | 3D 书库场景 | 场景状态只有 `ready` / `fallback` / `off`，由 `SceneHost` 写 `data-lp-shelf-scene`，焦点写 `data-lp-shelf-scene-focus`（空值不写属性），降级原因写 `data-lp-shelf-scene-reason`。`ready` 必须同时满足：渲染元素存在、`ready` 回调已由 R3F `onCreated` 置位、没有降级原因；lazy chunk 未到 / 首帧未建立一律按 fallback 渲染并显示 warmup。无 WebGL2、上下文丢失 2 次、连续 2 秒帧时间 > 40ms 三者任一即回落，提示只弹一次。布局纯函数在 `packages/core`，`verify:shelf-scene` 守确定性 / 不重叠 / 数量守恒 / 20,000 元素 < 50ms；`shelfSceneQuality` 默认 `medium`，`explodedGroupBy` 默认 `auto` |
 | 一级栏 | 6 项固定顺序：书库 → 续读 → 笔记 → 整理 → 统计 → 设置；整理页管理标签 / 合集，书库只做筛选 |

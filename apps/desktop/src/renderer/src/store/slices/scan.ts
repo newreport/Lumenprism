@@ -35,9 +35,36 @@ export interface ScanSlice {
 let scanUnsub: (() => void) | null = null
 let scanToken = 0
 const SCAN_DONE_LINGER_MS = 1200
-/** 扫描期间书架「活更新」的节奏：太频繁会把整库列表反复传过 IPC */
-const SCAN_LIVE_REFRESH_MS = 2500
-let lastLiveRefreshAt = 0
+/**
+ * 扫描提交的增量刷新节奏。
+ *
+ * 扫描器每批 commit 只带变化的 bookId；这里攒一小段时间后按 id 回主进程
+ * 取投影行，不再每隔几秒把整库 4,000 多本重新序列化一遍。扫描结束 / 暂停
+ * 时立即 flush，保证已落库的书马上可见。
+ */
+const SCAN_ROWS_FLUSH_MS = 800
+let pendingScanBookIds = new Set<string>()
+let scanRowsTimer: ReturnType<typeof setTimeout> | null = null
+
+function flushScanBookRows(get: Get): Promise<void> {
+  if (scanRowsTimer !== null) {
+    clearTimeout(scanRowsTimer)
+    scanRowsTimer = null
+  }
+  if (pendingScanBookIds.size === 0) return Promise.resolve()
+  const ids = [...pendingScanBookIds]
+  pendingScanBookIds = new Set()
+  return get().refreshBookRows(ids)
+}
+
+function queueScanBookRows(get: Get, ids: readonly string[]): void {
+  for (const id of ids) pendingScanBookIds.add(id)
+  if (scanRowsTimer !== null) return
+  scanRowsTimer = setTimeout(() => {
+    scanRowsTimer = null
+    void flushScanBookRows(get)
+  }, SCAN_ROWS_FLUSH_MS)
+}
 
 /**
  * 还有源在「真的往 NAS 发请求」→ 工具栏转圈 / 「重新扫描」禁用。
@@ -79,7 +106,6 @@ function scheduleScanClear(set: Set): void {
 export function ensureScanSubscription(set: Set, get: Get): void {
   if (scanUnsub) return
   scanUnsub = window.reader.library.onScanProgress((progress) => {
-    const now = Date.now()
     set((state) => {
       const scanBySource = { ...state.scanBySource, [progress.sourceId]: progress }
       // 扫完 / 中断的源自动取消「已暂停」标记
@@ -95,21 +121,17 @@ export function ensureScanSubscription(set: Set, get: Get): void {
       }
     })
 
+    if (progress.commit !== undefined) {
+      queueScanBookRows(get, progress.commit.changedIds)
+    }
+
     if (progress.phase === 'done') {
-      void get().refreshBooks()
+      void flushScanBookRows(get)
       scheduleScanClear(set)
     } else if (progress.phase === 'failed') {
+      void flushScanBookRows(get)
       get().pushToast(t('scan.toast.interrupted'), 'error')
       scheduleScanClear(set)
-    } else if (now - lastLiveRefreshAt >= SCAN_LIVE_REFRESH_MS && progress.scanned > 0) {
-      /*
-       * 扫描期间也刷新书架。
-       *
-       * 100GB 的共享要扫很久，如果只在 done 时刷新，用户扫到一半打开目录
-       * 只会看到「空的」—— 而扫描器已经分批落库了，书架却不知道。
-       */
-      lastLiveRefreshAt = now
-      void get().refreshBooks()
     }
   })
 }
@@ -124,7 +146,7 @@ export const createScanSlice: StateCreator<AppState, [], [], ScanSlice> = (set, 
     set({ scanning: true })
     try {
       const result = await window.reader.library.scan(sourceId)
-      await get().refreshBooks()
+      await flushScanBookRows(get)
       const source = get().sources.find((item) => item.id === sourceId)
       if (source) {
         set({
@@ -159,8 +181,8 @@ export const createScanSlice: StateCreator<AppState, [], [], ScanSlice> = (set, 
           scanning: hasActiveScan(state.scanBySource, pausedSources)
         }
       })
-      // 暂停前最后一批可能刚落库：刷新一次，让用户马上能挑书看
-      await get().refreshBooks()
+      // 暂停前最后一批可能刚落库：立即合并，让用户马上能挑书看
+      await flushScanBookRows(get)
       get().pushToast(t('scan.toast.paused'), 'info')
     } catch (error) {
       get().pushToast(errorText(error, t('scan.toast.pause-failed')), 'error')
@@ -187,7 +209,7 @@ export const createScanSlice: StateCreator<AppState, [], [], ScanSlice> = (set, 
     set({ scanning: true })
     try {
       const results = await window.reader.library.rescanAll()
-      await get().refreshBooks()
+      await flushScanBookRows(get)
       const pending = results.reduce((sum, item) => sum + item.pending, 0)
       get().pushToast(t('scan.toast.rescanned', { pending: pending }), 'success')
     } catch (error) {

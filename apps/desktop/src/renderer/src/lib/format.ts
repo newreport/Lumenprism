@@ -37,6 +37,18 @@ export function formatPermille(permille: number): string {
   return intlPermille(permille)
 }
 
+/** 秒数 → 「不到 1 分钟 / N 分钟 / N 小时 / N 小时 M 分」。 */
+export function formatDuration(seconds: number): string {
+  if (seconds < 60) return t('stats.duration.under-minute')
+  const minutes = Math.round(seconds / 60)
+  if (minutes < 60) return t('stats.duration.minutes', { minutes })
+  const hours = Math.floor(minutes / 60)
+  const rest = minutes % 60
+  return rest === 0
+    ? t('stats.duration.hours', { hours })
+    : t('stats.duration.hours-minutes', { hours, minutes: rest })
+}
+
 /** 书名首字，用于无封面时的占位块。空书名回退到「书」的本地写法。 */
 export function coverInitial(title: string): string {
   const trimmed = title.trim()

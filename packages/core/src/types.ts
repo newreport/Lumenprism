@@ -378,6 +378,24 @@ export interface ScanProgress {
   total: number
   currentPath: string
   counts: { comic: number; novel: number; unsupported: number; pending: number }
+  /**
+   * 最近一次分批落库的只读插桩（扫描器每批 commit 后带一次）。
+   * 用于量「每批落库间隔」与「落库耗时」，不写书库、不影响扫描逻辑。
+   */
+  commit?: ScanCommitInfo
+}
+
+export interface ScanCommitInfo {
+  /** 本批写入的书数 */
+  batchSize: number
+  /** 本批写入的书 id（渲染层据此只拉变化行，不再整库重拉） */
+  changedIds: string[]
+  /** 本批 upsertBooks 耗时（ms） */
+  durationMs: number
+  /** 距上一批落库的间隔（ms）；首批为 null */
+  sincePreviousMs: number | null
+  /** 本批完成时刻（epoch ms） */
+  at: number
 }
 
 export interface ScanResult {

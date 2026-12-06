@@ -9,13 +9,13 @@
  * 只是把信息密度换成"一屏看几十本"。两种布局共用同一个 `ShelfGrid` 容器与
  * 同一套分批游标（REQ-02.6 明文要求复用，不允许复制一份滚动逻辑）。
  *
- * 缩略图为什么用渐变占位而不是真封面：
- * 列表一屏就是几十行、滚动时上百行，逐行走 `covers.ensure()` 会解几十上百个
- * zip/epub 的首图，主进程直接被打满，而 28×38px 的缩略图上根本看不出内容。
- * 渐变 + 首字与网格卡的兜底观感一致（同一个 `coverGradient` 配色），
- * 用户认位置靠的是标题，不是这 28px。
+ * 缩略图走 `lpcover://` 真封面，但**绝不**调用 `covers.ensure()`：
+ * 列表一屏几十行、滚动上百行，逐行在主进程解 zip/epub 会把扫描/阅读一起拖慢。
+ * 这里只读已经抽好的封面 URL，`loading="lazy"` + `decoding="async"` 让浏览器
+ * 自己控制请求时机；没有封面或加载失败时回退到同一个 `coverGradient` + 首字。
  */
 
+import { useState } from 'react'
 import type { BookItem, ShelfSortKey } from '@reader/core'
 import { cn } from '@/lib/cn'
 import { coverGradient, coverInitial, formatBytes } from '@/lib/format'
@@ -108,6 +108,13 @@ export function ShelfListRow({
   const author = book.author ?? EMPTY
   const thumbWidth = 28
   const thumbHeight = 38
+  const [coverFailed, setCoverFailed] = useState(false)
+  const [coverLoaded, setCoverLoaded] = useState(false)
+  // 只读已抽好的封面；coverPath 为空时不发请求，避免给 3,500 行制造 404 风暴。
+  const coverSrc =
+    !coverFailed && (book.coverPath !== null || book.coverCustom != null)
+      ? window.reader.coverUrl(book.id)
+      : null
 
   return (
     <div
@@ -126,6 +133,9 @@ export function ShelfListRow({
       tabIndex={tabIndex}
       // 窄屏隐藏三列后，整行 hover 仍能看到原值（PRD：隐藏 ≠ 丢信息）
       title={compact ? `${book.title} · ${metaLineOf(book)}` : undefined}
+      /* 一屏最多 400 行：让浏览器跳过屏外行的布局与绘制，封面 img 也会随之推迟到滚近再解码。
+         行高固定 56px，contain-intrinsic-size 保证滚动条长度不抖动。 */
+      style={{ contentVisibility: 'auto', containIntrinsicSize: 'auto 56px' }}
       aria-label={
         selectMode
           ? `${selected ? t('shelf.select.deselect') : t('shelf.select.select')} ${book.title}`
@@ -188,7 +198,20 @@ export function ShelfListRow({
         }}
         aria-hidden="true"
       >
-        {coverInitial(book.title)}
+        <span className={cn('z-0', coverLoaded && 'opacity-0')}>{coverInitial(book.title)}</span>
+        {coverSrc !== null ? (
+          <img
+            data-testid="list-cell-thumb-img"
+            src={coverSrc}
+            alt=""
+            loading="lazy"
+            decoding="async"
+            draggable={false}
+            onLoad={() => setCoverLoaded(true)}
+            onError={() => setCoverFailed(true)}
+            className="absolute inset-0 z-10 h-full w-full object-cover"
+          />
+        ) : null}
       </span>
 
       {/* 标题：min-w-0 是关键 —— flex 子项默认 min-width:auto，漏了它 truncate 不生效，

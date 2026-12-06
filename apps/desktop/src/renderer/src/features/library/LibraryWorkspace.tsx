@@ -52,6 +52,7 @@ export function LibraryWorkspace(): JSX.Element {
   const setActiveTag = useAppStore((state) => state.setActiveTag)
   const activeCollection = useAppStore((state) => state.activeCollection)
   const route = useAppStore((state) => state.route)
+  const routeName = route.name
   const onlyFavorites = useAppStore((state) => state.onlyFavorites)
   const showArchived = useAppStore((state) => state.showArchived)
   const formatFilter = useAppStore((state) => state.formatFilter)
@@ -105,7 +106,7 @@ export function LibraryWorkspace(): JSX.Element {
   const handleOpen = useCallback(
     (book: BookItem) => {
       if (book.kind === 'unsupported') {
-        const reason = book.evidence[0] ?? t('book.unreadable-hint')
+        const reason = book.evidence?.[0] ?? t('book.unreadable-hint')
         pushToast(reason, 'info', [
           { label: t('book.menu.mark-comic'), onSelect: () => void markKind(book.id, 'comic') },
           { label: t('book.menu.mark-novel'), onSelect: () => void markKind(book.id, 'novel') }
@@ -192,8 +193,11 @@ export function LibraryWorkspace(): JSX.Element {
   }, [browsingDir, view.directoryStats])
 
   useEffect(() => {
+    // 书架常驻挂载（invisible）时也会跑：整理页选中的标签可能暂时没有书，
+    // 不能因为 `view.tagChips` 不含它就清空，否则「点标签 → 立刻被取消」。
+    if (routeName !== 'library') return
     if (activeTag !== null && !view.tagChips.some((tag) => tag.id === activeTag)) setActiveTag(null)
-  }, [activeTag, setActiveTag, view.tagChips])
+  }, [activeTag, routeName, setActiveTag, view.tagChips])
 
   useEffect(() => {
     setReadingContext(view.visibleBooks, view.groupKeyOf)

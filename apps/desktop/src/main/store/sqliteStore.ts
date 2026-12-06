@@ -1208,6 +1208,29 @@ export class AppSqlite {
   }
 
   /**
+   * 按书聚合累计阅读时长与最后阅读时间。
+   *
+   * 续读页每张卡都要显示「读了多久」，不能在渲染层做 N 次全量统计；
+   * 这里一次 GROUP BY 拿全库，IPC 只传 `{ bookId, seconds, lastAt }`。
+   * `book_id` 为空的跨设备会话无法映射到本机书目，直接排除。
+   */
+  readingBookTotals(): Array<{ bookId: string; seconds: number; lastAt: number }> {
+    const rows = this.db
+      .prepare(
+        `SELECT book_id, COALESCE(SUM(seconds), 0) AS seconds, MAX(ended_at) AS last_at
+         FROM reading_sessions
+         WHERE book_id IS NOT NULL
+         GROUP BY book_id`
+      )
+      .all() as Array<{ book_id: string; seconds: number; last_at: number }>
+    return rows.map((row) => ({
+      bookId: row.book_id,
+      seconds: row.seconds,
+      lastAt: row.last_at
+    }))
+  }
+
+  /**
    * 按本机时区分日聚合。
    *
    * 热力图只要 365 个桶，没必要把几万行会话搬进 JS 再 Map 求和；

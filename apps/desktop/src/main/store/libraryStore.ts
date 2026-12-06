@@ -438,6 +438,15 @@ export class LibraryStore {
    */
   private autoCollectionsDirty = false
 
+  /**
+   * `listBooks()` 的排序缓存。
+   *
+   * 4,132 本书每次 IPC 都 `map(cloneBook).sort()` 会产生两次全库遍历 + 一次
+   * O(n log n) 排序；这里缓存**排好序的对象引用**，写入口只把缓存置空。
+   * 返回数组按只读使用（调用方不得原地改书对象），单本修改走 `getBook()` 克隆。
+   */
+  private sortedBooksCache: BookItem[] | null = null
+
   /** sourceId → 跨设备逻辑名（同步键的源段）。load 与源增删改时刷新。 */
   private sourceSyncKeys = new Map<string, string>()
 
@@ -679,7 +688,12 @@ export class LibraryStore {
     return this.corruptBackupPath
   }
 
+  private invalidateBookOrder(): void {
+    this.sortedBooksCache = null
+  }
+
   private scheduleSave(): void {
+    this.invalidateBookOrder()
     if (this.saveTimer !== null) clearTimeout(this.saveTimer)
     this.saveTimer = setTimeout(() => {
       this.saveTimer = null
@@ -768,6 +782,7 @@ export class LibraryStore {
   }
 
   private scheduleProgressSave(): void {
+    this.invalidateBookOrder()
     if (this.progressTimer !== null) clearTimeout(this.progressTimer)
     this.progressTimer = setTimeout(() => {
       this.progressTimer = null
@@ -900,12 +915,37 @@ export class LibraryStore {
 
   // ── books ─────────────────────────────────────────────────────────────
 
+  /**
+   * 全库书目（按书架顺序）。
+   *
+   * 返回的是缓存数组，**只读**；需要单本可变副本用 `getBook()`。
+   * 这样 IPC / OPDS / 搜索等高频读路径不再每次全库 clone + sort。
+   */
   listBooks(): BookItem[] {
-    return this.state.books.map(cloneBook).sort(compareForShelf)
+    if (this.sortedBooksCache === null) {
+      this.sortedBooksCache = [...this.state.books].sort(compareForShelf)
+    }
+    return this.sortedBooksCache
   }
 
   listBooksOfSource(sourceId: string): BookItem[] {
     return this.state.books.filter((book) => book.sourceId === sourceId).map(cloneBook)
+  }
+
+  /**
+   * 按 id 取一批整本（扫描增量刷新用）。
+   *
+   * 扫描提交只带变化的 bookId，渲染层拿这批 id 回主进程取投影行；
+   * 这里保持输入顺序无关、只遍历一次内存书库，避免为 20 本书重建整库列表。
+   */
+  getBooks(bookIds: readonly string[]): BookItem[] {
+    if (bookIds.length === 0) return []
+    const wanted = new Set(bookIds)
+    const found: BookItem[] = []
+    for (const book of this.state.books) {
+      if (wanted.has(book.id)) found.push(cloneBook(book))
+    }
+    return found
   }
 
   getBook(bookId: string): BookItem | null {
@@ -1378,6 +1418,11 @@ export class LibraryStore {
 
   listReadingSessions(since: number): ReturnType<AppSqlite['listReadingSessions']> {
     return this.db.listReadingSessions(since)
+  }
+
+  /** 续读页按书聚合：累计秒数 + 最后会话时间，一次查询拿全库。 */
+  readingBookTotals(): Array<{ bookId: string; seconds: number; lastAt: number }> {
+    return this.db.readingBookTotals()
   }
 
   /** P1 统计「记录」视图：最近会话带上书名与类型，缺失的书不回滚会话。 */

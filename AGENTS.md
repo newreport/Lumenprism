@@ -62,8 +62,9 @@ renderer → window.reader（preload，唯一入口）
 - 一级栏 6 项固定顺序：书库 → 续读 → 笔记 → 整理 → 统计 → 设置；设置页隐藏二级栏。
 - 书库格式固定六档：`flat` 平铺 / `folder` 目录 / `list` 列表 / `spine` 书脊 / `coverflow` 封面流 / `exploded` 爆炸；封面流与爆炸由 `shelf-scene/CoverFlowCanvas` 与 `ExplodedCanvas` 渲染，均为 `React.lazy` + three.js 画布，不进首屏产物。
 - 3D 书库场景：纯布局在 `packages/core/src/util/shelfSceneLayout.ts`（封面流 / 书堆 / 炸开 / 树图），分组与搜索匹配在 `shelf-scene/explodedGroups.ts`，纹理 LRU 在 `shelf-scene/coverTextures.ts`；桌面端由 `features/library/shelf-scene/SceneHost` 统一写 `data-lp-shelf-scene="ready|fallback|off"`，`ready` 必须等画布 `onCreated` 首帧真正建立，lazy chunk 未到不算 ready。无 WebGL / 上下文连续丢失两次 / 帧耗时超预算时降级：封面流回网格、爆炸回 `ShelfTreemap` DOM 树图，不伪造 ready。`shelfSceneQuality` 默认 `medium`，`explodedGroupBy` 默认 `auto`。
-- 设置页 5 组固定顺序：外观 → 阅读 → 智能与扩展 → 书库 → 数据与安全；组内 28 叶子，非当前组 / 叶子不挂载；设置页无内容区返回按钮。
+- 设置页 5 组固定顺序：外观 → 阅读 → 智能与扩展 → 书库 → 数据与安全；组内 28 叶子。桌面是「左一级 dock + 右瀑布流」：组与叶纵向铺开，页头与 dock sticky，叶子由 IntersectionObserver 在视口 600px 内挂载（相邻叶子可同时存在，远端组不挂载）；窄屏仍是横向 chip + 单叶。默认落「阅读」。设置页无内容区返回按钮。
 - 书库范围只有 `{ kind: 'books', sourceId, category }`；分类固定 全部书籍 → 小说 → 漫画 → 收藏 → 已归档；标签 / 合集只做筛选。
+- 扫描刷新：`ScanProgress.commit` 带 `changedIds`，渲染层只走 `library:rows` 取变化行的投影；扫描期间不得用 `library:list` 整库重拉。`library:list` 的 `evidence / review / uri / syncKey` 不投影，单本详情走 `library:get`。
 - 插件：目录名 === `plugin.json` 的 `id`；源码必须 IIFE；九项权限；路径穿越先解码再判；AI 未启用不得拿算法结果冒充 AI。
 - 存储：改数据根只改指针，不删旧目录；`better-sqlite3` 的 Node / Electron 两份 ABI 不能混用。
 

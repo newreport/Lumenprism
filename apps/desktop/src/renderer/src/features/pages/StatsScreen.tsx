@@ -3,7 +3,7 @@ import type { ReadingAchievementInfo, ReadingGoalInfo, ReadingSessionRow, Readin
 import { useAppStore } from '@/store/appStore'
 import { t } from '@/lib/i18n'
 import { cn } from '@/lib/cn'
-import { formatDate, formatRelative } from '@/lib/format'
+import { formatDate, formatDuration, formatRelative } from '@/lib/format'
 import { Button, Icon, ProgressRing, Slider } from '@/ui'
 import { EmptyPanel, KpiTile, PageCard, PageScaffold, PageSection } from './PageKit'
 
@@ -393,17 +393,6 @@ function MiniFact({ label, value }: { label: string; value: string }): JSX.Eleme
       <p className="text-callout font-extrabold tabular-nums text-ink-900">{value}</p>
     </div>
   )
-}
-
-function formatDuration(seconds: number): string {
-  if (seconds < 60) return t('stats.duration.under-minute')
-  const minutes = Math.round(seconds / 60)
-  if (minutes < 60) return t('stats.duration.minutes', { minutes })
-  const hours = Math.floor(minutes / 60)
-  const rest = minutes % 60
-  return rest === 0
-    ? t('stats.duration.hours', { hours })
-    : t('stats.duration.hours-minutes', { hours, minutes: rest })
 }
 
 

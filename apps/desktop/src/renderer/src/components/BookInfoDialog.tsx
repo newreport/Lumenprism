@@ -80,6 +80,22 @@ export function BookInfoDialog({ book, onClose }: BookInfoDialogProps): JSX.Elem
   const tagsRef = useRef<string[]>([...live.tags])
   const tagIdsRef = useRef<string[]>([...live.tagIds])
 
+  // 列表 IPC 不再带 review（大字段）；打开详情时补一次整本，避免保存时把已有书评清空。
+  useEffect(() => {
+    if (book.review !== undefined) return
+    let cancelled = false
+    void window.reader.library
+      .get(book.id)
+      .then((full) => {
+        if (cancelled || full === null) return
+        setReview((previous) => (previous.length === 0 ? (full.review ?? '') : previous))
+      })
+      .catch(() => undefined)
+    return () => {
+      cancelled = true
+    }
+  }, [book.id, book.review])
+
   const applyTags = useCallback((updater: (previous: string[]) => string[]): void => {
     const next = updater(tagsRef.current)
     tagsRef.current = next

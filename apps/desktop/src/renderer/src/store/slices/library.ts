@@ -21,6 +21,8 @@ export interface LibrarySlice {
   books: BookItem[]
   load(): Promise<void>
   refreshBooks(): Promise<void>
+  /** 扫描提交后只合并变化批次，不重拉整库 */
+  refreshBookRows(bookIds: readonly string[]): Promise<void>
   setKind(bookId: string, kind: BookKind): Promise<void>
   /** 批量改判：书架上多选后一次性写入 */
   setKinds(bookIds: readonly string[], kind: BookKind): Promise<void>
@@ -62,12 +64,57 @@ function applyKind(book: BookItem, kind: BookKind): BookItem {
     overridden: true,
     needsConfirm: false,
     confidence: 1,
-    evidence: [...book.evidence, '用户手动改判'] // i18n:locked 落库证据短语，展示时由 evidence 反查表翻译
+    evidence: [...(book.evidence ?? []), '用户手动改判'] // i18n:locked 落库证据短语，展示时由 evidence 反查表翻译
   }
 }
 
 function kindLabel(kind: BookKind): string {
   return kind === 'comic' ? t('common.comic') : kind === 'novel' ? t('common.novel') : t('format.kind-unsupported')
+}
+
+/**
+ * 扫描刷新时按 id 增量合并：没变化的书保留原对象引用，避免 `set({ books })`
+ * 让整棵书架树（3,500+ 卡片）全部重渲染。
+ *
+ * 用逐本 JSON 比较而不是字段清单：BookItem 字段多且会继续增加，漏一个字段
+ * 就会出现「扫描后标题/封面不更新」；比较只在刷新时做一次，不在渲染期。
+ */
+function mergeBookRows(previous: BookItem[], next: BookItem[]): BookItem[] {
+  const previousById = new Map(previous.map((book) => [book.id, book]))
+  let changed = previous.length !== next.length
+  const merged = next.map((book) => {
+    const old = previousById.get(book.id)
+    if (old !== undefined && JSON.stringify(old) === JSON.stringify(book)) return old
+    changed = true
+    return book
+  })
+  return changed ? merged : previous
+}
+
+/**
+ * 增量补丁：扫描只带回变化的书行。
+ *
+ * 原地替换已有对象、新书追加到末尾；书架各视图本来就会按 compareForShelf
+ * 重新排序，这里不为 20 行变化做一次 4,132 本的全量排序。
+ * 返回 `null` 表示这批行与本地逐字相同，调用方不必 set。
+ */
+function mergeBookPatch(previous: BookItem[], rows: BookItem[]): BookItem[] | null {
+  const indexById = new Map(previous.map((book, index) => [book.id, index]))
+  let next: BookItem[] | null = null
+  for (const row of rows) {
+    const index = indexById.get(row.id)
+    if (index === undefined) {
+      if (next === null) next = [...previous]
+      indexById.set(row.id, next.length)
+      next.push(row)
+      continue
+    }
+    const current = (next ?? previous)[index]
+    if (JSON.stringify(current) === JSON.stringify(row)) continue
+    if (next === null) next = [...previous]
+    next[index] = row
+  }
+  return next
 }
 
 /** 把更新后的书同步进 books 与（若正开着）session。 */
@@ -119,9 +166,35 @@ export const createLibrarySlice: StateCreator<AppState, [], [], LibrarySlice> = 
 
   async refreshBooks() {
     try {
-      const books = await window.reader.library.list()
-      // REQ-20：书库刷新（扫描 / 重扫 / 换源）后重掷文件夹卡的随机封面
-      set({ books, coverRerollEpoch: get().coverRerollEpoch + 1 })
+      const next = await window.reader.library.list()
+      const previous = get().books
+      const previousIds = new Set(previous.map((book) => book.id))
+      const structural = next.length !== previous.length || next.some((book) => !previousIds.has(book.id))
+      const books = mergeBookRows(previous, next)
+      // 只有书增删（目录结构变了）才重掷文件夹卡随机封面；纯字段更新不触发整树重渲染。
+      if (books === previous) return
+      set({ books, ...(structural ? { coverRerollEpoch: get().coverRerollEpoch + 1 } : {}) })
+    } catch (error) {
+      get().pushToast(errorText(error, t('book.toast.refresh-failed')), 'error')
+    }
+  },
+
+  async refreshBookRows(bookIds) {
+    const ids = [...new Set(bookIds)]
+    if (ids.length === 0) return
+    try {
+      const rows = await window.reader.library.rows(ids)
+      const previous = get().books
+      const previousIds = new Set(previous.map((book) => book.id))
+      const structural = rows.some((book) => !previousIds.has(book.id))
+      const books = mergeBookPatch(previous, rows)
+      if (books === null) return
+      set({ books, ...(structural ? { coverRerollEpoch: get().coverRerollEpoch + 1 } : {}) })
+      const session = get().session
+      if (session !== null) {
+        const updated = rows.find((book) => book.id === session.book.id)
+        if (updated !== undefined) set({ session: { ...session, book: updated } })
+      }
     } catch (error) {
       get().pushToast(errorText(error, t('book.toast.refresh-failed')), 'error')
     }

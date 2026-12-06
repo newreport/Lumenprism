@@ -89,6 +89,8 @@ export const IPC = {
   sourcesRemove: 'sources:remove',
 
   libraryList: 'library:list',
+  /** 按 id 取一批书（扫描增量刷新，不重拉整库） */
+  libraryRows: 'library:rows',
   libraryScan: 'library:scan',
   libraryPauseScan: 'library:pause-scan',
   libraryResumeScan: 'library:resume-scan',
@@ -277,6 +279,7 @@ export const IPC = {
   syncClearCredential: 'sync:clear-credential',
 
   readingStats: 'reading:stats',
+  readingBookTotals: 'reading:book-totals',
   readingSessions: 'reading:sessions',
   readingRecordSession: 'reading:record-session',
   readingGoal: 'reading:goal',
@@ -752,6 +755,14 @@ export interface ReadingSessionRow {
   pagesRead: number
 }
 
+/** 续读页按书聚合的阅读时长；`lastAt` = 最后一次会话结束时间。 */
+export interface ReadingBookTotal {
+  seconds: number
+  lastAt: number
+}
+
+export type ReadingBookTotals = Record<string, ReadingBookTotal>
+
 export interface ReadingSessionInput {
   bookId: string
   startedAt: number
@@ -1175,6 +1186,8 @@ export interface ReaderApi {
   }
   library: {
     list(): Promise<BookItem[]>
+    /** 按 id 取投影后的书行；扫描提交只拉变化批次 */
+    rows(bookIds: string[]): Promise<BookItem[]>
     scan(sourceId: string): Promise<ScanResult>
     /** 暂停扫描：已识别书目已落库，可立即阅读；不重新遍历目录树即可恢复 */
     pauseScan(sourceId: string): Promise<boolean>
@@ -1518,6 +1531,8 @@ export interface ReaderApi {
   /** 阅读统计与会话记录（v7） */
   reading: {
     stats(): Promise<ReadingStats>
+    /** 按书聚合累计时长；续读页一次取全库，避免每卡一次 IPC。 */
+    bookTotals(): Promise<ReadingBookTotals>
     sessions(limit?: number): Promise<ReadingSessionRow[]>
     recordSession(input: ReadingSessionInput): Promise<ReadingSessionResult>
     goal(): Promise<ReadingGoalInfo>

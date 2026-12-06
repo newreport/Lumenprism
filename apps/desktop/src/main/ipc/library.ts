@@ -2,7 +2,7 @@
  * IPC 域：书库（library / 扫描 / 标签 / 合集）。
  */
 
-import type { ScanResult } from '@reader/core'
+import type { BookItem, ScanResult } from '@reader/core'
 import { buildLibraryHealth } from '@reader/core'
 import { createReadStream } from 'node:fs'
 import { access } from 'node:fs/promises'
@@ -24,6 +24,26 @@ import {
   type IpcHandle
 } from './shared'
 
+/**
+ * 书架列表的 IPC 投影：只带卡片与筛选需要的字段。
+ *
+ * - `evidence` / `review` / `uri` / `syncKey` 不进列表载荷，单本详情走 `library.get`；
+ * - `coverPath` 的真实绝对路径只留在主进程，渲染层只需要「有没有封面」，
+ *   因此有封面时投影成空串（所有调用点都只判 `!== null`）。
+ *
+ * 返回类型仍是 `BookItem`，这是给渲染层既有类型用的兼容视图；缺的字段
+ * 已在两个真实消费点（详情书评、打不开提示）改成按需取整本。
+ */
+function projectBookRow(book: BookItem): BookItem {
+  const row: Partial<BookItem> = { ...book }
+  delete row.evidence
+  delete row.review
+  delete row.uri
+  delete row.syncKey
+  row.coverPath = book.coverPath === null ? null : ''
+  return row as BookItem
+}
+
 export function registerLibraryHandlers(context: IpcContext, ipc: IpcHandle, warmup: RemoteCoverWarmup): void {
   const { store, scanner, fileOps } = context
   const { handle, handleWithEvent } = ipc
@@ -33,7 +53,12 @@ export function registerLibraryHandlers(context: IpcContext, ipc: IpcHandle, war
 
   // ── library ───────────────────────────────────────────────────────────
 
-  handle(IPC.libraryList, () => store.listBooks())
+  handle(IPC.libraryList, () => store.listBooks().map(projectBookRow))
+
+  handle(IPC.libraryRows, (bookIdsArg) => {
+    const bookIds = requireBookIds(bookIdsArg, '读取', 500)
+    return store.getBooks(bookIds).map(projectBookRow)
+  })
 
   handle(IPC.libraryGet, (bookIdArg) => {
     const bookId = requireString(bookIdArg, 'bookId')

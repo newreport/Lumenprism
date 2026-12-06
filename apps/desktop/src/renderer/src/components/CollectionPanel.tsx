@@ -8,7 +8,9 @@ import { ConfirmDialog } from './ConfirmDialog'
 import { t, useT } from '@/lib/i18n'
 
 interface CollectionPanelProps {
-  onClose(): void
+  onClose?(): void
+  /** drawer = 书库侧栏抽屉；picker = 整理页左侧选择器（不显示关闭按钮）。 */
+  panelMode?: 'drawer' | 'picker'
 }
 
 /** 自动合集可选的规则维度 */
@@ -119,7 +121,8 @@ function buildRule(kind: RuleKind, value: string): CollectionRule {
   }
 }
 
-export function CollectionPanel({ onClose }: CollectionPanelProps): JSX.Element {
+export function CollectionPanel({ onClose, panelMode = 'drawer' }: CollectionPanelProps): JSX.Element {
+  const picker = panelMode === 'picker'
   // 规则选项是 useMemo 缓存出来的文案，必须跟着语言变化重建
   const t = useT()
   const collections = useAppStore((state) => state.collections)
@@ -130,6 +133,7 @@ export function CollectionPanel({ onClose }: CollectionPanelProps): JSX.Element 
   const updateCollection = useAppStore((state) => state.updateCollection)
   const deleteCollection = useAppStore((state) => state.deleteCollection)
   const setActiveCollection = useAppStore((state) => state.setActiveCollection)
+  const activeCollection = useAppStore((state) => state.activeCollection)
 
   const [mode, setMode] = useState<'manual' | 'auto'>('manual')
   const [name, setName] = useState('')
@@ -297,17 +301,25 @@ export function CollectionPanel({ onClose }: CollectionPanelProps): JSX.Element 
   )
 
   return (
-    <div className="flex h-full w-[320px] shrink-0 flex-col border-l border-ink-900/[0.06] bg-surface/70">
+    <div
+      data-testid="collection-panel"
+      className={cn(
+        'flex w-full min-w-0 flex-col bg-surface/70',
+        picker ? 'max-h-[calc(100vh-11rem)]' : 'h-full w-[320px] shrink-0 border-l border-ink-900/[0.06]'
+      )}
+    >
       <div className="flex items-center justify-between px-4 pb-2 pt-5">
         <h2 className="text-[15px] font-semibold tracking-tight text-ink-700">{t('common.collection')}</h2>
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label={t('collections.close-panel')}
-          className="lp-pressable flex h-7 w-7 items-center justify-center rounded-lg text-ink-400 transition-colors hover:bg-ink-900/[0.04] hover:text-ink-700"
-        >
-          <ChevronRightIcon size={14} />
-        </button>
+        {!picker ? (
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label={t('collections.close-panel')}
+            className="lp-pressable flex h-7 w-7 items-center justify-center rounded-lg text-ink-400 transition-colors hover:bg-ink-900/[0.04] hover:text-ink-700"
+          >
+            <ChevronRightIcon size={14} />
+          </button>
+        ) : null}
       </div>
 
       <p className="px-4 text-[11px] leading-relaxed text-ink-400">
@@ -444,7 +456,12 @@ export function CollectionPanel({ onClose }: CollectionPanelProps): JSX.Element 
       ) : null}
 
       {/* ── 已有合集 ────────────────────────────────────────────────── */}
-      <div className="lp-hide-scrollbar mt-4 min-h-0 flex-1 overflow-y-auto px-2">
+      <div
+        className={cn(
+          'lp-hide-scrollbar mt-4 min-h-0 overflow-y-auto px-2',
+          picker ? 'max-h-[calc(100vh-22rem)]' : 'flex-1'
+        )}
+      >
         {collections.length === 0 ? (
           <p className="px-2 py-8 text-center text-[12px] text-ink-400">
             {t('collections.empty-title')}<br />
@@ -453,7 +470,12 @@ export function CollectionPanel({ onClose }: CollectionPanelProps): JSX.Element 
           tree.map(({ collection, depth }) => (
             <div key={collection.id} data-collection-id={collection.id} data-collection-depth={depth}>
               <div
-                className="group mb-1 flex items-center gap-1 rounded-lg px-2 py-2 transition-colors hover:bg-ink-900/[0.035]"
+                className={cn(
+                  'group mb-1 flex items-center gap-1 rounded-lg border px-2 py-2 transition-colors',
+                  picker && activeCollection === collection.id
+                    ? 'border-accent bg-accent-soft/70'
+                    : 'border-transparent hover:bg-ink-900/[0.035]'
+                )}
                 style={{ paddingLeft: 8 + depth * 16 }}
               >
                 {depth > 0 ? (
@@ -465,10 +487,14 @@ export function CollectionPanel({ onClose }: CollectionPanelProps): JSX.Element 
                   type="button"
                   onClick={() => {
                     setActiveCollection(collection.id)
-                    onClose()
+                    if (!picker) onClose?.()
                   }}
+                  aria-pressed={picker ? activeCollection === collection.id : undefined}
                   title={t('collections.browse-aria')}
-                  className="min-w-0 flex-1 truncate text-left text-[13px] font-medium text-ink-700 hover:text-accent-deep"
+                  className={cn(
+                    'min-w-0 flex-1 truncate text-left text-[13px] font-medium hover:text-accent-deep',
+                    picker && activeCollection === collection.id ? 'font-semibold text-accent-deep' : 'text-ink-700'
+                  )}
                 >
                   {collection.name}
                 </button>
