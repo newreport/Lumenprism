@@ -1373,8 +1373,6 @@
   "search.summary": "掃描 {scanned}/{total} 本 · {hits} 筆命中 · {elapsed}s",
   "search.timed-out": "已達時間預算。結果只涵蓋目前掃描過的書，稍後再搜可繼續累積索引。",
   "settings.about.s0": "S0 桌面端：本機目錄掛載、漫畫 / PDF / EPUB / TXT 閱讀、封面快取、資料位置遷移",
-  "settings.about.s1": "S1 Android：規劃中，重用同一套 @reader/core 契約",
-  "settings.about.s2": "S2 iOS：規劃中",
   "settings.about.security": "渲染行程不接觸檔案系統，所有讀寫經由主行程代理。",
   "settings.about.title": "關於",
   "settings.about.version": "版本 {APP_VERSION} · 桌面端 S0",

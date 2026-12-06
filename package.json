@@ -2,7 +2,7 @@
   "name": "lumenprism",
   "version": "0.1.0",
   "private": true,
-  "description": "Lumenprism - cross-platform local ebook/comic reader",
+  "description": "Lumenprism - local ebook and comic reader for Windows desktop",
   "workspaces": [
     "packages/*",
     "apps/*"

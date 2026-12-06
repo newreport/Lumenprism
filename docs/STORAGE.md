@@ -55,7 +55,7 @@
 | `page_bookmarks` | PDF 页书签，按书按页唯一，500 条 / 本，删书级联清理 |
 | `settings` / `app_meta` | 设置（清洗后）、应用级元数据（语言、schema 版本等） |
 
-完整的列定义、三端共用规则与给移动端仓库的 DDL 镜像见 [SCHEMA.md](SCHEMA.md) / [schema.sql](schema.sql)（表结构以 `sqliteStore.ts` 为真值）。
+完整的列定义与 DDL 见 [SCHEMA.md](SCHEMA.md) / [schema.sql](schema.sql)（表结构以 `sqliteStore.ts` 为真值）。
 
 `better-sqlite3` 是原生模块：**一个 `.node` 只对应一个 ABI**。Node 测试进程用 `.tmp/native/` 下那份，
 Electron 用打包前 `npm run sqlite:electron` 换好的那份；跑 `verify:*` 前不要混。

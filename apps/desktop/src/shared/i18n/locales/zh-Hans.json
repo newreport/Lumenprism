@@ -1373,8 +1373,6 @@
   "search.summary": "扫描 {scanned}/{total} 本 · {hits} 条命中 · {elapsed}s",
   "search.timed-out": "已到时间预算。结果只覆盖目前扫描过的书，稍后再搜可继续积累索引。",
   "settings.about.s0": "S0 桌面端：本地目录挂载、漫画 / PDF / EPUB / TXT 阅读、封面缓存、数据位置迁移",
-  "settings.about.s1": "S1 Android：规划中，复用同一套 @reader/core 契约",
-  "settings.about.s2": "S2 iOS：规划中",
   "settings.about.security": "渲染进程不接触文件系统，所有读写经由主进程代理。",
   "settings.about.title": "关于",
   "settings.about.version": "版本 {APP_VERSION} · 桌面端 S0",

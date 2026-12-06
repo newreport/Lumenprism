@@ -22,7 +22,7 @@
 关键约束：**core 不认识 Electron，renderer 不认识 fs**。
 桌面端要读文件、连 SMB、解 ZIP，一律回到 main；渲染层只拿「已经算好丢过来的」数据。
 
-> Android 与 iOS 是独立仓库（Kotlin / Swift 各自原生实现），不在本仓库范围内。三端只共用一样东西：数据库表结构，见 [SCHEMA.md](SCHEMA.md)。
+> 本仓库只做 Windows 桌面端。Android 与 iOS 不在这里，也没有对应的代码、构建或目录约定；数据库表结构见 [SCHEMA.md](SCHEMA.md)。
 
 ## 2. 目录与职责
 
@@ -48,7 +48,7 @@
 | `importer.ts` | 拖拽导入的纯规则：能收的扩展名、重名让路、结果话术、「在不在书库里」 |
 | `theme.ts` | 10 套主题色 + 明暗 / 纯黑 / 跟随系统的 token 定义 |
 | `viewer/viewerKernel.ts` | 页序列状态机：预加载窗口、缩放、进度 |
-| `sync/types.ts` / `sync/keys.ts` / `sync/merge.ts` | 跨设备同步契约：载荷结构、稳定书键（cyrb128）、LWW + 墓碑合并；纯函数，四端共用同一套规则（见 `SCHEMA.md` §5） |
+| `sync/types.ts` / `sync/keys.ts` / `sync/merge.ts` | 跨设备同步契约：载荷结构、稳定书键（cyrb128）、LWW + 墓碑合并；纯函数，多台安装共用同一套规则（见 `SCHEMA.md` §5） |
 
 ### apps/desktop/src/main（Electron 主进程，61 个文件）
 
@@ -167,7 +167,7 @@ renderer 组件
 | 一次性迁移标记 | `<缓存根>/.legacy-covers-migrated.json`、`<缓存根>/covers/.compact-v3` | 存在即跳过；标记在 covers **外**或以点开头，不会被当成封面 |
 
 数据根解析优先级：`LUMENPRISM_DATA_DIR` → 程序目录 `bootstrap.json` → `<userData>/bootstrap.json`（当前 `%APPDATA%\Lumenprism`，见 [STORAGE.md §九](STORAGE.md) 的路径变更说明）→ 程序目录 `data/`。
-SQLite 的 17 张表、迁移六步与缓存策略见 [STORAGE.md](STORAGE.md)；表结构本身（三端共用的真值 + 给移动端仓库的镜像 [schema.sql](schema.sql)，改 DDL 必跑 `verify:schema`）见 [SCHEMA.md](SCHEMA.md)。JSON 快照（`library.json` / `progress.json` / `settings.json`）只在开启调试镜像时落盘。
+SQLite 的 17 张表、迁移六步与缓存策略见 [STORAGE.md](STORAGE.md)；表结构本身（`sqliteStore.ts` 为真值、[schema.sql](schema.sql) 为镜像，改 DDL 必跑 `verify:schema`）见 [SCHEMA.md](SCHEMA.md)。JSON 快照（`library.json` / `progress.json` / `settings.json`）只在开启调试镜像时落盘。
 
 `better-sqlite3` 是原生模块：**一个 .node 只能对应一个 ABI**。Node 测试进程用 `.tmp/native/better_sqlite3-node.node`，Electron 用打包前由 `npm run sqlite:electron` 换好的预编译产物。跑 `verify:*` 前不要混。
 

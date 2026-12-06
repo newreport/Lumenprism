@@ -191,7 +191,7 @@ async function main(): Promise<void> {
     deleted.failed[0]?.message ?? ''
   )
 
-  // ⑤ 静态接线：UI/IPC/preload 三端都必须真的接上
+  // ⑤ 静态接线：UI/IPC/preload 三处都必须真的接上
   const appText = [
     fs.readFileSync(path.join(REPO, 'apps/desktop/src/renderer/src/App.tsx'), 'utf8'),
     fs.readFileSync(path.join(REPO, 'apps/desktop/src/renderer/src/features/library/LibraryWorkspace.tsx'), 'utf8'),

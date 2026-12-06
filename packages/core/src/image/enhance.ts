@@ -2,7 +2,7 @@
  * 图像增强纯算法（waifu2x 插件的「算法后端」）。
  *
  * 为什么不用 Canvas / ImageData / sharp：
- *  - core 是三端共用层，必须**零 DOM**：主进程里没有 `Canvas`，`OffscreenCanvas` 也不是所有
+ *  - core 是主进程与渲染层共用的纯函数层，必须**零 DOM**：主进程里没有 `Canvas`，`OffscreenCanvas` 也不是所有
  *    运行环境都有；一旦 import 任何 DOM 类型，core 就不能再被主进程安全内联（见
  *    docs/v6-ARCHITECTURE.md §2.2：core 是打进 out/main/index.js 的）。
  *  - 也必须**零 npm 依赖**：core 只带 fflate。引原生模块（sharp / 各类 wasm）会带来

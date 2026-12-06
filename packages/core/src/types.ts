@@ -2,7 +2,7 @@
  * @reader/core · 领域契约
  *
  * 铁律：本包是纯 TypeScript，零 DOM、零 Node API、零 Electron。
- * 只被 apps/desktop（Electron）使用；Android / iOS 是独立仓库的原生实现，不共享本包。
+ * 只被 apps/desktop（Electron）使用，不发布给其他平台或宿主。
  * 宿主能力一律通过 Port（FileSystemProvider / RangeReader）注入。
  */
 
@@ -257,7 +257,7 @@ export interface ProviderEntry {
 }
 
 export interface BookProgress {
-  /** 0..1000 的千分比，跨端唯一进度标尺 */
+  /** 0..1000 的千分比，跨设备唯一进度标尺 */
   permille: number
   /** 漫画页码；小说为 chapterIndex */
   pageIndex: number

@@ -36,6 +36,6 @@ check('A6 进度封顶到 target，不会显示 900%', capped.every((item) => it
 check('A7 成就定义共 5 条', empty.length === 5)
 
 const labels = empty.map((item) => item.id).join(',')
-check('A8 成就顺序稳定（界面/移动端共用）', labels === 'first-book,streak-7,streak-30,hours-100,annotations-1000', labels)
+check('A8 成就顺序稳定（主进程/界面共用）', labels === 'first-book,streak-7,streak-30,hours-100,annotations-1000', labels)
 
 console.log('verify-goals done')

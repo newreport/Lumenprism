@@ -722,7 +722,7 @@ function declaredUnion(source: string, typeName: string): string[] | null {
   })
 
   check(
-    'V6-C-4 @reader/core 公共出口 re-export types（三端只从 core 取类型）',
+    'V6-C-4 @reader/core 公共出口 re-export types（三层只从 core 取类型）',
     /export\s+\*\s+from\s+['"]\.\/types['"]/.test(coreIndex),
     coreIndex.includes('./types') ? './types 已导出' : 'index.ts 里找不到 ./types 导出'
   )

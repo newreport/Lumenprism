@@ -1,13 +1,11 @@
 /**
- * 跨平台启动冒烟（B7-T51）。
+ * Windows 启动冒烟（B7-T51）。
  *
  * 只做一件事：用真实 Electron 启动 `out/main/index.js`，等到
  * `[startup] 窗口首帧就绪：<n>ms` 就杀掉进程并以 0 退出；否则打印日志尾部并失败。
  *
  * 仓库根已有 `npm run build` 产物时可直接跑：
  *   node tools/qa-startup-smoke.cjs
- * Linux CI 需要 xvfb-run：
- *   xvfb-run -a node tools/qa-startup-smoke.cjs
  */
 const { spawn } = require('node:child_process')
 const fs = require('node:fs')

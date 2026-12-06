@@ -1,13 +1,13 @@
--- Lumenprism 共用数据库 DDL：`lumenprism.db`（三端同一份，schema v8 · 2026-12）。
+-- Lumenprism 数据库 DDL：`lumenprism.db`（本仓库唯一一份，schema v8 · 2026-12）。
 --
--- 真值是桌面端的 apps/desktop/src/main/store/sqliteStore.ts；本文件是它的逐语句镜像，
--- 桌面端 `npm run verify:schema` 保证两者一致。改动顺序：先改 sqliteStore.ts，再同步本文件，
--- 然后把本文件原样拷到 Android / iOS 仓库（三份必须完全相同）。列级说明见同目录 SCHEMA.md。
+-- 真值是 apps/desktop/src/main/store/sqliteStore.ts；本文件是它的逐语句镜像，
+-- `npm run verify:schema` 保证两者一致。改动顺序：先改 sqliteStore.ts，再同步本文件。
+-- 本文件只服务 Windows 桌面端，不再向其他平台分发拷贝。列级说明见同目录 SCHEMA.md。
 --
--- 本文件只含 DDL。连接级设置由每个端在打开连接时自己设，桌面端是：
+-- 本文件只含 DDL。连接级设置由应用在打开连接时设置：
 --   journal_mode = WAL；synchronous = NORMAL；foreign_keys = OFF。
 -- 表里没有任何外键 / UNIQUE 约束：删书、删源时由应用层清理关联行。
--- PRAGMA user_version 只给移动端做迁移用；桌面端写出的文件该值为 0，等同 v1。
+-- PRAGMA user_version 由应用自己维护；本应用写出的文件通常为 0，schema 版本以 app_meta.library_version 为准。
 --
 -- v7 新增 sync_* / reading_sessions 与 sources.sync_key、books.sync_key / user_updated_at：
 -- 它们服务跨设备同步（WebDAV 单文件合并），不改变书目与阅读行为。同步协议见 SCHEMA.md §5。
@@ -199,7 +199,7 @@ CREATE INDEX IF NOT EXISTS idx_reading_sessions_started
   ON reading_sessions(started_at);
 
 -- ── 阅读目标与成就（v9）──────────────────────────────────────────────────
--- 单行配置表：id 恒为 1，避免 settings 的 JSON 迁移影响移动端聚合查询。
+-- 单行配置表：id 恒为 1，避免 settings 的 JSON 迁移影响按行聚合查询。
 CREATE TABLE IF NOT EXISTS reading_goal (
   id INTEGER PRIMARY KEY CHECK (id = 1),
   daily_minutes INTEGER NOT NULL,

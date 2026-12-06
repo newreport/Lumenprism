@@ -24,7 +24,7 @@
 | 文档 | 内容 |
 | --- | --- |
 | [MOBI-FORMAT.md](MOBI-FORMAT.md) | MOBI / PalmDOC 的字节级格式笔记与实测结论 |
-| [SCHEMA.md](SCHEMA.md) + [schema.sql](schema.sql) | **三端共用数据库** `lumenprism.db`：规则、约定、11 张表、各端最小实现；`schema.sql` 是 `sqliteStore.ts` 的镜像，拷到 Android / iOS 仓库 |
+| [SCHEMA.md](SCHEMA.md) + [schema.sql](schema.sql) | **本项目数据库** `lumenprism.db`：规则、约定、表定义与实现要点；`schema.sql` 是 `sqliteStore.ts` 的镜像，只服务本仓库 |
 | [diagrams/](diagrams/) | 设置页截图（`settings-data.png`） |
 
 ## 维护规则

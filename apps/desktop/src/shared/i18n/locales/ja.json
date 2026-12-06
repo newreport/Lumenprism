@@ -1373,8 +1373,6 @@
   "search.summary": "{scanned}/{total} 冊を走査 · {hits} 件 · {elapsed} 秒",
   "search.timed-out": "時間上限に達しました。結果は走査済みの本のみです。後でもう一度検索すると索引が増えます。",
   "settings.about.s0": "S0 デスクトップ: ローカルフォルダーのマウント、漫画 / PDF / EPUB / TXT の閲覧、カバーキャッシュ、データ保存先の移行",
-  "settings.about.s1": "S1 Android: 計画中。同じ @reader/core の契約を再利用します",
-  "settings.about.s2": "S2 iOS: 計画中",
   "settings.about.security": "レンダラーはファイルシステムに直接触れず、読み書きはすべてメインプロセス経由です。",
   "settings.about.title": "このアプリについて",
   "settings.about.version": "バージョン {APP_VERSION} · デスクトップ S0",

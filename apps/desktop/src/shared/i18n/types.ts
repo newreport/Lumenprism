@@ -3,7 +3,7 @@
  *
  * 为什么 `Locale` 不放在 `@reader/core/types.ts`：
  *  - core 是**纯领域模型**（书 / 源 / 进度 / 合集），语言不是领域概念；
- *  - 架构 §5.1 已把 i18n 契约钉在 `shared/i18n/types.ts`（三端共享层）。
+ *  - 架构 §5.1 已把 i18n 契约钉在 `shared/i18n/types.ts`（三层共享）。
  *
  * 本文件只放**类型与常量**：`t()` 的实现见 `translate.ts` / `runtime.ts`。
  */

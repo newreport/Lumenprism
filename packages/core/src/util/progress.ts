@@ -1,5 +1,5 @@
 /**
- * 阅读进度换算。跨端唯一标尺是 0..1000 的 permille，
+ * 阅读进度换算。跨设备唯一标尺是 0..1000 的 permille，
  * 页码一律 0-based（与 PageSource / ViewerKernel 保持一致）。
  */
 

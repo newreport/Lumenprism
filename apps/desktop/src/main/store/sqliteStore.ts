@@ -209,7 +209,7 @@ export class AppSqlite {
     this.db.pragma('synchronous = NORMAL')
     this.db.pragma('foreign_keys = OFF')
     // 临时表（排序 / 分组 / 统计聚合）放内存；页缓存 16MB，书库到几千本时
-    // 扫描与书架查询不必反复读盘。移动端有各自的 pragma 策略，DDL 不受影响。
+    // 扫描与书架查询不必反复读盘。
     this.db.pragma('temp_store = MEMORY')
     this.db.pragma('cache_size = -16000')
     this.ensureSchema()
@@ -392,7 +392,7 @@ export class AppSqlite {
         ON reading_sessions(started_at);
 
       -- ── 阅读目标与成就（v9）──────────────────────────────────────────
-      -- 单行配置表：id 恒为 1，避免 settings 的 JSON 迁移影响移动端聚合查询。
+      -- 单行配置表：id 恒为 1，避免 settings 的 JSON 迁移影响按行聚合查询。
       CREATE TABLE IF NOT EXISTS reading_goal (
         id INTEGER PRIMARY KEY CHECK (id = 1),
         daily_minutes INTEGER NOT NULL,

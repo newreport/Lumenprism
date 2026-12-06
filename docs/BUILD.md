@@ -270,15 +270,12 @@ GUI / Electron 验收在 Windows 虚拟桌面 2 里跑，不在用户当前桌�
 `verify-store.ts` 覆盖数据根解析（含默认 / 指针 / 回退）、schema v1→v2、六步迁移与指针切换，
 只在系统临时目录里跑，不碰真实书库。
 
-### 跨平台 CI
+### Windows CI
 
-`.github/workflows/cross-platform.yml` 在 Windows / macOS / Ubuntu 三个 runner 上依次跑：
-`npm ci` → `typecheck` → `build` → `sqlite:electron` → `verify:perf`（跳过启动项）→ `qa:startup`；
-Windows 额外跑 `qa:app-lock`（应用锁依赖 DPAPI，macOS / Linux runner 不冒充通过）。
-Linux 的 Electron 启动包在 `xvfb-run -a` 里；`tools/qa-startup-smoke.cjs` 只在看到
-`[startup] 窗口首帧就绪` 后退出 0，超时或提前退出都会打印日志尾部。
-`tools/sqlite-binaries.mjs` 的预编译下载跟随 `process.arch`，arm64 macOS runner 不会误下 x64 包。
-CI 只做构建与启动冒烟，不产出安装包；安装包仍走 `release.yml` 的 Windows 链。
+`.github/workflows/ci.yml` 在 `windows-latest` 上依次跑：
+`npm ci` → `typecheck` → `build` → `sqlite:electron` → `verify:perf`（跳过启动项）→ `qa:startup` → `qa:app-lock`。
+`tools/qa-startup-smoke.cjs` 只在看到 `[startup] 窗口首帧就绪` 后退出 0，超时或提前退出都会打印日志尾部。
+CI 只做 Windows 构建与启动冒烟，不产出安装包；安装包走 `release.yml` 的 Windows 链。
 
 ### `npm run qa:exe`：为什么打包产物要单独验
 

@@ -12,7 +12,7 @@ declare global {
   }
 
   // tsconfig.web.json 的 types 仅含 vite/client，未加载 @types/node，
-  // 而 shared/ipc.ts 引用了 NodeJS.Platform。此处提供最小别名，避免跨端契约文件报错。
+  // 而 shared/ipc.ts 引用了 NodeJS.Platform。此处提供最小别名，避免跨进程契约文件报错。
   namespace NodeJS {
     type Platform = string
   }

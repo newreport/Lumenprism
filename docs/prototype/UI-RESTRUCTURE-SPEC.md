@@ -478,7 +478,7 @@ const twMerge = extendTailwindMerge({ extend: { classGroups: {
 | | `data.sync` | 多设备同步 | WebDAV 开关与账号 · 同步哪些（进度 / 书签 / 标注 / 记录 / 偏好）· 启动后同步 · 立即同步 / 测试 ← `SyncSection` |
 | | `data.lock` | 应用锁 | 启动 PIN 锁 · 修改 PIN · 立即锁定 · 关闭 ← `AppLockSection` |
 | | `data.logs` | 运行日志 | 只看警告 / 错误 · 自动刷新 · 日志窗 · 导出 / 打开目录 / 清空 ← `LogSection` |
-| | `data.about` | 关于 | 版本 · schema · 分类器 · 移动端说明 · 快捷键一览 · 检查更新 |
+| | `data.about` | 关于 | 版本 · schema · 分类器 · 桌面端说明 · 快捷键一览 · 检查更新 |
 
 叶子页结构：面包屑「设置 › 组 › 叶子」→ 页头（页名 + 一句话）→ 卡片（卡片标题 17px 前置几何块）→ 行（左标签 + 说明，右控件）。**不再有页头「全部重扫」**。叶子内部的控件必须按 3.6 的替换清单换成 `src/ui`——「卡片换了孟菲斯、里面还是旧控件」不算完成。
 

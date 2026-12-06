@@ -5,17 +5,17 @@
 
 ## 1. 项目边界
 
-桌面端本地漫画 / 电子书阅读器：Electron 39 + React 18 + TypeScript，Windows 优先。
+Windows 桌面端本地漫画 / 电子书阅读器：Electron 39 + React 18 + TypeScript。
 `packages/core` 是纯 TS 内核（零 DOM / 零 Node / 零 Electron），只服务本桌面宿主。
 
 - 工作区：npm workspaces（`packages/*` + `apps/*`），包名 `@reader/core` / `@lumenprism/desktop`。
 - 数据真值：SQLite `<数据目录>/lumenprism.db`；JSON 快照只用于调试镜像。
-- 只做桌面端。Android / iOS 是独立仓库，不在这里规划或写代码。
-- 三端共用 schema：[docs/SCHEMA.md](docs/SCHEMA.md) + [docs/schema.sql](docs/schema.sql)，以本仓库 `sqliteStore.ts` 为准；改 DDL 必跑 `verify:schema`。
+- 只做 Windows 桌面端。Android / iOS 不在这里规划、写代码或维护构建。
+- 本项目 schema：[docs/SCHEMA.md](docs/SCHEMA.md) + [docs/schema.sql](docs/schema.sql)，以本仓库 `sqliteStore.ts` 为准；改 DDL 必跑 `verify:schema`。
 
 ## 2. 硬约束
 
-- 只改 `H:\AICache\Lumenprism` 之内。项目外（其他磁盘、归档目录、桌面 / 文档、`%APPDATA%`、注册表、服务、驱动、计划任务、系统环境变量、`LumenprismAndroid` / `LumenprismIOS`）不写、不删、不改。
+- 只改 `H:\AICache\Lumenprism` 之内。项目外（其他磁盘、归档目录、桌面 / 文档、`%APPDATA%`、注册表、服务、驱动、计划任务、系统环境变量、其他仓库目录）不写、不删、不改。
 - 依赖只装在项目内（根 `npm install`）；禁止 `npm i -g`，禁止改全局 npm / git 配置。
 - 不删除、不改写 `data/` 里的用户书库与进度、挂载源原始文件、用户手放的文件。可删的只有本项目产物：`dist/`、`out/`、`.tmp/`、构建缓存。
 - 远程挂载（SMB / FTP / WebDAV）改动要跑 `verify:mount` + `qa:mount`；凭据只走 `credentialStore`，不落明文、不进日志。

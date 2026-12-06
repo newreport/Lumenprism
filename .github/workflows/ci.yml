@@ -1,4 +1,4 @@
-name: Cross-platform build
+name: Windows build
 
 on:
   push:
@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: cross-platform-${{ github.ref }}
+  group: windows-ci-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -15,13 +15,9 @@ permissions:
 
 jobs:
   build-and-smoke:
-    name: ${{ matrix.os }}
-    runs-on: ${{ matrix.os }}
+    name: Windows
+    runs-on: windows-latest
     timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [windows-latest, macos-latest, ubuntu-latest]
 
     steps:
       - name: Checkout
@@ -51,21 +47,11 @@ jobs:
         env:
           LUMENPRISM_PERF_SKIP_STARTUP: '1'
 
-      - name: Install Linux display server
-        if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y xvfb
-
-      - name: Startup smoke (Windows / macOS)
-        if: runner.os != 'Linux'
+      - name: Startup smoke
         run: node tools/qa-startup-smoke.cjs
 
-      - name: Startup smoke (Linux)
-        if: runner.os == 'Linux'
-        run: xvfb-run -a node tools/qa-startup-smoke.cjs
-
-      # 应用锁走 Windows DPAPI；macOS / Linux runner 没有可用钥匙串时不冒充通过。
-      - name: App lock runtime (Windows)
-        if: runner.os == 'Windows'
+      # 应用锁走 Windows DPAPI。
+      - name: App lock runtime
         run: npm run qa:app-lock
         env:
           LUMENPRISM_QA_ELECTRON_ARGS: --no-sandbox --disable-gpu --disable-dev-shm-usage

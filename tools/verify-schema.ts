@@ -1,10 +1,10 @@
 /**
- * 独立复核脚本：`docs/schema.sql`（三端共用的 DDL 镜像）与桌面端真值
+ * 独立复核脚本：`docs/schema.sql`（DDL 镜像）与真值
  * `apps/desktop/src/main/store/sqliteStore.ts` 是否一致。
  *
- * 为什么需要它：Android / iOS 仓库各拿一份 schema.sql 的拷贝，靠人肉同步一定会漂。
- * 桌面端是真值，所以在这里卡住：sqliteStore.ts 每改一次 DDL，这条就必须红一次，
- * 提醒把 docs/schema.sql（以及两份移动端拷贝）一起更新。
+ * 为什么需要它：schema.sql 是手工维护的镜像，靠人肉同步一定会漂。
+ * sqliteStore.ts 是真值，所以在这里卡住：每改一次 DDL，这条就必须红一次，
+ * 提醒把 docs/schema.sql 一起更新。
  *
  * 运行：npm run verify:schema（见 package.json）
  */

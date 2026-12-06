@@ -4,7 +4,7 @@
  * 为什么单独抽一份：设置页和阅读器必须读写**完全相同的键**，
  * 否则「设置里改成双页，进阅读器还是单页」这类问题会反复出现。
  * 这些偏好不需要主进程做校验 / 迁移，所以仍然留在 localStorage；
- * 字号、主题、阅读方向这类跨端语义更强的设置走 settings.json。
+ * 字号、主题、阅读方向这类跨设备语义更强的设置走 settings.json。
  */
 import type { NovelDirection, PageTurnAnimation } from '@reader/core'
 import { clampNovelFontSize, NOVEL_FONT_MAX, NOVEL_FONT_MIN } from '@reader/core'

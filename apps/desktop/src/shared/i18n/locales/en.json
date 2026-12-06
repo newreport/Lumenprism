@@ -1373,8 +1373,6 @@
   "search.summary": "Scanned {scanned}/{total} books · {hits} hits · {elapsed}s",
   "search.timed-out": "Time budget reached. Results cover only the books scanned so far; search again later to build more of the index.",
   "settings.about.s0": "S0 desktop: local folder mounts, comic / PDF / EPUB / TXT reading, cover cache, data location migration",
-  "settings.about.s1": "S1 Android: planned, reusing the same @reader/core contracts",
-  "settings.about.s2": "S2 iOS: planned",
   "settings.about.security": "The renderer never touches the file system; all reads and writes are proxied through the main process.",
   "settings.about.title": "About",
   "settings.about.version": "Version {APP_VERSION} · Desktop S0",

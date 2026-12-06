@@ -1,26 +1,25 @@
-# 共用数据库 `lumenprism.db`（三端一份 schema）
+# 数据库 `lumenprism.db`（Windows 桌面端）
 
-> 适用：桌面端（Electron，Windows / macOS / Linux）、Android（Kotlin）、iOS（Swift）三个仓库。
-> 真值在桌面端的 `apps/desktop/src/main/store/sqliteStore.ts`；同目录 [schema.sql](schema.sql) 是它的逐语句镜像，
-> 三个仓库各放一份**完全相同**的拷贝：桌面 `docs/schema.sql`、Android `docs/schema.sql`、iOS `Packages/LumenprismCore/Sources/LumenprismCore/Persistence/schema.sql`。
-> 桌面端 `npm run verify:schema` 卡住镜像与真值一致，并做一次旧库缺列迁移演练（删掉 6 个 `ensureColumn` 列 → `AppSqlite` 打开 → 断言补列、列集合全等、旧数据保留、重复打开幂等）；iOS 用 `python tools/validate-schema.py` 校验拷贝能执行且表列精确一致。
+> 适用：本仓库的 Windows 桌面应用（Electron + better-sqlite3）。
+> 真值在 `apps/desktop/src/main/store/sqliteStore.ts`；同目录 [schema.sql](schema.sql) 是它的逐语句镜像。
+> `npm run verify:schema` 卡住镜像与真值一致，并做一次旧库缺列迁移演练（删掉 6 个 `ensureColumn` 列 → `AppSqlite` 打开 → 断言补列、列集合全等、旧数据保留、重复打开幂等）。
 
 ## 1. 规则
 
-1. **以桌面端为准。** 要改表：先改桌面端 `sqliteStore.ts`（新列走 `ensureColumn`，老库才补得上），再同步 `schema.sql`，再把三份拷贝一起换。移动端**不得**自己加表 / 加列；确实只有移动端才需要的字段，先在桌面端加上（桌面端允许不写它），三端才都能读同一个文件。
-2. **没有外键、没有 UNIQUE。** 桌面端连接时 `foreign_keys = OFF`；删书 / 删源时由应用层顺手清掉 `progress` / `overrides` / `book_meta` / `page_bookmarks` / `comic_page_sizes` / `collection_books` 里的关联行。移动端也按这个约定做，不要在移动端打开外键约束去「帮忙」。
-3. **单写者（针对 `.db` 文件）。** 桌面端落盘是「事务内整表 DELETE + INSERT」（`writeLibrary`），`progress` 表也随书库整体重写。所以同一时刻**只能有一个进程 / 一台设备**写这个 `.db` 文件；不要把库文件直接放到 SMB / 云盘上让两端同时打开。跨设备的在线同步走 §5 的同步包（只含用户状态），不是同步这个文件。
-4. **搬运前先 checkpoint。** 桌面端用 WAL；拷贝前执行 `PRAGMA wal_checkpoint(TRUNCATE)`，确保目录里没有 `-wal` / `-shm` 残留，否则另一端会丢最近一次写入。WAL 在网络盘（SMB / NFS）上不可靠，不要把库直接放在远程共享上用。
-5. **版本。** 桌面端写出的文件 `PRAGMA user_version = 0`，等同 schema v1。移动端打开时读到 0 按 1 处理，并在自己的迁移后写成当前版本号；将来升 v2 时三端一起改 `schema.sql` 里的 `PRAGMA user_version`。
-6. **不进库的东西。** 远程挂载密码（桌面 `credentialStore` / Android Keystore / iOS Keychain）、付费与授权状态（商店收据 + 平台安全存储）、封面图本体（库里只存路径）、缓存。
+1. **以 `sqliteStore.ts` 为准。** 要改表：先改 `sqliteStore.ts`（新列走 `ensureColumn`，老库才补得上），再同步 `schema.sql`；`schema.sql` 只服务本仓库，不再向其他平台拷贝。
+2. **没有外键、没有 UNIQUE。** 连接时 `foreign_keys = OFF`；删书 / 删源时由应用层顺手清掉 `progress` / `overrides` / `book_meta` / `page_bookmarks` / `comic_page_sizes` / `collection_books` 里的关联行。
+3. **单写者（针对 `.db` 文件）。** 落盘是「事务内整表 DELETE + INSERT」（`writeLibrary`），`progress` 表也随书库整体重写。所以同一时刻**只能有一个进程 / 一台设备**写这个 `.db` 文件；不要把库文件直接放到 SMB / 云盘上让两个安装同时打开。跨设备的在线同步走 §5 的同步包（只含用户状态），不是同步这个文件。
+4. **搬运前先 checkpoint。** 本应用用 WAL；拷贝前执行 `PRAGMA wal_checkpoint(TRUNCATE)`，确保目录里没有 `-wal` / `-shm` 残留，否则另一台会丢最近一次写入。WAL 在网络盘（SMB / NFS）上不可靠，不要把库直接放在远程共享上用。
+5. **版本。** 本应用写出的文件 `PRAGMA user_version = 0`，schema 版本由 `app_meta.library_version` 与 `ensureSchema` / `ensureColumn` 管理。
+6. **不进库的东西。** 远程挂载密码（只走 `credentialStore`）、付费与授权状态、封面图本体（库里只存路径）、缓存。
 
 ## 2. 通用约定
 
-- 时间戳一律 Unix 毫秒（`Date.now()` / `System.currentTimeMillis()` / `Date().timeIntervalSince1970 * 1000`）。
+- 时间戳一律 Unix 毫秒（`Date.now()`）。
 - 布尔一律 `INTEGER` 0 / 1；可空列的 `NULL` 与 `0` 含义不同（例如 `folder_name_parsed` 用 0 / 1，`cover_custom` 用 `NULL` 表示「未设置」）。
-- JSON 列都是 UTF-8 文本，字段名与桌面端 `packages/core/src/types.ts` 一致：`evidence_json` = `string[]`，`tags_json` = `string[]`，`tag_ids_json` = `string[]`，`book_meta.patch_json` = `BookMetaPatch`，`collections.rule_json` = `CollectionRule | NULL`，`settings.value` = 任意 JSON（一键一行）。
-- `cover_path`：相对「封面基准目录」的路径（`/` 分隔）或绝对路径。桌面端基准目录 = `<缓存目录>/covers`；移动端用自己的封面目录。跨设备搬运时只搬相对路径部分能对应上的文件。
-- `permille` 是跨端唯一进度标尺（0..1000）；`page_index` 漫画是页码、小说是章节序号；`char_offset` 小说章内偏移，漫画恒为 0。
+- JSON 列都是 UTF-8 文本，字段名与 `packages/core/src/types.ts` 一致：`evidence_json` = `string[]`，`tags_json` = `string[]`，`tag_ids_json` = `string[]`，`book_meta.patch_json` = `BookMetaPatch`，`collections.rule_json` = `CollectionRule | NULL`，`settings.value` = 任意 JSON（一键一行）。
+- `cover_path`：相对「封面基准目录」的路径（`/` 分隔）或绝对路径。基准目录 = `<缓存目录>/covers`。
+- `permille` 是唯一进度标尺（0..1000）；`page_index` 漫画是页码、小说是章节序号；`char_offset` 小说章内偏移，漫画恒为 0。
 - `sync_key` 是跨设备逻辑键（v7）：挂载源上是用户可改的逻辑名，书上是 `bookSyncKey(source.sync_key, rel_path)` 的结果。老库为 `NULL`，读时现算，下一次落盘补齐。
 - `user_updated_at` 是**用户状态的最后修改时间**（Unix 毫秒，v7），与扫描时间分开；同步只比较它，扫描刷新书目不能把用户改动顶成「最新」。`settings.updated_at` 同义。
 - B9 的五个用户列：`archived` 0/1（归档 = 从主书架收起，不是删除）；`rating` 1–5 整数，`NULL` = 未评分；`review` 纯文本（桌面端上限 2000 字），`NULL` = 没写；`reading_status` ∈ `unread` / `reading` / `finished` / `paused`，`NULL` = 按进度推断；`manual_order` 手动排序序号（桌面端写 0..n-1 的整数，列类型 REAL 以兼容将来插位）。
@@ -51,13 +50,14 @@
 `books.kind` / `auto_kind` ∈ `comic` / `novel` / `unsupported`。
 方向 `ttb` / `ltr` / `rtl` 与排序口径等不在表里，存 `settings`。
 
-## 4. 各端最小实现清单
+## 4. 本端实现
 
-| 端 | 打开连接 | 必须自己做 |
-| --- | --- | --- |
-| 桌面 | `journal_mode = WAL`、`synchronous = NORMAL`、`foreign_keys = OFF`、`temp_store = MEMORY` | `ensureSchema()` + `ensureColumn` 补列；整库替换写；同步包导出/应用 |
-| Android | `SQLiteOpenHelper`（`onConfigure` 里 `setForeignKeyConstraintsEnabled(false)`，WAL 可用） | 读 `user_version` 迁移；删书 / 删源清关联行；付费开关不进库；实现 §5 同步包 |
-| iOS | 系统 `sqlite3` 或 GRDB，`foreign_keys = OFF` | 同上；文件只能经文档选择器 / 书签进入沙箱 |
+| 项 | 取值 |
+| --- | --- |
+| 打开连接 | `journal_mode = WAL`、`synchronous = NORMAL`、`foreign_keys = OFF`、`temp_store = MEMORY` |
+| 建表与补列 | `ensureSchema()` + `ensureColumn`；改 DDL 必跑 `verify:schema` |
+| 写入 | 事务内整表替换 `writeLibrary`；阅读进度按书更新 |
+| 同步 | 导出 / 合并 §5 的同步包，只含用户状态 |
 
 ## 5. 跨设备同步协议（Sync v1）
 
@@ -80,14 +80,14 @@
 
 ### 5.2 书键：两台设备怎么认出「同一本书」
 
-本地 `books.id` 是 `hash(sourceId + relPath)`，`sourceId` 每台设备都不同，**不能跨端**。跨端用：
+本地 `books.id` 是 `hash(sourceId + relPath)`，`sourceId` 每个安装都不同，**不能跨设备**。跨设备用：
 
 ```
 bookSyncKey = stableHash( lower(trim(source.sync_key)) + "\0" + normalize(rel_path) )
 ```
 
 - `normalize`：`\` → `/`，去掉前导 `/`，去首尾空白。
-- `stableHash` 是 cyrb128 的四轮实现，取 24 个十六进制字符（96 位）；四端必须用**同一份**实现（桌面 `packages/core/src/sync/keys.ts`，移动端照抄常量，不要换成 SHA-256，否则键对不上）。
+- `stableHash` 是 cyrb128 的四轮实现，取 24 个十六进制字符（96 位）；各处必须用**同一份**实现（`packages/core/src/sync/keys.ts`），不要换成 SHA-256，否则键对不上。
 - `source.sync_key` 默认 `协议:显示名`（如 `webdav:books`）。两台设备把同一批文件挂在同名 label 下就自动对齐；不一致时在挂载源里改 `syncKey`，不用搬文件。
 - 书键只描述「源逻辑名 + 源内相对路径」，与文件大小、修改时间无关；换协议挂载（SMB → WebDAV）时只要 `sync_key` 一致，进度仍然接得上。
 
@@ -103,18 +103,18 @@ bookSyncKey = stableHash( lower(trim(source.sync_key)) + "\0" + normalize(rel_pa
 
 `viewMode` `sortKey` `sortDir` `directoryLayout` `readerZoom` `comicDirection` `novelDirection` `novelFontSize` `novelTheme` `pageTurnAnimation` `continuousScope` `shelfCardScale` `coverSizeMode` `folderCardCover` `appTheme` `accentColor` `comicWarmth` `comicBrightness`
 
-新增设置项时：先判断「换台设备是否应当一样」。是，才加进 `SYNCABLE_SETTING_KEYS`（桌面 `packages/core/src/sync/types.ts`），并确认移动端能理解这个 key；不确定就留在本地。
+新增设置项时：先判断「换台设备是否应当一样」。是，才加进 `SYNCABLE_SETTING_KEYS`（`packages/core/src/sync/types.ts`）；不确定就留在本地。
 
 ### 5.5 传输与并发
 
-- 认证：WebDAV Basic（用户名 + 密码）。密码只进系统安全存储（桌面 `credentialStore`，Android Keystore，iOS Keychain），**不进** `settings` 表、日志、同步包。
+- 认证：WebDAV Basic（用户名 + 密码）。密码只进系统安全存储（`credentialStore`），**不进** `settings` 表、日志、同步包。
 - 读：`GET <dir>/lumenprism-sync.json.gz`，按**字节**读（gzip，不能走文本解码）；404 视为「云端还没有」，用空载荷继续。
-- 写：`PUT` 同一个文件，带 `If-Match: <ETag>` 做乐观锁；412 表示别人刚写过，重新 `GET` → 合并 → 再写一次（桌面实现最多重试 1 次，再失败就报错让用户重试）。
-- 单文件是刻意的：多文件会产生「一半新一半旧」的中间态，移动端弱网下很难恢复。单文件 + ETag 的代价是整包重传，但包体只含用户状态，几千本书通常仍是几百 KB。
-- 自动同步：桌面默认关闭；开启后窗口首帧之后延迟 8 秒跑第一次，之后按设置间隔（15/30/60/120 分钟）跑，应用退出前不阻塞。
+- 写：`PUT` 同一个文件，带 `If-Match: <ETag>` 做乐观锁；412 表示别人刚写过，重新 `GET` → 合并 → 再写一次（实现最多重试 1 次，再失败就报错让用户重试）。
+- 单文件是刻意的：多文件会产生「一半新一半旧」的中间态，网络不稳时很难恢复。单文件 + ETag 的代价是整包重传，但包体只含用户状态，几千本书通常仍是几百 KB。
+- 自动同步：默认关闭；开启后窗口首帧之后延迟 8 秒跑第一次，之后按设置间隔（15/30/60/120 分钟）跑，应用退出前不阻塞。
 - 时钟：以各设备本地时钟为准。设备时间明显不准时 LWW 会偏向「未来」的那台；这是已知取舍，不引入服务器时间。
 
-### 5.6 移动端最小实现
+### 5.6 第二台 Windows 安装接入步骤
 
 1. 打开库后确保 `sources.sync_key` / `books.sync_key` 有值（老库现算并回写）。
 2. 导出：读用户列、`progress`、`page_bookmarks`、`reading_sessions`、白名单 `settings`，组装 `SyncPayload`，`gzip` 后 PUT。

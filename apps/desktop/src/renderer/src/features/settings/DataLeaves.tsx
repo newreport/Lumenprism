@@ -48,14 +48,6 @@ export function DataAboutLeaf(): JSX.Element {
               <span className="h-2 w-2 shrink-0 rounded-full bg-emerald-400" />
               {t('settings.about.s0')}
             </li>
-            <li className="flex items-center gap-2 text-ink-400">
-              <span className="h-2 w-2 shrink-0 rounded-full bg-amber-300" />
-              {t('settings.about.s1')}
-            </li>
-            <li className="flex items-center gap-2 text-ink-400">
-              <span className="h-2 w-2 shrink-0 rounded-full bg-amber-300" />
-              {t('settings.about.s2')}
-            </li>
           </ul>
         </SettingsCard>
       </SettingsSection>

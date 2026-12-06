@@ -1,17 +1,43 @@
-# 棱光 Lumenprism · 桌面端
+# 棱光 Lumenprism · Windows 桌面端
 
-本地漫画 / 电子书阅读器的桌面版（Windows 优先；macOS / Linux 由 Electron 覆盖，目前只有 Windows 构建链）。
-界面采用 iOS 风格的布局与动效节奏，**不复用任何第三方图标、插画与品牌素材**。
+本地漫画 / 电子书阅读器，只做 Windows 桌面：Electron + React + TypeScript，发布 Windows x64 安装包与便携版。
+界面采用轻量、克制的中性布局与动效节奏，**不复用任何第三方图标、插画与品牌素材**。
 
-当前阶段：**桌面端基本完工**。漫画、PDF、EPUB、MOBI、TXT 以及 TAR/CBT、PPT/PPTX、RTF、MHTML、DjVu、UMD、CHM 均可阅读。
+当前阶段：**Windows 桌面端基本完工**。漫画、PDF、EPUB、MOBI、TXT 以及 TAR/CBT、PPT/PPTX、RTF、MHTML、DjVu、UMD、CHM 均可阅读。
 
 - 代码分层、模块职责、不可破坏的契约：见 **[docs/architecture.md](docs/architecture.md)**（改动前先读）。
 - 测试策略、命令选择与测试桌面：见 **[docs/TESTING.md](docs/TESTING.md)**。
 - 全部文档索引：**[docs/README.md](docs/README.md)**。
 - 书库存在哪、怎么迁移：见 **[docs/STORAGE.md](docs/STORAGE.md)**。**生产库是 SQLite**（`lumenprism.db`）；JSON 快照只在调试镜像时落盘。
-- 数据库表结构（三端共用，以本仓库为准）：见 **[docs/SCHEMA.md](docs/SCHEMA.md)** 与 **[docs/schema.sql](docs/schema.sql)**。
+- 数据库表结构（本项目唯一一份）：见 **[docs/SCHEMA.md](docs/SCHEMA.md)** 与 **[docs/schema.sql](docs/schema.sql)**。
 - 启动、打包、数据位置与启动慢排查：见 **[docs/BUILD.md](docs/BUILD.md)**（双击 `启动.bat` / `打包.bat`，产物在 `dist\`）。
 - 每个版本改了什么：见 **[CHANGELOG.md](CHANGELOG.md)**；版本号怎么定、Release 怎么发：见 **[docs/RELEASE.md](docs/RELEASE.md)**。
+
+## 界面
+
+以下是本机实际书库的截图（两个本地挂载源，真实封面与阅读进度）。
+
+| 书库 · 平铺 | 书库 · 目录 |
+| --- | --- |
+| ![书库平铺视图](docs/screenshots/library-grid.png) | ![书库目录视图](docs/screenshots/library-folders.png) |
+
+| 书库 · 书脊 | 书库 · 小说分类 |
+| --- | --- |
+| ![书库书脊视图](docs/screenshots/library-spine.png) | ![小说分类](docs/screenshots/library-novel.png) |
+
+| 漫画阅读 | 小说阅读 |
+| --- | --- |
+| ![漫画阅读器](docs/screenshots/reader-comic.png) | ![小说阅读器](docs/screenshots/reader-novel.png) |
+
+| 续读 | 设置 |
+| --- | --- |
+| ![续读页](docs/screenshots/continue.png) | ![设置页](docs/screenshots/settings.png) |
+
+## 平台范围
+
+本仓库只维护 **Windows 桌面端**：Electron 主进程、React 渲染层、纯 TS 内核、Windows 构建与发布链都在这里。
+
+Android 与 iOS 不在本仓库的范围内，也没有放在这里的代码、构建脚本或同步约定；移动端会另开项目，需要时以各自仓库为准。本仓库的数据库 schema、文档与测试只描述这个 Windows 桌面应用。
 
 ## 版本介绍
 
@@ -25,7 +51,7 @@ v0.1.0 已覆盖：
 
 - **漫画**：ZIP / CBZ / CBR / RAR / 7z / TAR / CBT / 图片目录 / PDF / DjVu / 图片型 UMD / 图片型 EPUB（RAR 与 7z 走内置 wasm，不要求系统装 WinRAR / 7-Zip；DjVu 走 djvu-rs WASM，不新增原生模块）；竖向连续、左右翻页、单页 / 双页、可调中缝（支持负值重叠）、仿真卷页。
 - **小说**：EPUB / KEPUB（`.kepub.epub`）/ TXT / Markdown（`.md`、`.mdown`、`.mkd`，按标题切章并渲染标题、列表、引用、代码块）/ FB2 / DOCX / 单文件 HTML / MHTML / RTF / PPTX / 旧版 PPT（仅文字）/ 文本 UMD / CHM / 文本 ZIP / MOBI / AZW / AZW3 / 纯 PalmDOC（`.prc`、`.pdb`）；目录、主题、字号、无极滚动、按页翻页、自动阅读、右键从正文朗读。排版按书记忆（字体 / 字号 / 行距 / 页边距 / 单双页 / 方向 / 主题），TXT 可选章节正则预设并支持全局 / 按书替换净化。
-- **书库**：增量扫描、自动分类与人工改判、四种视图、多级标签、合集、八档排序、阅读进度回写。
+- **书库**：增量扫描、自动分类与人工改判、六档显示格式、多级标签、合集、八档排序、阅读进度回写。
 - **来源**：本地目录 + SMB / FTP / WebDAV，远程封面缓存，密码走系统安全存储。
 - **网络书库**：侧栏「网络书库」可添加 OPDS 1/2、Komga、Kavita、LANraragi、Suwayomi 地址，
   浏览库 / 系列 / 书，支持封面、面包屑、分页与 OpenSearch 搜索；可把书下载到本地源，
@@ -52,19 +78,6 @@ v0.1.0 已覆盖：
 
 ---
 
-## 三个仓库，三端各自原生
-
-Lumenprism 拆成三个独立仓库，互不引用代码：
-
-| 仓库 | 平台 | 栈 |
-| --- | --- | --- |
-| 本仓库 | Windows / macOS / Linux 桌面 | Electron + React + TypeScript |
-| `LumenprismAndroid` | Android | Kotlin + Jetpack Compose |
-| `LumenprismIOS` | iOS | Swift + SwiftUI |
-
-三端只共用一样东西：**同一个 SQLite 文件和同一份表结构**（`lumenprism.db`，见 [docs/SCHEMA.md](docs/SCHEMA.md)）。
-表结构以本仓库的 `sqliteStore.ts` 为真值，`docs/schema.sql` 是给另外两个仓库的镜像。
-
 ## 目录结构
 
 ```
@@ -88,11 +101,11 @@ apps/desktop/             Electron 桌面应用
   src/main/covers/        封面缩略图与远程第一页缓存
   src/preload/            仅暴露 window.reader，contextIsolation 开启
   src/renderer/           React + 自有样式组件（81 个文件），store 已拆成 slices
-  src/shared/ipc.ts       IPC 契约（三方共用的唯一真相）
+  src/shared/ipc.ts       IPC 契约（renderer / preload / main 三处共用）
   src/shared/i18n/        四语词条与运行时（1617 个 key）
 
 tools/                    内核复核（verify-*）与端到端冒烟（qa-*），非产品代码
-docs/                     现状文档 + 共用数据库 schema（过期批次文档已清理）
+docs/                     现状文档 + 本项目数据库 schema（过期批次文档已清理）
 ```
 
 细节与调用链见 [docs/architecture.md](docs/architecture.md)。
