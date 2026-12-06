@@ -96,7 +96,7 @@
 | `App.tsx` | 外壳：只装配 `AppShell` / `OverlayHost`。阅读器与设置页走 `React.lazy`，首帧只解析书架 |
 | `features/shell/` | P0 新壳层：`AppTitleBar`（48px）/ `AppRail`（一级 5 项）/ `AppSubSidebar` + `sub/*`（二级栏）/ `AppShell`（路由渲染、书架常驻保留滚动）。旧 `AppSidebar` 已删除 |
 | `features/library/LibraryWorkspace.tsx` | 书库主体：页头 / 筛选条 / 四视图网格；旧 `components/Toolbar.tsx` 已删除，入口拆到 `LibraryHeader` / `LibraryFilterBar` / `LibraryMoreMenu` |
-| `features/library/shelf-scene/` | 3D 书库地基：`SceneHost` 统一写 `data-lp-shelf-scene=ready\|fallback\|off` 并收口 WebGL2 / 上下文丢失 / 帧时间降级；`ShelfTreemap` 是 DOM 矩形树图（面积 = 书数、下钻、面包屑）；`ShelfExplodedView` 用同一棵树走通维度切换 / 搜索淡化 / Esc。第一批没有 Canvas，active 时只会落 `fallback` |
+| `features/library/shelf-scene/` | 3D 书库：`SceneHost` 统一写 `data-lp-shelf-scene=ready\|fallback\|off`，只有画布 `onCreated` 首帧建立后才 ready；收口 WebGL2 / 上下文丢失 / 帧时间降级。`CoverFlowCanvas` / `ExplodedCanvas` 都由 `React.lazy` 动态加载 three.js，几何只读 `@reader/core` 的 `layoutCoverFlow` / `layoutClusters` / `explodeOffset`；`coverTextures` 负责封面纹理 LRU 与按 quality 档位取尺寸，`explodedGroups` 是画布与 DOM 树图共用的分组 / 维度 / 搜索匹配来源。无 WebGL 或降级时封面流回网格、爆炸回 `ShelfTreemap` DOM 树图；`ShelfExplodedView` 保留维度切换 / 搜索淡化 / Esc，与画布语义一致 |
 | `store/slices/route.ts` + `scope.ts` | 单一导航真值：`Route` 6 种（library+scope / continue / notes / stats / reader / settings）；`view` 只作兼容镜像 |
 | `SettingsView.tsx` | 设置页骨架；P0 沿用 dock 五栏，P1 换 5 组 28 叶子 |
 | `store/appStore.ts` + `store/slices/` | zustand：壳只剩组合，状态按 slice 拆（`library` / `sources` / `scan` / `session` / `progress` / `preferences` / `organization` / `enhance` / `toast`） |
@@ -182,8 +182,8 @@ SQLite 的 17 张表、迁移六步与缓存策略见 [STORAGE.md](STORAGE.md)�
 | 自动阅读 | 只有 `ttb` 有「平滑滚到下一页 → 距末尾 ≤3 页预读下一本 → 无缝切书」；`ltr`/`rtl` 只按页翻，末页停住 |
 | 缩放步长 | 阅读器顶栏 `+/−` 每次 10%；方向键与滚轮 1%；书架卡片大小 `+/−` 也是 10%（50–200%） |
 | 设置页 dock | 五栏固定顺序：外观 → 阅读 → 智能与扩展 → 书库 → 数据；**非当前栏不挂载**。壳层只做组 / 叶子导航，叶子内容在 `features/settings/*Leaves.tsx` |
-| 书库显示格式 | 固定六档 `ShelfFormat`：`flat` 平铺 / `folder` 目录 / `list` 列表 / `spine` 书脊 / `coverflow` 封面流 / `exploded` 爆炸；页头搜索框右侧一段切换，无独立「分组方式」行。P3 第一批两档仍显示但禁用；显式 `shelfFormat` 已放行，旧 `directoryLayout='coverflow'` 仍迁 `spine` |
-| 3D 书库场景 | 场景状态只有 `ready` / `fallback` / `off`，由 `SceneHost` 写 `data-lp-shelf-scene`，焦点写 `data-lp-shelf-scene-focus`（空值不写属性）。无 WebGL2、上下文丢失 2 次、连续 2 秒帧时间 > 40ms 三者任一即回落，提示只弹一次。第一批不挂 Canvas，`ready` 留给第二批。布局纯函数在 `packages/core`，`verify:shelf-scene` 守确定性 / 不重叠 / 数量守恒 / 20,000 元素 < 50ms；`shelfSceneQuality` 默认 `medium`，`explodedGroupBy` 默认 `auto` |
+| 书库显示格式 | 固定六档 `ShelfFormat`：`flat` 平铺 / `folder` 目录 / `list` 列表 / `spine` 书脊 / `coverflow` 封面流 / `exploded` 爆炸；页头搜索框右侧一段切换，无独立「分组方式」行。六档全部可用；旧 `directoryLayout='coverflow'` 仍迁 `spine` |
+| 3D 书库场景 | 场景状态只有 `ready` / `fallback` / `off`，由 `SceneHost` 写 `data-lp-shelf-scene`，焦点写 `data-lp-shelf-scene-focus`（空值不写属性），降级原因写 `data-lp-shelf-scene-reason`。`ready` 必须同时满足：渲染元素存在、`ready` 回调已由 R3F `onCreated` 置位、没有降级原因；lazy chunk 未到 / 首帧未建立一律按 fallback 渲染并显示 warmup。无 WebGL2、上下文丢失 2 次、连续 2 秒帧时间 > 40ms 三者任一即回落，提示只弹一次。布局纯函数在 `packages/core`，`verify:shelf-scene` 守确定性 / 不重叠 / 数量守恒 / 20,000 元素 < 50ms；`shelfSceneQuality` 默认 `medium`，`explodedGroupBy` 默认 `auto` |
 | 一级栏 | 6 项固定顺序：书库 → 续读 → 笔记 → 整理 → 统计 → 设置；整理页管理标签 / 合集，书库只做筛选 |
 | 续读大库 | 在读 / 读完每页 60，滚到底追加；页内先挂 24 张再按帧补到 60；页头显示真实总数，不用隐藏或改排序换性能 |
 | 阅读器弹窗 | 纸白 + 2px 墨线 + 8px 硬投影；`data-testid` / `aria-label` / Esc / 焦点留在原组件，不强行套统一 Dialog |

@@ -275,7 +275,7 @@ check('卡片有收藏角标', cardText.includes('data-testid="book-favorite-mar
 check('自定义封面可替代抽不出的原封面', /book\.coverPath != null \|\| book\.coverCustom != null/.test(cardText))
 const shelfGridText = [
   renderer('features/library/ShelfGrid.tsx'),
-  renderer('features/library/ShelfCoverFlow.tsx'),
+  renderer('features/library/shelf-scene/CoverFlowCanvas.tsx'),
   renderer('features/library/ShelfSpine.tsx')
 ].join('\n')
 check('书架网格卡片外框启用 content-visibility', shelfGridText.includes("contentVisibility: 'auto'"))

@@ -2218,8 +2218,17 @@
   "reader.panel.enhance-unavailable": "Image enhancement is not available for this book",
   "reader.panel.ocr-hint": "Recognizes the current page only; translation requires AI.",
   "reader.panel.ocr-open": "Open OCR",
-  "reader.panel.pin": "Pin panel",
   "reader.panel.unpin": "Unpin panel",
   "reader.panel.notes": "Notes",
-  "reader.panel.search": "Search"
+  "reader.panel.search": "Search",
+  "shelf.scene.loading": "Preparing the 3D shelf…",
+  "shelf.scene.loading-hint": "The canvas loads on first entry; later switches are instant",
+  "coverflow.aria": "Cover flow",
+  "coverflow.hint": "← / → or wheel to browse · Enter to open · Esc for grid",
+  "coverflow.focus": "Book {index} of {count}",
+  "coverflow.empty": "No books in this range",
+  "shelf.exploded.loading": "Preparing the 3D shelf…",
+  "shelf.exploded.hint": "Wheel to zoom · drag to pan · click to filter · double-click to enter · Esc to collapse",
+  "shelf.exploded.cap": "Showing first {count} books",
+  "shelf.exploded.heap-count": "{count} books"
 }

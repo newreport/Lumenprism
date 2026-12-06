@@ -33,9 +33,9 @@ export function supportsWebgl2(): boolean {
 export interface ShelfSceneHealth {
   state: ShelfSceneState
   reason: ShelfSceneDegradeReason | null
-  /** 第二批的画布把 `webglcontextlost` 接到这里。 */
+  /** 画布把 `webglcontextlost` 接到这里。 */
   onContextLost: () => void
-  /** 第二批的画布每帧把帧耗时（ms）传进来。 */
+  /** 画布每帧把帧耗时（ms）传进来。 */
   onFrame: (frameMs: number) => void
 }
 
@@ -44,11 +44,12 @@ export interface ShelfSceneHealth {
  * - WebGL2 不可用；
  * - 上下文丢失 2 次；
  * - 连续 2 秒帧时间 > 40ms。
- *
- * 本批没有 3D 画布，因此 `hasRenderer=false` 时直接走 fallback，
- * 不假装 ready，也不弹「降级」提示 —— 那不是设备降级，是能力还没上。
  */
-export function useShelfSceneHealth(active: boolean, hasRenderer: boolean): ShelfSceneHealth {
+export function useShelfSceneHealth(
+  active: boolean,
+  hasRenderer: boolean,
+  ready: boolean
+): ShelfSceneHealth {
   const pushToast = useAppStore((state) => state.pushToast)
   const [reason, setReason] = useState<ShelfSceneDegradeReason | null>(null)
   const contextLostCount = useRef(0)
@@ -93,7 +94,11 @@ export function useShelfSceneHealth(active: boolean, hasRenderer: boolean): Shel
     [active, degrade]
   )
 
-  const state: ShelfSceneState = !active ? 'off' : hasRenderer && reason === null ? 'ready' : 'fallback'
+  const state: ShelfSceneState = !active
+    ? 'off'
+    : hasRenderer && reason === null && ready
+      ? 'ready'
+      : 'fallback'
   return { state, reason, onContextLost, onFrame }
 }
 
@@ -102,11 +107,13 @@ interface SceneHostProps {
   /** 当前聚焦的组 / 书；写到 DOM 供端到端断言。 */
   focus?: string | number | null
   /**
-   * 第二批才传 Canvas。本批不传 => 一律 fallback，
-   * 不把「能力未上线」伪装成设备降级。
+   * 3D 画布。lazy chunk 到达不等于首帧就绪，必须等画布回调 `ready`。
+   * 函数形式能把 health 的 onContextLost / onFrame 交给画布。
    */
-  renderer?: ReactNode
-  /** 无 WebGL 等价物（矩形树图 / 旧封面流 DOM）。 */
+  renderer?: ReactNode | ((health: ShelfSceneHealth) => ReactNode)
+  /** 画布首帧真正建立后置位；未就绪时绝不把状态标成 ready。 */
+  ready?: boolean
+  /** 无 WebGL 等价物（网格 / 矩形树图）。 */
   fallback: ReactNode
   /** off 或 ready 时渲染的正常书架。 */
   children: ReactNode
@@ -116,27 +123,48 @@ interface SceneHostProps {
  * 3D 书架的统一宿主：只负责状态钩子与 `data-lp-shelf-scene` 契约。
  *
  * 状态三档（规格 7.5）：
- * - `ready`：3D 画布可用（本批不会出现）；
- * - `fallback`：回落到 DOM 等价物；
+ * - `ready`：画布已挂载且首帧建立；
+ * - `fallback`：chunk 未到 / 首帧未建立 / WebGL 不可用 / 已降级；
  * - `off`：当前不是 3D 格式，正常书架直出。
  */
 export function SceneHost({
   active,
   focus = null,
   renderer,
+  ready = false,
   fallback,
   children
 }: SceneHostProps): JSX.Element {
-  const health = useShelfSceneHealth(active, renderer !== undefined && renderer !== null)
+  const hasRenderer = renderer !== undefined && renderer !== null
+  const health = useShelfSceneHealth(active, hasRenderer, ready)
   const focusValue = focus === null || focus === '' ? undefined : String(focus)
+  // 画布在 ready 之前也要挂载，否则 onCreated 永远等不到；用透明层藏着预热。
+  const warmCanvas = active && hasRenderer && health.reason === null
+  const showFallback = !active || !ready || health.reason !== null
+  const rendered =
+    typeof renderer === 'function' ? renderer(health) : renderer
 
   return (
     <div
       data-lp-shelf-scene={health.state}
       data-lp-shelf-scene-focus={focusValue}
-      className="flex min-h-0 w-full flex-1 flex-col"
+      data-lp-shelf-scene-reason={health.reason ?? undefined}
+      className="relative flex min-h-0 w-full flex-1 flex-col"
     >
-      {health.state === 'ready' ? renderer : health.state === 'fallback' ? fallback : children}
+      {warmCanvas ? (
+        <div
+          className={
+            ready
+              ? 'flex min-h-0 w-full flex-1 flex-col'
+              : 'pointer-events-none absolute inset-0 opacity-0'
+          }
+        >
+          {rendered}
+        </div>
+      ) : null}
+      {showFallback ? (
+        <div className="flex min-h-0 w-full flex-1 flex-col">{active ? fallback : children}</div>
+      ) : null}
     </div>
   )
 }

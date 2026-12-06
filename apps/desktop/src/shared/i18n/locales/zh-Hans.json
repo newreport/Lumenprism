@@ -2218,8 +2218,17 @@
   "reader.panel.enhance-unavailable": "当前书未启用画面增强",
   "reader.panel.ocr-hint": "只识别当前页；翻译需要开启 AI。",
   "reader.panel.ocr-open": "打开识别",
-  "reader.panel.pin": "固定面板",
   "reader.panel.unpin": "取消固定",
   "reader.panel.notes": "标注",
-  "reader.panel.search": "搜索"
+  "reader.panel.search": "搜索",
+  "shelf.scene.loading": "正在准备 3D 书库…",
+  "shelf.scene.loading-hint": "首次进入会加载画布，之后即时切换",
+  "coverflow.aria": "封面流",
+  "coverflow.hint": "← / → 或滚轮翻动 · Enter 打开 · Esc 回网格",
+  "coverflow.focus": "第 {index} / {count} 本",
+  "coverflow.empty": "这个范围还没有书",
+  "shelf.exploded.loading": "正在准备 3D 书库…",
+  "shelf.exploded.hint": "滚轮缩放 · 拖拽平移 · 单击筛选 · 双击进入 · Esc 收起",
+  "shelf.exploded.cap": "仅显示前 {count} 本",
+  "shelf.exploded.heap-count": "{count} 本"
 }

@@ -8,7 +8,6 @@ import { t } from '@/lib/i18n'
 import type { SectionPlan } from '@/lib/groupCollapse'
 import { ShelfListRow } from './ShelfList'
 import { ShelfVirtualGrid, VIRTUAL_THRESHOLD } from './ShelfVirtualGrid'
-import { CoverFlowShelf } from './ShelfCoverFlow'
 import { SpineShelf } from './ShelfSpine'
 import { SectionHeader } from './ShelfSectionHeader'
 import { SECTION_STYLE, shelfCardBoxSize, type ShelfSection } from './shelfGridLayout'
@@ -176,20 +175,7 @@ export function SectionBlock({
        * `data-rendered` 是**原始数字**，与 `group-header` 的 `data-count`
        * 配套：一个说"这组铺出来几条"，一个说"这组一共几条"。
        */}
-      {layout === 'coverflow' ? (
-        <div data-section={section.key} data-rendered={section.books.length}>
-          <CoverFlowShelf
-            books={section.books}
-            cardWidthPx={cardWidthPx}
-            coverSizeMode={coverSizeMode}
-            tagNamesOf={tagNamesOf}
-            onOpen={onOpen}
-            onMenu={onMenu}
-            selectMode={selectMode}
-            selectedIds={selectedIds}
-          />
-        </div>
-      ) : layout === 'spine' ? (
+      {layout === 'spine' ? (
         <div data-section={section.key} data-rendered={shown.length}>
           <SpineShelf
             books={shown}

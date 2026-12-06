@@ -60,8 +60,8 @@ renderer → window.reader（preload，唯一入口）
 - 自动阅读只有 `ttb` 有“平滑滚页 → 距末尾 ≤3 页预读下一本 → 无缝切书”；横向只按页翻。
 - 缩放：阅读器顶栏 `+/−` 10%，方向键 / 滚轮 1%；书架卡片 `+/−` 10%（50–200%）。
 - 一级栏 6 项固定顺序：书库 → 续读 → 笔记 → 整理 → 统计 → 设置；设置页隐藏二级栏。
-- 书库格式固定六档：`flat` 平铺 / `folder` 目录 / `list` 列表 / `spine` 书脊 / `coverflow` 封面流 / `exploded` 爆炸；封面流与爆炸在 P3 第一批仍显示但禁用（第二批解除），不写 Canvas。
-- 3D 书库场景：纯布局在 `packages/core/src/util/shelfSceneLayout.ts`（封面流 / 书堆 / 炸开 / 树图），桌面端由 `features/library/shelf-scene/SceneHost` 统一写 `data-lp-shelf-scene="ready|fallback|off"`；无 WebGL 时走 `ShelfTreemap` DOM 树图，不伪造 ready。`shelfSceneQuality` 默认 `medium`，`explodedGroupBy` 默认 `auto`。
+- 书库格式固定六档：`flat` 平铺 / `folder` 目录 / `list` 列表 / `spine` 书脊 / `coverflow` 封面流 / `exploded` 爆炸；封面流与爆炸由 `shelf-scene/CoverFlowCanvas` 与 `ExplodedCanvas` 渲染，均为 `React.lazy` + three.js 画布，不进首屏产物。
+- 3D 书库场景：纯布局在 `packages/core/src/util/shelfSceneLayout.ts`（封面流 / 书堆 / 炸开 / 树图），分组与搜索匹配在 `shelf-scene/explodedGroups.ts`，纹理 LRU 在 `shelf-scene/coverTextures.ts`；桌面端由 `features/library/shelf-scene/SceneHost` 统一写 `data-lp-shelf-scene="ready|fallback|off"`，`ready` 必须等画布 `onCreated` 首帧真正建立，lazy chunk 未到不算 ready。无 WebGL / 上下文连续丢失两次 / 帧耗时超预算时降级：封面流回网格、爆炸回 `ShelfTreemap` DOM 树图，不伪造 ready。`shelfSceneQuality` 默认 `medium`，`explodedGroupBy` 默认 `auto`。
 - 设置页 5 组固定顺序：外观 → 阅读 → 智能与扩展 → 书库 → 数据与安全；组内 28 叶子，非当前组 / 叶子不挂载；设置页无内容区返回按钮。
 - 书库范围只有 `{ kind: 'books', sourceId, category }`；分类固定 全部书籍 → 小说 → 漫画 → 收藏 → 已归档；标签 / 合集只做筛选。
 - 插件：目录名 === `plugin.json` 的 `id`；源码必须 IIFE；九项权限；路径穿越先解码再判；AI 未启用不得拿算法结果冒充 AI。
@@ -96,4 +96,4 @@ renderer → window.reader（preload，唯一入口）
 
 - 设计输入只有 [docs/prototype/UI-RESTRUCTURE-SPEC.md](docs/prototype/UI-RESTRUCTURE-SPEC.md)（v2.3）与 [docs/prototype/index.html](docs/prototype/index.html)；v1 已作废。
 - 分期：P0 → P1 → P1.5 → P2 → P3；每阶段单独提交、单独验收，不跳阶段。
-- P0 / P1 / P1.5 / P2 已落地：六档格式、设置页 28 叶子拆分、主题色、整理页、阅读器外壳与四个面板换 `src/ui`、续读页大库分页；P2 四批完成阅读器沉浸 / 工具 / 面板三态与纸白硬投影，三种格式的左右面板都由 `features/reader-shell/ReaderPanelHost` 渲染，面板是 320px 正常流停靠列、挤压正文，图钉按 side 分别记。漫画与 PDF 左面板五页签「目录 / 缩略图 / 书签 / 标注 / 搜索」；小说左面板只有「目录 / 标注 / 搜索」—— 小说没有缩略图能力，也没有现成页书签能力，不造占位页签。漫画右面板「显示 / 识别 / 增强」；小说「显示 / AI / 词典 / 朗读」，从「⋯」打开追加「导图 / 翻译」；PDF「显示 / 批注 / 整理 / 工作流」。PDF 的 `pdf-nav-row` 独立页签行与 `pl-[320px]` 假挤压已删除。清单 6 六条断言在三种格式上都由 `qa6:small` / `qa:pdf` 覆盖。**P3 进行中**：第一批已落 `shelfSceneLayout` 纯函数内核 + `verify:shelf-scene`、`shelfSceneQuality` / `explodedGroupBy` 两项设置、`SceneHost` 与 DOM 树图降级骨架；`three` / `@react-three/fiber` 已装但未写 Canvas，首屏产物不含三件套，页头封面流 / 爆炸入口仍禁用。第二批才接 three.js 并解除禁用。
+- P0 / P1 / P1.5 / P2 已落地：六档格式、设置页 28 叶子拆分、主题色、整理页、阅读器外壳与四个面板换 `src/ui`、续读页大库分页；P2 四批完成阅读器沉浸 / 工具 / 面板三态与纸白硬投影，三种格式的左右面板都由 `features/reader-shell/ReaderPanelHost` 渲染，面板是 320px 正常流停靠列、挤压正文，图钉按 side 分别记。漫画与 PDF 左面板五页签「目录 / 缩略图 / 书签 / 标注 / 搜索」；小说左面板只有「目录 / 标注 / 搜索」—— 小说没有缩略图能力，也没有现成页书签能力，不造占位页签。漫画右面板「显示 / 识别 / 增强」；小说「显示 / AI / 词典 / 朗读」，从「⋯」打开追加「导图 / 翻译」；PDF「显示 / 批注 / 整理 / 工作流」。PDF 的 `pdf-nav-row` 独立页签行与 `pl-[320px]` 假挤压已删除。清单 6 六条断言在三种格式上都由 `qa6:small` / `qa:pdf` 覆盖。**P3 已收官**：第一批落 `shelfSceneLayout` 纯函数内核 + `verify:shelf-scene`、`shelfSceneQuality` / `explodedGroupBy` 两项设置、`SceneHost` 与 DOM 树图降级骨架；第二批接 three.js 画布（`CoverFlowCanvas` / `ExplodedCanvas`，均 lazy）、修 `SceneHost` 的 ready 判定（`onCreated` 首帧后才 ready）、解除页头封面流 / 爆炸入口禁用、删除旧 CSS 封面流组件，真实 `WEBGL_lose_context` 连续两次丢失可降级到树图。`three` 只在 lazy chunk，首屏产物不含 three。

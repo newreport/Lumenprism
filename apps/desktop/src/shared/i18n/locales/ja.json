@@ -2218,8 +2218,17 @@
   "reader.panel.enhance-unavailable": "この本では画質強調を利用できません",
   "reader.panel.ocr-hint": "現在のページだけを認識します。翻訳には AI の有効化が必要です。",
   "reader.panel.ocr-open": "認識を開く",
-  "reader.panel.pin": "パネルを固定",
   "reader.panel.unpin": "固定を解除",
   "reader.panel.notes": "注釈",
-  "reader.panel.search": "検索"
+  "reader.panel.search": "検索",
+  "shelf.scene.loading": "3D 書棚を準備中…",
+  "shelf.scene.loading-hint": "初回のみキャンバスを読み込みます。以降はすぐに切り替わります",
+  "coverflow.aria": "カバーフロー",
+  "coverflow.hint": "← / → またはホイールで移動 · Enter で開く · Esc でグリッド",
+  "coverflow.focus": "{count} 冊中 {index} 冊目",
+  "coverflow.empty": "この範囲に本がありません",
+  "shelf.exploded.loading": "3D 書棚を準備中…",
+  "shelf.exploded.hint": "ホイールでズーム · ドラッグで移動 · クリックで絞り込み · ダブルクリックで開く · Esc で閉じる",
+  "shelf.exploded.cap": "先頭 {count} 冊のみ表示",
+  "shelf.exploded.heap-count": "{count} 冊"
 }

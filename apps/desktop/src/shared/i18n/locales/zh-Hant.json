@@ -2218,8 +2218,17 @@
   "reader.panel.enhance-unavailable": "目前書未啟用畫面增強",
   "reader.panel.ocr-hint": "只辨識目前頁；翻譯需要開啟 AI。",
   "reader.panel.ocr-open": "開啟辨識",
-  "reader.panel.pin": "固定面板",
   "reader.panel.unpin": "取消固定",
   "reader.panel.notes": "標註",
-  "reader.panel.search": "搜尋"
+  "reader.panel.search": "搜尋",
+  "shelf.scene.loading": "正在準備 3D 書庫…",
+  "shelf.scene.loading-hint": "首次進入會載入畫布，之後即時切換",
+  "coverflow.aria": "封面流",
+  "coverflow.hint": "← / → 或滾輪翻動 · Enter 開啟 · Esc 回網格",
+  "coverflow.focus": "第 {index} / {count} 本",
+  "coverflow.empty": "這個範圍還沒有書",
+  "shelf.exploded.loading": "正在準備 3D 書庫…",
+  "shelf.exploded.hint": "滾輪縮放 · 拖曳平移 · 單擊篩選 · 雙擊進入 · Esc 收起",
+  "shelf.exploded.cap": "僅顯示前 {count} 本",
+  "shelf.exploded.heap-count": "{count} 本"
 }

@@ -117,7 +117,8 @@
     "@types/better-sqlite3": "^9.6.0",
     "better-sqlite3": "^12.11.1",
     "jsdom": "^25.0.1"
+  },
+  "devDependencies": {
+    "@types/three": "^0.187.0"
   }
 }
-
-

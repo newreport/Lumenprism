@@ -25,7 +25,7 @@ function check(name: string, condition: boolean): void {
 
 const grid = read('ShelfGrid.tsx')
 const virtual = read('ShelfVirtualGrid.tsx')
-const coverflow = read('ShelfCoverFlow.tsx')
+const coverflow = read('shelf-scene/CoverFlowCanvas.tsx')
 const spine = read('ShelfSpine.tsx')
 const list = read('ShelfList.tsx')
 const workspace = read('LibraryWorkspace.tsx')
@@ -47,10 +47,10 @@ check('虚拟行只用 transform 定位', /translateY/.test(virtual))
 check('保留 content-visibility', /content-visibility|contentVisibility/.test(virtual))
 check('保留固定尺寸外框', /containIntrinsicSize|contain-intrinsic-size/.test(virtual))
 
-check('Cover Flow 固定窗口 11', /windowSize\s*=\s*11/.test(coverflow))
-check('Cover Flow 只渲染窗口内条目', /books\.slice\(start, end\)/.test(coverflow))
-check('Cover Flow 有键盘与滚轮入口', /ArrowLeft/.test(coverflow) && /onWheel/.test(coverflow))
-check('Cover Flow 切换只改 transform', /transform:/.test(coverflow) && !/key=\{[^}]*active/.test(coverflow))
+check('Cover Flow 几何读 core 的 layoutCoverFlow', /layoutCoverFlow\(books\.length, focusIndex, viewport\)/.test(coverflow))
+check('Cover Flow 逐平面渲染可见窗口', /layout\.planes\.map/.test(coverflow))
+check('Cover Flow 有键盘与滚轮入口', /ArrowLeft/.test(coverflow) && /addEventListener\('wheel'/.test(coverflow))
+check('Cover Flow 按需渲染', /frameloop="demand"/.test(coverflow))
 
 check('书脊视图上限 80', /books\.slice\(0, 80\)/.test(spine))
 check('书脊使用 CSS 3D', /preserve-3d|rotateY|rotateX/.test(spine))
@@ -58,7 +58,7 @@ check('书脊使用 CSS 3D', /preserve-3d|rotateY|rotateX/.test(spine))
 check('列表行高 56', /h-14/.test(list))
 check('列头可点排序', /data-sort-key/.test(list) && /onSort/.test(list))
 
-check('四种视图由同一工作区切换', /layout === 'grid'/.test(views) && /layout === 'coverflow'/.test(views) && /layout === 'spine'/.test(views) && /ShelfListHeader/.test(views))
+check('六种视图由同一工作区切换', /layout === 'list'/.test(grid) && /layout === 'spine'/.test(grid) && /shelfFormat === 'coverflow'/.test(views) && /shelfFormat === 'exploded'/.test(views) && /ShelfListHeader/.test(views))
 check('Ctrl+滚轮调卡片大小', /ctrlKey \|\| event\.metaKey/.test(scroller))
 check('滚动条停 800ms 后淡出', /800/.test(scroller))
 

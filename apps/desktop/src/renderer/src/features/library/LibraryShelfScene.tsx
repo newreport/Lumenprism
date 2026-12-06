@@ -1,16 +1,40 @@
-import { useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import type { BookItem, CoverSizeMode, ShelfFormat, ShelfSortKey } from '@reader/core'
 import type { GroupViewState } from '@/lib/groupCollapse'
 import { cn } from '@/lib/cn'
 import { t } from '@/lib/i18n'
+import { useAppStore } from '@/store/appStore'
 import { ShelfGrid } from './ShelfGrid'
-import { SceneHost } from './shelf-scene/SceneHost'
+import { SceneHost, supportsWebgl2, type ShelfSceneHealth } from './shelf-scene/SceneHost'
 import { ShelfExplodedView } from './shelf-scene/ShelfExplodedView'
 import { ContinueReadingRow } from '@/components/ContinueReadingRow'
 import { ShelfBreadcrumb, ShelfFolderCards } from '@/components/ShelfFolderCards'
 import type { KindFilter } from './shelfControls'
 import type { LibraryView } from './libraryView'
 import type { MenuState } from './LibraryOverlays'
+
+const CoverFlowCanvas = lazy(() =>
+  import('./shelf-scene/CoverFlowCanvas').then((module) => ({ default: module.CoverFlowCanvas }))
+)
+const ExplodedCanvas = lazy(() =>
+  import('./shelf-scene/ExplodedCanvas').then((module) => ({ default: module.ExplodedCanvas }))
+)
+
+function SceneWarmup(): JSX.Element {
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      className="flex h-[min(62vh,560px)] min-h-[380px] w-full items-center justify-center rounded-card border-2 border-ink-900 bg-cream px-6 text-center shadow-hard"
+    >
+      <div>
+        <div className="mx-auto mb-3 h-8 w-8 animate-spin rounded-full border-2 border-ink-900 border-t-transparent" />
+        <p className="text-body font-bold text-ink-700">{t('shelf.scene.loading')}</p>
+        <p className="mt-1 text-caption font-semibold text-ink-500">{t('shelf.scene.loading-hint')}</p>
+      </div>
+    </div>
+  )
+}
 
 interface LibraryShelfSceneProps {
   scrollerRef: React.RefObject<HTMLDivElement>
@@ -101,8 +125,43 @@ export function LibraryShelfScene(props: LibraryShelfSceneProps): JSX.Element {
     onReorder,
     onLongPress
   } = props
+  const route = useAppStore((state) => state.route)
+  const shelfSceneQuality = useAppStore((state) => state.shelfSceneQuality)
+  const setShelfFormat = useAppStore((state) => state.setShelfFormat)
+  const [coverFocus, setCoverFocus] = useState(0)
   const [explodedFocus, setExplodedFocus] = useState<string | null>(null)
-  const sceneActive = shelfFormat === 'coverflow' || shelfFormat === 'exploded'
+  const [readyToken, setReadyToken] = useState('')
+  const sceneVisible =
+    route.name === 'library' &&
+    route.scope.kind !== 'health' &&
+    route.scope.kind !== 'sources' &&
+    route.scope.kind !== 'network'
+  const sceneActive = sceneVisible && (shelfFormat === 'coverflow' || shelfFormat === 'exploded')
+  const sceneToken = `${shelfFormat}:${sceneVisible ? '1' : '0'}:${currentSourceId ?? ''}`
+  const coverReady = readyToken === `coverflow:${sceneToken}`
+  const explodedReady = readyToken === `exploded:${sceneToken}`
+  const webgl = supportsWebgl2()
+
+  useEffect(() => {
+    setCoverFocus(0)
+    setExplodedFocus(null)
+  }, [
+    currentSourceId,
+    deferredQuery,
+    activeTag,
+    activeCollection,
+    kind,
+    formatFilter,
+    onlyFavorites,
+    showArchived,
+    browsingDir
+  ])
+
+  useEffect(() => {
+    setCoverFocus((current) =>
+      Math.min(Math.max(0, current), Math.max(0, view.visibleBooks.length - 1))
+    )
+  }, [view.visibleBooks.length])
 
   const grid = (
     <ShelfGrid
@@ -142,21 +201,63 @@ export function LibraryShelfScene(props: LibraryShelfSceneProps): JSX.Element {
     />
   )
 
+  const explodedFallback = (
+    <ShelfExplodedView
+      books={view.sceneBooks}
+      query={deferredQuery}
+      activeTag={activeTag}
+      activeCollection={activeCollection}
+      collections={view.collections}
+      tagNamesOf={view.tagNamesOf}
+      onOpen={(book) => onOpen(book)}
+      onFocusChange={setExplodedFocus}
+    />
+  )
+
   const sceneFallback =
-    shelfFormat === 'exploded' ? (
-      <ShelfExplodedView
-        books={view.sceneBooks}
-        query={deferredQuery}
-        activeTag={activeTag}
-        activeCollection={activeCollection}
-        collections={view.collections}
-        tagNamesOf={view.tagNamesOf}
-        onOpen={(book) => onOpen(book)}
-        onFocusChange={setExplodedFocus}
-      />
-    ) : (
-      grid
-    )
+    shelfFormat === 'exploded'
+      ? webgl && !explodedReady
+        ? <SceneWarmup />
+        : explodedFallback
+      : webgl && !coverReady
+        ? <SceneWarmup />
+        : grid
+
+  const sceneRenderer = (health: ShelfSceneHealth): JSX.Element | null =>
+    shelfFormat === 'coverflow' ? (
+      <Suspense fallback={<SceneWarmup />}>
+        <CoverFlowCanvas
+          books={view.visibleBooks}
+          focusIndex={coverFocus}
+          quality={shelfSceneQuality}
+          onFocusChange={setCoverFocus}
+          onOpen={(book) => onOpen(book)}
+          onMenu={onMenu}
+          onExit={() => setShelfFormat('folder')}
+          onReady={() => setReadyToken(`coverflow:${sceneToken}`)}
+          onContextLost={health.onContextLost}
+          onFrame={health.onFrame}
+        />
+      </Suspense>
+    ) : shelfFormat === 'exploded' ? (
+      <Suspense fallback={<SceneWarmup />}>
+        <ExplodedCanvas
+          books={view.sceneBooks}
+          query={deferredQuery}
+          activeTag={activeTag}
+          activeCollection={activeCollection}
+          collections={view.collections}
+          tagNamesOf={view.tagNamesOf}
+          onOpen={(book) => onOpen(book)}
+          onMenu={onMenu}
+          onFocusChange={setExplodedFocus}
+          quality={shelfSceneQuality}
+          onReady={() => setReadyToken(`exploded:${sceneToken}`)}
+          onContextLost={health.onContextLost}
+          onFrame={health.onFrame}
+        />
+      </Suspense>
+    ) : null
 
   return (
     <div
@@ -202,7 +303,9 @@ export function LibraryShelfScene(props: LibraryShelfSceneProps): JSX.Element {
       ) : (
         <SceneHost
           active={sceneActive}
-          focus={shelfFormat === 'exploded' ? explodedFocus : shelfFormat === 'coverflow' ? 0 : null}
+          focus={shelfFormat === 'exploded' ? explodedFocus : shelfFormat === 'coverflow' ? coverFocus : null}
+          ready={shelfFormat === 'exploded' ? explodedReady : coverReady}
+          renderer={sceneRenderer}
           fallback={sceneFallback}
         >
           {grid}

@@ -47,7 +47,6 @@ export function LibraryMoreMenu({
   }
 
   const onFormat = (value: ShelfFormat): void => {
-    if (value === 'coverflow' || value === 'exploded') return
     setShelfFormat(value)
   }
 
@@ -92,8 +91,8 @@ export function LibraryMoreMenu({
                     { value: 'folder', label: t('shelf.format.folder') },
                     { value: 'list', label: t('shelf.format.list') },
                     { value: 'spine', label: t('shelf.format.spine') },
-                    { value: 'coverflow', label: t('shelf.format.coverflow'), disabled: true },
-                    { value: 'exploded', label: t('shelf.format.exploded'), disabled: true }
+                    { value: 'coverflow', label: t('shelf.format.coverflow') },
+                    { value: 'exploded', label: t('shelf.format.exploded') }
                   ]}
                   onChange={onFormat}
                   label={t('shelf.view.format-label')}

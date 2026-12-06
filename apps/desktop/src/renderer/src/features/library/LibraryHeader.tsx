@@ -25,8 +25,8 @@ const FORMATS: Array<{ value: FormatKey; label: string; disabled?: boolean }> = 
   { value: 'folder', label: t('shelf.format.folder') },
   { value: 'list', label: t('shelf.format.list') },
   { value: 'spine', label: t('shelf.format.spine') },
-  { value: 'coverflow', label: t('shelf.format.coverflow'), disabled: true },
-  { value: 'exploded', label: t('shelf.format.exploded'), disabled: true }
+  { value: 'coverflow', label: t('shelf.format.coverflow') },
+  { value: 'exploded', label: t('shelf.format.exploded') }
 ]
 
 /**
@@ -99,7 +99,6 @@ export function LibraryHeader({
 
   const format: FormatKey = shelfFormat
   const onFormat = (value: FormatKey): void => {
-    if (value === 'coverflow' || value === 'exploded') return
     setShelfFormat(value)
   }
 

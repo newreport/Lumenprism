@@ -7,7 +7,6 @@ import { BookCard } from '@/components/BookCard'
 import { FocusRing } from '@/ui'
 import { ShelfListRow, ShelfListHeader } from '@/features/library/ShelfList'
 import { ShelfVirtualGrid, VIRTUAL_THRESHOLD } from './ShelfVirtualGrid'
-import { CoverFlowShelf } from './ShelfCoverFlow'
 import { SpineShelf } from './ShelfSpine'
 import { ChevronRightIcon, GripIcon, MinusIcon, PlusIcon, SearchIcon } from '@/components/icons'
 import { cn } from '@/lib/cn'
@@ -116,7 +115,7 @@ export function ShelfGrid({
     () =>
       layout === 'list'
         ? LIST_STYLE
-        : layout === 'coverflow' || layout === 'spine'
+        : layout === 'spine'
           ? ({ display: 'flex', flexDirection: 'column', gap: '22px' } as React.CSSProperties)
           : ({
               display: 'grid',

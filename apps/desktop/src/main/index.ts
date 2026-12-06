@@ -122,6 +122,8 @@ protocol.registerSchemesAsPrivileged([
       secure: true,
       supportFetchAPI: true,
       stream: true,
+      // P3 封面流用 TextureLoader 取纹理；WebGL 上传跨源图片必须过 CORS。
+      corsEnabled: true,
       bypassCSP: false,
     },
   },
