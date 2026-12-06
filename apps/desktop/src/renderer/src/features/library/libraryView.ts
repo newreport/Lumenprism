@@ -35,8 +35,17 @@ export interface LibraryViewInput {
   sortDir: SortDirection
 }
 
-/** 书架的派生数据全部集中在这里：组件只负责装配与交互。 */
-export function buildLibraryView(input: LibraryViewInput) {
+/* ── L1 作用域层：只跟书库、当前源、归档开关走 ─────────────────────── */
+
+export interface LibraryScope {
+  sourceBooks: BookItem[]
+  libraryBooks: BookItem[]
+  archivedCount: number
+}
+
+export function buildLibraryScope(
+  input: Pick<LibraryViewInput, 'books' | 'currentSourceId' | 'showArchived'>
+): LibraryScope {
   const sourceBooks = input.books.filter((book) =>
     input.currentSourceId ? book.sourceId === input.currentSourceId : true
   )
@@ -44,7 +53,30 @@ export function buildLibraryView(input: LibraryViewInput) {
   const libraryBooks = sourceBooks.filter((book) =>
     input.showArchived ? book.archived === true : book.archived !== true
   )
-  const archivedCount = sourceBooks.filter((book) => book.archived === true).length
+  let archivedCount = 0
+  for (const book of sourceBooks) {
+    if (book.archived === true) archivedCount += 1
+  }
+  return { sourceBooks, libraryBooks, archivedCount }
+}
+
+/* ── L2 目录层：目录统计、文件夹卡与当前浏览目录 ───────────────────── */
+
+export interface LibraryDirectory {
+  directoryStats: ReturnType<typeof buildDirectoryStats>
+  rootBucketStat: { count: number; bytes: number }
+  folderCards: DirectoryEntry[]
+  folderCoverBooks: Map<string, BookItem[]>
+  coverCandidatesOf(dir: string): BookItem[]
+  browsedBooks: BookItem[]
+  statsByGroupKey: Map<string, { count: number; bytes: number }> | undefined
+  drillableKeys: ReadonlySet<string> | undefined
+}
+
+export function buildLibraryDirectory(
+  input: Pick<LibraryViewInput, 'browsingDir' | 'shelfFormat'> & { libraryBooks: BookItem[] }
+): LibraryDirectory {
+  const { libraryBooks, browsingDir, shelfFormat } = input
   const directoryStats = buildDirectoryStats(libraryBooks)
   const rootBucketStat = buildRootBucketStat(libraryBooks)
   const compareFolderNames = (left: string, right: string): number =>
@@ -60,50 +92,106 @@ export function buildLibraryView(input: LibraryViewInput) {
   }
   const coverCandidatesOf = (dir: string): BookItem[] => folderCoverBooks.get(dir) ?? []
   const browsedBooks =
-    input.browsingDir === null
+    browsingDir === null
       ? libraryBooks
-      : libraryBooks.filter((book) => isInBrowsingDir(book.groupPath, input.browsingDir as string))
+      : libraryBooks.filter((book) => isInBrowsingDir(book.groupPath, browsingDir))
 
   let statsByGroupKey: Map<string, { count: number; bytes: number }> | undefined
-  if (input.browsingDir !== null) {
-    if (input.browsingDir === '') {
+  if (browsingDir !== null) {
+    if (browsingDir === '') {
       statsByGroupKey = new Map([['', rootBucketStat]])
     } else {
       let directCount = 0
       let directBytes = 0
       for (const book of browsedBooks) {
-        if (book.groupPath !== input.browsingDir) continue
+        if (book.groupPath !== browsingDir) continue
         directCount += 1
         directBytes += Number.isFinite(book.sizeBytes) ? book.sizeBytes : 0
       }
       statsByGroupKey = new Map(directoryStats)
-      statsByGroupKey.set(input.browsingDir, { count: directCount, bytes: directBytes })
+      statsByGroupKey.set(browsingDir, { count: directCount, bytes: directBytes })
     }
   }
 
   const drillableKeys = (() => {
-    if (input.shelfFormat !== 'folder' || input.browsingDir === null || input.browsingDir === '') {
+    if (shelfFormat !== 'folder' || browsingDir === null || browsingDir === '') {
       return undefined
     }
     const dirs = buildDrillableDirs(directoryStats)
-    dirs.delete(input.browsingDir)
+    dirs.delete(browsingDir)
     return dirs
   })()
 
+  return {
+    directoryStats,
+    rootBucketStat,
+    folderCards: folderCards as DirectoryEntry[],
+    folderCoverBooks,
+    coverCandidatesOf,
+    browsedBooks,
+    statsByGroupKey,
+    drillableKeys
+  }
+}
+
+/* ── L3 计数层：四个计数在一趟循环里完成 ───────────────────────────── */
+
+export interface LibraryCounts {
+  kindCounts: Record<KindFilter, number>
+  favoriteCount: number
+  formatCounts: Partial<Record<BookFormat, number>>
+  pendingCount: number
+  readableCount: number
+}
+
+export function buildLibraryCounts(libraryBooks: BookItem[]): LibraryCounts {
   const kindCounts: Record<KindFilter, number> = {
     all: libraryBooks.length,
     comic: 0,
     novel: 0,
     unsupported: 0
   }
+  const formatCounts: Partial<Record<BookFormat, number>> = {}
+  let favoriteCount = 0
+  let pendingCount = 0
+
   for (const book of libraryBooks) {
     if (book.kind === 'comic') kindCounts.comic += 1
     else if (book.kind === 'novel') kindCounts.novel += 1
     else kindCounts.unsupported += 1
+
+    if (book.favorite === true) favoriteCount += 1
+    if (book.needsConfirm && book.kind !== 'unsupported') pendingCount += 1
+
+    const key = book.format === 'azw3' ? 'mobi' : book.format
+    formatCounts[key] = (formatCounts[key] ?? 0) + 1
   }
 
-  const tagPaths = buildTagPaths(input.tags)
-  const tagDescendants = buildDescendants(input.tags)
+  return {
+    kindCounts,
+    favoriteCount,
+    formatCounts,
+    pendingCount,
+    readableCount: kindCounts.comic + kindCounts.novel
+  }
+}
+
+/* ── L4 标签层：标签树、标签计数与两个纯查函数 ─────────────────────── */
+
+export interface LibraryTags {
+  tagPaths: Map<string, string>
+  tagDescendants: ReturnType<typeof buildDescendants>
+  tagChips: Array<{ id: string; name: string; count: number }>
+  matchesTag(book: BookItem, chipId: string): boolean
+  tagNamesOf(book: BookItem): string[]
+}
+
+export function buildLibraryTags(
+  libraryBooks: BookItem[],
+  tags: LibraryViewInput['tags']
+): LibraryTags {
+  const tagPaths = buildTagPaths(tags)
+  const tagDescendants = buildDescendants(tags)
   const tagCounts = new Map<string, number>()
   const tagDisplay = new Map<string, string>()
   for (const book of libraryBooks) {
@@ -130,53 +218,121 @@ export function buildLibraryView(input: LibraryViewInput) {
     return book.tagIds.some((id) => descendants.has(id))
   }
 
-  const groupKeyOf = (book: BookItem): string => {
-    if (input.shelfFormat !== 'folder') return ''
-    if (input.browsingDir === null || input.browsingDir === '') {
+  const tagNamesCache = new WeakMap<BookItem, string[]>()
+  const tagNamesOf = (book: BookItem): string[] => {
+    const cached = tagNamesCache.get(book)
+    if (cached) return cached
+    const names =
+      book.tagIds.length > 0 ? book.tagIds.map((id) => tagPaths.get(id) ?? id) : book.tags
+    tagNamesCache.set(book, names)
+    return names
+  }
+
+  return { tagPaths, tagDescendants, tagChips, matchesTag, tagNamesOf }
+}
+
+/* ── L5 可见层：先排一次全集，再在有序数组上做筛选 ─────────────────── */
+
+export function buildLibraryGroupKeyOf(
+  shelfFormat: ShelfFormat,
+  browsingDir: string | null
+): (book: BookItem) => string {
+  return (book: BookItem): string => {
+    if (shelfFormat !== 'folder') return ''
+    if (browsingDir === null || browsingDir === '') {
       return topLevelDirOf(book.groupPath)
     }
-    return nextLevelKeyOf(book.groupPath, input.browsingDir)
+    return nextLevelKeyOf(book.groupPath, browsingDir)
   }
+}
 
-  const tagNamesOf = (book: BookItem): string[] => {
-    if (book.tagIds.length > 0) return book.tagIds.map((id) => tagPaths.get(id) ?? id)
-    return book.tags
-  }
+/**
+ * 排序缓存：调用方按 `browsedBooks` 引用 + 排序口径 + 分组口径做 memo，
+ * 同一份输入只排一次。筛选在结果上 filter，保序即等价于「先筛后排」。
+ */
+export function sortLibraryScope(
+  browsedBooks: BookItem[],
+  sortKey: ShelfSortKey,
+  sortDir: SortDirection,
+  groupKeyOf: (book: BookItem) => string
+): BookItem[] {
+  return sortBooks(browsedBooks, sortKey, sortDir, groupKeyOf)
+}
 
-  const readableCount = kindCounts.comic + kindCounts.novel
+export interface LibraryVisible {
+  visibleBooks: BookItem[]
+  sceneBooks: BookItem[]
+  browsedKindCount: number
+  scopeCount: number
+}
+
+export function buildLibraryVisible(
+  input: Pick<
+    LibraryViewInput,
+    | 'kind'
+    | 'onlyFavorites'
+    | 'formatFilter'
+    | 'activeTag'
+    | 'activeCollection'
+    | 'collections'
+    | 'deferredQuery'
+  > & { browsedBooks: BookItem[]; matchesTag(book: BookItem, chipId: string): boolean },
+  sortedBooks: BookItem[]
+): LibraryVisible {
   const keyword = input.deferredQuery.trim().toLowerCase()
-  let scoped = input.kind === 'all' ? browsedBooks : browsedBooks.filter((book) => book.kind === input.kind)
-  if (input.onlyFavorites) scoped = scoped.filter((book) => book.favorite === true)
   const formatFilter = input.formatFilter
-  if (formatFilter !== null) {
-    scoped = scoped.filter((book) => matchesFormatFilter(book, formatFilter))
-  }
-  const byTag = input.activeTag === null ? scoped : scoped.filter((book) => matchesTag(book, input.activeTag as string))
   const activeCollection =
     input.activeCollection === null
       ? null
       : input.collections.find((collection) => collection.id === input.activeCollection) ?? null
-  const byCollection =
-    activeCollection === null
-      ? byTag
-      : byTag.filter((book) => activeCollection.bookIds.includes(book.id))
-  const filtered = keyword
+  const inScope = (book: BookItem): boolean => {
+    if (input.kind !== 'all' && book.kind !== input.kind) return false
+    if (input.onlyFavorites && book.favorite !== true) return false
+    if (formatFilter !== null && !matchesFormatFilter(book, formatFilter)) return false
+    if (input.activeTag !== null && !input.matchesTag(book, input.activeTag)) return false
+    if (activeCollection !== null && !activeCollection.bookIds.includes(book.id)) return false
+    return true
+  }
+  // visible 走已排好的全集；scene 保持书库原始顺序，爆炸视图的分组顺序不变。
+  const byCollection = sortedBooks.filter(inScope)
+  const sceneBooks = input.browsedBooks.filter(inScope)
+  const visibleBooks = keyword
     ? byCollection.filter(
         (book) =>
           book.title.toLowerCase().includes(keyword) ||
           (book.author !== null && book.author.toLowerCase().includes(keyword)) ||
           (book.series !== null && book.series.toLowerCase().includes(keyword))
       )
-    : byCollection.slice()
-  const visibleBooks = sortBooks(filtered, input.sortKey, input.sortDir, groupKeyOf)
+    : byCollection
 
-  const favoriteCount = libraryBooks.filter((book) => book.favorite === true).length
-  const formatCounts: Partial<Record<BookFormat, number>> = {}
-  for (const book of libraryBooks) {
-    const key = book.format === 'azw3' ? 'mobi' : book.format
-    formatCounts[key] = (formatCounts[key] ?? 0) + 1
-  }
+  const browsedKindCount =
+    input.kind === 'all'
+      ? input.browsedBooks.length
+      : input.browsedBooks.filter((book) => book.kind === input.kind).length
+  const scopeCount =
+    input.kind === 'all'
+      ? input.browsedBooks.length
+      : input.activeTag === null && input.activeCollection === null
+        ? browsedKindCount
+        : visibleBooks.length
 
+  return { visibleBooks, sceneBooks, browsedKindCount, scopeCount }
+}
+
+/* ── L6 派生层：续读与目录系列标签 ─────────────────────────────────── */
+
+export interface LibraryDerived {
+  continueBooks: BookItem[]
+  directorySeriesLabels: Map<string, string>
+  labelOf(key: string): string
+}
+
+export function buildLibraryDerived(
+  visibleBooks: BookItem[],
+  shelfFormat: ShelfFormat,
+  browsingDir: string | null,
+  groupKeyOf: (book: BookItem) => string
+): LibraryDerived {
   const continueBooks = visibleBooks
     .filter((book) => {
       const progress = book.progress
@@ -190,7 +346,7 @@ export function buildLibraryView(input: LibraryViewInput) {
     .slice(0, 8)
 
   const directorySeriesLabels = new Map<string, string>()
-  if (input.shelfFormat === 'folder') {
+  if (shelfFormat === 'folder') {
     for (const book of visibleBooks) {
       const key = groupKeyOf(book)
       if (book.folderNameParsed !== true) continue
@@ -202,59 +358,94 @@ export function buildLibraryView(input: LibraryViewInput) {
   }
 
   const labelOf = (key: string): string => {
-    if (input.shelfFormat !== 'folder') return t('common.all')
-    if (key === '') return input.browsingDir === '' ? t('common.root') : t('shelf.group.ungrouped')
+    if (shelfFormat !== 'folder') return t('common.all')
+    if (key === '') return browsingDir === '' ? t('common.root') : t('shelf.group.ungrouped')
     return directorySeriesLabels.get(key) ?? lastSegmentOf(key)
   }
 
-  const browsedKindCount =
-    input.kind === 'all'
-      ? browsedBooks.length
-      : browsedBooks.filter((book) => book.kind === input.kind).length
-  const scopeCount =
-    input.kind === 'all'
-      ? browsedBooks.length
-      : input.activeTag === null && input.activeCollection === null
-        ? browsedKindCount
-        : visibleBooks.length
-  const pendingCount = libraryBooks.filter(
-    (book) => book.needsConfirm && book.kind !== 'unsupported'
-  ).length
+  return { continueBooks, directorySeriesLabels, labelOf }
+}
 
+/* ── 组装：字段名与顺序保持原样 ────────────────────────────────────── */
+
+export function assembleLibraryView(
+  input: Pick<LibraryViewInput, 'sources' | 'currentSourceId' | 'collections'>,
+  scope: LibraryScope,
+  directory: LibraryDirectory,
+  counts: LibraryCounts,
+  tags: LibraryTags,
+  visible: LibraryVisible,
+  derived: LibraryDerived,
+  groupKeyOf: (book: BookItem) => string
+) {
   return {
     sourceLabel: input.sources.find((source) => source.id === input.currentSourceId)?.label ?? null,
-    sourceBooks,
-    libraryBooks,
+    sourceBooks: scope.sourceBooks,
+    libraryBooks: scope.libraryBooks,
     collections: input.collections,
-    archivedCount,
-    directoryStats,
-    folderCards: folderCards as DirectoryEntry[],
-    coverCandidatesOf,
-    browsedBooks,
-    statsByGroupKey,
-    drillableKeys,
-    kindCounts,
-    tagChips,
-    matchesTag,
+    archivedCount: scope.archivedCount,
+    directoryStats: directory.directoryStats,
+    folderCards: directory.folderCards,
+    coverCandidatesOf: directory.coverCandidatesOf,
+    browsedBooks: directory.browsedBooks,
+    statsByGroupKey: directory.statsByGroupKey,
+    drillableKeys: directory.drillableKeys,
+    kindCounts: counts.kindCounts,
+    tagChips: tags.tagChips,
+    matchesTag: tags.matchesTag,
     groupKeyOf,
-    tagNamesOf,
-    readableCount,
-    visibleBooks,
+    tagNamesOf: tags.tagNamesOf,
+    readableCount: counts.readableCount,
+    visibleBooks: visible.visibleBooks,
     /**
      * 爆炸书库用的「搜索前」集合：已叠加类型 / 收藏 / 格式 / 标签 / 合集，
      * 但保留不匹配搜索的书。这样搜索时组不会整块消失，只淡化。
      */
-    sceneBooks: byCollection,
-    favoriteCount,
-    formatCounts,
-    continueBooks,
-    labelOf,
-    browsedKindCount,
-    scopeCount,
-    pendingCount
+    sceneBooks: visible.sceneBooks,
+    favoriteCount: counts.favoriteCount,
+    formatCounts: counts.formatCounts,
+    continueBooks: derived.continueBooks,
+    labelOf: derived.labelOf,
+    browsedKindCount: visible.browsedKindCount,
+    scopeCount: visible.scopeCount,
+    pendingCount: counts.pendingCount
   }
 }
 
+/** 书架的派生数据全部集中在这里：组件只负责装配与交互。 */
+export function buildLibraryView(input: LibraryViewInput) {
+  const scope = buildLibraryScope(input)
+  const directory = buildLibraryDirectory({ ...input, libraryBooks: scope.libraryBooks })
+  const counts = buildLibraryCounts(scope.libraryBooks)
+  const tags = buildLibraryTags(scope.libraryBooks, input.tags)
+  const groupKeyOf = buildLibraryGroupKeyOf(input.shelfFormat, input.browsingDir)
+  const sortedBooks = sortLibraryScope(
+    directory.browsedBooks,
+    input.sortKey,
+    input.sortDir,
+    groupKeyOf
+  )
+  const visible = buildLibraryVisible(
+    {
+      kind: input.kind,
+      onlyFavorites: input.onlyFavorites,
+      formatFilter: input.formatFilter,
+      activeTag: input.activeTag,
+      activeCollection: input.activeCollection,
+      collections: input.collections,
+      deferredQuery: input.deferredQuery,
+      browsedBooks: directory.browsedBooks,
+      matchesTag: tags.matchesTag
+    },
+    sortedBooks
+  )
+  const derived = buildLibraryDerived(
+    visible.visibleBooks,
+    input.shelfFormat,
+    input.browsingDir,
+    groupKeyOf
+  )
+  return assembleLibraryView(input, scope, directory, counts, tags, visible, derived, groupKeyOf)
+}
+
 export type LibraryView = ReturnType<typeof buildLibraryView>
-
-

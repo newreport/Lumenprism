@@ -1,4 +1,4 @@
-import { useCallback, useDeferredValue, useEffect, useMemo, useState } from 'react'
+import { startTransition, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import type { BookItem } from '@reader/core'
 import { toggleCollapse, toggleFull, type GroupViewState } from '@/lib/groupCollapse'
 import { cn } from '@/lib/cn'
@@ -12,7 +12,17 @@ import { LibraryHeader } from './LibraryHeader'
 import { LibraryBulkBar } from './LibraryBulkBar'
 import { LibraryFilterBar } from './LibraryFilterBar'
 import { LibraryNoSources, shelfEmptyTitle } from './LibraryEmptyState'
-import { buildLibraryView } from './libraryView'
+import {
+  assembleLibraryView,
+  buildLibraryCounts,
+  buildLibraryDerived,
+  buildLibraryDirectory,
+  buildLibraryGroupKeyOf,
+  buildLibraryScope,
+  buildLibraryTags,
+  buildLibraryVisible,
+  sortLibraryScope
+} from './libraryView'
 import { useLibrarySelection } from './useLibrarySelection'
 import { useShelfScroller } from './useShelfScroller'
 import { LibraryOverlays, type MenuState } from './LibraryOverlays'
@@ -83,27 +93,109 @@ export function LibraryWorkspace(): JSX.Element {
   const scopeCategory =
     route.name === 'library' && route.scope.kind === 'books' ? route.scope.category : null
 
+  const scope = useMemo(
+    () => buildLibraryScope({ books, currentSourceId, showArchived }),
+    [books, currentSourceId, showArchived]
+  )
+  const directory = useMemo(
+    () =>
+      buildLibraryDirectory({
+        libraryBooks: scope.libraryBooks,
+        browsingDir,
+        shelfFormat
+      }),
+    [browsingDir, scope.libraryBooks, shelfFormat]
+  )
+  const counts = useMemo(() => buildLibraryCounts(scope.libraryBooks), [scope.libraryBooks])
+  const shelfTags = useMemo(() => buildLibraryTags(scope.libraryBooks, tags), [scope.libraryBooks, tags])
+  const groupKeyOf = useMemo(
+    () => buildLibraryGroupKeyOf(shelfFormat, browsingDir),
+    [browsingDir, shelfFormat]
+  )
+  /** 排序全集缓存：同一份书库上，切回用过的排序口径不再重排。 */
+  const sortCache = useRef(new Map<string, { books: BookItem[]; sorted: BookItem[] }>())
+  /** 排序全集只随书库 / 排序口径 / 分组口径变化；筛选不再触发全量排序。 */
+  const sortedBooks = useMemo(() => {
+    const key = `${books.length}|${currentSourceId ?? ''}|${showArchived ? 1 : 0}|${browsingDir ?? ''}|${shelfFormat}|${sortKey}|${sortDir}`
+    const hit = sortCache.current.get(key)
+    if (hit !== undefined && hit.books === books) return hit.sorted
+    const sorted = sortLibraryScope(directory.browsedBooks, sortKey, sortDir, groupKeyOf)
+    sortCache.current.set(key, { books, sorted })
+    while (sortCache.current.size > 8) {
+      const oldest = sortCache.current.keys().next().value
+      if (oldest === undefined) break
+      sortCache.current.delete(oldest)
+    }
+    return sorted
+  }, [
+    books,
+    browsingDir,
+    currentSourceId,
+    directory.browsedBooks,
+    groupKeyOf,
+    shelfFormat,
+    showArchived,
+    sortDir,
+    sortKey
+  ])
+  const visible = useMemo(
+    () =>
+      buildLibraryVisible(
+        {
+          kind,
+          onlyFavorites,
+          formatFilter,
+          activeTag,
+          activeCollection,
+          collections,
+          deferredQuery,
+          browsedBooks: directory.browsedBooks,
+          matchesTag: shelfTags.matchesTag
+        },
+        sortedBooks
+      ),
+    [
+      activeCollection,
+      activeTag,
+      collections,
+      deferredQuery,
+      directory.browsedBooks,
+      formatFilter,
+      kind,
+      onlyFavorites,
+      shelfTags.matchesTag,
+      sortedBooks
+    ]
+  )
+  const derived = useMemo(
+    () =>
+      buildLibraryDerived(visible.visibleBooks, shelfFormat, browsingDir, groupKeyOf),
+    [browsingDir, groupKeyOf, shelfFormat, visible.visibleBooks]
+  )
   const view = useMemo(
     () =>
-      buildLibraryView({
-        books,
-        sources,
-        currentSourceId,
-        showArchived,
-        browsingDir,
-        tags,
-        collections,
-        shelfFormat,
-        deferredQuery,
-        kind,
-        onlyFavorites,
-        formatFilter,
-        activeTag,
-        activeCollection,
-        sortKey,
-        sortDir
-      }),
-    [activeCollection, activeTag, books, browsingDir, collections, currentSourceId, deferredQuery, formatFilter, kind, onlyFavorites, shelfFormat, showArchived, sortDir, sortKey, sources, tags]
+      assembleLibraryView(
+        { sources, currentSourceId, collections },
+        scope,
+        directory,
+        counts,
+        shelfTags,
+        visible,
+        derived,
+        groupKeyOf
+      ),
+    [
+      collections,
+      counts,
+      currentSourceId,
+      derived,
+      directory,
+      groupKeyOf,
+      scope,
+      shelfTags,
+      sources,
+      visible
+    ]
   )
 
   /**
@@ -251,7 +343,8 @@ export function LibraryWorkspace(): JSX.Element {
   }, [activeTag, routeName, setActiveTag, view.tagChips])
 
   useEffect(() => {
-    setReadingContext(view.visibleBooks, view.groupKeyOf)
+    // 队列顺序随后台更新，不挡住当前筛选 / 搜索的首帧。
+    startTransition(() => setReadingContext(view.visibleBooks, view.groupKeyOf))
   }, [setReadingContext, view.groupKeyOf, view.visibleBooks])
 
   const handleMount = useCallback(() => {

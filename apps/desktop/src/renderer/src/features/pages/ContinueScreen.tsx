@@ -74,6 +74,11 @@ export function ContinueScreen(): JSX.Element {
   const [bookTotals, setBookTotals] = useState<ReadingBookTotals>({})
   const view = route.name === 'continue' ? route.view : 'reading'
 
+  const progressStamp = useMemo(
+    () => books.reduce((sum, book) => sum + (book.progress?.updatedAt ?? 0), 0),
+    [books]
+  )
+
   useEffect(() => {
     let cancelled = false
     void window.reader.reading
@@ -85,7 +90,7 @@ export function ContinueScreen(): JSX.Element {
     return () => {
       cancelled = true
     }
-  }, [books.length])
+  }, [progressStamp])
 
   /** 没有会话记录时显示破折号，不把 0 秒说成「不到 1 分钟」。 */
   function durationOf(bookId: string): string {
@@ -93,33 +98,46 @@ export function ContinueScreen(): JSX.Element {
     return seconds > 0 ? formatDuration(seconds) : '—'
   }
 
-  const reading = useMemo(() => {
-    const keyword = query.trim().toLowerCase()
-    return books
-      .filter((book) => book.archived !== true && book.progress !== null && book.progress.permille < 1000)
-      .filter((book) => {
-        if (keyword === '') return true
-        return `${book.title} ${book.author ?? ''} ${book.series ?? ''}`.toLowerCase().includes(keyword)
-      })
-      .sort((left, right) => (right.progress?.updatedAt ?? 0) - (left.progress?.updatedAt ?? 0))
-  }, [books, query])
-
-  const finished = useMemo(
+  /** 有进度的书按 updatedAt 排一次；搜索只在结果上过滤，不重排。 */
+  const ordered = useMemo(
     () =>
       books
-        .filter((book) => book.archived !== true && (book.progress?.permille ?? 0) >= 1000)
+        .filter((book) => book.archived !== true && book.progress !== null)
         .sort((left, right) => (right.progress?.updatedAt ?? 0) - (left.progress?.updatedAt ?? 0)),
     [books]
+  )
+
+  const readingAll = useMemo(
+    () => ordered.filter((book) => (book.progress?.permille ?? 0) < 1000),
+    [ordered]
+  )
+
+  const reading = useMemo(() => {
+    const keyword = query.trim().toLowerCase()
+    if (keyword === '') return readingAll
+    return readingAll.filter((book) =>
+      `${book.title} ${book.author ?? ''} ${book.series ?? ''}`.toLowerCase().includes(keyword)
+    )
+  }, [query, readingAll])
+
+  const finished = useMemo(
+    () => ordered.filter((book) => (book.progress?.permille ?? 0) >= 1000),
+    [ordered]
   )
 
   const queue = useMemo(() => {
     if (session === null) {
       return readingSequence.slice(0, 30)
     }
-    const byId = new Map(books.map((book) => [book.id, book]))
+    // 只给队列里的几十个 id 建索引，不复制全库 Map。
+    const byId = new Map<string, BookItem | null>()
+    for (const id of session.queue) byId.set(id, null)
+    for (const book of books) {
+      if (byId.has(book.id)) byId.set(book.id, book)
+    }
     return session.queue
       .map((id) => byId.get(id))
-      .filter((book): book is BookItem => book !== undefined)
+      .filter((book): book is BookItem => book !== null && book !== undefined)
   }, [books, readingSequence, session])
 
   const [readingLimit, readingSentinelRef] = usePageLimit(reading.length, `reading:${query}`)

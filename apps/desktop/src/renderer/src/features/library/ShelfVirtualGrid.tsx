@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import type { BookItem, CoverSizeMode } from '@reader/core'
 import { isDegradedCardWidth, shelfColumnCount } from '@reader/core'
@@ -83,23 +83,36 @@ export function ShelfVirtualGrid({
 
   const columns = shelfColumnCount(width, cardBoxWidthPx, COLUMN_GAP)
   const rows = Math.ceil(books.length / columns)
-  const sample = books[0]
-  const sampleHeight =
-    sample !== undefined
-      ? shelfCardBoxSize(
-          sample,
+
+  /** 每行高度取该行所有卡片的真实最大高度，不再拿第一本代表整行。 */
+  const rowSizes = useMemo(() => {
+    const degraded = isDegradedCardWidth(cardWidthPx)
+    const sizes: number[] = []
+    for (let rowIndex = 0; rowIndex < rows; rowIndex += 1) {
+      const start = rowIndex * columns
+      const end = Math.min(start + columns, books.length)
+      let maxHeight = 0
+      for (let index = start; index < end; index += 1) {
+        const book = books[index]
+        if (book === undefined) continue
+        const box = shelfCardBoxSize(
+          book,
           cardBoxWidthPx,
           coverSizeMode,
-          tagNamesOf(sample),
-          isDegradedCardWidth(cardWidthPx)
-        ).height
-      : 320
-  const rowSize = sampleHeight + ROW_GAP
+          tagNamesOf(book),
+          degraded
+        )
+        if (box.height > maxHeight) maxHeight = box.height
+      }
+      sizes.push((maxHeight > 0 ? maxHeight : 320) + ROW_GAP)
+    }
+    return sizes
+  }, [books, cardBoxWidthPx, cardWidthPx, columns, coverSizeMode, rows, tagNamesOf])
 
   const virtualizer = useVirtualizer({
     count: rows,
     getScrollElement: () => scrollElement,
-    estimateSize: () => rowSize,
+    estimateSize: (index) => rowSizes[index] ?? 320 + ROW_GAP,
     overscan: 3
   })
 

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useRef, useState } from 'react'
 import type { BookItem, CoverSizeMode } from '@reader/core'
 import { isDegradedCardWidth } from '@reader/core'
 import { cn } from '@/lib/cn'
@@ -56,7 +56,7 @@ const COVER_ROOT_MARGIN = '320px'
 const COVER_RETRY_DELAY_MS = 8000
 const COVER_MAX_ATTEMPTS = 3
 
-export function BookCard({
+export const BookCard = memo(function BookCard({
   book,
   tagNames = [],
   coverSizeMode = 'uniform',
@@ -579,7 +579,7 @@ export function BookCard({
       </div>
     </MagicCard>
   )
-}
+})
 
 function formatKindLabel(kind: BookItem['kind']): string {
   if (kind === 'comic') return t('common.comic')

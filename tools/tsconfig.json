@@ -15,7 +15,8 @@
     "baseUrl": "..",
     "paths": {
       "@reader/core": ["packages/core/src/index.ts"],
-      "@reader/core/*": ["packages/core/src/*"]
+      "@reader/core/*": ["packages/core/src/*"],
+      "@/*": ["apps/desktop/src/renderer/src/*"]
     }
   },
   "include": [

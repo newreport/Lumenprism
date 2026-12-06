@@ -1,4 +1,4 @@
-import { useRef } from 'react'
+import { useMemo, useRef } from 'react'
 import type { BookItem, CoverSizeMode, ShelfFormat } from '@reader/core'
 import { isDegradedCardWidth } from '@reader/core'
 import { BookCard } from '@/components/BookCard'
@@ -82,6 +82,8 @@ export function SectionBlock({
 }): JSX.Element | null {
   const pressTimer = useRef<number | null>(null)
   const longPressed = useRef(false)
+  // take 可能是 Infinity（没有预算限制的兜底），slice 会自己截到数组长度
+  const shown = useMemo(() => section.books.slice(0, plan.take), [plan.take, section.books])
 
   const cancelPress = (): void => {
     if (pressTimer.current !== null) {
@@ -127,9 +129,6 @@ export function SectionBlock({
       />
     ) : null
   }
-
-  // take 可能是 Infinity（没有预算限制的兜底），slice 会自己截到数组长度
-  const shown = section.books.slice(0, plan.take)
 
   /*
    * 全局分批预算用尽时，后面的展开组 take=0。以前这里仍然会渲染一个空的

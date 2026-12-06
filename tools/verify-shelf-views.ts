@@ -9,7 +9,9 @@
  */
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { sortBooks, type BookItem } from '@reader/core'
 import { paginateShelfBooks } from '../apps/desktop/src/renderer/src/features/library/shelfPaging'
+import { buildLibraryView } from '../apps/desktop/src/renderer/src/features/library/libraryView'
 
 const ROOT = process.cwd()
 const base = join(ROOT, 'apps/desktop/src/renderer/src/features/library')
@@ -168,6 +170,102 @@ const coverflowPaging = paginateShelfBooks({
 check(
   '分页：封面流 / 爆炸不分页（仍给全量）',
   !coverflowPaging.paginated && coverflowPaging.books.length === 45 && coverflowPaging.pageCount === 1
+)
+
+/* ── 先排后筛 == 先筛后排：有序全集缓存不能改变可见顺序 ─────────────── */
+
+function makeOrderBook(id: string, partial: Partial<BookItem> = {}): BookItem {
+  return {
+    id,
+    sourceId: 's1',
+    uri: `lp://local/${id}`,
+    relPath: `${id}.cbz`,
+    title: id,
+    format: 'cbz',
+    kind: 'comic',
+    confidence: 1,
+    needsConfirm: false,
+    evidence: [],
+    overridden: false,
+    sizeBytes: 1024,
+    mtime: 0,
+    groupPath: '',
+    tags: [],
+    tagIds: [],
+    author: null,
+    series: null,
+    seriesIndex: null,
+    pageCount: 10,
+    coverPath: null,
+    addedAt: 0,
+    progress: null,
+    ...partial
+  }
+}
+
+const orderBooks: BookItem[] = [
+  makeOrderBook('b10', { title: '第 10 卷', tagIds: ['t1'], tags: ['动作'], groupPath: '漫画' }),
+  makeOrderBook('b2', { title: '第 2 卷', tagIds: ['t1'], tags: ['动作'], groupPath: '漫画' }),
+  makeOrderBook('b1', { title: '第 1 卷', tagIds: ['t1'], tags: ['动作'], groupPath: '漫画' }),
+  makeOrderBook('n9', { title: '第 9 章', kind: 'novel', format: 'epub', tagIds: ['t1'], tags: ['动作'], groupPath: '小说' }),
+  makeOrderBook('b3', { title: '第 3 卷', tagIds: ['t2'], tags: ['日常'], groupPath: '漫画' }),
+  makeOrderBook('b11', { title: '第 11 卷', tagIds: ['t1'], tags: ['动作'], groupPath: '漫画' }),
+  makeOrderBook('b4', { title: '第 4 卷', tagIds: ['t1'], tags: ['动作'], groupPath: '其他' }),
+  makeOrderBook('n1', { title: '第 1 章', kind: 'novel', format: 'epub', tagIds: ['t1'], tags: ['动作'], groupPath: '小说' })
+]
+const orderInput = {
+  sources: [{ id: 's1', label: '源' }],
+  currentSourceId: 's1',
+  showArchived: false,
+  browsingDir: null,
+  tags: [{ id: 't1', name: '动作', parentId: null, createdAt: 0 }],
+  collections: [],
+  shelfFormat: 'folder' as const,
+  kind: 'all' as const,
+  onlyFavorites: false,
+  formatFilter: 'cbz' as const,
+  activeTag: 'tag:t1',
+  activeCollection: null,
+  sortKey: 'title' as const,
+  sortDir: 'asc' as const
+}
+const noQueryView = buildLibraryView({ ...orderInput, books: orderBooks, deferredQuery: '' })
+const oracleIds = sortBooks(
+  noQueryView.visibleBooks,
+  orderInput.sortKey,
+  orderInput.sortDir,
+  noQueryView.groupKeyOf
+).map((book) => book.id)
+const filteredIds = buildLibraryView({
+  ...orderInput,
+  books: orderBooks,
+  deferredQuery: '第'
+}).visibleBooks.map((book) => book.id)
+const shuffledIds = buildLibraryView({
+  ...orderInput,
+  books: [...orderBooks].reverse(),
+  deferredQuery: '第'
+}).visibleBooks.map((book) => book.id)
+const queryView = buildLibraryView({
+  ...orderInput,
+  books: orderBooks,
+  deferredQuery: '第'
+})
+const expectedSceneIds = orderBooks
+  .filter((book) => book.format === 'cbz')
+  .filter((book) => book.tagIds.includes('t1'))
+  .map((book) => book.id)
+check(
+  '排序缓存：先筛后排与先排后筛的 id 序列逐项相等',
+  filteredIds.join('|') === oracleIds.join('|')
+)
+check(
+  '排序缓存：输入顺序打乱后结果仍与权威排序一致',
+  shuffledIds.join('|') === oracleIds.join('|')
+)
+check(
+  '排序缓存：sceneBooks 保持书库原始顺序（爆炸视图分组不因排序改变）',
+  queryView.sceneBooks.map((book) => book.id).join('|') === expectedSceneIds.join('|')
 )
 
 if (failures > 0) {

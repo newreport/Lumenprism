@@ -48,7 +48,7 @@
     "verify:design-tokens": "esbuild tools/verify-design-tokens.ts --bundle --platform=node --format=esm --outfile=.tmp/verify-design-tokens.mjs && node .tmp/verify-design-tokens.mjs",
     "verify:ui-kit": "esbuild tools/verify-ui-kit.ts --bundle --platform=node --format=esm --outfile=.tmp/verify-ui-kit.mjs && node .tmp/verify-ui-kit.mjs",
     "verify:navigation": "esbuild tools/verify-navigation.ts --bundle --platform=node --format=esm --outfile=.tmp/verify-navigation.mjs --external:electron --external:better-sqlite3 && node .tmp/verify-navigation.mjs",
-    "verify:shelf-views": "esbuild tools/verify-shelf-views.ts --bundle --platform=node --format=esm --outfile=.tmp/verify-shelf-views.mjs && node .tmp/verify-shelf-views.mjs",
+    "verify:shelf-views": "esbuild tools/verify-shelf-views.ts --bundle --platform=node --format=esm --alias:@=./apps/desktop/src/renderer/src --outfile=.tmp/verify-shelf-views.mjs && node .tmp/verify-shelf-views.mjs",
     "verify:library-overlays": "esbuild tools/verify-library-overlays.ts --bundle --platform=node --format=esm --outfile=.tmp/verify-library-overlays.mjs && node .tmp/verify-library-overlays.mjs",
     "verify:motion": "esbuild tools/verify-motion.ts --bundle --platform=node --format=esm --outfile=.tmp/verify-motion.mjs && node .tmp/verify-motion.mjs",
     "verify:plugins": "esbuild tools/verify-plugins.ts --bundle --platform=node --format=esm --outfile=.tmp/verify-plugins.mjs --external:electron --external:better-sqlite3 && node .tmp/verify-plugins.mjs",
