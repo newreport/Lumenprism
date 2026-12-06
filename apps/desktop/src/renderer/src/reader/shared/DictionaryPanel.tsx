@@ -132,6 +132,7 @@ export function DictionaryPanel({
             : 'flex max-h-[82vh] w-[560px] max-w-full flex-col overflow-hidden rounded-dialog border-2 border-ink-900 bg-surface text-ink-900 shadow-hard-lg'
         }
       >
+        {embedded ? null : (
         <header className="flex shrink-0 items-center gap-2 border-b-2 border-ink-900/15 px-4 py-3">
           <span className="flex h-7 w-7 items-center justify-center rounded-full bg-cream text-ink-800">
             <BookIcon size={14} />
@@ -159,6 +160,7 @@ export function DictionaryPanel({
             <XIcon size={14} />
           </button>
         </header>
+        )}
 
         <div className="shrink-0 border-b-2 border-ink-900/15 px-4 py-3">
           <div className="flex gap-2">

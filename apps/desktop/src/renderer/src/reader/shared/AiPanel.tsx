@@ -291,6 +291,30 @@ export function AiPanel({
             : 'flex max-h-[82vh] w-[580px] max-w-full flex-col overflow-hidden rounded-dialog border-2 border-ink-900 bg-surface text-ink-900 shadow-hard-lg'
         }
       >
+        {embedded ? (
+          chapterText !== undefined && chapterText.trim().length > 0 && configured ? (
+            <div className="flex shrink-0 justify-end gap-1 px-1 pb-2">
+              <button
+                type="button"
+                data-testid="ai-mindmap-open"
+                onClick={() => setMindMapOpen(true)}
+                className="h-7 shrink-0 rounded-full border-2 border-ink-900/25 px-2.5 text-caption text-ink-600 hover:border-ink-900 hover:text-ink-900"
+              >
+                {t('mindmap.title')}
+              </button>
+              {chapters !== undefined && chapters.length > 0 && loadChapterText !== undefined ? (
+                <button
+                  type="button"
+                  data-testid="ai-batch-translate-open"
+                  onClick={() => setBatchOpen(true)}
+                  className="h-7 shrink-0 rounded-full border-2 border-ink-900/25 px-2.5 text-caption text-ink-600 hover:border-ink-900 hover:text-ink-900"
+                >
+                  {t('batch-translate.open')}
+                </button>
+              ) : null}
+            </div>
+          ) : null
+        ) : (
         <header className="flex shrink-0 items-center gap-2 border-b-2 border-ink-900/15 px-4 py-3">
           <span className="flex h-7 w-7 items-center justify-center rounded-full bg-cream text-ink-800">
             <SparkIcon size={14} />
@@ -334,6 +358,7 @@ export function AiPanel({
           </button>
         </header>
 
+        )}
         <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
           {!configured ? (
             <div

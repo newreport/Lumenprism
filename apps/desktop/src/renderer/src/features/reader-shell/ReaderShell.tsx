@@ -1060,13 +1060,19 @@ export function ReaderShell({
       const selection = window.getSelection()?.toString() ?? ''
       if (selection.length > 0) return
       /*
-       * 从 PDF 侧栏里冒上来的点击不算「点了正文」。
+       * 从左右停靠面板里冒上来的点击不算「点了正文」。
        *
-       * 侧栏浮在正文容器之上、DOM 上又挂在容器里面（它需要拿到文档对象），
-       * 点目录项 / 缩略图会一路冒到这里；按坐标算它落在左缘 → 被当成「上一页」，
-       * 结果点一下目录先跳目标页、紧接着又被翻回去一页。
+       * 面板 DOM 挂在正文容器里面（它需要拿到文档对象），点目录项 / 缩略图
+       * 会一路冒到这里；按坐标算它落在左缘 → 被当成「上一页」，结果点一下
+       * 目录先跳目标页、紧接着又被翻回去一页。凡是面板内的点击都直接忽略。
        */
-      if (event.target instanceof Element && event.target.closest('[data-pdf-overlay]') !== null) return
+      if (
+        event.target instanceof Element &&
+        (event.target.closest('[data-lp-reader-panel]') !== null ||
+          event.target.closest('[data-pdf-overlay]') !== null)
+      ) {
+        return
+      }
       /*
        * 面板 / 更多菜单开着时，点正文只负责收起它们。
        * 规格 4.11.1：有面板时点画面不翻页，避免「关面板顺手翻一页」。

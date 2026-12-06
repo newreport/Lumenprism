@@ -132,6 +132,7 @@ export function MindMapDialog(props: MindMapDialogProps): JSX.Element {
             : 'flex max-h-[86vh] w-[720px] max-w-full flex-col overflow-hidden rounded-dialog border-2 border-ink-900 bg-surface text-ink-900 shadow-hard-lg'
         }
       >
+        {props.embedded === true ? null : (
         <header className="flex shrink-0 items-start justify-between border-b-2 border-ink-900/15 px-4 py-3">
           <div className="min-w-0">
             <p className="text-callout font-semibold">{t('mindmap.title')}</p>
@@ -150,6 +151,7 @@ export function MindMapDialog(props: MindMapDialogProps): JSX.Element {
             {t('common.close')}
           </button>
         </header>
+        )}
 
         <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
           {phase === 'confirm' ? (

@@ -220,6 +220,7 @@ export function BatchTranslateDialog(props: BatchTranslateDialogProps): JSX.Elem
             : 'flex max-h-[86vh] w-[680px] max-w-full flex-col overflow-hidden rounded-dialog border-2 border-ink-900 bg-surface text-ink-900 shadow-hard-lg'
         }
       >
+        {props.embedded === true ? null : (
         <header className="flex shrink-0 items-start justify-between border-b-2 border-ink-900/15 px-4 py-3">
           <div className="min-w-0">
             <p className="text-callout font-semibold">{t('batch-translate.title')}</p>
@@ -238,6 +239,7 @@ export function BatchTranslateDialog(props: BatchTranslateDialogProps): JSX.Elem
             {t('common.close')}
           </button>
         </header>
+        )}
 
         <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
           <div className="flex flex-wrap gap-1 rounded-full bg-cream p-0.5">

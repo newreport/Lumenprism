@@ -1,4 +1,4 @@
-import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import * as pdfjsLib from 'pdfjs-dist'
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
@@ -946,6 +946,38 @@ export const PdfReader = forwardRef<ReaderHandle, PdfReaderProps>(function PdfRe
   const layoutRef = useRef(layout)
   layoutRef.current = layout
 
+  /**
+   * 跳页锚点：layout 一变（宽度 / 宽高比 / 缩放 / 文档）就按最新 offsets 重钉 scrollTop。
+   * 不能用定时器猜时间 —— pdf.js 补真实宽高比是异步的，晚到就没人拉回来了。
+   */
+  const anchorRef = useRef<{ index: number; armed: boolean; stable: number; user: boolean }>({
+    index: Math.max(0, initialPage),
+    armed: true,
+    stable: 0,
+    user: false
+  })
+  const anchorFrameRef = useRef(0)
+  const pinAnchor = useCallback((): void => {
+    cancelAnimationFrame(anchorFrameRef.current)
+    anchorFrameRef.current = requestAnimationFrame(() => {
+      const node = scrollRef.current
+      const anchor = anchorRef.current
+      if (node === null || !anchor.armed) return
+      const top = layoutRef.current.offsets[anchor.index]
+      if (top !== undefined && Math.abs(node.scrollTop - top) > 1) node.scrollTop = top
+    })
+  }, [])
+  const disarmAnchor = useCallback((): void => {
+    anchorRef.current.armed = false
+    anchorRef.current.user = true
+  }, [])
+  useLayoutEffect(() => {
+    if (anchorRef.current.user) return
+    anchorRef.current.armed = true
+    anchorRef.current.stable = 0
+    pinAnchor()
+  }, [layout, pinAnchor])
+
   const estimateSize = useCallback((index: number) => layout.sizes[index] ?? 1, [layout])
 
   const virtualizer = useVirtualizer<HTMLDivElement, HTMLDivElement>({
@@ -1057,13 +1089,33 @@ export const PdfReader = forwardRef<ReaderHandle, PdfReaderProps>(function PdfRe
     trackAnchor()
     const node = scrollRef.current
     if (!node || total <= 0) return
+    const anchor = anchorRef.current
+    if (anchor.armed) {
+      const targetTop = layout.offsets[anchor.index]
+      if (targetTop !== undefined) {
+        if (Math.abs(node.scrollTop - targetTop) <= 1) {
+          anchor.stable += 1
+          if (anchor.stable >= 3) {
+            anchor.armed = false
+            if (currentRef.current !== anchor.index) {
+              currentRef.current = anchor.index
+              setCurrent(anchor.index)
+            }
+          }
+        } else {
+          anchor.stable = 0
+          pinAnchor()
+        }
+        return
+      }
+    }
     const midpoint = node.scrollTop + node.clientHeight / 2
     const index = nearestIndexAtOffset(layout, midpoint)
     if (index >= 0 && index !== currentRef.current) {
       currentRef.current = index
       setCurrent(index)
     }
-  }, [horizontal, layout, total, trackAnchor])
+  }, [horizontal, layout, total, pinAnchor, trackAnchor])
 
   /**
    * 滚到某一页的页首。
@@ -1106,21 +1158,13 @@ export const PdfReader = forwardRef<ReaderHandle, PdfReaderProps>(function PdfRe
         historyRef.current = { stack, index: stack.length - 1 }
         setHistoryVersion((version) => version + 1)
       }
+      anchorRef.current = { index: target, armed: true, stable: 0, user: false }
       scrollToPage(target)
-      // 面板开合会改正文宽，虚拟列表可能用上一帧的偏移把目标页校到前一页；
-      // 下一帧按新布局再落一次，保证「点目录 / 缩略图跳到第 N 页」就是第 N 页。
-      const pinTarget = (): void => {
-        const node = scrollRef.current
-        if (node !== null) node.scrollTop = layoutRef.current.offsets[target] ?? node.scrollTop
-        currentRef.current = target
-      }
-      pinTarget()
-      window.setTimeout(pinTarget, 80)
-      window.setTimeout(pinTarget, 260)
+      pinAnchor()
       currentRef.current = target
       setCurrent(target)
     },
-    [total, scrollToPage, layout.offsets]
+    [total, scrollToPage, pinAnchor]
   )
 
   const goNext = useCallback(() => goTo(currentRef.current + 1), [goTo])
@@ -1177,18 +1221,15 @@ export const PdfReader = forwardRef<ReaderHandle, PdfReaderProps>(function PdfRe
     [goTo, onPanelChange, panel]
   )
 
-  const jumped = useRef(false)
+  /**
+   * 初始落位、面板开合 / 缩放导致的宽度变化、横向切回纵向，都锚住「当前页」。
+   * 锚点武装后由 layout 变化驱动重钉，而不是靠固定延时。
+   */
   useEffect(() => {
-    if (jumped.current || !doc || width <= 0) return
-    jumped.current = true
-    scrollToPage(currentRef.current)
-  }, [doc, width, scrollToPage])
-
-  /** 横向切回纵向时组件不重挂载，要主动把视口落到当前页，否则会停在第 1 页。 */
-  useEffect(() => {
-    if (horizontal || !doc || width <= 0) return
-    scrollToPage(currentRef.current)
-  }, [direction, doc, horizontal, scrollToPage, width])
+    if (!doc || width <= 0) return
+    anchorRef.current = { index: currentRef.current, armed: true, stable: 0, user: false }
+    pinAnchor()
+  }, [direction, doc, horizontal, pinAnchor, width, zoom])
 
   const items = virtualizer.getVirtualItems()
 
@@ -1307,7 +1348,11 @@ export const PdfReader = forwardRef<ReaderHandle, PdfReaderProps>(function PdfRe
       <div
         ref={scrollRef}
         onScroll={handleScroll}
-        onWheel={handleHorizontalWheel}
+        onWheel={(event) => {
+          disarmAnchor()
+          handleHorizontalWheel(event)
+        }}
+        onPointerDown={disarmAnchor}
         className={cn(
           'lp-hide-scrollbar h-full w-full overscroll-contain bg-[#0e0e12]',
           horizontal ? 'overflow-auto' : 'overflow-y-auto'
