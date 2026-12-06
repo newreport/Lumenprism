@@ -27,6 +27,8 @@ interface Props {
   overlayChapters: number[]
   onClose(): void
   onJumpChapter(index: number): void
+  /** 嵌入 ReaderPanelHost 时去掉浮层壳与标题栏。 */
+  embedded?: boolean
 }
 
 type Mode = 'idle' | 'track' | 'overlay'
@@ -72,7 +74,7 @@ function normalizeText(value: string): string {
 export function AudioHub(props: Props): JSX.Element | null {
   // `tokens` 仍由 NovelReader 传入（面板与正文共用同一份主题快照），
   // 但面板自身已是纸白卡 + 墨线，不再按页面主题上色。
-  const { open, bookId, bookTitle, tokens, currentIndex, chapterTitle, overlayCues, overlayChapters, onClose, onJumpChapter } = props
+  const { open, bookId, bookTitle, tokens, currentIndex, chapterTitle, overlayCues, overlayChapters, onClose, onJumpChapter, embedded = false } = props
   void tokens
   const [tab, setTab] = useState<'tracks' | 'overlay'>('tracks')
   const [tracks, setTracks] = useState<AudioTrack[]>([])
@@ -357,16 +359,22 @@ export function AudioHub(props: Props): JSX.Element | null {
     return overlayCues.length === 0 ? 0 : ((activeCue + 1) / overlayCues.length) * 100
   }, [activeCue, overlayCues.length])
 
-  if (!open) return null
+  if (!open && !embedded) return null
 
   return (
     <aside
       role="dialog"
       aria-label={t('audio.title')}
       data-testid="novel-audio-panel"
-      className="absolute right-3 top-16 z-30 flex w-[350px] max-w-[calc(100%-24px)] flex-col overflow-hidden rounded-panel border-2 border-ink-900 bg-surface text-ink-900 shadow-hard"
-      style={{ maxHeight: 'calc(100% - 96px)' }}
+      data-embedded={embedded ? 'true' : 'false'}
+      className={
+        embedded
+          ? 'flex min-h-0 flex-1 flex-col overflow-hidden text-ink-900'
+          : 'absolute right-3 top-16 z-30 flex w-[350px] max-w-[calc(100%-24px)] flex-col overflow-hidden rounded-panel border-2 border-ink-900 bg-surface text-ink-900 shadow-hard'
+      }
+      style={embedded ? undefined : { maxHeight: 'calc(100% - 96px)' }}
     >
+      {!embedded ? (
       <div className="flex items-center gap-2 border-b-2 border-ink-900 px-3 py-2">
         <div className="min-w-0 flex-1">
           <p className="truncate text-callout font-bold">{t('audio.title')}</p>
@@ -374,6 +382,7 @@ export function AudioHub(props: Props): JSX.Element | null {
         </div>
         <IconButton icon="close" label={t('audio.close')} size="sm" onClick={onClose} />
       </div>
+      ) : null}
 
       <div className="px-3 pt-2.5">
         <SegmentedControl

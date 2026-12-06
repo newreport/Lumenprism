@@ -1163,6 +1163,8 @@ export function ReaderShell({
         onPageCount={setPageCount}
         panel={pdfPanel}
         onPanelChange={setPdfPanel}
+        zoomPercent={zoomPercent}
+        onZoomPercent={applyZoomPercent}
         bookmarks={pageBookmarks.list}
         bookmarksLoaded={pageBookmarks.loaded}
         onToggleBookmark={toggleBookmarkAt}
@@ -1631,9 +1633,9 @@ export function ReaderShell({
         backLabel={t('shelf.title')}
         bookId={book.id}
         leftLabel={open.format === 'pdf' ? t('reader.panel.toc') : t('reader.panel.thumbnails')}
-        rightLabel={open.format === 'pdf' ? t('pdf.search.tab') : t('reader.settings')}
+        rightLabel={open.format === 'pdf' ? t('reader.panel.display') : t('reader.settings')}
         leftActive={open.format === 'pdf' ? pdfPanel !== null : leftPanelOpen}
-        rightActive={open.format === 'pdf' ? pdfPanel !== null : rightPanelOpen}
+        rightActive={open.format === 'pdf' ? false : rightPanelOpen}
         onToggleLeft={() => {
           setMoreOpen(false)
           setRightPanelOpen(false)
@@ -1649,7 +1651,7 @@ export function ReaderShell({
           setLeftPanelOpen(false)
           setChrome(true)
           if (open.format === 'pdf') {
-            setPdfPanel((current) => (current === 'search' ? null : 'search'))
+            readerRef.current?.togglePanel?.('right')
           } else {
             setRightPanelOpen((value) => !value)
           }
@@ -1749,78 +1751,6 @@ export function ReaderShell({
         <PdfTabsBar bookId={book.id} chrome={chrome} saveNow={saveNow} onExit={exit} />
       ) : null}
 
-      {open.format === 'pdf' ? (
-        <div
-          data-testid="pdf-nav-row"
-          role="tablist"
-          aria-label={t('pdf.nav')}
-          className={cn(
-            'flex h-10 shrink-0 items-center gap-1 overflow-x-auto border-b-2 border-ink-900 bg-surface px-2 text-ink-900',
-            !chrome && 'hidden'
-          )}
-        >
-          {PDF_PANEL_OPTIONS.map((option) => (
-            <button
-              key={option.key}
-              type="button"
-              role="tab"
-              aria-selected={pdfPanel === option.key}
-              data-testid={option.testId}
-              onClick={() => togglePdfPanel(option.key)}
-              className={cn(
-                'flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-pill border-2 border-ink-900 px-2 text-caption font-bold transition-colors',
-                pdfPanel === option.key
-                  ? 'bg-accent text-accent-contrast'
-                  : 'bg-surface text-ink-700 hover:bg-cream hover:text-ink-900'
-              )}
-            >
-              {option.key === 'outline' ? (
-                <OutlineIcon size={11} />
-              ) : option.key === 'grid' ? (
-                <GridIcon size={11} />
-              ) : option.key === 'bookmarks' ? (
-                <BookmarkIcon size={11} filled={pageBookmarks.list.length > 0} />
-              ) : option.key === 'notes' ? (
-                <EditIcon size={11} />
-              ) : (
-                <SearchIcon size={11} />
-              )}
-              {option.label}
-              {option.key === 'bookmarks' && pageBookmarks.list.length > 0 ? (
-                <span
-                  data-testid="pdf-bookmark-badge"
-                  className={cn(
-                    'rounded-pill px-1.5 text-caption tabular-nums leading-4',
-                    pdfPanel === option.key ? 'bg-ink-900/20' : 'bg-ink-900/10'
-                  )}
-                >
-                  {pageBookmarks.list.length}
-                </span>
-              ) : null}
-            </button>
-          ))}
-          <IconButton
-            icon="bookmark"
-            label={
-              pageBookmarks.has(pageIndex)
-                ? t('reader.bookmark.remove-current')
-                : t('reader.bookmark.add-current')
-            }
-            title={
-              pageBookmarks.has(pageIndex)
-                ? t('reader.bookmark.remove-current-hint')
-                : t('reader.bookmark.add-current-hint')
-            }
-            aria-pressed={pageBookmarks.has(pageIndex)}
-            data-testid="reader-bookmark-current"
-            data-bookmarked={pageBookmarks.has(pageIndex) ? 'true' : 'false'}
-            active={pageBookmarks.has(pageIndex)}
-            variant="solid"
-            onClick={() => toggleBookmarkAt(pageIndex)}
-          />
-        </div>
-      ) : null}
-
       <div className="flex min-h-0 flex-1">
         {open.kind === 'comic' && leftPanelOpen ? (
           <ReaderPanelHost<ReaderNavTab>
@@ -1852,7 +1782,6 @@ export function ReaderShell({
           onClick={handleContentClick}
           className={cn(
             'relative min-h-0 flex-1 overflow-hidden',
-            open.format === 'pdf' && pdfPanel !== null && 'pl-[320px]'
           )}
         >
           {body}

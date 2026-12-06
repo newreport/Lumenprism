@@ -96,6 +96,10 @@ export interface NovelTopBarProps {
   onOpenAi?(): void
   onApplyFlow(next: NovelFlow): void
   onToggleSettings(): void
+  /** 「⋯」开合时通知阅读器，用于给右面板追加 导图 / 翻译 页签。 */
+  onMoreOpenChange?(open: boolean): void
+  onOpenMindMap?(): void
+  onOpenTranslate?(): void
 }
 
 /** 顶栏：返回、书名（点开目录）、自动阅读、阅读方式、Aa。 */
@@ -124,16 +128,23 @@ export function NovelTopBar(props: NovelTopBarProps): JSX.Element {
     }
   }, [moreOpen])
 
+  useEffect(() => {
+    props.onMoreOpenChange?.(moreOpen)
+  }, [moreOpen, props.onMoreOpenChange])
+
   return (
     <header
       data-lp-reader-topbar
       className="z-20 flex h-12 shrink-0 items-center gap-1.5 border-b-2 border-ink-900 bg-surface px-2 text-ink-900"
     >
-      <IconButton icon="chevron-left" label={t('shelf.title')} title={t('shelf.title')} variant="quiet" data-testid="reader-back" onClick={onExit} />
-      <FavoriteButton bookId={bookId} tone="dark" size="sm" testId="reader-favorite" />
+      <span data-lp-reader-slot="back" className="contents">
+        <IconButton icon="chevron-left" label={t('shelf.title')} title={t('shelf.title')} variant="quiet" data-testid="reader-back" onClick={onExit} />
+        <FavoriteButton bookId={bookId} tone="dark" size="sm" testId="reader-favorite" />
+      </span>
 
       <button
         type="button"
+        data-lp-reader-slot="title"
         data-testid="novel-toc-title"
         aria-label={t('novel.open-toc')}
         title={t('novel.toc-title-hint')}
@@ -157,6 +168,7 @@ export function NovelTopBar(props: NovelTopBarProps): JSX.Element {
       </button>
 
       <div
+        data-lp-reader-slot="mode"
         data-testid="novel-flow"
         className="flex h-8 shrink-0 items-center overflow-hidden rounded-pill border-2 border-ink-900 bg-surface"
         role="group"
@@ -189,6 +201,7 @@ export function NovelTopBar(props: NovelTopBarProps): JSX.Element {
         ))}
       </div>
 
+      <span data-lp-reader-slot="auto" className="contents">
       <AutoReadControl
         variant="bar"
         tone={theme === 'dark' ? 'dark' : 'light'}
@@ -202,9 +215,11 @@ export function NovelTopBar(props: NovelTopBarProps): JSX.Element {
         onResume={autoRead.resume}
         onIntervalChange={autoRead.changeInterval}
       />
+      </span>
 
       <button
         type="button"
+        data-lp-reader-slot="settings"
         aria-label={t('reader.settings')}
         aria-expanded={settingsOpen}
         data-testid="novel-settings-toggle"
@@ -220,7 +235,7 @@ export function NovelTopBar(props: NovelTopBarProps): JSX.Element {
         Aa
       </button>
 
-      <span data-lp-novel-more className="relative shrink-0">
+      <span data-lp-reader-slot="more" data-lp-novel-more className="relative shrink-0">
         <IconButton
           icon="more"
           label={t('reader.more')}
@@ -293,6 +308,32 @@ export function NovelTopBar(props: NovelTopBarProps): JSX.Element {
                 </span>
               ) : null}
             </button>
+            {props.onOpenMindMap !== undefined ? (
+              <button
+                type="button"
+                data-testid="novel-mindmap-toggle"
+                onClick={() => {
+                  setMoreOpen(false)
+                  props.onOpenMindMap?.()
+                }}
+                className="flex h-9 w-full items-center gap-2 rounded-pill px-2.5 text-left text-callout font-bold text-ink-700 transition-colors hover:bg-cream hover:text-ink-900"
+              >
+                {t('mindmap.title')}
+              </button>
+            ) : null}
+            {props.onOpenTranslate !== undefined ? (
+              <button
+                type="button"
+                data-testid="novel-translate-toggle"
+                onClick={() => {
+                  setMoreOpen(false)
+                  props.onOpenTranslate?.()
+                }}
+                className="flex h-9 w-full items-center gap-2 rounded-pill px-2.5 text-left text-callout font-bold text-ink-700 transition-colors hover:bg-cream hover:text-ink-900"
+              >
+                {t('batch-translate.title')}
+              </button>
+            ) : null}
           </div>
         ) : null}
       </span>
@@ -432,6 +473,8 @@ export interface NovelSettingsPanelProps {
   onToggleReadingRuler(): void
   onApplyTheme(next: NovelTheme): void
   onApplyPageTurn(next: PageTurnAnimation): void
+  /** 嵌入 ReaderPanelHost 时去掉浮层壳、遮罩与标题栏。 */
+  embedded?: boolean
 }
 
 /**
@@ -474,23 +517,12 @@ export function NovelSettingsPanel(props: NovelSettingsPanelProps): JSX.Element 
     onApplyFocusMode,
     onToggleReadingRuler,
     onApplyTheme,
-    onApplyPageTurn
+    onApplyPageTurn,
+    embedded = false
   } = props
 
-  return (
-    <AnimatePresence>
-      {open ? (
-        <>
-          <div className="absolute inset-0 z-30" onClick={onClose} aria-hidden />
-          <motion.div
-            key="novel-settings"
-            initial={{ opacity: 0, y: -6 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -6 }}
-            transition={{ duration: 0.22, ease: EASE }}
-            data-testid="novel-settings-panel"
-            className="lp-hide-scrollbar absolute right-3 top-16 z-40 max-h-[calc(100vh-92px)] w-[272px] overflow-y-auto rounded-panel border-2 border-ink-900 bg-surface p-4 text-ink-900 shadow-hard"
-          >
+  const body = (
+    <>
             <div className="flex items-baseline justify-between">
               <p className="text-caption font-bold uppercase tracking-[0.12em] text-ink-500">
                 {t('novel.font-size')}</p>
@@ -1000,6 +1032,36 @@ export function NovelSettingsPanel(props: NovelSettingsPanelProps): JSX.Element 
                   {t('novel.tts.desc')}</p>
               </div>
             ) : null}
+    </>
+  )
+
+  if (embedded) {
+    return (
+      <div
+        data-testid="novel-settings-panel"
+        data-embedded="true"
+        className="flex min-h-0 flex-1 flex-col text-ink-900"
+      >
+        {body}
+      </div>
+    )
+  }
+
+  return (
+    <AnimatePresence>
+      {open ? (
+        <>
+          <div className="absolute inset-0 z-30" onClick={onClose} aria-hidden />
+          <motion.div
+            key="novel-settings"
+            initial={{ opacity: 0, y: -6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={{ duration: 0.22, ease: EASE }}
+            data-testid="novel-settings-panel"
+            className="lp-hide-scrollbar absolute right-3 top-16 z-40 max-h-[calc(100vh-92px)] w-[272px] overflow-y-auto rounded-panel border-2 border-ink-900 bg-surface p-4 text-ink-900 shadow-hard"
+          >
+            {body}
           </motion.div>
         </>
       ) : null}

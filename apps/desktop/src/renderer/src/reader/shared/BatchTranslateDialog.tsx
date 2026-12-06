@@ -25,6 +25,8 @@ export interface BatchTranslateDialogProps {
   model: string
   loadChapterText(index: number): Promise<string>
   onClose(): void
+  /** 嵌入 ReaderPanelHost 时去掉全屏遮罩。 */
+  embedded?: boolean
 }
 
 type Phase = 'idle' | 'running' | 'done' | 'error'
@@ -194,7 +196,11 @@ export function BatchTranslateDialog(props: BatchTranslateDialogProps): JSX.Elem
 
   return (
     <div
-      className="fixed inset-0 z-[86] flex items-center justify-center bg-scrim/45 p-4"
+      className={
+        props.embedded === true
+          ? 'flex min-h-0 flex-1 flex-col'
+          : 'fixed inset-0 z-[86] flex items-center justify-center bg-scrim/45 p-4'
+      }
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) {
           stop()
@@ -204,10 +210,15 @@ export function BatchTranslateDialog(props: BatchTranslateDialogProps): JSX.Elem
     >
       <div
         role="dialog"
-        aria-modal="true"
+        aria-modal={props.embedded === true ? undefined : 'true'}
         aria-label={t('batch-translate.title')}
         data-testid="batch-translate-dialog"
-        className="flex max-h-[86vh] w-[680px] max-w-full flex-col overflow-hidden rounded-dialog border-2 border-ink-900 bg-surface text-ink-900 shadow-hard-lg"
+        data-embedded={props.embedded === true ? 'true' : 'false'}
+        className={
+          props.embedded === true
+            ? 'flex min-h-0 flex-1 flex-col overflow-hidden text-ink-900'
+            : 'flex max-h-[86vh] w-[680px] max-w-full flex-col overflow-hidden rounded-dialog border-2 border-ink-900 bg-surface text-ink-900 shadow-hard-lg'
+        }
       >
         <header className="flex shrink-0 items-start justify-between border-b-2 border-ink-900/15 px-4 py-3">
           <div className="min-w-0">

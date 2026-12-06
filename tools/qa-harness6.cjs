@@ -5533,6 +5533,211 @@ app.whenReady().then(async () => {
         )
         await sleep(800)
 
+        /*
+         * 清单 6（小说）：左面板目录 / 标注 / 搜索三页签可达，右面板显示 / AI / 词典 / 朗读四页签。
+         * 小说没有缩略图能力，也没有现成的页书签能力 —— 这两项不造占位页签。
+         */
+        {
+          const openNovelLeft = async () => {
+            await nativeEval(
+              wc,
+              `
+              const title = document.querySelector('[data-testid="novel-toc-title"]')
+              if (title) title.click()
+              return 'ok'
+            `
+            )
+            return waitFor(
+              wc,
+              `return !!document.querySelector('[data-testid="reader-left-panel"]')`,
+              (value) => value === true,
+              5000
+            )
+          }
+          const leftReady = await openNovelLeft()
+          const leftShape = parseJson(
+            await nativeEval(
+              wc,
+              `
+              const panel = document.querySelector('[data-testid="reader-left-panel"]')
+              const tabs = panel ? [...panel.querySelectorAll('[role="tab"]')] : []
+              return JSON.stringify({
+                count: tabs.length,
+                order: tabs.map((tab) => tab.getAttribute('data-panel-tab')),
+                footer: !!panel?.querySelector('[data-testid="reader-left-footer"]')
+              })
+            `
+            )
+          )
+          const tocContent = await nativeEval(
+            wc,
+            `return document.querySelector('[data-testid="reader-left-panel"] [data-testid="novel-toc-item"]') !== null`
+          )
+          check(
+            '清单6 小说左面板三页签（目录 / 标注 / 搜索）+ 底部进度 + 目录内容',
+            leftReady === true &&
+              leftShape?.count === 3 &&
+              JSON.stringify(leftShape?.order) === JSON.stringify(['toc', 'annotations', 'search']) &&
+              leftShape?.footer === true &&
+              tocContent === true,
+            `${String(JSON.stringify(leftShape))} / toc=${String(tocContent)}`
+          )
+          const novelTabContent = {}
+          for (const [tab, selector] of [
+            ['annotations', 'novel-annotations-panel'],
+            ['search', 'novel-search-panel'],
+            ['toc', 'novel-toc-item']
+          ]) {
+            await nativeEval(
+              wc,
+              `const tab = document.querySelector('[data-testid="novel-nav-tab-${tab}"]'); if (tab) tab.click(); return 'ok'`
+            )
+            await sleep(250)
+            novelTabContent[tab] = await nativeEval(
+              wc,
+              `return !!document.querySelector('[data-testid="${selector}"]')`
+            )
+          }
+          check(
+            '清单6 小说左面板标注 / 搜索 / 目录页签内容正确',
+            novelTabContent?.annotations === true && novelTabContent?.search === true && novelTabContent?.toc === true,
+            String(JSON.stringify(novelTabContent))
+          )
+
+          const pageBeforePanels = await nativeEval(
+            wc,
+            `const root = document.querySelector('[data-lp-reader-book]'); return root ? root.getAttribute('data-lp-reader-page') : null`
+          )
+          await nativeEval(
+            wc,
+            `
+            const close = document.querySelector('[data-testid="reader-left-panel"] [data-testid="reader-panel-close"]')
+            if (close) close.click()
+            const settings = document.querySelector('[data-testid="novel-settings-toggle"]')
+            if (settings) settings.click()
+            return 'ok'
+          `
+          )
+          const rightReady = await waitFor(
+            wc,
+            `return !!document.querySelector('[data-testid="reader-right-panel"]')`,
+            (value) => value === true,
+            5000
+          )
+          const rightShape = parseJson(
+            await nativeEval(
+              wc,
+              `
+              const panel = document.querySelector('[data-testid="reader-right-panel"]')
+              const tabs = panel ? [...panel.querySelectorAll('[role="tab"]')] : []
+              return JSON.stringify({
+                order: tabs.map((tab) => tab.getAttribute('data-panel-tab')),
+                display: !!document.querySelector('[data-testid="novel-settings-panel"]')
+              })
+            `
+            )
+          )
+          check(
+            '清单6 小说右面板四页签（显示 / AI / 词典 / 朗读）且显示内容可达',
+            rightReady === true &&
+              JSON.stringify(rightShape?.order) === JSON.stringify(['display', 'ai', 'dictionary', 'audio']) &&
+              rightShape?.display === true,
+            String(JSON.stringify(rightShape))
+          )
+
+          // 打开左面板必须关掉右面板：DOM 中最多一个
+          await openNovelLeft()
+          const onlyOne = await nativeEval(
+            wc,
+            `return document.querySelectorAll('[data-lp-reader-panel]').length`
+          )
+          const pageAfterPanels = await nativeEval(
+            wc,
+            `const root = document.querySelector('[data-lp-reader-book]'); return root ? root.getAttribute('data-lp-reader-page') : null`
+          )
+          check(
+            '清单6 小说左右面板互斥且开关面板页码不变',
+            onlyOne === 1 && pageBeforePanels !== null && pageAfterPanels === pageBeforePanels,
+            `panels=${String(onlyOne)} page=${String(pageBeforePanels)} → ${String(pageAfterPanels)}`
+          )
+
+          const pinBefore = await nativeEval(
+            wc,
+            `const panel = document.querySelector('[data-testid="reader-left-panel"]'); return panel ? panel.getAttribute('data-lp-reader-panel-pinned') : 'missing'`
+          )
+          const pinClick = await nativeEval(
+            wc,
+            `const pin = document.querySelector('[data-testid="reader-panel-pin-left"]'); if (!pin) return 'missing'; pin.click(); return 'clicked'`
+          )
+          await sleep(200)
+          const pinAfter = await nativeEval(
+            wc,
+            `const panel = document.querySelector('[data-testid="reader-left-panel"]'); return panel ? panel.getAttribute('data-lp-reader-panel-pinned') : 'missing'`
+          )
+          await nativeEval(
+            wc,
+            `const pin = document.querySelector('[data-testid="reader-panel-pin-left"]'); if (pin) pin.click(); return 'unpinned'`
+          )
+          check(
+            '清单6 小说左面板图钉默认不固定且可切换',
+            pinBefore === 'false' && pinClick === 'clicked' && pinAfter === 'true',
+            `${String(pinBefore)} → ${String(pinAfter)} / ${String(pinClick)}`
+          )
+
+          const novelTopVisible = await nativeEval(
+            wc,
+            `
+            const scroller = document.querySelector('[data-testid="novel-scroller"]')
+            if (!scroller) return 'missing'
+            const box = scroller.getBoundingClientRect()
+            const blocks = [...scroller.querySelectorAll('[data-novel-block]')]
+            const top = blocks.find((node) => node.getBoundingClientRect().bottom > box.top + 1)
+            return top ? top.getBoundingClientRect().top < box.bottom : false
+            `
+          )
+          check('清单6 小说进入工具态后视口顶部那一页仍可见', novelTopVisible === true, String(novelTopVisible))
+
+          const originalBounds = win.getBounds()
+          win.setBounds({ ...originalBounds, width: 800 })
+          await sleep(500)
+          const novelOverlapRaw = await nativeEval(
+            wc,
+            `
+            const slots = [...document.querySelectorAll('[data-lp-reader-slot]')]
+              .map((node) => ({ name: node.getAttribute('data-lp-reader-slot'), rect: node.getBoundingClientRect() }))
+              .filter((item) => item.rect.width > 0 && item.rect.height > 0)
+            const overlaps = []
+            for (let i = 0; i < slots.length; i += 1) {
+              for (let j = i + 1; j < slots.length; j += 1) {
+                const a = slots[i].rect
+                const b = slots[j].rect
+                const overlap = Math.min(a.right, b.right) - Math.max(a.left, b.left)
+                if (overlap > 0.5) overlaps.push(slots[i].name + '×' + slots[j].name + ':' + Math.round(overlap))
+              }
+            }
+            return JSON.stringify({ width: window.innerWidth, count: slots.length, overlaps })
+          `
+          )
+          win.setBounds(originalBounds)
+          await sleep(300)
+          const novelOverlap = parseJson(novelOverlapRaw)
+          check(
+            '清单6 小说 800px 顶栏槽位两两不相交',
+            novelOverlap?.width <= 801 && novelOverlap?.count >= 4 && novelOverlap?.overlaps?.length === 0,
+            String(novelOverlapRaw)
+          )
+
+          await nativeEval(
+            wc,
+            `
+            const close = document.querySelector('[data-testid="reader-left-panel"] [data-testid="reader-panel-close"]')
+            if (close) close.click()
+            return 'ok'
+          `
+          )
+          await sleep(250)
+        }
+
         // ── H-2 自动阅读控件在顶栏「上下滚动」左侧（不在文字设置里）──
         const novelToggle = await waitFor(
           wc,
@@ -6532,21 +6737,22 @@ app.whenReady().then(async () => {
           await nativeEval(
             wc,
             `
+            const panel = document.querySelector('[data-testid="reader-left-panel"]')
             return JSON.stringify({
-              drawer: document.querySelector('[data-testid="novel-toc-drawer"]') !== null,
+              drawer: !!panel?.querySelector('[data-testid="novel-toc-item"]'),
               rootOverflow: getComputedStyle(document.querySelector('[data-lp-reader-book]')).overflow,
-              panelBackdrop: getComputedStyle(document.querySelector('[data-testid="novel-toc-drawer"]')).backdropFilter
+              panelBackdrop: panel ? getComputedStyle(panel).backdropFilter : 'none'
             })
           `
           )
         )
         check(
-          'H-14 左上角书名就是目录按钮，点书名能打开目录',
+          'H-14 左上角书名就是目录按钮，点书名能打开目录停靠面板',
           tocTitleRaw === 'BUTTON' && tocOpenShape?.drawer === true,
           `${String(tocTitleRaw)} / ${JSON.stringify(tocOpenShape)}`
         )
         check(
-          'H-14b ★ 目录抽屉不会画到阅读器外面（根节点 overflow=hidden、抽屉不再用 backdrop-filter 玻璃层）',
+          'H-14b ★ 目录停靠面板不会画到阅读器外面（根节点 overflow=hidden、面板不用 backdrop-filter 玻璃层）',
           tocOpenShape?.rootOverflow === 'hidden' &&
             (tocOpenShape?.panelBackdrop === 'none' || tocOpenShape?.panelBackdrop === undefined),
           JSON.stringify({

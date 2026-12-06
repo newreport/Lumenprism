@@ -23,10 +23,13 @@ import { NovelChapterBody } from './NovelChapter'
 import { NovelAnnotationsPanel } from './NovelAnnotationsPanel'
 import { AudioHub } from './AudioHub'
 import { NovelSearchPanel } from './NovelSearchPanel'
-import { NovelTocDrawer } from './NovelToc'
+import { NovelTocContent } from './NovelToc'
 import { NovelPagedBar, NovelSettingsPanel, NovelTopBar, NovelTtsMenu } from './NovelReaderChrome'
 import { AiPanel, type AiInitialRequest } from '../shared/AiPanel'
 import { DictionaryPanel } from '../shared/DictionaryPanel'
+import { MindMapDialog } from '../shared/MindMapDialog'
+import { BatchTranslateDialog } from '../shared/BatchTranslateDialog'
+import { ReaderPanelHost } from '@/features/reader-shell/ReaderPanelHost'
 import { ExcerptCardDialog } from '../shared/ExcerptCardDialog'
 import { readableError } from '../shared/hooks'
 import { useAutoRead } from '../shared/autoRead'
@@ -398,51 +401,22 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
   const [chromeVisible, setChromeVisible] = useState(true)
   const chromeTimerRef = useRef<number | null>(null)
 
-  const [tocOpen, setTocOpen] = useState(false)
+  type NovelLeftTab = 'toc' | 'annotations' | 'search'
+  type NovelRightTab = 'display' | 'ai' | 'dictionary' | 'audio' | 'mindmap' | 'translate'
+  const [leftOpen, setLeftOpen] = useState(false)
+  const [leftTab, setLeftTab] = useState<NovelLeftTab>('toc')
+  const [rightOpen, setRightOpen] = useState(false)
+  const [rightTab, setRightTab] = useState<NovelRightTab>('display')
+  /** 图钉按左右分别记；默认不固定。 */
+  const [pinnedLeft, setPinnedLeft] = useState(false)
+  const [pinnedRight, setPinnedRight] = useState(false)
+  const [moreExtras, setMoreExtras] = useState(false)
   const [ttsMenu, setTtsMenu] = useState<TtsMenuState | null>(null)
-  const [settingsOpen, setSettingsOpen] = useState(false)
-  const [annotationsOpen, setAnnotationsOpen] = useState(false)
-  const [audioOpen, setAudioOpen] = useState(false)
-  const [searchOpen, setSearchOpen] = useState(false)
-  /*
-   * 同一时刻最多一个面板（规格 4.11.1）。
-   * 每个「打开」只负责把别的关掉，自己不关 —— 两个 effect 同时跑也不会互相抵消。
-   */
-  useEffect(() => {
-    if (!settingsOpen) return
-    setTocOpen(false)
-    setAnnotationsOpen(false)
-    setAudioOpen(false)
-    setSearchOpen(false)
-  }, [settingsOpen])
-  useEffect(() => {
-    if (!tocOpen) return
-    setSettingsOpen(false)
-    setAnnotationsOpen(false)
-    setAudioOpen(false)
-    setSearchOpen(false)
-  }, [tocOpen])
-  useEffect(() => {
-    if (!annotationsOpen) return
-    setSettingsOpen(false)
-    setTocOpen(false)
-    setAudioOpen(false)
-    setSearchOpen(false)
-  }, [annotationsOpen])
-  useEffect(() => {
-    if (!audioOpen) return
-    setSettingsOpen(false)
-    setTocOpen(false)
-    setAnnotationsOpen(false)
-    setSearchOpen(false)
-  }, [audioOpen])
-  useEffect(() => {
-    if (!searchOpen) return
-    setSettingsOpen(false)
-    setTocOpen(false)
-    setAnnotationsOpen(false)
-    setAudioOpen(false)
-  }, [searchOpen])
+  const tocOpen = leftOpen && leftTab === 'toc'
+  const annotationsOpen = leftOpen && leftTab === 'annotations'
+  const searchOpen = leftOpen && leftTab === 'search'
+  const settingsOpen = rightOpen && rightTab === 'display'
+  const audioOpen = rightOpen && rightTab === 'audio'
   const [annotations, setAnnotations] = useState<Annotation[]>([])
   const [selectionDraft, setSelectionDraft] = useState<SelectionDraft | null>(null)
   const [noteComposer, setNoteComposer] = useState<{ draft: SelectionDraft; note: string } | null>(null)
@@ -2339,7 +2313,9 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
         setAnnotations((prev) => [...prev, saved])
         setSelectionDraft(null)
         setNoteComposer(null)
-        setAnnotationsOpen(true)
+        setRightOpen(false)
+        setLeftTab('annotations')
+        setLeftOpen(true)
         pushToast(t('annotations.saved'), 'success')
       } catch (error) {
         pushToast(readableError(error, t('annotations.save-failed')), 'error')
@@ -2466,24 +2442,12 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
           setTtsMenu(null)
           return
         }
-        if (searchOpen) {
-          setSearchOpen(false)
+        if (rightOpen) {
+          setRightOpen(false)
           return
         }
-        if (annotationsOpen) {
-          setAnnotationsOpen(false)
-          return
-        }
-        if (audioOpen) {
-          setAudioOpen(false)
-          return
-        }
-        if (settingsOpen) {
-          setSettingsOpen(false)
-          return
-        }
-        if (tocOpen) {
-          setTocOpen(false)
+        if (leftOpen) {
+          setLeftOpen(false)
           return
         }
         // 逐层退出（规格 4.11.1）：工具态 → 沉浸态 → 书架
@@ -2545,12 +2509,9 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
     flipPage,
     flipVisual,
     jumpToChapter,
-    settingsOpen,
-    tocOpen,
+    rightOpen,
+    leftOpen,
     ttsMenu,
-    audioOpen,
-    searchOpen,
-    annotationsOpen,
     chromeVisible
   ])
 
@@ -2818,7 +2779,7 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
           focusActiveBlock={focusTarget?.block ?? null}
           focusActiveChapter={focusTarget?.chapter ?? null}
           annotations={annotations.filter((item) => item.chapterIndex === chapter.result.index)}
-          onAnnotationClick={() => setAnnotationsOpen(true)}
+          onAnnotationClick={() => { setRightOpen(false); setLeftTab('annotations'); setLeftOpen(true) }}
         />
       </div>
     )
@@ -2870,7 +2831,7 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
                 focusActiveBlock={focusTarget?.block ?? null}
                 focusActiveChapter={focusTarget?.chapter ?? null}
                 annotations={annotations.filter((item) => item.chapterIndex === chapter.result.index)}
-                onAnnotationClick={() => setAnnotationsOpen(true)}
+                onAnnotationClick={() => { setRightOpen(false); setLeftTab('annotations'); setLeftOpen(true) }}
               />
 
               {remaining > 0 ? (
@@ -2914,7 +2875,7 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
             {t('novel.prev-chapter')}</button>
           <button
             type="button"
-            onClick={() => setTocOpen(true)}
+            onClick={() => { setRightOpen(false); setLeftTab('toc'); setLeftOpen(true) }}
             className="flex h-9 items-center rounded-full px-4 text-callout font-medium transition-opacity hover:opacity-75"
             style={{ background: tokens.control, color: tokens.text }}
           >
@@ -2936,12 +2897,182 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
     )
   }
 
+  const leftPanelTabs: ReadonlyArray<{ key: NovelLeftTab; label: string; testId: string }> = [
+    { key: 'toc', get label() { return t('reader.panel.toc') }, testId: 'novel-nav-tab-toc' },
+    { key: 'annotations', get label() { return t('annotations.panel-title') }, testId: 'novel-nav-tab-annotations' },
+    { key: 'search', get label() { return t('novel.search') }, testId: 'novel-nav-tab-search' }
+  ]
+  const rightPanelTabs: ReadonlyArray<{ key: NovelRightTab; label: string; testId: string }> = [
+    { key: 'display', get label() { return t('reader.panel.display') }, testId: 'novel-right-tab-display' },
+    { key: 'ai', get label() { return t('ai.title') }, testId: 'novel-right-tab-ai' },
+    { key: 'dictionary', get label() { return t('dictionary.title') }, testId: 'novel-right-tab-dictionary' },
+    { key: 'audio', get label() { return t('audio.title') }, testId: 'novel-right-tab-audio' },
+    ...(moreExtras
+      ? [
+          { key: 'mindmap' as const, get label() { return t('mindmap.title') }, testId: 'novel-right-tab-mindmap' },
+          { key: 'translate' as const, get label() { return t('batch-translate.title') }, testId: 'novel-right-tab-translate' }
+        ]
+      : [])
+  ]
+
+  const leftPanelBody =
+    leftTab === 'toc' ? (
+      <NovelTocContent
+        chapters={meta?.chapters ?? []}
+        current={currentIndex}
+        tokens={tokens}
+        onSelect={(index) => {
+          setLeftOpen(false)
+          jumpToChapter(index)
+        }}
+      />
+    ) : leftTab === 'annotations' ? (
+      <NovelAnnotationsPanel
+        embedded
+        annotations={annotations}
+        tokens={tokens}
+        onClose={() => setLeftOpen(false)}
+        onJump={jumpToAnnotation}
+        onDelete={(id) => void removeAnnotation(id)}
+        onUpdateNote={(id, note) => void updateAnnotationNote(id, note)}
+      />
+    ) : (
+      <NovelSearchPanel
+        embedded
+        bookId={book.id}
+        tokens={tokens}
+        onClose={() => setLeftOpen(false)}
+        onJump={jumpToSearchHit}
+      />
+    )
+
+  const settingsPanelBody = (
+    <NovelSettingsPanel
+      open
+      embedded
+      tokens={tokens}
+      fontSize={fontSize}
+      fontDraft={fontDraft}
+      direction={novelDirection}
+      textAlign={textAlign}
+      verticalAlign={verticalAlign}
+      theme={theme}
+      pageTurn={novelPageTurn}
+      layout={layout}
+      doubleActive={doubleActive}
+      rulerEnabled={rulerEnabled}
+      ttsPluginActive={ttsPluginActive}
+      tts={tts}
+      onClose={() => setRightOpen(false)}
+      onFontDraft={setFontDraft}
+      onCommitFontDraft={commitFontDraft}
+      onNudgeFontSize={nudgeFontSize}
+      onApplyFontSize={applyFontSize}
+      onApplyDirection={applyDirection}
+      onApplyTextAlign={applyTextAlign}
+      onApplyVerticalAlign={applyVerticalAlign}
+      onApplyFontFamily={applyFontFamily}
+      customFonts={customFonts}
+      onApplyCustomFont={(next) => applyLayout({ customFontId: next })}
+      onApplyLineSpacing={applyLineSpacing}
+      onApplyPageMargin={applyPageMargin}
+      onApplySpread={applySpread}
+      onApplyBionic={applyBionic}
+      onApplyFocusMode={applyFocusMode}
+      onToggleReadingRuler={toggleReadingRuler}
+      onApplyTheme={applyTheme}
+      onApplyPageTurn={applyNovelPageTurn}
+    />
+  )
+
+  const rightPanelBody =
+    rightTab === 'display' ? (
+      settingsPanelBody
+    ) : rightTab === 'ai' ? (
+      <AiPanel
+        embedded
+        bookTitle={book.title}
+        bookId={book.id}
+        initial={aiRequest ?? { mode: 'ask', chapterTitle: meta?.chapters[currentIndex]?.title }}
+        chapters={meta?.chapters.map((chapter) => ({ index: chapter.index, title: chapter.title }))}
+        initialChapterIndex={currentIndex}
+        loadChapterText={async (index) => {
+          const chapter = await window.reader.novel.chapter(book.id, index)
+          return chapter.blocks.map((block) => block.text.trim()).filter((text) => text.length > 0).join('\n\n')
+        }}
+        loadBookText={async () => {
+          const text = await window.reader.novel.bookText(book.id)
+          return {
+            text: text.text,
+            label: text.truncated
+              ? t('ai.scope.book-truncated', { chapters: text.chapters, total: text.totalChapters })
+              : t('ai.scope.book', { chapters: text.chapters, total: text.totalChapters })
+          }
+        }}
+        chapterText={activeChapterBlocks?.map((block) => block.text.trim()).filter((text) => text.length > 0).join('\n\n')}
+        onClose={() => {
+          setAiRequest(null)
+          setRightOpen(false)
+        }}
+      />
+    ) : rightTab === 'dictionary' ? (
+      <DictionaryPanel
+        embedded
+        initialQuery={dictionaryQuery ?? ''}
+        sentence={dictionarySentence}
+        bookTitle={book.title}
+        chapterTitle={meta?.title}
+        onClose={() => {
+          setDictionaryQuery(null)
+          setRightOpen(false)
+        }}
+      />
+    ) : rightTab === 'audio' ? (
+      <AudioHub
+        open
+        embedded
+        bookId={book.id}
+        bookTitle={book.title}
+        tokens={tokens}
+        currentIndex={currentIndex}
+        chapterTitle={activeChapter?.result.title ?? meta?.chapters[currentIndex]?.title ?? ''}
+        overlayCues={activeChapter?.result.overlay ?? []}
+        overlayChapters={meta?.overlayChapters ?? []}
+        onClose={() => setRightOpen(false)}
+        onJumpChapter={jumpToChapter}
+      />
+    ) : rightTab === 'mindmap' ? (
+      <MindMapDialog
+        embedded
+        bookTitle={book.title}
+        chapterTitle={activeChapter?.result.title ?? ''}
+        chapterText={activeChapterBlocks?.map((block) => block.text.trim()).filter((text) => text.length > 0).join('\n\n') ?? ''}
+        onClose={() => setRightOpen(false)}
+      />
+    ) : (
+      <BatchTranslateDialog
+        embedded
+        bookId={book.id}
+        bookTitle={book.title}
+        chapters={meta?.chapters.map((chapter) => ({ index: chapter.index, title: chapter.title })) ?? []}
+        initialIndex={currentIndex}
+        budgetChars={useAppStore.getState().translationBudgetChars}
+        model={useAppStore.getState().aiModel}
+        loadChapterText={async (index) => {
+          const chapter = await window.reader.novel.chapter(book.id, index)
+          return chapter.blocks.map((block) => block.text.trim()).filter((text) => text.length > 0).join('\n\n')
+        }}
+        onClose={() => setRightOpen(false)}
+      />
+    )
+
   return (
     <div
       ref={readerRootRef}
       className="relative isolate flex h-full flex-col overflow-hidden"
       data-lp-reader-book={book.id}
       data-lp-reader-kind="novel"
+      data-lp-reader-page={currentIndex}
       data-lp-novel-flow={flow}
       data-lp-novel-writing={verticalWriting ? 'vertical' : 'horizontal'}
       data-lp-novel-page={pagedPage}
@@ -2956,7 +3087,7 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
       data-lp-novel-ruler={rulerEnabled ? 'true' : 'false'}
       data-lp-novel-chrome={chromeVisible ? 'visible' : 'hidden'}
       data-lp-reader-chrome={
-        settingsOpen || tocOpen || annotationsOpen || audioOpen || searchOpen
+        leftOpen || rightOpen
           ? 'panel'
           : chromeVisible
             ? 'tools'
@@ -2996,21 +3127,43 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
           annotationCount={annotations.length}
           audioOpen={audioOpen}
           audioAvailable={activeChapter?.result.overlay !== undefined || (meta?.overlayChapters?.length ?? 0) > 0}
-          onToggleAudio={() => setAudioOpen((value) => !value)}
+          onToggleAudio={() => { setLeftOpen(false); setRightTab('audio'); setRightOpen((value) => (rightTab === 'audio' ? !value : true)) }}
           onExit={exit}
           onOpenToc={() => {
             // 面板开合会改正文宽；先把当前逻辑页钉住，页码不因伸缩而跳。
             pagedPreserveRef.current = pagedPageRef.current
-            setTocOpen(true)
+            setRightOpen(false)
+            setLeftTab('toc')
+            setLeftOpen(true)
           }}
-          onToggleAnnotations={() => setAnnotationsOpen((value) => !value)}
-          onOpenSearch={() => setSearchOpen(true)}
+          onToggleAnnotations={() => { setRightOpen(false); setLeftTab('annotations'); setLeftOpen((value) => (leftTab === 'annotations' ? !value : true)) }}
+          onOpenSearch={() => { setRightOpen(false); setLeftTab('search'); setLeftOpen(true) }}
           aiEnabled={aiEnabled}
-          onOpenAi={() => setAiRequest({ mode: 'ask', chapterTitle: meta?.chapters[currentIndex]?.title })}
+          onOpenAi={() => {
+            setLeftOpen(false)
+            setAiRequest({ mode: 'ask', chapterTitle: meta?.chapters[currentIndex]?.title })
+            setRightTab('ai')
+            setRightOpen(true)
+          }}
           onApplyFlow={applyFlow}
           onToggleSettings={() => {
+            setLeftOpen(false)
             pagedPreserveRef.current = pagedPageRef.current
-            setSettingsOpen((value) => !value)
+            setRightTab('display')
+            setRightOpen((value) => (rightTab === 'display' ? !value : true))
+          }}
+          onMoreOpenChange={setMoreExtras}
+          onOpenMindMap={() => {
+            setLeftOpen(false)
+            setMoreExtras(true)
+            setRightTab('mindmap')
+            setRightOpen(true)
+          }}
+          onOpenTranslate={() => {
+            setLeftOpen(false)
+            setMoreExtras(true)
+            setRightTab('translate')
+            setRightOpen(true)
           }}
         />
       </div>
@@ -3024,6 +3177,30 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
         />
       ) : null}
 
+      <div className="flex min-h-0 flex-1">
+        {leftOpen ? (
+          <ReaderPanelHost<NovelLeftTab>
+            side="left"
+            title={t('reader.panel.navigate')}
+            closeLabel={t('reader.panel.collapse')}
+            onClose={() => setLeftOpen(false)}
+            testId="reader-left-panel"
+            tabs={leftPanelTabs}
+            activeTab={leftTab}
+            onTabChange={setLeftTab}
+            pinned={pinnedLeft}
+            pinLabel={t('reader.panel.pin')}
+            onTogglePin={() => setPinnedLeft((value) => !value)}
+            footer={
+              <span data-testid="reader-left-footer">
+                {t('reader.panel.progress', { PERCENT: percent, READ: currentIndex + 1, TOTAL: totalChapters })}
+              </span>
+            }
+            scroll={false}
+          >
+            {leftPanelBody}
+          </ReaderPanelHost>
+        ) : null}
       <div
         ref={scrollRef}
         data-testid="novel-scroller"
@@ -3044,8 +3221,6 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
         }}
         className={cn(
           'relative z-0 min-h-0 flex-1 overscroll-contain',
-          settingsOpen && 'pr-[288px]',
-          tocOpen && 'pr-[320px]',
           flow === 'paged' ? 'overflow-hidden' : 'overflow-y-auto',
           theme === 'dark' && 'lp-dark-scroll'
         )}
@@ -3139,6 +3314,26 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
         )}
       </div>
 
+        {rightOpen ? (
+          <ReaderPanelHost<NovelRightTab>
+            side="right"
+            title={t('reader.settings')}
+            closeLabel={t('reader.panel.collapse')}
+            onClose={() => setRightOpen(false)}
+            testId="reader-right-panel"
+            tabs={rightPanelTabs}
+            activeTab={rightTab}
+            onTabChange={setRightTab}
+            pinned={pinnedRight}
+            pinLabel={t('reader.panel.pin')}
+            onTogglePin={() => setPinnedRight((value) => !value)}
+            scroll={rightTab === 'display'}
+          >
+            {rightPanelBody}
+          </ReaderPanelHost>
+        ) : null}
+      </div>
+
       {rulerEnabled ? (
         <div
           data-testid="novel-reading-ruler"
@@ -3172,87 +3367,6 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
             autoRead.notifyUserAction()
             flipPage(1)
           }}
-        />
-      ) : null}
-
-      <NovelSettingsPanel
-        open={settingsOpen}
-        tokens={tokens}
-        fontSize={fontSize}
-        fontDraft={fontDraft}
-        direction={novelDirection}
-        textAlign={textAlign}
-        verticalAlign={verticalAlign}
-        theme={theme}
-        pageTurn={novelPageTurn}
-        layout={layout}
-        doubleActive={doubleActive}
-        rulerEnabled={rulerEnabled}
-        ttsPluginActive={ttsPluginActive}
-        tts={tts}
-        onClose={() => setSettingsOpen(false)}
-        onFontDraft={setFontDraft}
-        onCommitFontDraft={commitFontDraft}
-        onNudgeFontSize={nudgeFontSize}
-        onApplyFontSize={applyFontSize}
-        onApplyDirection={applyDirection}
-        onApplyTextAlign={applyTextAlign}
-        onApplyVerticalAlign={applyVerticalAlign}
-        onApplyFontFamily={applyFontFamily}
-        customFonts={customFonts}
-        onApplyCustomFont={(next) => applyLayout({ customFontId: next })}
-        onApplyLineSpacing={applyLineSpacing}
-        onApplyPageMargin={applyPageMargin}
-        onApplySpread={applySpread}
-        onApplyBionic={applyBionic}
-        onApplyFocusMode={applyFocusMode}
-        onToggleReadingRuler={toggleReadingRuler}
-        onApplyTheme={applyTheme}
-        onApplyPageTurn={applyNovelPageTurn}
-      />
-
-      <NovelTocDrawer
-        open={tocOpen}
-        chapters={meta?.chapters ?? []}
-        current={currentIndex}
-        tokens={tokens}
-        onSelect={(index) => {
-          setTocOpen(false)
-          jumpToChapter(index)
-        }}
-        onClose={() => setTocOpen(false)}
-      />
-
-      <AudioHub
-        open={audioOpen}
-        bookId={book.id}
-        bookTitle={book.title}
-        tokens={tokens}
-        currentIndex={currentIndex}
-        chapterTitle={activeChapter?.result.title ?? meta?.chapters[currentIndex]?.title ?? ''}
-        overlayCues={activeChapter?.result.overlay ?? []}
-        overlayChapters={meta?.overlayChapters ?? []}
-        onClose={() => setAudioOpen(false)}
-        onJumpChapter={jumpToChapter}
-      />
-
-      {annotationsOpen ? (
-        <NovelAnnotationsPanel
-          annotations={annotations}
-          tokens={tokens}
-          onClose={() => setAnnotationsOpen(false)}
-          onJump={jumpToAnnotation}
-          onDelete={(id) => void removeAnnotation(id)}
-          onUpdateNote={(id, note) => void updateAnnotationNote(id, note)}
-        />
-      ) : null}
-
-      {searchOpen ? (
-        <NovelSearchPanel
-          bookId={book.id}
-          tokens={tokens}
-          onClose={() => setSearchOpen(false)}
-          onJump={jumpToSearchHit}
         />
       ) : null}
 
@@ -3321,6 +3435,9 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
             data-testid="novel-selection-dictionary"
             onClick={() => {
               setDictionaryQuery(selectionDraft.quote)
+              setLeftOpen(false)
+              setRightTab('dictionary')
+              setRightOpen(true)
               setDictionarySentence(selectionDraft.quote)
               setSelectionDraft(null)
             }}
@@ -3334,6 +3451,9 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
                 type="button"
                 data-testid="novel-selection-translate"
                 onClick={() => {
+                  setLeftOpen(false)
+                  setRightTab('ai')
+                  setRightOpen(true)
                   setAiRequest({
                     mode: 'translate',
                     quote: selectionDraft.quote,
@@ -3349,6 +3469,9 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
                 type="button"
                 data-testid="novel-selection-summarize"
                 onClick={() => {
+                  setLeftOpen(false)
+                  setRightTab('ai')
+                  setRightOpen(true)
                   setAiRequest({
                     mode: 'summarize',
                     quote: selectionDraft.quote,
@@ -3411,56 +3534,12 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
         </div>
       ) : null}
 
-      {aiRequest !== null ? (
-        <AiPanel
-          bookTitle={book.title}
-          bookId={book.id}
-          initial={aiRequest}
-          chapters={meta?.chapters.map((chapter) => ({
-            index: chapter.index,
-            title: chapter.title
-          }))}
-          initialChapterIndex={currentIndex}
-          loadChapterText={async (index) => {
-            const chapter = await window.reader.novel.chapter(book.id, index)
-            return chapter.blocks
-              .map((block) => block.text.trim())
-              .filter((text) => text.length > 0)
-              .join('\n\n')
-          }}
-          loadBookText={async () => {
-            const text = await window.reader.novel.bookText(book.id)
-            return {
-              text: text.text,
-              label: text.truncated
-                ? t('ai.scope.book-truncated', { chapters: text.chapters, total: text.totalChapters })
-                : t('ai.scope.book', { chapters: text.chapters, total: text.totalChapters })
-            }
-          }}
-          chapterText={activeChapterBlocks
-            ?.map((block) => block.text.trim())
-            .filter((text) => text.length > 0)
-            .join('\n\n')}
-          onClose={() => setAiRequest(null)}
-        />
-      ) : null}
-
       {excerptDraft !== null ? (
         <ExcerptCardDialog
           bookTitle={book.title}
           chapterTitle={excerptDraft.chapterTitle}
           quote={excerptDraft.quote}
           onClose={() => setExcerptDraft(null)}
-        />
-      ) : null}
-
-      {dictionaryQuery !== null ? (
-        <DictionaryPanel
-          initialQuery={dictionaryQuery}
-          sentence={dictionarySentence}
-          bookTitle={book.title}
-          chapterTitle={meta?.title}
-          onClose={() => setDictionaryQuery(null)}
         />
       ) : null}
 

@@ -15,6 +15,8 @@ export interface ReaderHandle {
    * 可选：PDF 阅读器不实现它（自动阅读只覆盖漫画与小说）。
    */
   nextAuto?(): boolean
+  /** PDF：由外壳顶栏开合左 / 右停靠面板。 */
+  togglePanel?(side: 'left' | 'right'): void
 }
 
 export interface ReaderCommonProps {

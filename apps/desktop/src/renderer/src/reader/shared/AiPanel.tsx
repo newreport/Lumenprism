@@ -41,6 +41,8 @@ export interface AiPanelProps {
   initialChapterIndex?: number
   loadChapterText?: (index: number) => Promise<string>
   onClose(): void
+  /** 嵌入 ReaderPanelHost 时去掉全屏遮罩，仅保留内容。 */
+  embedded?: boolean
 }
 
 type Phase = 'idle' | 'preparing' | 'confirm' | 'loading' | 'done' | 'error'
@@ -76,7 +78,8 @@ export function AiPanel({
   chapters,
   initialChapterIndex = 0,
   loadChapterText,
-  onClose
+  onClose,
+  embedded = false
 }: AiPanelProps): JSX.Element {
   const translationBudgetChars = useAppStore((state) => state.translationBudgetChars)
   const [mode, setMode] = useState<AiTask>(initial.mode)
@@ -267,17 +270,26 @@ export function AiPanel({
   return (
     <>
     <div
-      className="fixed inset-0 z-[70] flex items-center justify-center bg-scrim/40 p-4"
+      className={
+        embedded
+          ? 'flex min-h-0 flex-1 flex-col'
+          : 'fixed inset-0 z-[70] flex items-center justify-center bg-scrim/40 p-4'
+      }
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) closePanel()
       }}
     >
       <div
         data-testid="ai-panel"
+        data-embedded={embedded ? 'true' : 'false'}
         role="dialog"
-        aria-modal="true"
+        aria-modal={embedded ? undefined : 'true'}
         aria-label={t('ai.title')}
-        className="flex max-h-[82vh] w-[580px] max-w-full flex-col overflow-hidden rounded-dialog border-2 border-ink-900 bg-surface text-ink-900 shadow-hard-lg"
+        className={
+          embedded
+            ? 'flex min-h-0 flex-1 flex-col overflow-hidden text-ink-900'
+            : 'flex max-h-[82vh] w-[580px] max-w-full flex-col overflow-hidden rounded-dialog border-2 border-ink-900 bg-surface text-ink-900 shadow-hard-lg'
+        }
       >
         <header className="flex shrink-0 items-center gap-2 border-b-2 border-ink-900/15 px-4 py-3">
           <span className="flex h-7 w-7 items-center justify-center rounded-full bg-cream text-ink-800">

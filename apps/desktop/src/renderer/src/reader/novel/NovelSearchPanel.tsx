@@ -10,12 +10,15 @@ export function NovelSearchPanel({
   bookId,
   tokens,
   onClose,
-  onJump
+  onJump,
+  embedded = false
 }: {
   bookId: string
   tokens: NovelTokens
   onClose(): void
   onJump(hit: NovelSearchHit): void
+  /** 嵌入 ReaderPanelHost 时去掉侧栏壳、标题栏与关闭按钮。 */
+  embedded?: boolean
 }): JSX.Element {
   const [query, setQuery] = useState('')
   const [result, setResult] = useState<NovelSearchResult | null>(null)
@@ -112,14 +115,21 @@ export function NovelSearchPanel({
   }
 
   return (
-    <aside
+    <div
       data-testid="novel-search-panel"
-      className="absolute bottom-0 right-0 top-14 z-30 flex w-[360px] max-w-[88vw] flex-col border-l-2 border-ink-900 bg-surface text-ink-900 shadow-hard"
+      data-embedded={embedded ? 'true' : 'false'}
+      className={
+        embedded
+          ? 'flex min-h-0 flex-1 flex-col'
+          : 'absolute bottom-0 right-0 top-14 z-30 flex w-[360px] max-w-[88vw] flex-col border-l-2 border-ink-900 bg-surface text-ink-900 shadow-hard'
+      }
     >
+      {!embedded ? (
       <header className="flex h-14 shrink-0 items-center justify-between border-b-2 border-ink-900 px-3">
         <strong className="text-callout font-bold">{t('novel.search')}</strong>
         <IconButton icon="close" label={t('common.close')} size="sm" onClick={close} />
       </header>
+      ) : null}
       <div className="border-b-2 border-ink-900 p-3">
         <SearchField
           ref={inputRef}
@@ -242,6 +252,6 @@ export function NovelSearchPanel({
           </span>
         </div>
       ) : null}
-    </aside>
+    </div>
   )
 }

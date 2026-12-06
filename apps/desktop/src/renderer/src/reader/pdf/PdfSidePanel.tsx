@@ -42,7 +42,7 @@ const THUMB_GAP = 8
 /** 缩略图下方页码行的高度 */
 const THUMB_CAPTION = 18
 
-function PdfThumbnailGrid({
+export function PdfThumbnailGrid({
   doc,
   labels,
   current,
@@ -128,7 +128,7 @@ function PdfThumbnailGrid({
 
 /* ───────────────────────── 页批注 ───────────────────────── */
 
-function PdfNotesPanel({
+export function PdfNotesPanel({
   annotations,
   current,
   labels,
@@ -246,7 +246,7 @@ interface PdfSearchHit {
 const PDF_SEARCH_MAX_HITS = 300
 const PDF_SEARCH_SNIPPET_RADIUS = 42
 
-function PdfSearchPanel({
+export function PdfSearchPanel({
   doc,
   labels,
   goTo
@@ -371,6 +371,169 @@ function PdfSearchPanel({
   )
 }
 
+export function PdfOutlineContent({
+  outline,
+  outlineLoading,
+  labels,
+  current,
+  goTo
+}: {
+  outline: OutlineNode[]
+  outlineLoading: boolean
+  labels: string[] | null
+  current: number
+  goTo(index: number): void
+}): JSX.Element {
+  const rows = flattenOutline(outline)
+  const activeRow = activeOutlineRow(rows, current)
+  return (
+        outlineLoading ? (
+          <p className="px-4 py-6 text-callout text-ink-400">{t('pdf.toc-parsing')}</p>
+        ) : rows.length === 0 ? (
+          <p data-testid="pdf-outline-empty" className="px-4 py-6 text-callout leading-relaxed text-ink-400">
+            {t('pdf.no-toc')}</p>
+        ) : (
+          <ul
+            role="tree"
+            aria-label={t('pdf.toc-title')}
+            data-testid="pdf-outline-list"
+            className="lp-hide-scrollbar flex-1 overflow-y-auto py-2 [contain:strict]"
+          >
+            {rows.map((row) => {
+              const selectable = row.pageIndex !== null
+              const active = row.id === activeRow
+              return (
+                <li
+                  key={row.id}
+                  role="treeitem"
+                  aria-level={row.depth + 1}
+                  aria-current={active ? 'page' : undefined}
+                  data-testid="pdf-outline-item"
+                  data-page={row.pageIndex ?? ''}
+                  data-depth={row.depth}
+                  data-active={active ? 'true' : 'false'}
+                >
+                  <button
+                    type="button"
+                    disabled={!selectable}
+                    title={row.title}
+                    onClick={() => {
+                      if (row.pageIndex !== null) goTo(row.pageIndex)
+                    }}
+                    style={{ paddingLeft: 12 + row.depth * 14 }}
+                    className={cn(
+                      'block w-full truncate py-1.5 pr-3 text-left text-callout leading-snug transition-colors',
+                      !selectable && 'cursor-default text-ink-300',
+                      selectable && active && 'bg-cream font-medium text-ink-900',
+                      selectable && !active && 'text-ink-700 hover:bg-cream hover:text-ink-900'
+                    )}
+                  >
+                    {row.title.length > 0 ? row.title : t('pdf.untitled')}
+                    {row.pageIndex !== null ? (
+                      <span className="ml-2 text-caption tabular-nums text-ink-400">
+                        {pageLabelOf(labels, row.pageIndex)}
+                      </span>
+                    ) : null}
+                  </button>
+                </li>
+              )
+            })}
+          </ul>
+        )
+  )
+}
+
+export function PdfBookmarksContent({
+  labels,
+  current,
+  goTo,
+  bookmarks,
+  bookmarksLoaded,
+  onToggleBookmark
+}: {
+  labels: string[] | null
+  current: number
+  goTo(index: number): void
+  bookmarks: PageBookmark[]
+  bookmarksLoaded: boolean
+  onToggleBookmark(pageIndex: number): void
+}): JSX.Element {
+  const currentBookmarked = bookmarks.some((item) => item.pageIndex === current)
+  const currentLabel = pageLabelOf(labels, current)
+  return (
+        <div className="flex min-h-0 flex-1 flex-col" data-testid="pdf-bookmark-panel">
+          <div className="shrink-0 border-b border-dash p-3">
+            <button
+              type="button"
+              data-testid="pdf-bookmark-current"
+              aria-pressed={currentBookmarked}
+              onClick={() => onToggleBookmark(current)}
+              className={cn(
+                'flex h-9 w-full items-center justify-center gap-1.5 rounded-pill border text-callout font-medium transition-colors',
+                currentBookmarked
+                  ? 'border-ink-900 bg-cream text-ink-900'
+                  : 'border-ink-900 bg-cream text-ink-700 hover:bg-ink-900/10'
+              )}
+            >
+              <BookmarkIcon size={12} filled={currentBookmarked} />
+              {currentBookmarked ? t('pdf.bookmark.remove', { currentLabel: currentLabel }) : t('pdf.bookmark.add', { currentLabel: currentLabel })}
+              {bookmarks.length > 0 ? (
+                <span
+                  data-testid="pdf-bookmark-badge"
+                  className="rounded-pill bg-ink-900/10 px-1.5 text-caption tabular-nums leading-4"
+                >
+                  {bookmarks.length}
+                </span>
+              ) : null}
+            </button>
+            <p className="mt-2 text-caption text-ink-400">{t('pdf.bookmark.shortcut')}</p>
+          </div>
+          {!bookmarksLoaded ? (
+            <p className="px-4 py-6 text-callout text-ink-400">{t('pdf.reading')}</p>
+          ) : bookmarks.length === 0 ? (
+            <p data-testid="pdf-bookmark-empty" className="px-4 py-6 text-callout leading-relaxed text-ink-400">
+              {t('pdf.no-bookmarks')}</p>
+          ) : (
+            <ul aria-label={t('reader.panel.bookmarks')} data-testid="pdf-bookmark-list" className="lp-hide-scrollbar flex-1 overflow-y-auto py-2">
+              {bookmarks.map((mark) => {
+                const active = mark.pageIndex === current
+                return (
+                  <li key={mark.pageIndex} className="group relative">
+                    <button
+                      type="button"
+                      data-testid="pdf-bookmark-item"
+                      data-page={mark.pageIndex}
+                      data-active={active ? 'true' : 'false'}
+                      onClick={() => goTo(mark.pageIndex)}
+                      className={cn(
+                        'block w-full py-1.5 pl-4 pr-9 text-left text-callout transition-colors',
+                        active ? 'bg-cream font-medium text-ink-900' : 'text-ink-700 hover:bg-cream hover:text-ink-900'
+                      )}
+                    >
+                      <span className="tabular-nums text-ink-400">{t('pdf.bookmark.page', { pageIndex: pageLabelOf(labels, mark.pageIndex) })}</span>
+                      {mark.title.length > 0 ? <span className="ml-2">{mark.title}</span> : null}
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={t('pdf.bookmark.remove-index', { pageIndex: pageLabelOf(labels, mark.pageIndex) })}
+                      data-testid="pdf-bookmark-remove"
+                      onClick={() => onToggleBookmark(mark.pageIndex)}
+                      className="absolute right-2 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-pill text-ink-400 opacity-0 transition-opacity hover:bg-cream hover:text-ink-900 group-hover:opacity-100 focus-visible:opacity-100"
+                    >
+                      <XIcon size={11} />
+                    </button>
+                  </li>
+                )
+              })}
+            </ul>
+          )}
+          <p className="shrink-0 border-t border-dash px-4 py-2 text-caption tabular-nums text-ink-300">
+            {bookmarks.length} / {BOOKMARKS_PER_BOOK_MAX}
+          </p>
+        </div>
+  )
+}
+
 /* ───────────────────────── 面板本体 ───────────────────────── */
 
 export function PdfSidePanel({
@@ -465,59 +628,7 @@ export function PdfSidePanel({
       </div>
 
       {tab === 'outline' ? (
-        outlineLoading ? (
-          <p className="px-4 py-6 text-callout text-ink-400">{t('pdf.toc-parsing')}</p>
-        ) : rows.length === 0 ? (
-          <p data-testid="pdf-outline-empty" className="px-4 py-6 text-callout leading-relaxed text-ink-400">
-            {t('pdf.no-toc')}</p>
-        ) : (
-          <ul
-            role="tree"
-            aria-label={t('pdf.toc-title')}
-            data-testid="pdf-outline-list"
-            className="lp-hide-scrollbar flex-1 overflow-y-auto py-2 [contain:strict]"
-          >
-            {rows.map((row) => {
-              const selectable = row.pageIndex !== null
-              const active = row.id === activeRow
-              return (
-                <li
-                  key={row.id}
-                  role="treeitem"
-                  aria-level={row.depth + 1}
-                  aria-current={active ? 'page' : undefined}
-                  data-testid="pdf-outline-item"
-                  data-page={row.pageIndex ?? ''}
-                  data-depth={row.depth}
-                  data-active={active ? 'true' : 'false'}
-                >
-                  <button
-                    type="button"
-                    disabled={!selectable}
-                    title={row.title}
-                    onClick={() => {
-                      if (row.pageIndex !== null) goTo(row.pageIndex)
-                    }}
-                    style={{ paddingLeft: 12 + row.depth * 14 }}
-                    className={cn(
-                      'block w-full truncate py-1.5 pr-3 text-left text-callout leading-snug transition-colors',
-                      !selectable && 'cursor-default text-ink-300',
-                      selectable && active && 'bg-cream font-medium text-ink-900',
-                      selectable && !active && 'text-ink-700 hover:bg-cream hover:text-ink-900'
-                    )}
-                  >
-                    {row.title.length > 0 ? row.title : t('pdf.untitled')}
-                    {row.pageIndex !== null ? (
-                      <span className="ml-2 text-caption tabular-nums text-ink-400">
-                        {pageLabelOf(labels, row.pageIndex)}
-                      </span>
-                    ) : null}
-                  </button>
-                </li>
-              )
-            })}
-          </ul>
-        )
+        <PdfOutlineContent outline={outline} outlineLoading={outlineLoading} labels={labels} current={current} goTo={goTo} />
       ) : null}
 
       {tab === 'grid' ? <PdfThumbnailGrid doc={doc} labels={labels} current={current} goTo={goTo} /> : null}
@@ -536,68 +647,7 @@ export function PdfSidePanel({
       {tab === 'search' ? <PdfSearchPanel doc={doc} labels={labels} goTo={goTo} /> : null}
 
       {tab === 'bookmarks' ? (
-        <div className="flex min-h-0 flex-1 flex-col" data-testid="pdf-bookmark-panel">
-          <div className="shrink-0 border-b border-dash p-3">
-            <button
-              type="button"
-              data-testid="pdf-bookmark-current"
-              aria-pressed={currentBookmarked}
-              onClick={() => onToggleBookmark(current)}
-              className={cn(
-                'flex h-9 w-full items-center justify-center gap-1.5 rounded-pill border text-callout font-medium transition-colors',
-                currentBookmarked
-                  ? 'border-ink-900 bg-cream text-ink-900'
-                  : 'border-ink-900 bg-cream text-ink-700 hover:bg-ink-900/10'
-              )}
-            >
-              <BookmarkIcon size={12} filled={currentBookmarked} />
-              {currentBookmarked ? t('pdf.bookmark.remove', { currentLabel: currentLabel }) : t('pdf.bookmark.add', { currentLabel: currentLabel })}
-            </button>
-            <p className="mt-2 text-caption text-ink-400">{t('pdf.bookmark.shortcut')}</p>
-          </div>
-          {!bookmarksLoaded ? (
-            <p className="px-4 py-6 text-callout text-ink-400">{t('pdf.reading')}</p>
-          ) : bookmarks.length === 0 ? (
-            <p data-testid="pdf-bookmark-empty" className="px-4 py-6 text-callout leading-relaxed text-ink-400">
-              {t('pdf.no-bookmarks')}</p>
-          ) : (
-            <ul aria-label={t('reader.panel.bookmarks')} data-testid="pdf-bookmark-list" className="lp-hide-scrollbar flex-1 overflow-y-auto py-2">
-              {bookmarks.map((mark) => {
-                const active = mark.pageIndex === current
-                return (
-                  <li key={mark.pageIndex} className="group relative">
-                    <button
-                      type="button"
-                      data-testid="pdf-bookmark-item"
-                      data-page={mark.pageIndex}
-                      data-active={active ? 'true' : 'false'}
-                      onClick={() => goTo(mark.pageIndex)}
-                      className={cn(
-                        'block w-full py-1.5 pl-4 pr-9 text-left text-callout transition-colors',
-                        active ? 'bg-cream font-medium text-ink-900' : 'text-ink-700 hover:bg-cream hover:text-ink-900'
-                      )}
-                    >
-                      <span className="tabular-nums text-ink-400">{t('pdf.bookmark.page', { pageIndex: pageLabelOf(labels, mark.pageIndex) })}</span>
-                      {mark.title.length > 0 ? <span className="ml-2">{mark.title}</span> : null}
-                    </button>
-                    <button
-                      type="button"
-                      aria-label={t('pdf.bookmark.remove-index', { pageIndex: pageLabelOf(labels, mark.pageIndex) })}
-                      data-testid="pdf-bookmark-remove"
-                      onClick={() => onToggleBookmark(mark.pageIndex)}
-                      className="absolute right-2 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-pill text-ink-400 opacity-0 transition-opacity hover:bg-cream hover:text-ink-900 group-hover:opacity-100 focus-visible:opacity-100"
-                    >
-                      <XIcon size={11} />
-                    </button>
-                  </li>
-                )
-              })}
-            </ul>
-          )}
-          <p className="shrink-0 border-t border-dash px-4 py-2 text-caption tabular-nums text-ink-300">
-            {bookmarks.length} / {BOOKMARKS_PER_BOOK_MAX}
-          </p>
-        </div>
+        <PdfBookmarksContent labels={labels} current={current} goTo={goTo} bookmarks={bookmarks} bookmarksLoaded={bookmarksLoaded} onToggleBookmark={onToggleBookmark} />
       ) : null}
 
       <p

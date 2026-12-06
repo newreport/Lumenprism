@@ -19,6 +19,8 @@ export interface MindMapDialogProps {
   chapterTitle: string
   chapterText: string
   onClose(): void
+  /** 嵌入 ReaderPanelHost 时去掉全屏遮罩。 */
+  embedded?: boolean
 }
 
 type Phase = 'confirm' | 'loading' | 'done' | 'error'
@@ -109,17 +111,26 @@ export function MindMapDialog(props: MindMapDialogProps): JSX.Element {
 
   return (
     <div
-      className="fixed inset-0 z-[85] flex items-center justify-center bg-scrim/45 p-4"
+      className={
+        props.embedded === true
+          ? 'flex min-h-0 flex-1 flex-col'
+          : 'fixed inset-0 z-[85] flex items-center justify-center bg-scrim/45 p-4'
+      }
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) props.onClose()
       }}
     >
       <div
         role="dialog"
-        aria-modal="true"
+        aria-modal={props.embedded === true ? undefined : 'true'}
         aria-label={t('mindmap.title')}
         data-testid="mindmap-dialog"
-        className="flex max-h-[86vh] w-[720px] max-w-full flex-col overflow-hidden rounded-dialog border-2 border-ink-900 bg-surface text-ink-900 shadow-hard-lg"
+        data-embedded={props.embedded === true ? 'true' : 'false'}
+        className={
+          props.embedded === true
+            ? 'flex min-h-0 flex-1 flex-col overflow-hidden text-ink-900'
+            : 'flex max-h-[86vh] w-[720px] max-w-full flex-col overflow-hidden rounded-dialog border-2 border-ink-900 bg-surface text-ink-900 shadow-hard-lg'
+        }
       >
         <header className="flex shrink-0 items-start justify-between border-b-2 border-ink-900/15 px-4 py-3">
           <div className="min-w-0">

@@ -26,7 +26,9 @@ import {
   pdfRectFromPoints
 } from '@reader/core'
 import { resolvePdfLabels, resolvePdfOutline } from './pdf/pdfOutline'
-import { PdfSidePanelHost, type PdfPanelTab } from './pdf/PdfSidePanel'
+import { type PdfPanelTab, PDF_PANEL_TABS, PdfOutlineContent, PdfThumbnailGrid, PdfNotesPanel, PdfSearchPanel, PdfBookmarksContent } from './pdf/PdfSidePanel'
+import { PdfRightPanelContent, PDF_RIGHT_TABS, type PdfRightTab } from './pdf/PdfRightPanel'
+import { ReaderPanelHost } from '@/features/reader-shell/ReaderPanelHost'
 import { PdfOrganizeDialog } from './pdf/PdfOrganizeDialog'
 import { PdfWorkflowDialog } from './pdf/PdfWorkflowDialog'
 import { AiPanel, type AiInitialRequest } from './shared/AiPanel'
@@ -674,6 +676,9 @@ export interface PdfReaderProps extends ReaderCommonProps {
   /** 侧栏当前页签；null = 收起（对标 HomuraReader 的 PDF 导航面板） */
   panel: PdfPanelTab | null
   onPanelChange(tab: PdfPanelTab | null): void
+  /** 右面板「显示」页签的缩放读数与步进（状态在 ReaderShell）。 */
+  zoomPercent: number
+  onZoomPercent(next: number): void
   /** 按书持久化的页书签（状态在 ReaderShell，顶栏按钮与侧栏共用一份） */
   bookmarks: PageBookmark[]
   bookmarksLoaded: boolean
@@ -696,6 +701,8 @@ export const PdfReader = forwardRef<ReaderHandle, PdfReaderProps>(function PdfRe
     onPageCount,
     panel,
     onPanelChange,
+    zoomPercent,
+    onZoomPercent,
     bookmarks,
     bookmarksLoaded,
     onToggleBookmark,
@@ -724,6 +731,26 @@ export const PdfReader = forwardRef<ReaderHandle, PdfReaderProps>(function PdfRe
   const baseWidth = Math.max(1, Math.min(usableWidth, MAX_COLUMN))
 
   const [doc, setDoc] = useState<PDFDocumentProxy | null>(null)
+  const [rightOpen, setRightOpen] = useState(false)
+  const [rightTab, setRightTab] = useState<PdfRightTab>('display')
+  const [pinnedLeft, setPinnedLeft] = useState(false)
+  const [pinnedRight, setPinnedRight] = useState(false)
+
+  useEffect(() => {
+    if (panel !== null) setRightOpen(false)
+  }, [panel])
+
+  useEffect(() => {
+    if (!rightOpen) return undefined
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key !== 'Escape') return
+      event.preventDefault()
+      event.stopImmediatePropagation()
+      setRightOpen(false)
+    }
+    window.addEventListener('keydown', onKeyDown, true)
+    return () => window.removeEventListener('keydown', onKeyDown, true)
+  }, [rightOpen])
   const [error, setError] = useState<string | null>(null)
   /** 当前书的页批注；页内文字/高亮走同一张表，这里只取 page-note。 */
   const [annotations, setAnnotations] = useState<Annotation[]>([])
@@ -733,8 +760,6 @@ export const PdfReader = forwardRef<ReaderHandle, PdfReaderProps>(function PdfRe
   const [markColor, setMarkColor] = useState<PdfMarkColor>('yellow')
   const [markText, setMarkText] = useState('')
   const [annotOpen, setAnnotOpen] = useState(false)
-  const [organizeOpen, setOrganizeOpen] = useState(false)
-  const [workflowOpen, setWorkflowOpen] = useState(false)
   const [exportBusy, setExportBusy] = useState(false)
   const [selection, setSelection] = useState<PdfSelectionDraft | null>(null)
   const [aiRequest, setAiRequest] = useState<AiInitialRequest | null>(null)
@@ -771,8 +796,6 @@ export const PdfReader = forwardRef<ReaderHandle, PdfReaderProps>(function PdfRe
     setMarks([])
     setMarkTool(null)
     setAnnotOpen(false)
-    setOrganizeOpen(false)
-    setWorkflowOpen(false)
     void window.reader.pdf
       .marks(bookId)
       .then((rows) => {
@@ -919,6 +942,9 @@ export const PdfReader = forwardRef<ReaderHandle, PdfReaderProps>(function PdfRe
     () => buildFlowLayout(total, (index) => heightOf(index) + PAGE_GAP, PAGE_GAP, PAGE_GAP),
     [total, heightOf]
   )
+
+  const layoutRef = useRef(layout)
+  layoutRef.current = layout
 
   const estimateSize = useCallback((index: number) => layout.sizes[index] ?? 1, [layout])
 
@@ -1081,10 +1107,20 @@ export const PdfReader = forwardRef<ReaderHandle, PdfReaderProps>(function PdfRe
         setHistoryVersion((version) => version + 1)
       }
       scrollToPage(target)
+      // 面板开合会改正文宽，虚拟列表可能用上一帧的偏移把目标页校到前一页；
+      // 下一帧按新布局再落一次，保证「点目录 / 缩略图跳到第 N 页」就是第 N 页。
+      const pinTarget = (): void => {
+        const node = scrollRef.current
+        if (node !== null) node.scrollTop = layoutRef.current.offsets[target] ?? node.scrollTop
+        currentRef.current = target
+      }
+      pinTarget()
+      window.setTimeout(pinTarget, 80)
+      window.setTimeout(pinTarget, 260)
       currentRef.current = target
       setCurrent(target)
     },
-    [total, scrollToPage]
+    [total, scrollToPage, layout.offsets]
   )
 
   const goNext = useCallback(() => goTo(currentRef.current + 1), [goTo])
@@ -1128,9 +1164,17 @@ export const PdfReader = forwardRef<ReaderHandle, PdfReaderProps>(function PdfRe
     () => ({
       next: () => goTo(currentRef.current + 1),
       prev: () => goTo(currentRef.current - 1),
-      goTo
+      goTo,
+      togglePanel: (side) => {
+        if (side === 'left') onPanelChange(panel === 'outline' ? null : 'outline')
+        else {
+          onPanelChange(null)
+          setRightTab('display')
+          setRightOpen((value) => !value)
+        }
+      }
     }),
-    [goTo]
+    [goTo, onPanelChange, panel]
   )
 
   const jumped = useRef(false)
@@ -1150,9 +1194,64 @@ export const PdfReader = forwardRef<ReaderHandle, PdfReaderProps>(function PdfRe
 
   return (
     <div
-      className="relative h-full w-full"
+      className="flex h-full w-full"
       data-lp-pdf-panel={panel ?? ''}
     >
+      {doc !== null && panel !== null ? (
+        <ReaderPanelHost<PdfPanelTab>
+          side="left"
+          title={t('reader.panel.navigate')}
+          closeLabel={t('reader.panel.collapse')}
+          onClose={() => onPanelChange(null)}
+          testId="reader-left-panel"
+          tabs={PDF_PANEL_TABS}
+          activeTab={panel}
+          onTabChange={onPanelChange}
+          pinned={pinnedLeft}
+          pinLabel={t('reader.panel.pin')}
+          onTogglePin={() => setPinnedLeft((value) => !value)}
+          footer={<span data-testid="reader-left-footer">{t('reader.panel.progress', {
+            PERCENT: doc.numPages > 1 ? Math.round((current / (doc.numPages - 1)) * 100) : 0,
+            READ: current + 1,
+            TOTAL: doc.numPages
+          })}</span>}
+          scroll={false}
+        >
+          {panel === 'outline' ? (
+            <PdfOutlineContent
+              outline={outline}
+              outlineLoading={outlineLoading}
+              labels={labels}
+              current={current}
+              goTo={goTo}
+            />
+          ) : panel === 'grid' ? (
+            <PdfThumbnailGrid doc={doc} labels={labels} current={current} goTo={goTo} />
+          ) : panel === 'bookmarks' ? (
+            <PdfBookmarksContent
+              labels={labels}
+              current={current}
+              goTo={goTo}
+              bookmarks={bookmarks}
+              bookmarksLoaded={bookmarksLoaded}
+              onToggleBookmark={onToggleBookmark}
+            />
+          ) : panel === 'notes' ? (
+            <PdfNotesPanel
+              annotations={annotations.filter((item) => item.kind === 'page-note')}
+              current={current}
+              labels={labels}
+              goTo={goTo}
+              onCreate={createPageNote}
+              onDelete={deleteAnnotation}
+            />
+          ) : (
+            <PdfSearchPanel doc={doc} labels={labels} goTo={goTo} />
+          )}
+        </ReaderPanelHost>
+      ) : null}
+
+      <div className="relative min-h-0 min-w-0 flex-1">
       {panel === null ? (
         <div className="absolute left-3 top-20 z-30 flex items-center gap-1.5" data-pdf-overlay="true">
         <button
@@ -1305,26 +1404,6 @@ export const PdfReader = forwardRef<ReaderHandle, PdfReaderProps>(function PdfRe
           </div>
         )}
       </div>
-      {doc !== null ? (
-        <PdfSidePanelHost
-          open={panel !== null}
-          tab={panel ?? 'outline'}
-          onTabChange={onPanelChange}
-          onClose={() => onPanelChange(null)}
-          doc={doc}
-          outline={outline}
-          outlineLoading={outlineLoading}
-          labels={labels}
-          current={current}
-          goTo={goTo}
-          bookmarks={bookmarks}
-          bookmarksLoaded={bookmarksLoaded}
-          onToggleBookmark={onToggleBookmark}
-          annotations={annotations.filter((item) => item.kind === 'page-note')}
-          onCreatePageNote={createPageNote}
-          onDeleteAnnotation={deleteAnnotation}
-        />
-      ) : null}
       {selection !== null && noteDraft === null ? (
         <div
           data-testid="pdf-selection-toolbar"
@@ -1443,7 +1522,7 @@ export const PdfReader = forwardRef<ReaderHandle, PdfReaderProps>(function PdfRe
       ) : null}
 
       {/* T46 / T45 的入口：左下角浮层，不挤占已经排满的 PDF 顶栏 */}
-      {doc !== null && !organizeOpen ? (
+      {doc !== null ? (
         <div className="absolute bottom-4 left-4 z-30 flex items-center gap-1 rounded-full border border-white/10 bg-[#1b1b22]/90 p-1 shadow-xl backdrop-blur-xl" data-pdf-overlay="true">
           <button
             type="button"
@@ -1480,7 +1559,9 @@ export const PdfReader = forwardRef<ReaderHandle, PdfReaderProps>(function PdfRe
             onClick={() => {
               setAnnotOpen(false)
               setMarkTool(null)
-              setOrganizeOpen(true)
+              onPanelChange(null)
+              setRightTab('organize')
+              setRightOpen(true)
             }}
             className="flex h-8 items-center rounded-full px-3 text-[11.5px] text-white/70 transition-colors hover:bg-white/10 hover:text-white"
           >
@@ -1492,7 +1573,9 @@ export const PdfReader = forwardRef<ReaderHandle, PdfReaderProps>(function PdfRe
             onClick={() => {
               setAnnotOpen(false)
               setMarkTool(null)
-              setWorkflowOpen(true)
+              onPanelChange(null)
+              setRightTab('workflow')
+              setRightOpen(true)
             }}
             className="flex h-8 items-center gap-1.5 rounded-full px-3 text-[11.5px] text-white/70 transition-colors hover:bg-white/10 hover:text-white"
           >
@@ -1502,7 +1585,7 @@ export const PdfReader = forwardRef<ReaderHandle, PdfReaderProps>(function PdfRe
         </div>
       ) : null}
 
-      {annotOpen && !organizeOpen ? (
+      {annotOpen ? (
         <div
           data-testid="pdf-mark-toolbar"
           data-active-tool={markTool ?? ''}
@@ -1632,17 +1715,41 @@ export const PdfReader = forwardRef<ReaderHandle, PdfReaderProps>(function PdfRe
         />
       ) : null}
 
-      {organizeOpen && doc !== null ? (
-        <PdfOrganizeDialog bookId={bookId} doc={doc} onClose={() => setOrganizeOpen(false)} />
-      ) : null}
-
-      {workflowOpen && doc !== null ? (
-        <PdfWorkflowDialog
-          bookId={bookId}
-          doc={doc}
-          current={current}
-          onClose={() => setWorkflowOpen(false)}
-        />
+      </div>
+      {doc !== null && rightOpen ? (
+        <ReaderPanelHost<PdfRightTab>
+          side="right"
+          title={t('reader.settings')}
+          closeLabel={t('reader.panel.collapse')}
+          onClose={() => setRightOpen(false)}
+          testId="reader-right-panel"
+          tabs={PDF_RIGHT_TABS}
+          activeTab={rightTab}
+          onTabChange={setRightTab}
+          pinned={pinnedRight}
+          pinLabel={t('reader.panel.pin')}
+          onTogglePin={() => setPinnedRight((value) => !value)}
+          scroll={rightTab === 'display'}
+        >
+          <PdfRightPanelContent
+            tab={rightTab}
+            doc={doc}
+            bookId={bookId}
+            current={current}
+            labels={labels}
+            goTo={goTo}
+            annotations={annotations.filter((item) => item.kind === 'page-note')}
+            onCreatePageNote={createPageNote}
+            onDeleteAnnotation={deleteAnnotation}
+            zoomPercent={zoomPercent}
+            onZoom={(delta) => onZoomPercent(zoomPercent + delta)}
+            markColor={markColor}
+            onMarkColor={setMarkColor}
+            onOpenOrganize={() => setRightTab('organize')}
+            onOpenWorkflow={() => setRightTab('workflow')}
+            onClose={() => setRightOpen(false)}
+          />
+        </ReaderPanelHost>
       ) : null}
     </div>
   )

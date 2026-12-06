@@ -99,7 +99,7 @@
 | `SettingsView.tsx` | 设置页骨架；P0 沿用 dock 五栏，P1 换 5 组 28 叶子 |
 | `store/appStore.ts` + `store/slices/` | zustand：壳只剩组合，状态按 slice 拆（`library` / `sources` / `scan` / `session` / `progress` / `preferences` / `organization` / `enhance` / `toast`） |
 | `components/` | 书架网格 / 列表 / 目录卡、右键菜单、各类对话框、设置分区 |
-| `features/reader-shell/` | 阅读器共用外壳：`ReaderTopBar`（固定槽位）/ `ReaderBottomBar` / `ReaderPanelHost`（320px 停靠面板 + `tabs` / `activeTab` / `pinned` / `footer`）/ `ComicThumbGrid`（4 列虚拟缩略图）/ `ReaderMoreMenu`；三态写 `data-lp-reader-chrome=immersive\|tools\|panel`。漫画已用满五页签与右面板三页签；PDF 左栏仍是 `PdfSidePanel` 自带五页签，小说仍是目录抽屉 / 设置浮层 |
+| `features/reader-shell/` | 阅读器共用外壳：`ReaderTopBar`（固定槽位）/ `ReaderBottomBar` / `ReaderPanelHost`（320px 停靠面板 + `tabs` / `activeTab` / `pinned` / `footer`）/ `ComicThumbGrid`（4 列虚拟缩略图）/ `ReaderMoreMenu`；三态写 `data-lp-reader-chrome=immersive\|tools\|panel`。漫画 / PDF 左面板五页签、小说左面板三页签（无缩略图与页书签），右面板按格式分别为漫画「显示 / 识别 / 增强」、小说「显示 / AI / 词典 / 朗读」+「⋯」导图 / 翻译、PDF「显示 / 批注 / 整理 / 工作流」；各格式在自身组件内挂载宿主 |
 | `reader/ReaderView.tsx` | 阅读器外壳：顶栏、进度、目录抽屉、自动阅读、跨本连读；按格式分派给子阅读器 |
 | `reader/novel/NovelReader.tsx` | 小说引擎：连续滚动 + 按页翻页、章缓存窗口、自动阅读、边缘判定、TTS 接线 |
 | `reader/novel/NovelReaderChrome.tsx` | 小说纯视图：顶栏、翻页浮条、Aa 设置面板、右键朗读菜单（状态全部靠 props 传入） |
@@ -107,8 +107,8 @@
 | `reader/novel/novelTheme.ts` / `useNovelTts.ts` | 主题 token 与排版选项、朗读控制器 |
 | `reader/comic/ComicScrollReader.tsx` | 漫画纵向连续（`ttb`，唯一支持自动阅读的形态） |
 | `reader/comic/ComicPagerReader.tsx` | 漫画横向翻页（`ltr` / `rtl`，含双页与仿真卷页） |
-| `reader/PdfReader.tsx` | PDF 按页渲染（虚拟列表 + 跳页落位校正）；目录 / 缩略图 / 书签三页签侧栏、SVG 矢量标注层、内部链接层、前进 / 后退历史、页面编排与工作流入口挂在这里 |
-| `reader/pdf/` | 侧栏视图（`PdfSidePanel`）、pdf.js 目录解析（`pdfOutline`）、按需渲染的缩略图（`PdfThumbnail`）、按书持久化的页书签（`usePageBookmarks`）、多标签栏（`PdfTabsBar`）、页面编排弹窗（`PdfOrganizeDialog`）、打印 / 图片 / Markdown / 插入 / 压缩工作流弹窗（`PdfWorkflowDialog`） |
+| `reader/PdfReader.tsx` | PDF 按页渲染（虚拟列表 + 跳页落位校正）；左右 `ReaderPanelHost` 停靠列、SVG 矢量标注层、内部链接层、前进 / 后退历史、页面编排与工作流入口挂在这里 |
+| `reader/pdf/` | 可复用内容组件（`PdfSidePanel` 的目录 / 缩略图 / 书签 / 批注 / 搜索段、`PdfRightPanel`）、pdf.js 目录解析（`pdfOutline`）、按需渲染的缩略图（`PdfThumbnail`）、按书持久化的页书签（`usePageBookmarks`）、多标签栏（`PdfTabsBar`）、页面编排弹窗（`PdfOrganizeDialog`）、打印 / 图片 / Markdown / 插入 / 压缩工作流弹窗（`PdfWorkflowDialog`） |
 | `main/library/pdfTools.ts` | `PdfToolService`：`pdf-marks.json` 标注侧车；编排 / 标注 / Markdown / 图片 / 插入 / 保守重写副本都写到 `exports/`；原 PDF 永不改写。图片导出按页流式写盘，Markdown 先抽文字层再去页眉页脚；`pdf-lib` 不做真正线性化，结果里 `linearized` 恒为 `false` |
 | `reader/comic/comicPageSource.ts` | 原图 `lpcomic://` 地址、缓存世代、增强结果接入；增强 / OCR 才 `fetch` 协议字节 |
 | `reader/shared/autoRead.tsx` / `useContinuousReading.tsx` / `pageTurnFx.ts` | 自动阅读、连读边界提示、翻页动画实现 |
@@ -184,7 +184,7 @@ SQLite 的 17 张表、迁移六步与缓存策略见 [STORAGE.md](STORAGE.md)�
 | 一级栏 | 6 项固定顺序：书库 → 续读 → 笔记 → 整理 → 统计 → 设置；整理页管理标签 / 合集，书库只做筛选 |
 | 续读大库 | 在读 / 读完每页 60，滚到底追加；页内先挂 24 张再按帧补到 60；页头显示真实总数，不用隐藏或改排序换性能 |
 | 阅读器弹窗 | 纸白 + 2px 墨线 + 8px 硬投影；`data-testid` / `aria-label` / Esc / 焦点留在原组件，不强行套统一 Dialog |
-| 阅读器三态 | `immersive`（顶/底栏 `hidden`，正文占满）→ `tools`（顶/底栏可见）→ `panel`（左右面板在正常流里挤压正文，同一时刻最多一个）；Esc 按「更多菜单 → 面板 → PDF 侧栏 → 全屏 → 工具态 → 退出」逐层收；开关面板不改页码。漫画左面板固定「目录 → 缩略图 → 书签 → 标注 → 搜索」+ 底部阅读进度，右面板「显示 / 识别 / 增强」+ 可选图钉；缩略图 4 列虚拟化，不设页数上限 |
+| 阅读器三态 | `immersive`（顶/底栏 `hidden`，正文占满）→ `tools`（顶/底栏可见）→ `panel`（左右面板在正常流里挤压正文，同一时刻最多一个）；Esc 按「更多菜单 → 面板 → PDF 侧栏 → 全屏 → 工具态 → 退出」逐层收；开关面板不改页码。漫画与 PDF 左面板固定「目录 → 缩略图 → 书签 → 标注 → 搜索」+ 底部阅读进度；小说左面板「目录 → 标注 → 搜索」+ 底部进度。右面板漫画「显示 / 识别 / 增强」、小说「显示 / AI / 词典 / 朗读」+（⋯ 打开时）导图 / 翻译、PDF「显示 / 批注 / 整理 / 工作流」；左右面板都有默认关闭的图钉，按 side 分别记。缩略图 4 列虚拟化，不设页数上限；小说没有缩略图画布，也不存在页书签能力，不造占位页签 |
 | 插件 | 目录名 === `plugin.json` 的 `id`；源码必须是 IIFE；九项权限；路径穿越判定先解码再判；AI 未启用时不得拿算法结果冒充 AI；`catalog` 插件只声明订阅源，不内置站点/书源 |
 | 远程挂载 | 实际路径固定 `\\host\share\path`；共享名不进共享内路径；URL 规范化后再交给客户端。SMB 自定义端口走内置 smb2 + NTLMv2；Windows 445 且无显式凭据走系统客户端；WebDAV/FTP 的范围读不得整包下载 |
 | 数据 | 改数据根只改指针，不删旧目录 |

@@ -72,7 +72,15 @@ export function ReaderPanelHost<K extends string = string>({
               onClick={onTogglePin}
             />
           ) : null}
-          <IconButton icon="close" label={closeLabel} title={closeLabel} size="sm" variant="quiet" onClick={onClose} />
+          <IconButton
+            icon="close"
+            label={closeLabel}
+            title={closeLabel}
+            size="sm"
+            variant="quiet"
+            data-testid={side === 'left' ? 'reader-panel-close' : 'reader-panel-close-right'}
+            onClick={onClose}
+          />
         </span>
       </div>
 

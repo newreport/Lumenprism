@@ -20,6 +20,8 @@ export interface DictionaryPanelProps {
   bookTitle?: string
   chapterTitle?: string
   onClose(): void
+  /** 嵌入 ReaderPanelHost 时去掉全屏遮罩，仅保留内容。 */
+  embedded?: boolean
 }
 
 export function DictionaryPanel({
@@ -27,7 +29,8 @@ export function DictionaryPanel({
   sentence,
   bookTitle,
   chapterTitle,
-  onClose
+  onClose,
+  embedded = false
 }: DictionaryPanelProps): JSX.Element {
   const [query, setQuery] = useState(initialQuery.trim().slice(0, 100))
   const [status, setStatus] = useState<DictionaryStatus | null>(null)
@@ -108,17 +111,26 @@ export function DictionaryPanel({
 
   return (
     <div
-      className="fixed inset-0 z-[70] flex items-center justify-center bg-scrim/40 p-4"
+      className={
+        embedded
+          ? 'flex min-h-0 flex-1 flex-col'
+          : 'fixed inset-0 z-[70] flex items-center justify-center bg-scrim/40 p-4'
+      }
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose()
       }}
     >
       <div
         data-testid="dictionary-panel"
+        data-embedded={embedded ? 'true' : 'false'}
         role="dialog"
-        aria-modal="true"
+        aria-modal={embedded ? undefined : 'true'}
         aria-label={t('dictionary.title')}
-        className="flex max-h-[82vh] w-[560px] max-w-full flex-col overflow-hidden rounded-dialog border-2 border-ink-900 bg-surface text-ink-900 shadow-hard-lg"
+        className={
+          embedded
+            ? 'flex min-h-0 flex-1 flex-col overflow-hidden text-ink-900'
+            : 'flex max-h-[82vh] w-[560px] max-w-full flex-col overflow-hidden rounded-dialog border-2 border-ink-900 bg-surface text-ink-900 shadow-hard-lg'
+        }
       >
         <header className="flex shrink-0 items-center gap-2 border-b-2 border-ink-900/15 px-4 py-3">
           <span className="flex h-7 w-7 items-center justify-center rounded-full bg-cream text-ink-800">

@@ -18,7 +18,8 @@ interface NovelTocProps {
   onClose(): void
 }
 
-function TocList({
+/** 目录内容：无抽屉壳、无遮罩、无标题栏，供 ReaderPanelHost 直接挂载。 */
+export function NovelTocContent({
   chapters,
   current,
   tokens,
@@ -188,7 +189,7 @@ export function NovelTocDrawer({
               <span className="text-caption tabular-nums text-ink-500">
                 {t('novel.chapter-count', { count: chapters.length })}</span>
             </div>
-            <TocList
+            <NovelTocContent
               chapters={chapters}
               current={current}
               tokens={tokens}

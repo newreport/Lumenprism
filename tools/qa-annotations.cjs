@@ -262,10 +262,14 @@ app.whenReady().then(async () => {
   check('N10 确认后标注与正文标记同时消失', afterDelete === true && markGone === true, { afterDelete, markGone })
 
   await pressKey(wc, 'Escape')
-  await waitFor(wc, `document.querySelector('[data-testid="novel-annotations-panel"]') === null`, 3000)
-  await pressKey(wc, 'Escape')
+  const panelClosed = await waitFor(wc, `document.querySelector('[data-testid="novel-annotations-panel"]') === null`, 3000)
+  for (let i = 0; i < 3; i += 1) {
+    if ((await wc.executeJavaScript(`document.querySelector('[data-testid="novel-content"]') === null`)) === true) break
+    await pressKey(wc, 'Escape')
+    await sleep(200)
+  }
   const leftNovel = await waitFor(wc, `document.querySelector('[data-testid="novel-content"]') === null`, 8000)
-  check('N11 关闭标注侧栏后退回书架', leftNovel === true, leftNovel)
+  check('N11 Esc 逐层：先关标注面板，再退工具态后回书架', panelClosed === true && leftNovel === true, { panelClosed, leftNovel })
 
   step('C1 comic page note')
   const comicOpened = await openBook(wc, '单行本', comicId, `document.querySelector('[data-testid="reader-page-note"]') !== null`)

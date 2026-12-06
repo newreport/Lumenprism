@@ -27,7 +27,8 @@ export function NovelAnnotationsPanel({
   onClose,
   onJump,
   onDelete,
-  onUpdateNote
+  onUpdateNote,
+  embedded = false
 }: {
   annotations: readonly Annotation[]
   tokens: NovelTokens
@@ -35,6 +36,8 @@ export function NovelAnnotationsPanel({
   onJump(annotation: Annotation): void
   onDelete(id: string): void
   onUpdateNote(id: string, note: string): void
+  /** 嵌入 ReaderPanelHost 时去掉侧栏壳、标题栏与关闭按钮。 */
+  embedded?: boolean
 }): JSX.Element {
   const [editing, setEditing] = useState<string | null>(null)
   const [draft, setDraft] = useState('')
@@ -63,10 +66,16 @@ export function NovelAnnotationsPanel({
 
   return (
     <>
-      <aside
+      <div
       data-testid="novel-annotations-panel"
-      className="absolute bottom-0 right-0 top-16 z-30 flex w-[330px] max-w-[88vw] flex-col border-l-2 border-ink-900 bg-surface text-ink-900 shadow-hard"
+      data-embedded={embedded ? 'true' : 'false'}
+      className={
+        embedded
+          ? 'flex min-h-0 flex-1 flex-col'
+          : 'absolute bottom-0 right-0 top-16 z-30 flex w-[330px] max-w-[88vw] flex-col border-l-2 border-ink-900 bg-surface text-ink-900 shadow-hard'
+      }
     >
+      {!embedded ? (
       <header className="flex h-14 shrink-0 items-center justify-between border-b-2 border-ink-900 px-3">
         <div className="flex items-baseline gap-2">
           <strong className="text-callout font-bold">{t('annotations.panel-title')}</strong>
@@ -76,6 +85,11 @@ export function NovelAnnotationsPanel({
         </div>
         <IconButton icon="close" label={t('common.close')} size="sm" onClick={onClose} />
       </header>
+      ) : (
+        <p className="shrink-0 px-1 pb-1 text-caption tabular-nums text-ink-500">
+          {visible.length === annotations.length ? annotations.length : `${visible.length}/${annotations.length}`}
+        </p>
+      )}
 
       <div className="shrink-0 px-3 pt-2.5">
         <SearchField
@@ -190,7 +204,7 @@ export function NovelAnnotationsPanel({
           ))
         )}
       </div>
-    </aside>
+      </div>
       {pendingDelete !== null ? (
         <ConfirmDialog
           title={t('annotations.confirm-delete')}

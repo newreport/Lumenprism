@@ -292,9 +292,21 @@ app.whenReady().then(async () => {
   check('A1 打开 PDF（14 页、首页已出图）', (await openBookFromShelf(wc, bookId)) === true)
   step('A1 opened')
 
+  const openPdfPanel = async (tab) => {
+    await wc.executeJavaScript(`(() => {
+      const toggle = document.querySelector('[data-lp-reader-action="left-panel"]')
+      if (toggle && toggle.getAttribute('aria-pressed') !== 'true') toggle.click()
+      return true
+    })()`)
+    await waitFor(wc, `document.querySelector('[data-testid="reader-left-panel"]') !== null`, 5000)
+    await clickTest(wc, `pdf-panel-tab-${tab}`)
+  }
+  const pdfTabActive = (tab) =>
+    `document.querySelector('[data-testid="reader-left-panel"] [data-panel-tab="${tab}"][aria-selected="true"]') !== null`
+
   /* ---------- A 目录 ---------- */
-  await clickTest(wc, 'pdf-panel-toggle-outline')
-  const panelOpen = await waitFor(wc, `document.querySelector('[data-testid="pdf-panel"]')?.getAttribute('data-tab') === 'outline'`)
+  await openPdfPanel('outline')
+  const panelOpen = await waitFor(wc, pdfTabActive('outline'))
   check('A2 顶栏「目录」打开侧栏', panelOpen === true)
   const rowsOk = await waitFor(wc, `(() => {
     const rows = [...document.querySelectorAll('[data-testid="pdf-outline-item"]')]
@@ -320,14 +332,14 @@ app.whenReady().then(async () => {
   check('B2 当前页所在的章高亮', activePage === '7', activePage)
 
   await pressKey(wc, 'Escape')
-  const panelGone = await waitFor(wc, `document.querySelector('[data-testid="pdf-panel"]') === null`, 4000)
+  const panelGone = await waitFor(wc, `document.querySelector('[data-testid="reader-left-panel"]') === null`, 4000)
   const readerStays = await wc.executeJavaScript(`document.querySelector('[data-lp-reader-kind="comic"]') !== null`)
   check('B4 Esc 只收侧栏，不退阅读器', panelGone === true && readerStays === true)
   check('B5 收面板不动页码', (await pageOf(wc)) === 7, await pageOf(wc))
 
   /* ---------- C 缩略图 ---------- */
-  await clickTest(wc, 'pdf-panel-toggle-grid')
-  const gridOpen = await waitFor(wc, `document.querySelector('[data-testid="pdf-panel"]')?.getAttribute('data-tab') === 'grid'`)
+  await openPdfPanel('grid')
+  const gridOpen = await waitFor(wc, pdfTabActive('grid'))
   check('C1 切到缩略图页签', gridOpen === true)
   const thumbsReady = await waitFor(wc, `document.querySelectorAll('[data-testid="pdf-thumb"][data-status="ready"]').length >= 3`, 20000)
   check('C2 缩略图按需渲染（≥ 3 张已出图）', thumbsReady === true, await count(wc, '[data-testid="pdf-thumb"][data-status="ready"]'))
@@ -343,11 +355,11 @@ app.whenReady().then(async () => {
   check(`C6 点缩略图跳到第 ${target} 页`, (await waitPage(wc, target)) === true)
 
   /* ---------- D 书签 ---------- */
-  await clickTest(wc, 'pdf-panel-toggle-bookmarks')
-  await waitFor(wc, `document.querySelector('[data-testid="pdf-panel"]')?.getAttribute('data-tab') === 'bookmarks'`)
+  await openPdfPanel('bookmarks')
+  await waitFor(wc, pdfTabActive('bookmarks'))
   check('D1 一开始没有书签', (await waitFor(wc, `document.querySelector('[data-testid="pdf-bookmark-empty"]') !== null`)) === true)
   await clickTest(wc, 'pdf-bookmark-current')
-  const marked = await waitFor(wc, `document.querySelector('[data-testid="reader-bookmark-current"]')?.getAttribute('data-bookmarked') === 'true'`)
+  const marked = await waitFor(wc, `document.querySelector('[data-testid="pdf-bookmark-current"]')?.getAttribute('aria-pressed') === 'true'`)
   check(`D2 按钮给第 ${target} 页加书签`, marked === true)
   check('D3 列表里有这一条', (await count(wc, '[data-testid="pdf-bookmark-item"]')) === 1)
   await pressKey(wc, 'Right')
@@ -381,6 +393,7 @@ app.whenReady().then(async () => {
   check('D9 Esc 退回书架', exited === true)
   await openBookFromShelf(wc, bookId)
   // 书签表是打开后异步读的，等它到位再断言
+  await openPdfPanel('bookmarks')
   const reopenedBadge = await waitFor(wc, `document.querySelector('[data-testid="pdf-bookmark-badge"]')?.textContent ?? ''`, 6000)
   check('D10 重开阅读器：书签还在（按书持久化）', reopenedBadge === '1', reopenedBadge)
   await sleep(800)
@@ -389,7 +402,7 @@ app.whenReady().then(async () => {
   const serverAfterReopen = await wc.executeJavaScript(`window.reader.bookmarks.list('${bookId}').then((l) => JSON.stringify(l.map((m) => m.pageIndex)))`)
   check('D11b 重开不影响书签表', serverAfterReopen === JSON.stringify([target]), serverAfterReopen)
 
-  await clickTest(wc, 'pdf-panel-toggle-bookmarks')
+  await openPdfPanel('bookmarks')
   await waitFor(wc, `document.querySelector('[data-testid="pdf-bookmark-item"]') !== null`, 8000)
   await clickTest(wc, 'pdf-bookmark-remove')
   const emptied = await waitFor(wc, `document.querySelector('[data-testid="pdf-bookmark-empty"]') !== null`, 4000)
@@ -403,7 +416,7 @@ app.whenReady().then(async () => {
   await pressKey(wc, 'Escape')
   await sleep(600)
   await wc.executeJavaScript(`(() => {
-    const scroller = document.querySelector('[data-testid="pdf-panel"]') ?? document.body
+    const scroller = document.querySelector('[data-testid="reader-left-panel"]') ?? document.body
     scroller.dispatchEvent(new MouseEvent('mousemove', { bubbles: true }))
     return true
   })()`)
@@ -412,16 +425,16 @@ app.whenReady().then(async () => {
     'INFO panel state',
     JSON.stringify(
       await wc.executeJavaScript(`({
-        tabs: [...document.querySelectorAll('[data-testid^="pdf-panel-toggle-"]')].map((n) => n.getAttribute('data-testid')),
-        tab: document.querySelector('[data-testid="pdf-panel"]')?.getAttribute('data-tab') ?? null,
-        notes: document.querySelector('[data-testid="pdf-panel-toggle-notes"]') !== null
+        tabs: [...document.querySelectorAll('[data-testid="reader-left-panel"] [data-panel-tab]')].map((n) => n.getAttribute('data-panel-tab')),
+        tab: document.querySelector('[data-testid="reader-left-panel"] [data-panel-tab][aria-selected="true"]')?.getAttribute('data-panel-tab') ?? null,
+        notes: document.querySelector('[data-testid="pdf-panel-tab-notes"]') !== null
       })`)
     )
   )
-  await clickTest(wc, 'pdf-panel-toggle-notes')
+  await openPdfPanel('notes')
   console.log(
     'INFO panel after click',
-    await wc.executeJavaScript(`document.querySelector('[data-testid="pdf-panel"]')?.getAttribute('data-tab') ?? null`)
+    await wc.executeJavaScript(`document.querySelector('[data-testid="reader-left-panel"] [data-panel-tab][aria-selected="true"]')?.getAttribute('data-panel-tab') ?? null`)
   )
   const notesPanel = await waitFor(wc, `document.querySelector('[data-testid="pdf-notes-panel"]') !== null`, 8000)
   check('E1 打开 PDF 批注页签', notesPanel === true, notesPanel)
@@ -452,7 +465,7 @@ app.whenReady().then(async () => {
 
   step('E4 PDF text selection')
   await pressKey(wc, 'Escape')
-  await waitFor(wc, `document.querySelector('[data-testid="pdf-panel"]') === null`, 5000)
+  await waitFor(wc, `document.querySelector('[data-testid="reader-left-panel"]') === null`, 5000)
   const textReady = await waitFor(
     wc,
     `document.querySelectorAll('[data-testid="pdf-text-layer"] span').length > 0`,
@@ -506,7 +519,13 @@ app.whenReady().then(async () => {
   check('E4d 高亮画回 PDF 页面', painted !== null && painted > 0, painted)
 
   step('E5 PDF search')
-  await clickTest(wc, 'pdf-panel-toggle-search')
+  await wc.executeJavaScript(`(() => {
+    const toggle = document.querySelector('[data-lp-reader-action="left-panel"]')
+    if (toggle && toggle.getAttribute('aria-pressed') !== 'true') toggle.click()
+    return true
+  })()`)
+  await waitFor(wc, `document.querySelector('[data-testid="reader-left-panel"]') !== null`, 5000)
+  await clickTest(wc, 'pdf-panel-tab-search')
   await waitFor(wc, `document.querySelector('[data-testid="pdf-search-panel"]') !== null`, 8000)
   await wc.executeJavaScript(`(() => {
     const input = document.querySelector('[data-testid="pdf-search-input"]')
@@ -524,10 +543,148 @@ app.whenReady().then(async () => {
   )
   check('E4 PDF 全文搜索返回命中', searchHits > 0, searchHits)
 
+  /*
+   * 清单 6（PDF）：左面板五页签、右面板四页签、互斥、页码不变、Esc 逐层、800px 槽位、顶部页可见。
+   */
+  step('E5b PDF panel host')
+  {
+    const leftShape = await wc.executeJavaScript(`(() => {
+      const panel = document.querySelector('[data-testid="reader-left-panel"]')
+      const tabs = panel ? [...panel.querySelectorAll('[role="tab"]')] : []
+      return {
+        count: tabs.length,
+        order: tabs.map((tab) => tab.getAttribute('data-panel-tab')),
+        footer: !!panel?.querySelector('[data-testid="reader-left-footer"]')
+      }
+    })()`)
+    check(
+      '清单6 PDF 左面板五页签顺序 + 底部进度',
+      leftShape?.count === 5 &&
+        JSON.stringify(leftShape?.order) === JSON.stringify(['outline', 'grid', 'bookmarks', 'notes', 'search']) &&
+        leftShape?.footer === true,
+      JSON.stringify(leftShape)
+    )
+    const tabContent = {}
+    for (const [tab, selector] of [
+      ['outline', 'pdf-outline-list'],
+      ['grid', 'pdf-thumb-grid'],
+      ['bookmarks', 'pdf-bookmark-panel'],
+      ['notes', 'pdf-notes-panel'],
+      ['search', 'pdf-search-panel']
+    ]) {
+      await clickTest(wc, `pdf-panel-tab-${tab}`)
+      await sleep(250)
+      tabContent[tab] = await wc.executeJavaScript(`!!document.querySelector('[data-testid="${selector}"]')`)
+    }
+    check(
+      '清单6 PDF 左面板五页签内容正确',
+      Object.values(tabContent).every((value) => value === true),
+      JSON.stringify(tabContent)
+    )
+
+    const pageBefore = await wc.executeJavaScript(
+      `document.querySelector('[data-lp-reader-book]')?.getAttribute('data-lp-reader-page') ?? null`
+    )
+    await wc.executeJavaScript(`(() => {
+      const toggle = document.querySelector('[data-lp-reader-action="right-panel"]')
+      if (toggle) toggle.click()
+      return true
+    })()`)
+    await waitFor(wc, `document.querySelector('[data-testid="reader-right-panel"]') !== null`, 5000)
+    const rightShape = await wc.executeJavaScript(`(() => {
+      const panel = document.querySelector('[data-testid="reader-right-panel"]')
+      const tabs = panel ? [...panel.querySelectorAll('[role="tab"]')] : []
+      return {
+        order: tabs.map((tab) => tab.getAttribute('data-panel-tab')),
+        display: !!document.querySelector('[data-testid="pdf-display-panel"]'),
+        panels: document.querySelectorAll('[data-lp-reader-panel]').length
+      }
+    })()`)
+    check(
+      '清单6 PDF 右面板四页签（显示 / 批注 / 整理 / 工作流）且显示内容可达',
+      JSON.stringify(rightShape?.order) === JSON.stringify(['display', 'annotations', 'organize', 'workflow']) &&
+        rightShape?.display === true &&
+        rightShape?.panels === 1,
+      JSON.stringify(rightShape)
+    )
+
+    await pressKey(wc, 'Escape')
+    const rightClosed = await waitFor(wc, `document.querySelector('[data-testid="reader-right-panel"]') === null`, 3000)
+    await wc.executeJavaScript(`(() => {
+      const toggle = document.querySelector('[data-lp-reader-action="left-panel"]')
+      if (toggle && toggle.getAttribute('aria-pressed') !== 'true') toggle.click()
+      return true
+    })()`)
+    await waitFor(wc, `document.querySelector('[data-testid="reader-left-panel"]') !== null`, 5000)
+    const pageAfter = await wc.executeJavaScript(
+      `document.querySelector('[data-lp-reader-book]')?.getAttribute('data-lp-reader-page') ?? null`
+    )
+    check(
+      '清单6 PDF Esc 关右面板 / 开关面板页码不变',
+      rightClosed === true && pageBefore !== null && pageAfter === pageBefore,
+      `${pageBefore} → ${pageAfter}`
+    )
+
+    const pinBefore = await wc.executeJavaScript(
+      `document.querySelector('[data-testid="reader-left-panel"]')?.getAttribute('data-lp-reader-panel-pinned') ?? 'missing'`
+    )
+    const pinClick = await wc.executeJavaScript(`(() => {
+      const pin = document.querySelector('[data-testid="reader-panel-pin-left"]')
+      if (!pin) return 'missing'
+      pin.click()
+      return 'clicked'
+    })()`)
+    await sleep(200)
+    const pinAfter = await wc.executeJavaScript(
+      `document.querySelector('[data-testid="reader-left-panel"]')?.getAttribute('data-lp-reader-panel-pinned') ?? 'missing'`
+    )
+    await wc.executeJavaScript(`document.querySelector('[data-testid="reader-panel-pin-left"]')?.click()`)
+    check(
+      '清单6 PDF 左面板图钉默认不固定且可切换',
+      pinBefore === 'false' && pinClick === 'clicked' && pinAfter === 'true',
+      `${pinBefore} → ${pinAfter}`
+    )
+
+    const topVisible = await wc.executeJavaScript(`(() => {
+      const pages = [...document.querySelectorAll('[data-testid="pdf-page"]')]
+      return pages.some((node) => {
+        const rect = node.getBoundingClientRect()
+        return rect.bottom > 0 && rect.top < window.innerHeight
+      })
+    })()`)
+    check('清单6 PDF 进入工具态后视口顶部那一页仍可见', topVisible === true, String(topVisible))
+
+    const originalBounds = win.getBounds()
+    win.setBounds({ ...originalBounds, width: 800 })
+    await sleep(500)
+    const overlap = await wc.executeJavaScript(`(() => {
+      const slots = [...document.querySelectorAll('[data-lp-reader-slot]')]
+        .map((node) => ({ name: node.getAttribute('data-lp-reader-slot'), rect: node.getBoundingClientRect() }))
+        .filter((item) => item.rect.width > 0 && item.rect.height > 0)
+      const overlaps = []
+      for (let i = 0; i < slots.length; i += 1) {
+        for (let j = i + 1; j < slots.length; j += 1) {
+          const a = slots[i].rect
+          const b = slots[j].rect
+          const overlapWidth = Math.min(a.right, b.right) - Math.max(a.left, b.left)
+          if (overlapWidth > 0.5) overlaps.push(slots[i].name + '×' + slots[j].name)
+        }
+      }
+      return { width: window.innerWidth, count: slots.length, overlaps }
+    })()`)
+    win.setBounds(originalBounds)
+    await sleep(300)
+    check(
+      '清单6 PDF 800px 顶栏槽位两两不相交',
+      overlap?.width <= 801 && overlap?.count >= 4 && overlap?.overlaps?.length === 0,
+      JSON.stringify(overlap)
+    )
+  }
+
   // 先等侧栏真的关掉，再按第二次 Esc 退阅读器；连按两次会在同一个状态快照上
   // 都判成「侧栏开着」，阅读器没退，文件句柄仍被 pdf.js 持有，清理会假失败。
   await pressKey(wc, 'Escape')
-  await waitFor(wc, `document.querySelector('[data-testid="pdf-panel"]') === null`, 5000)
+  await waitFor(wc, `document.querySelector('[data-testid="reader-left-panel"]') === null`, 5000)
   for (let i = 0; i < 4; i += 1) {
     if ((await wc.executeJavaScript(`document.querySelector('[data-lp-reader-kind="comic"]') === null`)) === true) break
     await pressKey(wc, 'Escape')
