@@ -5,6 +5,7 @@ import { cn } from '@/lib/cn'
 import { t } from '@/lib/i18n'
 import { useAppStore } from '@/store/appStore'
 import { ShelfGrid } from './ShelfGrid'
+import type { ShelfPageGroup } from './shelfPaging'
 import { SceneHost, supportsWebgl2, type ShelfSceneHealth } from './shelf-scene/SceneHost'
 import { recordShelfSceneChunk } from './shelf-scene/shelfSceneTiming'
 import { ShelfExplodedView } from './shelf-scene/ShelfExplodedView'
@@ -54,6 +55,8 @@ interface LibraryShelfSceneProps {
   view: LibraryView
   /** 当前页只包含这些书（封面流 / 爆炸时是全量） */
   pageBooks: BookItem[]
+  /** 目录分页后当前页的分组切片（第几片 / 共几片） */
+  pageGroups: ShelfPageGroup[]
   page: number
   pageCount: number
   pageBookCount: number
@@ -108,6 +111,7 @@ export function LibraryShelfScene(props: LibraryShelfSceneProps): JSX.Element {
     narrow,
     view,
     pageBooks,
+    pageGroups,
     page,
     pageCount,
     pageBookCount,
@@ -192,6 +196,7 @@ export function LibraryShelfScene(props: LibraryShelfSceneProps): JSX.Element {
   const grid = (
     <ShelfGrid
       books={pageBooks}
+      pageGroups={pageGroups}
       loading={loading}
       totalCount={view.scopeCount}
       query={query}

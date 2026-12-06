@@ -1744,6 +1744,8 @@
   "shelf.group.expand-title": "展开 {title} 的完整列表",
   "shelf.group.no-collection": "未归入合集",
   "shelf.group.rendered": "已显示 {rendered} / 共 {count}",
+  "shelf.group.part": "{part}/{parts}",
+  "shelf.group.part-continued": "续 {part}/{parts}",
   "shelf.group.root-books": "根目录直接放着的书",
   "shelf.group.uncategorized": "未分类",
   "shelf.group.ungrouped": "未分组",

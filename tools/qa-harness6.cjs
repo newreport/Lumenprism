@@ -1366,6 +1366,8 @@ const HEADERS_EXPRESSION = `
     return {
       group: node.getAttribute('data-group'),
       count: Number(node.getAttribute('data-count')),
+      part: Number(node.getAttribute('data-part')),
+      parts: Number(node.getAttribute('data-parts')),
       bytes: node.getAttribute('data-bytes') === null ? null : Number(node.getAttribute('data-bytes')),
       rendered: Number(node.getAttribute('data-rendered')),
       collapsed: node.getAttribute('data-collapsed'),
@@ -1704,6 +1706,60 @@ async function runLargeAssertions(wc, page) {
     'A-2500 首批实际铺 PAGE_SIZE 张卡，与 data-rendered 一致',
     aHeader !== null && aHeader.rendered === pageSize && aSectionCards === pageSize,
     `data-rendered=${aHeader?.rendered} / 容器内书卡 ${String(aSectionCards)} 张`
+  )
+
+  // ── 3a D-1 大组被分页切开时，组头必须自报 1/N，翻页后写「续 2/N」 ──
+  const expectedParts = aHeader === null ? null : Math.ceil(aHeader.count / pageSize)
+  check(
+    'D-1 A-2500 首组头带 data-part=1 / data-parts=N（1/N，不冒充完整组）',
+    aHeader !== null && aHeader.part === 1 && aHeader.parts === expectedParts &&
+      aHeader.text.includes(`1/${String(expectedParts)}`),
+    `data-part=${aHeader?.part} data-parts=${aHeader?.parts} / 期望 1/${String(expectedParts)}`
+  )
+  const folderNext = await nativeEval(
+    wc,
+    `
+    const next = document.querySelector('[data-testid="shelf-page-next"]')
+    if (!next) return 'not-found'
+    next.click()
+    return 'clicked'
+  `
+  )
+  const continuedHeaderRaw = await waitFor(
+    wc,
+    `
+    const node = [...document.querySelectorAll('[data-testid="group-header"]')]
+      .find((item) => item.getAttribute('data-group') === 'A-2500')
+    if (!node) return null
+    return JSON.stringify({
+      part: Number(node.getAttribute('data-part')),
+      parts: Number(node.getAttribute('data-parts')),
+      text: (node.innerText || '').replace(/\\s+/g, ' ').trim()
+    })
+  `,
+    (value) => typeof value === 'string' && JSON.parse(String(value)).part === 2,
+    15000
+  )
+  const continuedHeader = parseJson(continuedHeaderRaw)
+  check(
+    'D-1 翻到第 2 片：组头 data-part=2 且文案带「续 2/N」',
+    folderNext === 'clicked' &&
+      continuedHeader !== null &&
+      continuedHeader.part === 2 &&
+      continuedHeader.parts === expectedParts &&
+      continuedHeader.text.includes(`续 2/${String(expectedParts)}`),
+    `${folderNext} / part=${continuedHeader?.part} parts=${continuedHeader?.parts} / ${JSON.stringify(continuedHeader?.text)}`
+  )
+  await nativeEval(wc, `document.querySelector('[data-testid="shelf-page-prev"]')?.click(); return true`)
+  await waitFor(
+    wc,
+    `
+    const node = [...document.querySelectorAll('[data-testid="group-header"]')]
+      .find((item) => item.getAttribute('data-group') === 'A-2500')
+    return node ? node.getAttribute('data-part') : null
+  `,
+    (value) => value === '1',
+    15000
   )
 
   // CDP 通道必须与原生通道对拍：分批/折叠这类断言读的都是 data-*，

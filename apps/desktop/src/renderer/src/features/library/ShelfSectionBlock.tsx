@@ -25,6 +25,8 @@ export function SectionBlock({
   section,
   plan,
   total,
+  part,
+  parts,
   bytes,
   showHeader,
   layout,
@@ -48,6 +50,10 @@ export function SectionBlock({
   section: ShelfSection
   plan: SectionPlan
   total: number
+  /** 目录分页：当前是这一组的第几片（1 基），非目录 / 未切分时为 undefined */
+  part?: number
+  /** 目录分页：这一组一共几片 */
+  parts?: number
   /** 本组总字节（REQ-03.2：恒有值，见 SectionHeader 的注释） */
   bytes: number
   showHeader: boolean
@@ -107,6 +113,8 @@ export function SectionBlock({
       <SectionHeader
         title={section.title}
         count={total}
+        part={part}
+        parts={parts}
         bytes={bytes}
         rendered={0}
         collapsed
@@ -133,6 +141,8 @@ export function SectionBlock({
       <SectionHeader
         title={section.title}
         count={total}
+        part={part}
+        parts={parts}
         bytes={bytes}
         rendered={0}
         collapsed={false}
@@ -152,6 +162,8 @@ export function SectionBlock({
         <SectionHeader
           title={section.title}
           count={total}
+          part={part}
+          parts={parts}
           bytes={bytes}
           rendered={shown.length}
           collapsed={false}

@@ -28,6 +28,7 @@ const grid = read('ShelfGrid.tsx')
 const virtual = read('ShelfVirtualGrid.tsx')
 const coverflow = read('shelf-scene/CoverFlowCanvas.tsx')
 const spine = read('ShelfSpine.tsx')
+const sectionHeader = read('ShelfSectionHeader.tsx')
 const list = read('ShelfList.tsx')
 const workspace = read('LibraryWorkspace.tsx')
 const scene = read('LibraryShelfScene.tsx')
@@ -108,6 +109,20 @@ const folderBig = paginateShelfBooks({
   format: 'folder',
   ...pagingOptions
 })
+const folderBigFirst = paginateShelfBooks({
+  books: makeBooks([45]) as never,
+  page: 0,
+  pageSize: 20,
+  format: 'folder',
+  ...pagingOptions
+})
+const folderBigLast = paginateShelfBooks({
+  books: makeBooks([45]) as never,
+  page: 2,
+  pageSize: 20,
+  format: 'folder',
+  ...pagingOptions
+})
 check(
   '分页：目录小分组整组装页；超页大分组按页宽切开仍可翻页',
   folderSmall.pageCount === 1 &&
@@ -115,6 +130,33 @@ check(
     folderBig.pageCount === 3 &&
     folderBig.books.length === 20 &&
     folderBig.books[0]?.id === '0-20'
+)
+check(
+  '分页：目录分组切片带 part / parts / count，小分组全是 1/1',
+  folderSmall.groups.length === 3 &&
+    folderSmall.groups.every((group) => group.part === 1 && group.parts === 1 && group.count === 6) &&
+    folderBig.groups.length === 1 &&
+    folderBig.groups[0]?.key === 'g0' &&
+    folderBig.groups[0]?.part === 2 &&
+    folderBig.groups[0]?.parts === 3 &&
+    folderBig.groups[0]?.count === 45
+)
+check(
+  '分页：超页大组首片是 1/3、末片是 3/3，切片顺序不重排',
+  folderBigFirst.groups[0]?.part === 1 &&
+    folderBigFirst.groups[0]?.parts === 3 &&
+    folderBigFirst.books[0]?.id === '0-0' &&
+    folderBigLast.groups[0]?.part === 3 &&
+    folderBigLast.groups[0]?.parts === 3 &&
+    folderBigLast.books[0]?.id === '0-40'
+)
+check(
+  '分页：目录组头在 parts > 1 时渲染 n/N（首片 1/N，续片带「续」）',
+  /data-part=\{part\}/.test(sectionHeader) &&
+    /data-parts=\{parts\}/.test(sectionHeader) &&
+    /parts > 1/.test(sectionHeader) &&
+    /shelf\.group\.part-continued/.test(sectionHeader) &&
+    /shelf\.group\.part/.test(sectionHeader)
 )
 const coverflowPaging = paginateShelfBooks({
   books: makeBooks([45]) as never,

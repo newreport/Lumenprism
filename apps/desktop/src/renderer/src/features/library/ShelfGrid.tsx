@@ -24,6 +24,7 @@ import { EMPTY_KEY_SET, GRID_GAP_X, GRID_GAP_Y, LIST_COMPACT_QUERY, LIST_STYLE, 
 import { SkeletonCard } from './ShelfSkeleton'
 import { ShelfPager } from './ShelfPager'
 import { FALLBACK_PLAN, SectionBlock } from './ShelfSectionBlock'
+import type { ShelfPageGroup } from './shelfPaging'
 
 /**
  * 列表行的收起断点（REQ-02.5）。
@@ -34,6 +35,8 @@ import { FALLBACK_PLAN, SectionBlock } from './ShelfSectionBlock'
  */
 interface ShelfGridProps {
   books: BookItem[]
+  /** 目录分页时当前页的分组切片（平铺 / 列表 / 书脊为空） */
+  pageGroups: ShelfPageGroup[]
   loading: boolean
   totalCount: number
   query: string
@@ -75,6 +78,7 @@ interface ShelfGridProps {
 }
 export function ShelfGrid({
   books,
+  pageGroups,
   loading,
   totalCount,
   query,
@@ -279,6 +283,16 @@ export function ShelfGrid({
   )
 
   /**
+   * 当前页每个分组切片的位置。目录分页器与 sectionize 都按上游顺序走，
+   * 所以组键在同一页内唯一；这里只做键映射，不改任何分组顺序。
+   */
+  const sectionGroups = useMemo(() => {
+    const byKey = new Map<string, ShelfPageGroup>()
+    for (const group of pageGroups) byKey.set(group.key, group)
+    return byKey
+  }, [pageGroups])
+
+  /**
    * 折叠状态：没有组标题（平铺视图）时强制「全展开」。
    *
    * 否则单组折叠记忆会把唯一那一段折叠起来：屏幕上只剩空白，
@@ -410,12 +424,15 @@ export function ShelfGrid({
         // 其它视图没有这个 map，退回 groupTotals（= 当前筛选后的本组书数）。
         const stat = statsByGroupKey?.get(section.key)
         const totals = groupTotals.get(section.key)
+        const group = sectionGroups.get(section.key)
         return (
           <SectionBlock
             key={section.key === '' ? '__root__' : section.key}
             section={section}
             plan={plans[index] ?? FALLBACK_PLAN(section.key)}
             total={stat?.count ?? totals?.count ?? section.books.length}
+            part={group?.part}
+            parts={group?.parts}
             bytes={stat?.bytes ?? totals?.bytes ?? 0}
             showHeader={showSectionHeaders}
             layout={layout}

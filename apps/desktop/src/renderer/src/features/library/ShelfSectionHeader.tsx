@@ -5,6 +5,8 @@ import { t } from '@/lib/i18n'
 export function SectionHeader({
   title,
   count,
+  part,
+  parts,
   bytes,
   rendered,
   collapsed,
@@ -17,6 +19,10 @@ export function SectionHeader({
 }: {
   title: string
   count: number
+  /** 目录分页：当前是这一组的第几片（1 基），不切分时为 undefined */
+  part?: number
+  /** 目录分页：这一组一共几片 */
+  parts?: number
   /**
    * 本组总字节（REQ-03.2：**每个**分组标题旁都要显示，无视图条件）。
    *
@@ -52,6 +58,8 @@ export function SectionHeader({
        * 回去解析文案，那正是这条规矩要禁掉的事。
        */
       data-count={count}
+      data-part={part}
+      data-parts={parts}
       data-bytes={bytes}
       /*
        * `data-count` / `data-bytes` / `data-rendered` 三个数不是重复的，别合并：
@@ -82,6 +90,16 @@ export function SectionHeader({
           )}
         />
         <h2 className="text-headline font-semibold tracking-tight text-ink-700">{title}</h2>
+        {part !== undefined && parts !== undefined && parts > 1 ? (
+          <span
+            data-testid="group-part"
+            className="shrink-0 rounded-full border border-ink-900/10 bg-paper-50 px-1.5 py-0.5 text-caption tabular-nums text-ink-500"
+          >
+            {part > 1
+              ? t('shelf.group.part-continued', { part: part, parts: parts })
+              : t('shelf.group.part', { part: part, parts: parts })}
+          </span>
+        ) : null}
         {/* REQ-03.2：数量与大小一起显示，四态（展开/折叠 × 各视图）都一样 */}
         <span className="text-caption tabular-nums text-ink-400">
           {t('shelf.folder.stat', { count: count, bytes: formatBytes(bytes) })}</span>

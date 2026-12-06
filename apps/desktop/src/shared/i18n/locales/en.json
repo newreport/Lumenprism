@@ -1744,6 +1744,8 @@
   "shelf.group.expand-title": "Expand the full list of {title}",
   "shelf.group.no-collection": "Not in a collection",
   "shelf.group.rendered": "Showing {rendered} / {count}",
+  "shelf.group.part": "Part {part}/{parts}",
+  "shelf.group.part-continued": "Cont. {part}/{parts}",
   "shelf.group.root-books": "Books directly in the root folder",
   "shelf.group.uncategorized": "Uncategorized",
   "shelf.group.ungrouped": "Ungrouped",

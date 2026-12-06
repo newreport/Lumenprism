@@ -425,6 +425,7 @@ export function LibraryWorkspace(): JSX.Element {
               narrow={narrow}
               view={view}
               pageBooks={paged.books}
+              pageGroups={paged.groups}
               page={paged.page}
               pageCount={paged.pageCount}
               pageBookCount={paged.pageBookCount}

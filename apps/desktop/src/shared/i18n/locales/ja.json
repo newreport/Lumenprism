@@ -1744,6 +1744,8 @@
   "shelf.group.expand-title": "{title} の全リストを開く",
   "shelf.group.no-collection": "コレクション未所属",
   "shelf.group.rendered": "{rendered} / {count} を表示中",
+  "shelf.group.part": "{part}/{parts}",
+  "shelf.group.part-continued": "続き {part}/{parts}",
   "shelf.group.root-books": "ルート直下の本",
   "shelf.group.uncategorized": "未分類",
   "shelf.group.ungrouped": "未分類",

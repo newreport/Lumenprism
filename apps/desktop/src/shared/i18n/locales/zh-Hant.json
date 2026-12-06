@@ -1744,6 +1744,8 @@
   "shelf.group.expand-title": "展開 {title} 的完整清單",
   "shelf.group.no-collection": "未歸入合集",
   "shelf.group.rendered": "已顯示 {rendered} / 共 {count}",
+  "shelf.group.part": "{part}/{parts}",
+  "shelf.group.part-continued": "續 {part}/{parts}",
   "shelf.group.root-books": "根目錄直接放著的書",
   "shelf.group.uncategorized": "未分類",
   "shelf.group.ungrouped": "未分組",
