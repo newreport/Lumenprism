@@ -1,8 +1,11 @@
-import { useMemo, useState } from 'react'
-import type { BookItem } from '@reader/core'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import type { RefObject } from 'react'
+import { useVirtualizer } from '@tanstack/react-virtual'
+import type { BookItem, BookKind } from '@reader/core'
 import { t } from '@/lib/i18n'
 import { cn } from '@/lib/cn'
-import { Button, Dialog, SearchField } from '@/ui'
+import { useAppStore } from '@/store/appStore'
+import { Button, SearchField, SegmentedControl, Select } from '@/ui'
 import { BookPoster, PageCard } from './PageKit'
 
 /** 一本书是否直接带这个标签（子标签的成员由 TagPanel 的计数自行汇总）。 */
@@ -10,112 +13,226 @@ export function hasTag(book: BookItem, tagId: string): boolean {
   return book.tagIds.includes(tagId)
 }
 
-export function AddBooksDialog({
-  open,
+type KindFilter = 'all' | BookKind
+
+const CANDIDATE_ROW_HEIGHT = 58
+
+/**
+ * 整理页右栏的新增书籍模块。
+ *
+ * 常驻在成员区下方，默认展开，可折叠；书源 / 类型 / 名称三个筛选都在这里。
+ * 候选列表用虚拟滚动，4,132 本也只挂视口附近的几十行；勾选态只用一个 Set，
+ * 筛选结果 useMemo 不依赖 picked，勾一本不会重算全库。
+ */
+export function AddBooksPanel({
   books,
   memberIds,
-  onClose,
-  onConfirm
+  resetKey,
+  open,
+  onOpenChange,
+  onConfirm,
+  panelRef
 }: {
-  open: boolean
   books: BookItem[]
-  memberIds: readonly string[]
-  onClose: () => void
+  memberIds: ReadonlySet<string>
+  resetKey: string
+  open: boolean
+  onOpenChange: (open: boolean) => void
   onConfirm: (ids: string[]) => void
+  panelRef: RefObject<HTMLDivElement>
 }): JSX.Element {
+  const sources = useAppStore((state) => state.sources)
+  const [sourceId, setSourceId] = useState('all')
+  const [kind, setKind] = useState<KindFilter>('all')
   const [query, setQuery] = useState('')
-  const [picked, setPicked] = useState<Set<string>>(new Set())
-  const members = useMemo(() => new Set(memberIds), [memberIds])
+  const [picked, setPicked] = useState<Set<string>>(() => new Set())
+  const scrollRef = useRef<HTMLDivElement | null>(null)
+
+  const sourceOptions = useMemo(
+    () => [
+      { value: 'all', label: t('organize.add.all-sources') },
+      ...sources.map((source) => ({ value: source.id, label: source.label }))
+    ],
+    [sources]
+  )
+
   const visible = useMemo(() => {
     const needle = query.trim().toLocaleLowerCase()
-    return books
-      .filter((book) => !members.has(book.id))
-      .filter((book) =>
-        needle.length === 0
-          ? true
-          : `${book.title} ${book.author ?? ''}`.toLocaleLowerCase().includes(needle)
-      )
-      .slice(0, 200)
-  }, [books, members, query])
+    return books.filter((book) => {
+      if (memberIds.has(book.id)) return false
+      if (sourceId !== 'all' && book.sourceId !== sourceId) return false
+      if (kind !== 'all' && book.kind !== kind) return false
+      if (needle.length === 0) return true
+      return `${book.title} ${book.author ?? ''}`.toLocaleLowerCase().includes(needle)
+    })
+  }, [books, memberIds, sourceId, kind, query])
+
+  const virtualizer = useVirtualizer({
+    count: visible.length,
+    getScrollElement: () => scrollRef.current,
+    estimateSize: () => CANDIDATE_ROW_HEIGHT,
+    overscan: 8,
+    getItemKey: (index) => visible[index]?.id ?? index
+  })
+
+  useEffect(() => {
+    setPicked(new Set())
+  }, [resetKey, memberIds])
+
+  useEffect(() => {
+    scrollRef.current?.scrollTo({ top: 0 })
+  }, [sourceId, kind, query])
+
+  useEffect(() => {
+    virtualizer.measure()
+  }, [virtualizer, visible.length])
+
+  const togglePicked = (bookId: string): void => {
+    setPicked((current) => {
+      const next = new Set(current)
+      if (next.has(bookId)) next.delete(bookId)
+      else next.add(bookId)
+      return next
+    })
+  }
+
+  const confirm = (): void => {
+    if (picked.size === 0) return
+    onConfirm([...picked])
+    setPicked(new Set())
+  }
 
   return (
-    <Dialog
-      open={open}
-      onClose={onClose}
-      title={t('organize.add.title')}
-      description={t('organize.add.desc')}
-      closeLabel={t('common.close')}
-      testId="organize-add-books"
-      actions={
-        <>
-          <Button variant="secondary" onClick={onClose}>
-            {t('common.cancel')}
-          </Button>
+    <div ref={panelRef} data-testid="organize-add-panel" className="scroll-mt-6">
+      <PageCard className="min-w-0 p-card">
+        <div className="flex items-start justify-between gap-4">
+          <div className="min-w-0">
+            <h2 className="text-title-2 font-extrabold tracking-tight text-ink-900">
+              {t('organize.add.title')}
+            </h2>
+            <p className="mt-1 text-callout text-ink-500">{t('organize.add.desc')}</p>
+          </div>
           <Button
-            variant="primary"
-            disabled={picked.size === 0}
-            onClick={() => {
-              onConfirm([...picked])
-              setPicked(new Set())
-              onClose()
-            }}
+            variant="quiet"
+            size="sm"
+            aria-expanded={open}
+            onClick={() => onOpenChange(!open)}
           >
-            {t('organize.add.confirm', { count: picked.size })}
+            {open ? t('common.collapse') : t('common.expand')}
           </Button>
-        </>
-      }
-    >
-      <SearchField
-        value={query}
-        onChange={setQuery}
-        label={t('organize.add.search')}
-        clearLabel={t('common.clear')}
-        placeholder={t('organize.add.search')}
-      />
-      <ul className="lp-scroll mt-3 max-h-[46vh] space-y-1 overflow-y-auto pr-1">
-        {visible.map((book) => {
-          const checked = picked.has(book.id)
-          return (
-            <li key={book.id}>
-              <button
-                type="button"
-                aria-pressed={checked}
-                onClick={() =>
-                  setPicked((current) => {
-                    const next = new Set(current)
-                    if (next.has(book.id)) next.delete(book.id)
-                    else next.add(book.id)
-                    return next
-                  })
-                }
-                className={cn(
-                  'flex w-full items-center gap-3 rounded-control border-2 px-2 py-1.5 text-left transition-colors',
-                  checked
-                    ? 'border-accent bg-accent-soft text-accent-deep'
-                    : 'border-transparent hover:border-ink-900 hover:bg-cream'
-                )}
+        </div>
+
+        {open ? (
+          <>
+            <div className="mt-4 grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto]">
+              <Select
+                label={t('organize.add.source')}
+                value={sourceId}
+                onChange={setSourceId}
+                options={sourceOptions}
+                data-testid="organize-add-source"
+              />
+              <SegmentedControl
+                value={kind}
+                options={[
+                  { value: 'all', label: t('shelf.kind.all') },
+                  { value: 'novel', label: t('shelf.kind.novel') },
+                  { value: 'comic', label: t('shelf.kind.comic') },
+                  { value: 'unsupported', label: t('shelf.kind.unsupported') }
+                ]}
+                onChange={setKind}
+                label={t('organize.add.kind')}
+                size="sm"
+                testId="organize-add-kind"
+              />
+            </div>
+            <SearchField
+              value={query}
+              onChange={setQuery}
+              label={t('organize.add.search')}
+              clearLabel={t('common.clear')}
+              placeholder={t('organize.add.search')}
+              containerClassName="mt-2"
+            />
+
+            <div className="mt-3 flex items-center justify-between gap-3">
+              <p className="text-callout text-ink-500">
+                {visible.length === 0
+                  ? t('organize.add.none')
+                  : t('organize.add.available', { count: visible.length })}
+              </p>
+              <Button variant="primary" size="sm" disabled={picked.size === 0} onClick={confirm}>
+                {t('organize.add.confirm', { count: picked.size })}
+              </Button>
+            </div>
+
+            {visible.length === 0 ? (
+              <div className="mt-3 rounded-card border-2 border-dashed border-dash px-4 py-8 text-center text-callout text-ink-500">
+                {t('organize.add.none')}
+              </div>
+            ) : (
+              <div
+                ref={scrollRef}
+                data-testid="organize-add-candidates"
+                className="lp-scroll mt-2 max-h-[46vh] min-h-[180px] overflow-y-auto pr-1"
               >
-                <span
-                  className={cn(
-                    'grid h-5 w-5 shrink-0 place-items-center rounded-control border-2 border-ink-900 text-caption font-black',
-                    checked ? 'bg-accent text-accent-contrast' : 'bg-surface'
-                  )}
-                  aria-hidden="true"
-                >
-                  {checked ? '✓' : ''}
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-callout font-semibold text-ink-900">{book.title}</span>
-                  <span className="block truncate text-footnote text-ink-400">
-                    {book.author ?? '—'} · {book.format.toUpperCase()}
-                  </span>
-                </span>
-              </button>
-            </li>
-          )
-        })}
-      </ul>
-    </Dialog>
+                <div style={{ position: 'relative', height: virtualizer.getTotalSize() }}>
+                  {virtualizer.getVirtualItems().map((row) => {
+                    const book = visible[row.index]
+                    if (book === undefined) return null
+                    const checked = picked.has(book.id)
+                    return (
+                      <div
+                        key={row.key}
+                        style={{
+                          position: 'absolute',
+                          left: 0,
+                          right: 0,
+                          top: 0,
+                          height: row.size,
+                          transform: `translateY(${row.start}px)`
+                        }}
+                      >
+                        <button
+                          type="button"
+                          data-organize-candidate={book.id}
+                          aria-pressed={checked}
+                          onClick={() => togglePicked(book.id)}
+                          className={cn(
+                            'flex h-[54px] w-full items-center gap-3 rounded-control border-2 px-2 text-left transition-colors',
+                            checked
+                              ? 'border-accent bg-accent-soft text-accent-deep'
+                              : 'border-transparent hover:border-ink-900 hover:bg-cream'
+                          )}
+                        >
+                          <span
+                            className={cn(
+                              'grid h-5 w-5 shrink-0 place-items-center rounded-control border-2 border-ink-900 text-caption font-black',
+                              checked ? 'bg-accent text-accent-contrast' : 'bg-surface'
+                            )}
+                            aria-hidden="true"
+                          >
+                            {checked ? '✓' : ''}
+                          </span>
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate text-callout font-semibold text-ink-900">
+                              {book.title}
+                            </span>
+                            <span className="block truncate text-footnote text-ink-400">
+                              {book.author ?? '—'} · {book.format.toUpperCase()}
+                            </span>
+                          </span>
+                        </button>
+                      </div>
+                    )
+                  })}
+                </div>
+              </div>
+            )}
+          </>
+        ) : null}
+      </PageCard>
+    </div>
   )
 }
 

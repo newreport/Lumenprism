@@ -71,8 +71,40 @@ export function formatTime(timestamp: number, locale: Locale = getLocale()): str
   )
 }
 
+/** 日期 + 时分（不带秒）：`2026/11/23 21:40`，时区跟随本机。 */
+export function formatDateTime(timestamp: number, locale: Locale = getLocale()): string {
+  const date = new Date(timestamp)
+  return safeFormat(
+    () =>
+      new Intl.DateTimeFormat(locale, {
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+      }).format(date),
+    () => {
+      const y = date.getFullYear()
+      const m = `${date.getMonth() + 1}`.padStart(2, '0')
+      const d = `${date.getDate()}`.padStart(2, '0')
+      const hh = `${date.getHours()}`.padStart(2, '0')
+      const mm = `${date.getMinutes()}`.padStart(2, '0')
+      return `${y}/${m}/${d} ${hh}:${mm}`
+    },
+  )
+}
+
 /**
- * 相对时间：刚刚 / N 分钟前 / N 小时前 / N 天前，超过 30 天落到绝对日期。
+ * 相对时间的「天」口径。
+ *
+ * 产品口径跨语言统一：10 天以内仍用「N 天前」，超过 10 天必须给出
+ * 当时的日期 + 时分，避免续读 / 笔记 / 统计只看到「35 天前」这种粗粒度。
+ * 阈值不写进词条，文案仍全部走 `format.*`。
+ */
+export const RELATIVE_TIME_DAY_LIMIT = 10
+
+/**
+ * 相对时间：刚刚 / N 分钟前 / N 小时前 / N 天前，超过 10 天落到日期 + 时分。
  *
  * 阈值与文案分开：阈值是产品口径（同一套跨语言），文案走词条。
  */
@@ -85,8 +117,8 @@ export function formatRelativeTime(timestamp?: number, locale: Locale = getLocal
   const hours = Math.floor(minutes / 60)
   if (hours < 24) return tIn(locale, 'format.hours-ago', { count: hours })
   const days = Math.floor(hours / 24)
-  if (days < 30) return tIn(locale, 'format.days-ago', { count: days })
-  return formatDate(timestamp, locale)
+  if (days <= RELATIVE_TIME_DAY_LIMIT) return tIn(locale, 'format.days-ago', { count: days })
+  return formatDateTime(timestamp, locale)
 }
 
 /**

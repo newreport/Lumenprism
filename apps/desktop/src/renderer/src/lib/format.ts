@@ -27,7 +27,7 @@ export function formatDate(timestamp?: number): string {
   return intlDate(timestamp)
 }
 
-/** 相对时间：刚刚 / N 分钟前 / N 小时前 / N 天前；超过 30 天落到绝对日期。 */
+/** 相对时间：刚刚 / N 分钟前 / N 小时前 / N 天前；超过 10 天落到日期 + 时分。 */
 export function formatRelative(timestamp?: number): string {
   return intlRelative(timestamp)
 }

@@ -1,12 +1,12 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { useAppStore } from '@/store/appStore'
 import { t } from '@/lib/i18n'
 import { Button } from '@/ui'
 import { TagPanel } from '@/components/TagPanel'
 import { PageCard, PageScaffold } from './PageKit'
-import { AddBooksDialog, MembersGrid, hasTag } from './OrganizeShared'
+import { AddBooksPanel, MembersGrid, hasTag } from './OrganizeShared'
 
-/** 整理 → 标签：独立页头、左侧标签选择器、右侧成员区。 */
+/** 整理 → 标签：独立页头、左侧标签选择器、右侧成员区 + 常驻新增模块。 */
 export function OrganizeTagsPage(): JSX.Element {
   const pushRoute = useAppStore((state) => state.pushRoute)
   const tags = useAppStore((state) => state.tags)
@@ -15,13 +15,22 @@ export function OrganizeTagsPage(): JSX.Element {
   const setActiveTag = useAppStore((state) => state.setActiveTag)
   const setActiveCollection = useAppStore((state) => state.setActiveCollection)
   const setTagOnBooks = useAppStore((state) => state.setTagOnBooks)
-  const [adding, setAdding] = useState(false)
+  const [addOpen, setAddOpen] = useState(true)
+  const addRef = useRef<HTMLDivElement>(null)
 
   const tag = tags.find((item) => item.id === activeTag) ?? null
   const memberBooks = useMemo(
     () => (tag === null ? [] : books.filter((book) => hasTag(book, tag.id))),
     [books, tag]
   )
+  const memberIds = useMemo(() => new Set(memberBooks.map((book) => book.id)), [memberBooks])
+
+  function openAdd(): void {
+    setAddOpen(true)
+    requestAnimationFrame(() => {
+      addRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    })
+  }
 
   return (
     <PageScaffold
@@ -29,7 +38,7 @@ export function OrganizeTagsPage(): JSX.Element {
       subtitle={t('organize.tags-desc')}
       testid="organize-page"
       actions={
-        <Button variant="primary" disabled={tag === null} onClick={() => setAdding(true)}>
+        <Button variant="primary" disabled={tag === null} onClick={openAdd}>
           {t('organize.add.action')}
         </Button>
       }
@@ -53,18 +62,21 @@ export function OrganizeTagsPage(): JSX.Element {
         <PageCard className="min-w-0 p-0">
           <TagPanel mode="picker" />
         </PageCard>
-        <MembersGrid books={memberBooks} mode="tag" onAdd={() => setAdding(true)} />
+        <div className="min-w-0 space-y-4">
+          <MembersGrid books={memberBooks} mode="tag" onAdd={openAdd} />
+          <AddBooksPanel
+            books={books}
+            memberIds={memberIds}
+            resetKey={tag?.id ?? ''}
+            open={addOpen}
+            onOpenChange={setAddOpen}
+            panelRef={addRef}
+            onConfirm={(ids) => {
+              if (tag !== null) void setTagOnBooks(ids, tag.id, true)
+            }}
+          />
+        </div>
       </div>
-
-      <AddBooksDialog
-        open={adding}
-        books={books}
-        memberIds={memberBooks.map((book) => book.id)}
-        onClose={() => setAdding(false)}
-        onConfirm={(ids) => {
-          if (tag !== null) void setTagOnBooks(ids, tag.id, true)
-        }}
-      />
     </PageScaffold>
   )
 }

@@ -602,6 +602,20 @@ function levenshteinRatio(left: string, right: string): number {
 
   const rel = formatRelativeTime(Date.now() - 5 * 60_000, 'ja')
   check('M4-24 相对时间走词条', rel.length > 0 && rel.includes('5'), rel)
+
+  /*
+   * 产品口径 2026-12 调整：10 天以内保持相对，超过 10 天显示日期 + 时分。
+   * 这里锁的是新口径，不是放宽：旧断言没有检查 30 天边界，新增两条把
+   * 「10 天仍相对」「11 天落到日期+时间」都钉住。
+   */
+  const relTen = formatRelativeTime(Date.now() - 10 * 86_400_000 - 1_000, 'zh-Hans')
+  check('M4-24b 10 天以内仍显示相对天数', relTen.includes('10'), relTen)
+  const relEleven = formatRelativeTime(Date.now() - 11 * 86_400_000, 'zh-Hans')
+  check(
+    'M4-24c 超过 10 天显示日期 + 时分（不带秒）',
+    /^\d{4}\/\d{2}\/\d{2} \d{2}:\d{2}$/.test(relEleven),
+    relEleven,
+  )
 }
 
 /* ───────────────────────── 10. 目录结构契约（架构 §3.1） ───────────────────────── */
