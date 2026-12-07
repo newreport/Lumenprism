@@ -3,12 +3,15 @@
  */
 
 import type { StateCreator } from 'zustand'
-import { nextInReadingOrder, prevInReadingOrder } from '@reader/core'
+import { capReadingQueue, nextInReadingOrder, prevInReadingOrder } from '@reader/core'
 import type { BookItem } from '@reader/core'
 import type { AppState } from '../appStore'
 import { errorText } from '../types'
 import type { ReadingSession } from '../types'
 import { t } from '../../../../shared/i18n'
+
+/** 会话队列上限：只保留当前书附近的一段，避免 4k 本时把整库 id 冻结进会话。 */
+export const SESSION_QUEUE_MAX = 200
 
 export interface SessionSlice {
   session: ReadingSession | null
@@ -75,8 +78,11 @@ export const createSessionSlice: StateCreator<AppState, [], [], SessionSlice> = 
     // 队列顺序**默认**从实时序列捕获；但跨书切换时必须沿用**会话里冻结的那份**
     // —— 否则「最近阅读」排序下读完一本会让它跳到队首，下一本于是变成刚读过的那本，
     // 形成回环（见 orderedQueue 的注释）。
-    const queue = queueOverride ?? get().readingSequence.map((item) => item.id)
-    const queueIndex = queue.indexOf(book.id)
+    const { queue, index: queueIndex } = capReadingQueue(
+      queueOverride ?? get().readingSequence.map((item) => item.id),
+      book.id,
+      SESSION_QUEUE_MAX
+    )
     // 小说：目录与正文都由 NovelReader 首次挂载时自行 open，这里只建立会话，
     // 避免「打开失败」在书架上弹一次、进阅读器再弹一次。
     if (book.kind === 'novel') {

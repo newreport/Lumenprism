@@ -197,7 +197,7 @@ export function ContinueScreen(): JSX.Element {
                     </span>
                     <span className="h-11 w-8 shrink-0 overflow-hidden rounded-sub border-2 border-ink-900 bg-cream">
                       {book.coverPath !== null ? (
-                        <img src={window.reader.coverUrl(book.id)} alt="" className="h-full w-full object-cover" />
+                        <img src={window.reader.coverUrl(book.id)} alt="" className="h-full w-full object-cover" loading="lazy" decoding="async" />
                       ) : null}
                     </span>
                     <span className="min-w-0 flex-1">
@@ -305,7 +305,7 @@ export function ContinueScreen(): JSX.Element {
                     aria-label={book.title}
                   >
                     {book.coverPath !== null ? (
-                      <img src={window.reader.coverUrl(book.id)} alt="" className="h-full w-full object-cover" loading="lazy" />
+                      <img src={window.reader.coverUrl(book.id)} alt="" className="h-full w-full object-cover" loading="lazy" decoding="async" />
                     ) : null}
                   </button>
                   <div className="flex min-w-0 flex-1 flex-col">

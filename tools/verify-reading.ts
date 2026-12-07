@@ -23,6 +23,7 @@ import * as os from 'node:os'
 import * as path from 'node:path'
 import type { BookItem, ContinuousScope } from '@reader/core'
 import {
+  capReadingQueue,
   indexInReadingOrder,
   nextInReadingOrder,
   prevInReadingOrder,
@@ -351,6 +352,39 @@ check(
   nextInReadingOrder(mixedSorted, 'm2', groupOpts)?.id !== 'm1' &&
     nextInReadingOrder(mixedSorted, 'm1', groupOpts)?.id === 'm3',
   mixedSorted.map((b) => `${b.id}(${b.groupPath})`).join(' ')
+)
+
+// F · 会话队列裁剪（当前书为中心，保住邻居）
+// ─────────────────────────────────────────────────────────────────────────
+
+section('F · 会话队列裁剪')
+
+const LONG_QUEUE = Array.from({ length: 1000 }, (_, i) => `q${i}`)
+
+const tail = capReadingQueue(LONG_QUEUE, 'q900', 200)
+check(
+  'F-1 队列超上限时只保留 200 条，且当前书仍在队列里',
+  tail.queue.length === 200 && tail.queue[tail.index] === 'q900',
+  `长度 ${tail.queue.length}，下标 ${tail.index}`
+)
+check(
+  'F-2 裁剪保留当前书两边的邻居（上一本 / 下一本仍可达）',
+  tail.queue[tail.index - 1] === 'q899' && tail.queue[tail.index + 1] === 'q901'
+)
+const head = capReadingQueue(LONG_QUEUE, 'q0', 200)
+check(
+  'F-3 当前书在队首时从 0 开始截，不丢当前书',
+  head.index === 0 && head.queue[0] === 'q0' && head.queue.length === 200
+)
+const short = capReadingQueue(['a', 'b', 'c'], 'b', 200)
+check(
+  'F-4 未超上限时原样返回，下标不变',
+  short.queue.join(',') === 'a,b,c' && short.index === 1
+)
+const missing = capReadingQueue(LONG_QUEUE, 'nope', 200)
+check(
+  'F-5 当前书不在队列时退回开头，不抛错',
+  missing.index === 0 && missing.queue.length === 200
 )
 
 // ── 收尾 ──────────────────────────────────────────────────────────────────

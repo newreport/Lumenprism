@@ -158,3 +158,31 @@ export function readingBoundary(
     groupEndButQueueContinues: next !== undefined && !sameGroupNext
   }
 }
+
+/**
+ * 会话队列上限：只冻结当前书附近的一段 id。
+ *
+ * 4k 本书时把整库 id 存进 session 没有意义 —— 队列页会一次渲染几千张卡，
+ * 而「上一本 / 下一本」实际只会走到邻近几十本。裁剪必须**以当前书为中心**，
+ * 否则当前书排在后面时会从队列里消失，跨书切换直接断掉。
+ *
+ * 返回的 `index` 是新队列里的下标；书不在队列里时退回 0。
+ */
+export function capReadingQueue(
+  queue: readonly string[],
+  currentId: string,
+  max: number
+): { queue: string[]; index: number } {
+  if (max < 1) return { queue: [], index: 0 }
+  if (queue.length <= max) {
+    const index = queue.indexOf(currentId)
+    return { queue: [...queue], index: index >= 0 ? index : 0 }
+  }
+  const at = queue.indexOf(currentId)
+  const center = at >= 0 ? at : 0
+  const start = Math.max(0, Math.min(queue.length - max, center - Math.floor(max / 2)))
+  return {
+    queue: queue.slice(start, start + max),
+    index: Math.max(0, center - start)
+  }
+}
