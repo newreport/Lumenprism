@@ -3,15 +3,14 @@ import { t } from '@/lib/i18n'
 import { useAppStore } from '@/store/appStore'
 import { Icon } from '@/ui'
 import type { IconName } from '@/ui'
-import { initialBooksScope } from '@/store/slices/scope'
 import type { Route } from '@/store/slices/route'
+import { railRouteFor, type RailKey } from './railRoutes'
 
 interface RailItem {
-  key: Route['name']
+  key: RailKey
   label: string
   icon: IconName
   tint: string
-  go: () => Route
 }
 
 /**
@@ -24,21 +23,12 @@ export function AppRail(): JSX.Element {
   const pushRoute = useAppStore((state) => state.pushRoute)
 
   const items: RailItem[] = [
-    {
-      key: 'library',
-      label: t('shell.rail.library'),
-      icon: 'book',
-      tint: 'bg-c2',
-      go: () => ({
-        name: 'library',
-        scope: route.name === 'library' && route.scope.kind === 'books' ? route.scope : initialBooksScope(sources)
-      })
-    },
-    { key: 'continue', label: t('shell.rail.continue'), icon: 'play', tint: 'bg-c3', go: () => ({ name: 'continue', view: 'reading' }) },
-    { key: 'notes', label: t('shell.rail.notes'), icon: 'note', tint: 'bg-c5', go: () => ({ name: 'notes', view: 'all' }) },
-    { key: 'organize', label: t('shell.rail.organize'), icon: 'tag', tint: 'bg-c6', go: () => ({ name: 'organize', view: 'tags' }) },
-    { key: 'stats', label: t('shell.rail.stats'), icon: 'chart', tint: 'bg-c4', go: () => ({ name: 'stats', view: 'overview' }) },
-    { key: 'settings', label: t('shell.rail.settings'), icon: 'sliders', tint: 'bg-cream', go: () => ({ name: 'settings', section: 'reading' }) }
+    { key: 'library', label: t('shell.rail.library'), icon: 'book', tint: 'bg-c2' },
+    { key: 'continue', label: t('shell.rail.continue'), icon: 'play', tint: 'bg-c3' },
+    { key: 'notes', label: t('shell.rail.notes'), icon: 'note', tint: 'bg-c5' },
+    { key: 'organize', label: t('shell.rail.organize'), icon: 'tag', tint: 'bg-c6' },
+    { key: 'stats', label: t('shell.rail.stats'), icon: 'chart', tint: 'bg-c4' },
+    { key: 'settings', label: t('shell.rail.settings'), icon: 'sliders', tint: 'bg-cream' }
   ]
 
   return (
@@ -47,7 +37,7 @@ export function AppRail(): JSX.Element {
       className="bg-dots lp-rail flex w-rail shrink-0 flex-col items-center gap-2 border-r-2 border-ink-900 py-3"
     >
       {items.map((item) => {
-        const active = route.name === item.key || (item.key === 'library' && route.name === 'library')
+        const active = route.name === item.key
         return (
           <button
             key={item.key}
@@ -58,7 +48,7 @@ export function AppRail(): JSX.Element {
             title={item.label}
             onClick={() => {
               if (active) return
-              pushRoute(item.go())
+              pushRoute(railRouteFor(item.key, route, sources))
             }}
             className={cn(
               'lp-pressable lp-rail-item flex h-[62px] w-[60px] flex-col items-center justify-center gap-1 rounded-item border-2 text-caption font-bold transition-[transform,box-shadow,background-color] duration-hover',

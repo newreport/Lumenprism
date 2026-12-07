@@ -55,7 +55,7 @@ export function LibraryHeader({
   const searchRef = useRef<HTMLInputElement>(null)
   const [sortAnchor, setSortAnchor] = useState<AnchorPoint | null>(null)
 
-  // Ctrl/Cmd+K 只在书库页头生效；其他页面没有搜索框，不留空快捷键。
+  // Ctrl/Cmd+K 由 AppShell 统一聚焦当前页搜索框；这里只保留本页输入框的提示。
   useEffect(() => {
     if (route.name !== 'library') return
     const onKey = (event: KeyboardEvent): void => {
@@ -135,6 +135,7 @@ export function LibraryHeader({
         <div className="flex min-w-0 items-center justify-end gap-2">
           <SearchField
             ref={searchRef}
+            data-page-search="library"
             value={query}
             onChange={onQueryChange}
             label={t('shell.search-label')}

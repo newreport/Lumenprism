@@ -223,6 +223,8 @@ export function NotesScreen(): JSX.Element {
         <div className="flex flex-col gap-2 rounded-card border-2 border-ink-900 bg-surface p-3 shadow-hard-sm">
           <div className="flex flex-wrap items-center gap-2">
             <SearchField
+              data-page-search="notes"
+              shortcut="Ctrl K"
               value={query}
               onChange={setQuery}
               label={t('annotations.filter-placeholder')}

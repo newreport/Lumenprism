@@ -120,6 +120,35 @@ assert(
 )
 assert(shell.includes("route.name === 'reader'"), 'AppShell 按 route 切阅读器')
 assert(
+  shell.includes("event.key === ','") &&
+    shell.includes('event.altKey') &&
+    shell.includes('data-page-search') &&
+    shell.includes('RAIL_ORDER'),
+  '规格 7.7：Ctrl+, / Alt+1…6 / Ctrl+K 由壳层统一处理'
+)
+const railRoutes = readFileSync(
+  join(ROOT, 'apps/desktop/src/renderer/src/features/shell/railRoutes.ts'),
+  'utf8'
+)
+assert(
+  ['library', 'continue', 'notes', 'organize', 'stats', 'settings'].every((key) =>
+    railRoutes.includes(`'${key}'`)
+  ),
+  '一级栏 6 项落点与快捷键共用同一份 railRoutes'
+)
+for (const [file, key] of [
+  ['features/library/LibraryHeader.tsx', 'library'],
+  ['features/pages/ContinueScreen.tsx', 'continue'],
+  ['features/pages/NotesScreen.tsx', 'notes'],
+  ['features/pages/OrganizeShared.tsx', 'organize']
+] as const) {
+  const source = readFileSync(join(ROOT, 'apps/desktop/src/renderer/src', file), 'utf8')
+  assert(
+    source.includes(`data-page-search="${key}"`),
+    `${file} 的搜索框可由 Ctrl+K 聚焦`
+  )
+}
+assert(
   shell.includes('session?.book.id === route.bookId') &&
     shell.includes('window.reader.library') &&
     shell.includes("replaceRoute({ name: 'library'") &&

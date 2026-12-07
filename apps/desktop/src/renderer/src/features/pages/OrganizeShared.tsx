@@ -147,6 +147,8 @@ export function AddBooksPanel({
               />
             </div>
             <SearchField
+              data-page-search="organize"
+              shortcut="Ctrl K"
               value={query}
               onChange={setQuery}
               label={t('organize.add.search')}

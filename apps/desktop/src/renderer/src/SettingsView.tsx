@@ -19,6 +19,16 @@ function leafLabelOf(group: SettingsDockKey, leaf: SettingsLeafKey): string {
   return found === undefined ? t('common.settings') : t(found.labelKey)
 }
 
+function groupOfLeaf(leaf: SettingsLeafKey): SettingsDockKey {
+  return (
+    SETTINGS_LEAF_GROUPS.find((group) => group.leaves.some((item) => item.key === leaf))?.key ??
+    'reading'
+  )
+}
+
+/** 设置页卸载后仍记住上次停留的叶子；Ctrl+, 再次打开时直接回到那里。 */
+let lastSettingsLeaf: SettingsLeafKey = defaultLeafOf('reading')
+
 /**
  * 设置页壳层。
  *
@@ -28,8 +38,8 @@ function leafLabelOf(group: SettingsDockKey, leaf: SettingsLeafKey): string {
  */
 export function SettingsView(): JSX.Element {
   const model = useSettingsModel()
-  const [active, setActive] = useState<SettingsDockKey>('reading')
-  const [leaf, setLeaf] = useState<SettingsLeafKey>(defaultLeafOf('reading'))
+  const [active, setActive] = useState<SettingsDockKey>(() => groupOfLeaf(lastSettingsLeaf))
+  const [leaf, setLeaf] = useState<SettingsLeafKey>(lastSettingsLeaf)
   const { narrow, pending, setPending, editing, setEditing, removing, confirmRemove } = model
   const scrollRef = useRef<HTMLDivElement>(null)
   const contentRef = useRef<HTMLDivElement>(null)
@@ -44,6 +54,10 @@ export function SettingsView(): JSX.Element {
   const group = SETTINGS_LEAF_GROUPS.find((item) => item.key === active)
   const groupLabel = t(group?.labelKey ?? 'common.settings')
   const activeLeafLabel = leafLabelOf(active, leaf)
+
+  useEffect(() => {
+    lastSettingsLeaf = leaf
+  }, [leaf])
 
   function anchorOffsetOf(node: HTMLElement): number {
     const content = contentRef.current
@@ -167,7 +181,7 @@ export function SettingsView(): JSX.Element {
       // 既有契约默认落在「阅读」：瀑布流从顶部开始会让滚动检测把外观判成当前组，
       // 所以首帧把阅读组滚到顶部，再交给滚动检测接管。
       didInitRef.current = true
-      pinGroup('reading')
+      pinGroup(groupOfLeaf(lastSettingsLeaf))
     } else {
       update()
     }

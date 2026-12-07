@@ -278,7 +278,7 @@ export function ContinueScreen(): JSX.Element {
       title={t('continue.sub.reading')}
       subtitle={t('p1.continue.reading-desc', { count: reading.length })}
       testid="continue-page"
-      actions={<SearchField value={query} onChange={setQuery} label={t('p1.continue.search')} clearLabel={t('common.clear')} placeholder={t('p1.continue.search')} />}
+      actions={<SearchField data-page-search="continue" shortcut="Ctrl K" value={query} onChange={setQuery} label={t('p1.continue.search')} clearLabel={t('common.clear')} placeholder={t('p1.continue.search')} />}
     >
       {reading.length === 0 ? (
         <EmptyPanel

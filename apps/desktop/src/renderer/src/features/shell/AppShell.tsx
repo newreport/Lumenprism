@@ -12,6 +12,7 @@ import { setAppReducedMotion } from '@/lib/motion'
 import { AppTitleBar } from './AppTitleBar'
 import { AppRail } from './AppRail'
 import { AppSubSidebar } from './AppSubSidebar'
+import { RAIL_ORDER, railRouteFor } from './railRoutes'
 
 // 首帧只解析书架；其余一级页面按路由拆成独立 chunk，进入才加载。
 const HealthScreen = lazy(() =>
@@ -55,6 +56,7 @@ export function AppShell(): JSX.Element {
   const load = useAppStore((state) => state.load)
   const openBook = useAppStore((state) => state.openBook)
   const replaceRoute = useAppStore((state) => state.replaceRoute)
+  const pushRoute = useAppStore((state) => state.pushRoute)
   const applyLibraryScope = useAppStore((state) => state.applyLibraryScope)
   const pushGlobalToast = useAppStore((state) => state.pushToast)
   const hydrateEnhance = useAppStore((state) => state.hydrateEnhance)
@@ -89,6 +91,52 @@ export function AppShell(): JSX.Element {
   useEffect(() => {
     if (route.name === 'library') applyLibraryScope(route.scope)
   }, [applyLibraryScope, route])
+
+  // 规格 7.7：全局快捷键只在壳层处理一次。输入框内不抢 Alt+数字 / Ctrl+K，
+  // 但 Ctrl+, 仍可从任意控件直接打开设置。
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (lockStatus?.locked === true || event.defaultPrevented) return
+      const target = event.target
+      const editable =
+        target instanceof HTMLElement &&
+        target.closest('input, textarea, select, [contenteditable="true"]') !== null
+      const mod = event.ctrlKey || event.metaKey
+
+      if (mod && !event.altKey && !event.shiftKey && event.key === ',') {
+        event.preventDefault()
+        if (route.name !== 'settings') {
+          pushRoute(railRouteFor('settings', route, sources))
+        }
+        return
+      }
+
+      if (mod && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'k') {
+        if (editable) return
+        const search = [...document.querySelectorAll<HTMLInputElement>('input[data-page-search]')].find(
+          (input) =>
+            input.getClientRects().length > 0 &&
+            window.getComputedStyle(input).visibility !== 'hidden'
+        )
+        if (search !== undefined) {
+          event.preventDefault()
+          search.focus()
+          search.select()
+        }
+        return
+      }
+
+      if (event.altKey && !mod && !event.shiftKey && /^[1-6]$/.test(event.key)) {
+        if (editable) return
+        const key = RAIL_ORDER[Number(event.key) - 1]
+        if (key === undefined) return
+        event.preventDefault()
+        if (route.name !== key) pushRoute(railRouteFor(key, route, sources))
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [lockStatus?.locked, pushRoute, route, sources])
 
   useEffect(() => {
     let alive = true
