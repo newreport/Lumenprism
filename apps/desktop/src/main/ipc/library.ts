@@ -222,9 +222,8 @@ export function registerLibraryHandlers(context: IpcContext, ipc: IpcHandle, war
     if (ids.length === 0) throw new Error('没有选中任何书')
     if (ids.length > 5000) throw new Error('一次最多批量改判 5000 本')
     const kind = requireBookKind(kindArg)
-    const updated: ReturnType<LibraryStore['setKind']>[] = []
-    for (const id of ids) updated.push(store.setKind(id, kind))
-    return updated.filter((book): book is NonNullable<typeof book> => book !== null)
+    // 一本一次 setKind 会触发 N 次落盘调度；批量方法只调度一次
+    return store.setKinds(ids, kind)
   })
 
   handle(IPC.libraryClearKind, (bookIdArg) => {

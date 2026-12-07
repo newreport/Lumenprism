@@ -763,8 +763,18 @@ function createMainWindow(): BrowserWindow {
   })
   window.webContents.on('will-navigate', (event, url) => {
     const rendererUrl = process.env['ELECTRON_RENDERER_URL']
-    const allowed = rendererUrl !== undefined && url.startsWith(rendererUrl)
-    if (!allowed && !url.startsWith('file://')) {
+    /*
+     * 之前放行任意 file:// —— 页面里只要有一个被注入的链接（或拖进来的 HTML）
+     * 就能把整个应用导航到本地任意文件，等于绕开 preload 的边界。
+     * 生产只允许应用自己的 index.html（含 # / ? 后缀）。
+     */
+    const entryUrl = pathToFileURL(path.join(__dirname, '../renderer/index.html')).toString()
+    const allowed =
+      (rendererUrl !== undefined && url.startsWith(rendererUrl)) ||
+      url === entryUrl ||
+      url.startsWith(`${entryUrl}#`) ||
+      url.startsWith(`${entryUrl}?`)
+    if (!allowed) {
       event.preventDefault()
       if (/^https?:\/\//i.test(url)) void shell.openExternal(url)
     }
@@ -931,12 +941,32 @@ async function compactCoversOnce(
     if (summary.scanned === 0) return
 
     let changed = 0
-    for (const book of store.listBooks()) {
-      if (book.coverPath === null) continue
-      if (fs.existsSync(book.coverPath)) continue
-      const candidate = path.join(coversDir, `${book.id}.jpg`)
-      if (!fs.existsSync(candidate)) continue
-      if (store.updateBookCover(book.id, candidate) !== null) changed += 1
+    /*
+     * 逐本 existsSync 是两次同步 stat × 整库，几千本时会把主线程卡住几百毫秒。
+     * 改成异步 access，一次 32 本并发（机械盘也不会被拍死）。
+     */
+    const candidates = store.listBooks().filter((book) => book.coverPath !== null)
+    const CONCURRENCY = 32
+    for (let start = 0; start < candidates.length; start += CONCURRENCY) {
+      await Promise.all(
+        candidates.slice(start, start + CONCURRENCY).map(async (book) => {
+          const current = book.coverPath
+          if (current === null) return
+          try {
+            await fsp.access(current)
+            return
+          } catch {
+            // 旧路径不存在：尝试新命名的 <id>.jpg
+          }
+          const candidate = path.join(coversDir, `${book.id}.jpg`)
+          try {
+            await fsp.access(candidate)
+          } catch {
+            return
+          }
+          if (store.updateBookCover(book.id, candidate) !== null) changed += 1
+        })
+      )
     }
     // 批量回填后只落一次盘
     if (changed > 0) store.flush()

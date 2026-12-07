@@ -517,6 +517,11 @@ export class Scanner {
     const counts = emptyCounts()
     /** 已落库的候选下标：分批落库不能把同一本反复写 */
     const committed = new Set<number>()
+    /** 每个下标是否已经判定完（无论成败）：用于找出「连续完成」的前缀 */
+    const doneFlags: boolean[] = new Array(total).fill(false)
+    /** 连续完成的前缀长度：commit 只需要扫到这里，不再从 0 遍历整个 builtBooks */
+    let lowestPending = 0
+    let commitCursor = 0
     let lastCommitAt = Date.now()
     let lastCommitInfoAt: number | null = null
     const commit = (): ScanCommitInfo | null => {
@@ -524,7 +529,7 @@ export class Scanner {
       if (this.store.getSource(sourceId) === null) return null
       const batch: BookItem[] = []
       const changedFiles: string[] = []
-      for (let index = 0; index < builtBooks.length; index += 1) {
+      for (let index = commitCursor; index < lowestPending; index += 1) {
         const book = builtBooks[index]
         if (book === null || book === undefined || committed.has(index)) continue
         committed.add(index)
@@ -543,6 +548,8 @@ export class Scanner {
           changedFiles.push(book.id)
         }
       }
+      // 这一段已经全部检查过（有书的已入 committed），下次从这里继续
+      commitCursor = lowestPending
       if (batch.length === 0) return null
       if (changedFiles.length > 0) this.store.deletePageSizes(changedFiles)
       const startedAt = process.hrtime.bigint()
@@ -782,7 +789,11 @@ export class Scanner {
         cursor += 1
         if (index >= total) return
         const candidate = candidates[index]
-        if (candidate === undefined) continue
+        if (candidate === undefined) {
+          doneFlags[index] = true
+          while (lowestPending < total && doneFlags[lowestPending]) lowestPending += 1
+          continue
+        }
 
         let book: BookItem | null = null
         try {
@@ -798,6 +809,8 @@ export class Scanner {
           else counts.unsupported += 1
           if (book.needsConfirm) counts.pending += 1
         }
+        doneFlags[index] = true
+        while (lowestPending < total && doneFlags[lowestPending]) lowestPending += 1
 
         processed += 1
         current = {
@@ -854,7 +867,8 @@ export class Scanner {
       (book, index): book is BookItem => book !== null && !committed.has(index)
     )
     const finalStartedAt = process.hrtime.bigint()
-    this.store.upsertBooks(books)
+    // 已分批提交过的书不再 upsert 一遍：只有最后不足一批的余数需要补写
+    if (rest.length > 0) this.store.upsertBooks(rest)
     const finalAt = Date.now()
     if (rest.length > 0) {
       // 不足一个 commit 批次（<20 本源 / 最后余数）也要推变化 id，扫描结束书架才不会停在旧列表

@@ -106,15 +106,22 @@ export class WebdavClient {
     return `${this.dirUrl()}/${encodeURIComponent(name)}`
   }
 
-  private async request(
+  /**
+   * 发请求并在**同一超时窗口内**读完响应体。
+   *
+   * 原来的 finally 在拿到响应头后就 clearTimeout 了：服务器回了 200 再慢慢滴
+   * 响应体（或直接挂住），调用方会永远等下去。这里把清理放到 read 之后。
+   */
+  private async fetchWithDeadline<T>(
     url: string,
     init: RequestInit,
+    read: (response: Response) => Promise<T>,
     timeoutMs = REQUEST_TIMEOUT_MS
-  ): Promise<Response> {
+  ): Promise<T> {
     const controller = new AbortController()
     const timer = setTimeout(() => controller.abort(), timeoutMs)
     try {
-      return await fetch(url, {
+      const response = await fetch(url, {
         ...init,
         signal: controller.signal,
         headers: {
@@ -122,6 +129,7 @@ export class WebdavClient {
           ...(init.headers ?? {})
         }
       })
+      return await read(response)
     } catch (error) {
       if (error instanceof Error && error.name === 'AbortError') {
         throw new Error(`WebDAV 请求超时（${Math.round(timeoutMs / 1000)} 秒）`)
@@ -132,6 +140,14 @@ export class WebdavClient {
     } finally {
       clearTimeout(timer)
     }
+  }
+
+  private async request(
+    url: string,
+    init: RequestInit,
+    timeoutMs = REQUEST_TIMEOUT_MS
+  ): Promise<Response> {
+    return this.fetchWithDeadline(url, init, async (response) => response, timeoutMs)
   }
 
   /** 逐级建目录；已存在（405）视为成功。 */
@@ -155,14 +171,28 @@ export class WebdavClient {
    * 同步包是 gzip，必须按字节读：`response.text()` 会做一次 UTF-8 解码，
    * 二进制里的非法序列会被替换成 U+FFFD，再 `Buffer.from(text)` 就永远解不开。
    */
-  async getBytes(name: string): Promise<{ bytes: Uint8Array; etag: string | null } | null> {
-    const response = await this.request(this.fileUrl(name), { method: 'GET' })
-    if (response.status === 404) return null
-    if (!response.ok) throw new Error(statusMessage(response.status))
-    return {
-      bytes: new Uint8Array(await response.arrayBuffer()),
-      etag: response.headers.get('etag')
-    }
+  async getBytes(
+    name: string,
+    maxBytes?: number
+  ): Promise<{ bytes: Uint8Array; etag: string | null } | null> {
+    return this.fetchWithDeadline(this.fileUrl(name), { method: 'GET' }, async (response) => {
+      if (response.status === 404) return null
+      if (!response.ok) throw new Error(statusMessage(response.status))
+      if (maxBytes !== undefined) {
+        const declared = Number(response.headers.get('content-length') ?? '')
+        if (Number.isFinite(declared) && declared > maxBytes) {
+          throw new Error(`WebDAV 文件过大（响应头声明 ${declared} 字节，上限 ${maxBytes} 字节）`)
+        }
+      }
+      const bytes = new Uint8Array(await response.arrayBuffer())
+      if (maxBytes !== undefined && bytes.byteLength > maxBytes) {
+        throw new Error(`WebDAV 文件过大（实际 ${bytes.byteLength} 字节，上限 ${maxBytes} 字节）`)
+      }
+      return {
+        bytes,
+        etag: response.headers.get('etag')
+      }
+    })
   }
 
   /** 上传二进制文件；`ifMatch` 非空时做条件写。返回新 ETag。 */
@@ -187,11 +217,12 @@ export class WebdavClient {
 
   /** 下载文本文件；404 返回 null。 */
   async getText(name: string): Promise<WebdavTextFile | null> {
-    const response = await this.request(this.fileUrl(name), { method: 'GET' })
-    if (response.status === 404) return null
-    if (!response.ok) throw new Error(statusMessage(response.status))
-    const text = await response.text()
-    return { text, etag: response.headers.get('etag') }
+    return this.fetchWithDeadline(this.fileUrl(name), { method: 'GET' }, async (response) => {
+      if (response.status === 404) return null
+      if (!response.ok) throw new Error(statusMessage(response.status))
+      const text = await response.text()
+      return { text, etag: response.headers.get('etag') }
+    })
   }
 
   /** 上传文本文件；`ifMatch` 非空时做条件写。返回新 ETag。 */

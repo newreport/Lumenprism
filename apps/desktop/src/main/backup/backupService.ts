@@ -182,6 +182,27 @@ function extractZip(zipPath: string, targetDir: string): Promise<void> {
         return
       }
       const tasks: Promise<void>[] = []
+      // 备份里可能有几千张封面：每个条目同时开读流 + 写流会瞬间用光 fd。
+      // 串行太慢，这里限并发 6。
+      const MAX_PARALLEL_EXTRACTS = 6
+      let active = 0
+      const waiters: Array<() => void> = []
+      const acquire = (): Promise<void> =>
+        new Promise((resolveSlot) => {
+          if (active < MAX_PARALLEL_EXTRACTS) {
+            active += 1
+            resolveSlot()
+          } else {
+            waiters.push(() => {
+              active += 1
+              resolveSlot()
+            })
+          }
+        })
+      const release = (): void => {
+        active -= 1
+        waiters.shift()?.()
+      }
       const fail = (error: Error): void => {
         zipfile.close()
         reject(error)
@@ -203,19 +224,26 @@ function extractZip(zipPath: string, targetDir: string): Promise<void> {
         const target = path.join(targetDir, ...safe.split('/'))
         assertInside(targetDir, target)
         tasks.push(
-          new Promise<void>((done, failed) => {
-            zipfile.openReadStream(entry, (streamError, stream) => {
-              if (streamError !== null || stream === undefined) {
-                failed(new Error(`解压 ${safe} 失败：${streamError?.message ?? '未知错误'}`))
-                return
-              }
-              fs.mkdirSync(path.dirname(target), { recursive: true })
-              const output = fs.createWriteStream(target)
-              output.on('error', failed)
-              output.on('close', done)
-              pipeline(stream, output).catch(failed)
-            })
-          })
+          (async () => {
+            await acquire()
+            try {
+              await new Promise<void>((done, failed) => {
+                zipfile.openReadStream(entry, (streamError, stream) => {
+                  if (streamError !== null || stream === undefined) {
+                    failed(new Error(`解压 ${safe} 失败：${streamError?.message ?? '未知错误'}`))
+                    return
+                  }
+                  fs.mkdirSync(path.dirname(target), { recursive: true })
+                  const output = fs.createWriteStream(target)
+                  output.on('error', failed)
+                  output.on('close', done)
+                  pipeline(stream, output).catch(failed)
+                })
+              })
+            } finally {
+              release()
+            }
+          })()
         )
         zipfile.readEntry()
       })

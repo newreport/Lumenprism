@@ -390,11 +390,12 @@ export function registerReadingHandlers(context: IpcContext, ipc: IpcHandle): vo
       deviceId: store.getDeviceId()
     })
     const goal = store.readingGoal()
-    const stats = store.readingStats()
+    // 只查今天，不跑 readingStats() 的全量聚合
+    const todaySeconds = store.todayReadingSeconds()
     return {
       recorded,
-      goalMet: stats.todaySeconds >= goal.dailyMinutes * 60,
-      todaySeconds: stats.todaySeconds,
+      goalMet: todaySeconds >= goal.dailyMinutes * 60,
+      todaySeconds,
       dailyMinutes: goal.dailyMinutes
     }
   })

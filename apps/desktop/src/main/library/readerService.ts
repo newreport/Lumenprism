@@ -36,6 +36,14 @@ export function shouldLoadRemoteIntoMemory(size: number): boolean {
   return Number.isFinite(size) && size >= 0 && size <= MAX_MEMORY_OPEN_BYTES
 }
 
+/**
+ * 整本文件经 IPC 传给渲染层的上限。
+ *
+ * 比内存打开上限更保守：IPC 结构化克隆会再复制一份，256MB 的 PDF
+ * 峰值就要 512MB 以上，低配机器直接卡死。
+ */
+export const MAX_WHOLE_FILE_BYTES = 256 * 1024 * 1024
+
 interface CacheEntry {
   book: BookItem
   source: PageSource | null
@@ -136,13 +144,29 @@ export class ReaderService {
     return entry.source.getPageSize(index)
   }
 
+  /**
+   * 整包读取（PDF 走这条）。
+   *
+   * 上限不是性能优化而是稳定性红线：几百 MB 的 PDF 经 IPC 结构化克隆
+   * 会瞬间把渲染进程和主进程的内存顶上去，还会让界面卡死。
+   */
   async getFile(bookId: string): Promise<Uint8Array> {
     const book = this.requireBook(bookId)
     if (book.format !== 'pdf') {
       throw new Error('只有 PDF 需要整包读取')
     }
+    if (book.sizeBytes > MAX_WHOLE_FILE_BYTES) {
+      throw new Error(
+        `PDF 体积 ${(book.sizeBytes / 1024 / 1024).toFixed(1)} MB，超过整包读取上限 ${MAX_WHOLE_FILE_BYTES / 1024 / 1024} MB`
+      )
+    }
     const provider = this.providerFor(book)
-    return provider.readAll(book.uri)
+    const data = await provider.readAll(book.uri)
+    // sizeBytes 可能缺失 / 过期，读回后再核一次
+    if (data.byteLength > MAX_WHOLE_FILE_BYTES) {
+      throw new Error(`PDF 实际体积超过整包读取上限 ${MAX_WHOLE_FILE_BYTES / 1024 / 1024} MB`)
+    }
+    return data
   }
 
   /** 挂载源被移除时立刻释放其页源 */

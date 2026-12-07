@@ -86,6 +86,26 @@ export function registerDataHandlers(context: IpcContext, ipc: IpcHandle): void 
   handleWithEvent(IPC.openFolder, async (event, folderArg): Promise<void> => {
     if (typeof folderArg !== 'string' || folderArg.trim() === '') throw new Error('目录路径无效')
     const resolved = path.resolve(folderArg)
+    /*
+     * 渲染层只能打开应用自己的目录。
+     * 以前接受任意绝对路径：一个被注入的调用就能把资源管理器开到
+     * C:\Windows\System32 之类的位置，或者配合社工把用户引到伪造目录。
+     */
+    const allowedRoots = [
+      dataRoot.dataDir,
+      dataRoot.migratedFrom ?? null,
+      context.cacheRoot.cacheDir,
+      context.cacheRoot.coversDir,
+      context.cacheRoot.remoteDir,
+      app.getPath('userData'),
+      app.getPath('logs')
+    ]
+      .filter((root): root is string => typeof root === 'string' && root.length > 0)
+      .map((root) => path.resolve(root))
+    const inside = allowedRoots.some(
+      (root) => resolved === root || resolved.startsWith(root.endsWith(path.sep) ? root : root + path.sep)
+    )
+    if (!inside) throw new Error('只能打开应用自己的数据 / 缓存 / 日志目录')
     const stat = await fsp.stat(resolved).catch(() => null)
     if (stat === null || !stat.isDirectory()) throw new Error('目录不存在或不是文件夹')
     // 只允许从本窗口触发，避免别的 webContents 借这个通道乱开目录

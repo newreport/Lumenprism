@@ -13,7 +13,17 @@
  */
 
 import { hostname, platform } from 'node:os'
-import { gzipSync, gunzipSync } from 'node:zlib'
+import { promisify } from 'node:util'
+import { gzip, gunzip } from 'node:zlib'
+const gzipAsync = promisify(gzip)
+const gunzipAsync = promisify(gunzip)
+/**
+ * 同步包上限。
+ *
+ * 同步包只含阅读状态，正常几百 KB；给到 64MB 是为了不误伤超长书签/笔记，
+ * 同时挡住「云端文件被换成几个 GB」把主进程内存打爆。
+ */
+const MAX_SYNC_BYTES = 64 * 1024 * 1024
 import {
   SYNC_FORMAT,
   SYNC_VERSION,
@@ -96,13 +106,9 @@ export class SyncService {
   }
 
   private counts(): SyncCounts {
-    const deviceId = this.store.getDeviceId()
+    // 数数不要再把五个集全导出一遍（见 countSyncRows 注释）
     return {
-      books: this.store.exportBookStates(deviceId).length,
-      progress: this.store.exportProgress(deviceId).length,
-      bookmarks: this.store.exportBookmarks().length,
-      annotations: this.store.exportAnnotations().length,
-      sessions: this.store.listReadingSessions(0).length,
+      ...this.store.countSyncRows(),
       settings: this.settings.syncSettingEntries().length
     }
   }
@@ -163,17 +169,29 @@ export class SyncService {
   private async download(
     client: WebdavClient
   ): Promise<{ payload: SyncPayload | null; etag: string | null }> {
-    const file = await client.getBytes(REMOTE_FILE)
+    const file = await client.getBytes(REMOTE_FILE, MAX_SYNC_BYTES)
     if (file === null) return { payload: null, etag: null }
     let text: string
     try {
-      text = gunzipSync(Buffer.from(file.bytes)).toString('utf8')
+      const raw = await gunzipAsync(Buffer.from(file.bytes), { maxOutputLength: MAX_SYNC_BYTES })
+      text = raw.toString('utf8')
     } catch {
       throw new Error(
         '云端同步包无法解压（不是有效的 gzip）。可能是旧版本写坏了文件，删除 WebDAV 同步目录里的 lumenprism-sync.json.gz 后重试'
       )
     }
     return { payload: parseSyncPayload(JSON.parse(text) as unknown), etag: file.etag }
+  }
+
+  /** 序列化 + 异步压缩；JSON 先过一遍体积上限，避免把主线程压死。 */
+  private async encodePayload(payload: SyncPayload): Promise<Uint8Array> {
+    const json = Buffer.from(JSON.stringify(payload), 'utf8')
+    if (json.byteLength > MAX_SYNC_BYTES) {
+      throw new Error(
+        `同步数据过大（${(json.byteLength / 1024 / 1024).toFixed(1)} MB，上限 ${MAX_SYNC_BYTES / 1024 / 1024} MB）`
+      )
+    }
+    return new Uint8Array(await gzipAsync(json))
   }
 
   /** 立即同步。并发调用会被拒绝（不排队，避免两次写入交错）。 */
@@ -202,7 +220,7 @@ export class SyncService {
         settingsApplied > 0 ||
         applied.booksChanged > 0
       ) {
-        const body = gzipSync(Buffer.from(JSON.stringify(merged.payload), 'utf8'))
+        const body = await this.encodePayload(merged.payload)
         try {
           await client.putBytes(REMOTE_FILE, body, first.etag)
           uploaded = true
@@ -214,11 +232,7 @@ export class SyncService {
             second.payload === null ? merged : mergeSyncPayloads(merged.payload, second.payload)
           this.store.applySyncPayload(merged.payload)
           this.settings.applySyncSettingEntries(merged.payload.settings)
-          await client.putBytes(
-            REMOTE_FILE,
-            gzipSync(Buffer.from(JSON.stringify(merged.payload), 'utf8')),
-            second.etag
-          )
+          await client.putBytes(REMOTE_FILE, await this.encodePayload(merged.payload), second.etag)
           uploaded = true
         }
       }
@@ -310,7 +324,14 @@ export class SyncService {
       if (intervalMs <= 0) return
       if (this.lastAttemptAt !== 0 && Date.now() - this.lastAttemptAt < intervalMs) return
     }
-    if (!this.status().configured) return
+    // 只判「配置齐不齐」，不要为此调用 status()（那会顺带数一遍全库）
+    if (
+      settings.syncUrl.trim().length === 0 ||
+      settings.syncUser.trim().length === 0 ||
+      this.password().length === 0
+    ) {
+      return
+    }
     try {
       await this.run()
     } catch {

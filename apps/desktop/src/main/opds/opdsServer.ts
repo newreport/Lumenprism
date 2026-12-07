@@ -15,6 +15,7 @@
  */
 
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
+import { createHash, timingSafeEqual } from 'node:crypto'
 import * as fsp from 'node:fs/promises'
 import type { BookFormat, BookItem, FileSystemProvider, SourceRecord } from '@reader/core'
 import type { OpdsServerStatus } from '../../shared/ipc'
@@ -32,6 +33,19 @@ export interface OpdsServerSettings {
 const FEED_TYPE = 'application/atom+xml;profile=opds-catalog;kind=acquisition'
 const NAV_TYPE = 'application/atom+xml;profile=opds-catalog;kind=navigation'
 const CHUNK_SIZE = 256 * 1024
+/** 每页默认 / 上限条数：整库拼一个 XML 会让手机端 OPDS 客户端直接卡死 */
+const PAGE_SIZE_DEFAULT = 100
+const PAGE_SIZE_MAX = 500
+/** 同一 IP 连续失败的口令尝试退避（30s 起，指数增长，封顶 15min） */
+const AUTH_BACKOFF_BASE_MS = 30_000
+const AUTH_BACKOFF_MAX_MS = 15 * 60_000
+
+/** 定长比较，避免口令逐字符比较时通过响应时间泄漏前缀。 */
+function safeEqual(left: string, right: string): boolean {
+  const a = createHash('sha256').update(left, 'utf8').digest()
+  const b = createHash('sha256').update(right, 'utf8').digest()
+  return timingSafeEqual(a, b)
+}
 
 function xmlEscape(value: string): string {
   return value
@@ -98,6 +112,8 @@ export class OpdsServer {
   private server: Server | null = null
   private running = false
   private lastError: string | null = null
+  /** IP → 连续失败次数与解封时间（口令爆破退避） */
+  private readonly authFailures = new Map<string, { count: number; until: number }>()
   private activePort = 0
 
   constructor(options: {
@@ -207,11 +223,43 @@ export class OpdsServer {
     const password = this.getPassword()
     if (password === null) return false
     const credential = basicAuth(request.headers.authorization)
-    return credential !== null && credential.user === settings.user && credential.password === password
+    // 口令用定长比较，避免按字符比较的时序泄漏
+    return (
+      credential !== null &&
+      safeEqual(credential.user, settings.user) &&
+      safeEqual(credential.password, password)
+    )
+  }
+
+  /** 失败退避：同一 IP 连续输错口令时按指数拉长拒绝窗口。 */
+  private throttleOf(request: IncomingMessage): { blocked: boolean; retryAfterSec: number } {
+    const ip = request.socket.remoteAddress ?? 'unknown'
+    const entry = this.authFailures.get(ip)
+    if (entry === undefined) return { blocked: false, retryAfterSec: 0 }
+    const remaining = entry.until - Date.now()
+    return remaining > 0 ? { blocked: true, retryAfterSec: Math.ceil(remaining / 1000) } : { blocked: false, retryAfterSec: 0 }
+  }
+
+  private noteAuthFailure(request: IncomingMessage): void {
+    const ip = request.socket.remoteAddress ?? 'unknown'
+    const entry = this.authFailures.get(ip)
+    const count = (entry?.count ?? 0) + 1
+    const delay = Math.min(AUTH_BACKOFF_MAX_MS, AUTH_BACKOFF_BASE_MS * 2 ** Math.min(10, count - 1))
+    this.authFailures.set(ip, { count, until: Date.now() + delay })
   }
 
   private async handle(request: IncomingMessage, response: ServerResponse): Promise<void> {
+    const throttle = this.throttleOf(request)
+    if (throttle.blocked) {
+      response.writeHead(429, {
+        'Content-Type': 'text/plain; charset=utf-8',
+        'Retry-After': String(throttle.retryAfterSec),
+      })
+      response.end('口令尝试过于频繁，请稍后再试')
+      return
+    }
     if (!this.authorized(request)) {
+      this.noteAuthFailure(request)
       response.writeHead(401, {
         'Content-Type': 'text/plain; charset=utf-8',
         'WWW-Authenticate': 'Basic realm="Lumenprism OPDS"',
@@ -219,6 +267,8 @@ export class OpdsServer {
       response.end('需要 OPDS 账号口令')
       return
     }
+    // 成功一次就清零该 IP 的失败计数
+    this.authFailures.delete(request.socket.remoteAddress ?? 'unknown')
     if (request.method !== 'GET' && request.method !== 'HEAD') {
       response.writeHead(405, { Allow: 'GET, HEAD' })
       response.end('只读服务')
@@ -231,7 +281,7 @@ export class OpdsServer {
       return
     }
     if (pathname === '/opds/all' || pathname === '/opds/recent' || pathname === '/opds/novels' || pathname === '/opds/comics') {
-      this.sendAcquisition(response, pathname, request.method === 'HEAD')
+      this.sendAcquisition(response, pathname, url, request.method === 'HEAD')
       return
     }
     const cover = /^\/opds\/book\/([^/]+)\/cover$/.exec(pathname)
@@ -283,13 +333,31 @@ export class OpdsServer {
     response.end(headOnly ? undefined : body)
   }
 
-  private sendAcquisition(response: ServerResponse, pathname: string, headOnly: boolean): void {
+  private sendAcquisition(
+    response: ServerResponse,
+    pathname: string,
+    url: URL,
+    headOnly: boolean
+  ): void {
     const now = new Date().toISOString()
     let books = this.visibleBooks()
     if (pathname === '/opds/recent') books = books.slice(0, 100)
     if (pathname === '/opds/novels') books = books.filter((book) => book.kind === 'novel')
     if (pathname === '/opds/comics') books = books.filter((book) => book.kind === 'comic')
-    const entries = books
+
+    /*
+     * 分页：以前 /opds/all 把整库拼成一个 XML，几千本时客户端要等几十 MB。
+     * page 从 1 开始；size 默认 100、上限 500（再大就不是分页而是换一种卡）。
+     */
+    const sizeRaw = Number(url.searchParams.get('size') ?? '')
+    const pageRaw = Number(url.searchParams.get('page') ?? '')
+    const size = Number.isFinite(sizeRaw) && sizeRaw > 0 ? Math.min(PAGE_SIZE_MAX, Math.trunc(sizeRaw)) : PAGE_SIZE_DEFAULT
+    const page = Number.isFinite(pageRaw) && pageRaw > 0 ? Math.trunc(pageRaw) : 1
+    const total = books.length
+    const start = (page - 1) * size
+    const pageBooks = books.slice(start, start + size)
+
+    const entries = pageBooks
       .map((book) => {
         const updated = isoTime(book.progress?.updatedAt ?? book.addedAt)
         const author = book.author === null ? '' : `<author><name>${xmlEscape(book.author)}</name></author>`
@@ -314,15 +382,18 @@ export class OpdsServer {
           : pathname === '/opds/recent'
             ? '最近添加'
             : '全部书籍'
+    const nextHref = start + size < total ? `${pathname}?page=${page + 1}&size=${size}` : null
+    const selfHref = page === 1 && size === PAGE_SIZE_DEFAULT ? pathname : `${pathname}?page=${page}&size=${size}`
     const body = `<?xml version="1.0" encoding="UTF-8"?>
 <feed xmlns="http://www.w3.org/2005/Atom" xmlns:dc="http://purl.org/dc/terms/" xmlns:opds="http://opds-spec.org/2010/catalog">
-  <id>urn:lumenprism:feed:${xmlEscape(pathname)}</id>
+  <id>urn:lumenprism:feed:${xmlEscape(selfHref)}</id>
   <title>${xmlEscape(title)} · Lumenprism</title>
   <updated>${now}</updated>
   <author><name>Lumenprism</name></author>
-  <link rel="self" href="${xmlEscape(pathname)}" type="${FEED_TYPE}"/>
+  <link rel="self" href="${xmlEscape(selfHref)}" type="${FEED_TYPE}"/>
   <link rel="start" href="/opds" type="${NAV_TYPE}"/>
   <link rel="up" href="/opds" type="${NAV_TYPE}"/>
+  ${nextHref === null ? '' : `<link rel="next" href="${xmlEscape(nextHref)}" type="${FEED_TYPE}"/>`}
   ${entries}
 </feed>`
     response.writeHead(200, {
