@@ -6,12 +6,12 @@
  * 也不假设实现细节的名字 —— 断言一律走**公共读接口**观察结果。
  *
  * ─────────────────────────────────────────────────────────────────────────
- * 本脚本的断言分两类：
+ * 断言只有一类：
  *
  *   【绿】回归护栏：现在就应该过，防止修复时把已有行为弄坏。
- *   【红】先红后绿：断言写得比实现强，**现在故意失败**，
- *         等 M1.2 / M1.4 / M1.5 落地后自然转绿。
- *         每条红断言都在名字里带上了对应的实现任务编号。
+ *
+ * 无法执行的断言按「必跑未跑」处理：逐条 SKIP，并让脚本非零退出 ——
+ * 不能因为某组断言没跑成就报「全部通过」（原来的单条大 SKIP 就是假绿）。
  * ─────────────────────────────────────────────────────────────────────────
  *
  * 分组：
@@ -100,6 +100,7 @@ import type { GroupViewState, SectionSize } from '../apps/desktop/src/renderer/s
 let failures = 0
 let passes = 0
 let skips = 0
+let requiredSkips = 0
 let notes = 0
 
 function check(name: string, ok: boolean, detail = ''): void {
@@ -112,10 +113,16 @@ function check(name: string, ok: boolean, detail = ''): void {
   }
 }
 
-/** 依赖尚未落地的架构：跳过不算失败，但要在报告里列明。 */
-function skip(name: string, reason: string): void {
+/**
+ * 本该执行却没执行成的断言。
+ *
+ * 默认按「必跑未跑」计数并让脚本非零退出：跳过一条契约断言仍然是
+ * 契约消失，不能报绿。只有在依赖确实是可选环境时才传 required=false。
+ */
+function skip(name: string, reason: string, required = true): void {
   skips += 1
-  console.log(`SKIP ${name} :: ${reason}`)
+  if (required) requiredSkips += 1
+  console.log(`SKIP ${name}${required ? '' : '（可选）'} :: ${reason}`)
 }
 
 /**
@@ -270,7 +277,26 @@ const auto = store.createCollection('自动漫画合集', [], COMIC_RULE, '按�
 const autoId = auto?.id ?? ''
 
 if (auto === null) {
-  skip('V6-A-1 ~ A-8 自动合集', 'createCollection 返回 null（名称或数量超限）')
+  /*
+   * createCollection 返回 null 本身就是缺陷（名称/数量超限以外不该发生）。
+   * 原来的写法用一条大 SKIP 顶掉 A 组十余条断言，脚本仍然报「全部通过」；
+   * 现在逐条列出未执行的断言，并计入必跑未跑 → 非零退出。
+   */
+  for (const name of [
+    'V6-A-1 【M1.2】建自动合集后成员立即非空（返回值已展开）',
+    'V6-A-1b 【M1.2】读边界 listCollections 与返回值一致（不是两份真相）',
+    'V6-A-1c 【M1.2】getCollection 读边界同样已展开',
+    'V6-A-2 【M1.2】扫描入库后自动合集成员自动更新',
+    'V6-A-3 【M1.2】人工改判 kind 后自动合集成员立即变化',
+    'V6-A-3b 【M1.2】撤销改判后成员自动恢复（clearKind 同样触发重算）',
+    'V6-A-4 【M1.2】删书后自动合集成员收缩且不含已删书',
+    'V6-A-4b 删书后手动合集成员同步收缩（用户挑的快照 → 少一本）',
+    'V6-A-5 【M1.2】删标签后 tag 规则合集成员立即变化（且不抛错）',
+    'V6-A-6 【M1.2】移除挂载源后任何合集都没有悬空 bookId（手动+自动）',
+    'V6-A-6b 【M1.2】移除挂载源后自动合集成员按重算收缩（源 B 的书消失）'
+  ]) {
+    skip(name, 'createCollection 返回 null（名称或数量超限），断言未执行')
+  }
 } else {
   const expectedComics = expectedMembers(COMIC_RULE)
   check(
@@ -1405,9 +1431,13 @@ for (const writable of opened) writable.close()
 fs.rmSync(TEMP, { recursive: true, force: true })
 
 console.log(`\n═══ 汇总 ═══`)
-console.log(`通过 ${passes} / 失败 ${failures} / 跳过 ${skips} / 留痕 ${notes}`)
-if (failures > 0) {
-  console.log(`\n${failures} 项未通过（含「先红」断言 —— 都是 M1.2 自动合集统一重算入口的，落地后转绿）`)
+console.log(
+  `通过 ${passes} / 失败 ${failures} / 跳过 ${skips}（其中必跑未跑 ${requiredSkips}） / 留痕 ${notes}`
+)
+if (failures > 0 || requiredSkips > 0) {
+  console.log(
+    `\n${failures} 项未通过，${requiredSkips} 条必跑断言被跳过 —— 都不是「全部通过」，请修复或显式降级为可选`
+  )
   process.exit(1)
 }
 console.log('\n全部通过')

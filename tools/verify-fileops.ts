@@ -110,6 +110,20 @@ async function main(): Promise<void> {
     store.saveProgress(comic.id, { permille: 420, pageIndex: 8, charOffset: 0 })
     store.updateMeta(comic.id, { tags: ['保留标签'], author: '原作者', series: '测试系列', seriesIndex: 3 })
     store.setKind(comic.id, 'novel')
+    // 改名 / 移动最容易连带清掉的三个 sidecar，先造出来再验它们跟不跟着走
+    store.toggleBookmark(comic.id, 3, '第 3 页')
+    store.writePageSizes(comic.id, '1000-1-10', [{ pageIndex: 0, width: 800, height: 1200 }])
+    store.createAnnotation({
+      bookId: comic.id,
+      kind: 'highlight',
+      color: 'yellow',
+      chapterId: 'c1',
+      chapterIndex: 0,
+      chapterTitle: '第一章',
+      startOffset: 1,
+      endOffset: 3,
+      quote: '样例原文'
+    })
   }
 
   const ops = new FileOpsService({
@@ -167,6 +181,28 @@ async function main(): Promise<void> {
   check('移动后作者/系列保留', movedComic?.author === '原作者' && movedComic?.series === '测试系列' && movedComic?.seriesIndex === 3)
   check('移动后改判保留', movedComic?.kind === 'novel' && movedComic?.overridden === true, `${movedComic?.kind}/${String(movedComic?.overridden)}`)
   check('移动后旧 id 不残留', store.getBook(comic!.id) === null)
+
+  // ②b sidecar 必须跟着新 id 走，不能当成「书被删了」清掉
+  const movedId = movedComic?.id
+  check(
+    '移动后页书签保留',
+    movedId !== undefined && store.listBookmarks(movedId).some((mark) => mark.pageIndex === 3),
+    JSON.stringify(movedId === undefined ? [] : store.listBookmarks(movedId))
+  )
+  check(
+    '移动后页尺寸保留',
+    movedId !== undefined && store.readPageSizes(movedId).sizes.length === 1
+  )
+  const movedAnnotations = movedId === undefined ? [] : store.listAnnotations(movedId)
+  check(
+    '移动后标注保留且书键跟着更新',
+    movedAnnotations.length === 1 && movedAnnotations[0]?.bookSyncKey === movedComic?.syncKey,
+    JSON.stringify(movedAnnotations.map((item) => ({ id: item.id, key: item.bookSyncKey })))
+  )
+  check(
+    '旧 id 上不再残留 sidecar',
+    store.listBookmarks(comic!.id).length === 0 && store.listAnnotations(comic!.id).length === 0
+  )
 
   // ③ 已在目标目录：跳过，不产生空 rename
   const again = await ops.moveBooks(store.listBooksOfSource(sourceId).map((book) => book.id), 'dest')

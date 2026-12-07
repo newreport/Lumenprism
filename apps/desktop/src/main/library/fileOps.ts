@@ -240,23 +240,12 @@ export class FileOpsService {
       title: titleFromRelPath(relPath) ?? book.title,
     }
 
-    // 旧条目删掉，新条目写入。
-    //
-    // 顺序很要紧：removeBooks 会连带清掉旧 id 上的 meta 与 overrides，
-    // 所以**必须先把这些取出来**，删完再写到新 id 上。
-    // 否则用户打过的标签、填过的作者、改过的判型会在改名后全部丢失。
-    const progress = book.progress
-    const meta = this.store.getMetaOverride(book.id)
-    const overrideKind = book.overridden ? book.kind : null
-
-    this.store.removeBooks([book.id])
-    this.store.upsertBooks([{ ...next, progress }])
-
-    // 恢复用户手改的元信息与改判
-    if (overrideKind !== null) this.store.setKind(newId, overrideKind)
-    if (meta !== null && meta !== undefined) this.store.updateMeta(newId, meta)
-
-    return { book: this.store.getBook(newId), message }
+    // 换 id 而不是「先删后建」：removeBooks 会 pruneBookmarks，把旧 id 上的
+    // 页书签 / 页尺寸 / 标注当成「书真的没了」一起删掉，改名或移动后这些
+    // 用户数据就永久消失了。rekeyBook 会把这些 sidecar 改挂到新 id，
+    // 同时保住 meta、改判与合集成员。
+    const saved = this.store.rekeyBook(book.id, { ...next, progress: book.progress })
+    return { book: saved ?? this.store.getBook(newId), message }
   }
 }
 

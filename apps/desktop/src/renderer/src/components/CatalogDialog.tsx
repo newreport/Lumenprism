@@ -53,7 +53,10 @@ const LABEL_CLASS = 'text-[12px] font-medium text-ink-500'
  */
 const FALLBACK_SOURCE: CatalogSourceOption = {
   kind: 'opds',
-  title: t('catalog.kind.opds'),
+  // getter：模块级求值会把标题冻结成加载时的语言（同 P0-4）。
+  get title() {
+    return t('catalog.kind.opds')
+  },
   auth: 'basic',
   supportsSearch: true
 }

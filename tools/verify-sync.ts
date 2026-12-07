@@ -32,6 +32,7 @@ import {
   type SyncPayload
 } from '@reader/core'
 import { AppSqlite } from '../apps/desktop/src/main/store/sqliteStore'
+import { LibraryStore } from '../apps/desktop/src/main/store/libraryStore'
 import * as fs from 'node:fs'
 import * as path from 'node:path'
 
@@ -96,6 +97,18 @@ function content(p: SyncPayload): string {
   check('B6 负页号被夹到 0', dirty.progress[0]?.pageIndex === 0)
   check('B7 负时长被夹到 0', dirty.sessions[0]?.seconds === 0)
   check('B8 空设置键被丢弃', dirty.settings.length === 0)
+
+  // B9 ★ 数组条数上限：异常载荷不该被整包吞进内存
+  let overLimit = ''
+  try {
+    parseSyncPayload({
+      ...good,
+      books: Array.from({ length: 50001 }, (_, index) => ({ key: `k${index}`, updatedAt: 1 }))
+    })
+  } catch (error) {
+    overLimit = String(error)
+  }
+  check('B9 ★ 超过条数上限的同步包被拒绝且原因可读', overLimit.includes('条目过多'), overLimit)
 }
 
 // ── C LWW ────────────────────────────────────────────────────────────────
@@ -121,6 +134,20 @@ function content(p: SyncPayload): string {
 
   const stats = mergeSyncPayloads(older, newer).stats
   check('C6 冲突计数只统计两端都改过的条目', stats.conflicts === 1, String(stats.conflicts))
+
+  // C7 ★ 同一台设备、同一毫秒、内容不同：以前两边都判「不比对方新」，
+  // 胜者随参数顺序变化（merge(A,B)≠merge(B,A)）。现在用内容指纹兜底。
+  const sameDeviceA = payload(deviceB)
+  const sameDeviceB = payload(deviceB)
+  sameDeviceA.books = [{ key: 'k', favorite: true, updatedAt: 7000, deviceId: 'same-dev' }]
+  sameDeviceB.books = [{ key: 'k', favorite: false, updatedAt: 7000, deviceId: 'same-dev' }]
+  const sameAB = mergeSyncPayloads(sameDeviceA, sameDeviceB).payload
+  const sameBA = mergeSyncPayloads(sameDeviceB, sameDeviceA).payload
+  check(
+    'C7 ★ 同设备同毫秒、内容不同时仍可交换（两端算出同一个胜者）',
+    content(sameAB) === content(sameBA),
+    content(sameAB) === content(sameBA) ? 'ok' : 'A/B 顺序不同结果不同'
+  )
 }
 
 // ── D 墓碑 ───────────────────────────────────────────────────────────────
@@ -346,6 +373,88 @@ function content(p: SyncPayload): string {
   } finally {
     db.close()
     fs.rmSync(dir, { recursive: true, force: true })
+  }
+}
+
+// ── J 标注墓碑：本机删除必须能同步到对端（真实 SQLite + LibraryStore）──
+{
+  const rootA = path.resolve('.tmp/qa-sync-annotation-a')
+  const rootB = path.resolve('.tmp/qa-sync-annotation-b')
+  fs.rmSync(rootA, { recursive: true, force: true })
+  fs.rmSync(rootB, { recursive: true, force: true })
+  const bookOf = (id: string, root: string): Parameters<LibraryStore['upsertBooks']>[0][number] => ({
+    id,
+    title: '同步样例',
+    sourceId: 'local',
+    uri: `file:///D:/library/${id}.epub`,
+    relPath: 'comics/001.epub',
+    format: 'epub',
+    kind: 'novel',
+    confidence: 0.9,
+    needsConfirm: false,
+    evidence: [],
+    overridden: false,
+    sizeBytes: 1000,
+    mtime: 0,
+    groupPath: '',
+    tags: [],
+    tagIds: [],
+    author: null,
+    series: null,
+    seriesIndex: null,
+    pageCount: 10,
+    coverPath: null,
+    addedAt: 0,
+    progress: null
+  })
+  const storeA = new LibraryStore(rootA)
+  const storeB = new LibraryStore(rootB)
+  try {
+    for (const [store, id, root] of [
+      [storeA, 'book-a', rootA],
+      [storeB, 'book-b', rootB]
+    ] as const) {
+      store.addSource({ id: 'local', kind: 'local', label: 'books', uri: root, createdAt: 1 })
+      store.upsertBooks([bookOf(id, root)])
+    }
+
+    const ann = storeA.createAnnotation({
+      bookId: 'book-a',
+      kind: 'highlight',
+      color: 'yellow',
+      chapterId: 'c1',
+      chapterIndex: 0,
+      chapterTitle: '第一章',
+      startOffset: 1,
+      endOffset: 3,
+      quote: '样例原文'
+    })
+
+    // 先把标注同步到 B，模拟两台设备都持有这条标注
+    const seed = payload(deviceA)
+    seed.annotations = storeA.exportAnnotations()
+    storeB.applySyncPayload(seed)
+    check('J1 对端已持有同一条标注', storeB.listAnnotations('book-b').length === 1)
+
+    storeA.deleteAnnotation(ann.id)
+    const tombstones = storeA.listSyncTombstones()
+    const annotationTomb = tombstones.find((item) => item.key === ann.id)
+    check(
+      'J2 删除标注导出的墓碑 entity 为 annotation（不是 bookmark）',
+      annotationTomb?.entity === 'annotation',
+      JSON.stringify(annotationTomb)
+    )
+
+    const deleted = payload(deviceA)
+    deleted.tombstones = tombstones
+    deleted.annotations = storeA.exportAnnotations()
+    storeB.applySyncPayload(deleted)
+    check('J3 对端收到墓碑后删除该标注', storeB.listAnnotations('book-b').length === 0)
+  } finally {
+    storeA.close()
+    storeB.close()
+    fs.rmSync(rootA, { recursive: true, force: true })
+    fs.rmSync(rootB, { recursive: true, force: true })
   }
 }
 

@@ -3,11 +3,12 @@ import { t } from '@/lib/i18n'
 import type { StatsView } from '@/store/slices/route'
 import { SubGroup, SubRow } from './SubParts'
 
+// getter：模块级求值会冻结加载时的语言（见 P0-4）。
 const VIEWS: Array<{ view: StatsView; label: string; icon: 'chart' | 'star' | 'check' | 'list' }> = [
-  { view: 'overview', label: t('stats.sub.overview'), icon: 'chart' },
-  { view: 'goals', label: t('stats.sub.goals'), icon: 'star' },
-  { view: 'achievements', label: t('stats.sub.achievements'), icon: 'check' },
-  { view: 'records', label: t('stats.sub.records'), icon: 'list' }
+  { view: 'overview', get label() { return t('stats.sub.overview') }, icon: 'chart' },
+  { view: 'goals', get label() { return t('stats.sub.goals') }, icon: 'star' },
+  { view: 'achievements', get label() { return t('stats.sub.achievements') }, icon: 'check' },
+  { view: 'records', get label() { return t('stats.sub.records') }, icon: 'list' }
 ]
 
 /** 统计二级栏：总览 / 目标 / 成就 / 记录。 */

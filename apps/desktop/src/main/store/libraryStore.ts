@@ -447,6 +447,14 @@ export class LibraryStore {
    */
   private sortedBooksCache: BookItem[] | null = null
 
+  /**
+   * 自上次落盘以来进度真正变化的书 id。
+   *
+   * 心跳 / 翻页只写这一本书的 progress 行；空集合表示「没有增量」，
+   * 落盘时走一次全量核对（启动迁移 / flush 这种场景）。
+   */
+  private dirtyProgress = new Set<string>()
+
   /** sourceId → 跨设备逻辑名（同步键的源段）。load 与源增删改时刷新。 */
   private sourceSyncKeys = new Map<string, string>()
 
@@ -688,8 +696,27 @@ export class LibraryStore {
     return this.corruptBackupPath
   }
 
+  /**
+   * id → 数组下标缓存。
+   *
+   * `lpcomic://` 每页、阅读心跳、单本元信息编辑都按 id 找书；书库几千本时
+   * 每次都线性 findIndex 是 O(n)。成员/顺序一变就随排序缓存一起置空。
+   */
+  private bookIndexById: Map<string, number> | null = null
+
   private invalidateBookOrder(): void {
     this.sortedBooksCache = null
+    this.bookIndexById = null
+  }
+
+  /** 按 id 取下标；找不到返回 -1。调用方必须保证没有并发写（主进程单线程）。 */
+  private bookIndexOf(bookId: string): number {
+    if (this.bookIndexById === null) {
+      const map = new Map<string, number>()
+      this.state.books.forEach((book, index) => map.set(book.id, index))
+      this.bookIndexById = map
+    }
+    return this.bookIndexById.get(bookId) ?? -1
   }
 
   private scheduleSave(): void {
@@ -729,8 +756,17 @@ export class LibraryStore {
 
   /** 只写进度（临时 QA 沙箱还要同步一份 progress.json）。 */
   private saveProgressNow(): void {
+    /*
+     * 有增量就只写发生的那些行：翻一页不再重写全库几千行进度。
+     * 增量为空（启动迁移 / flush / 删源）时写全量并核对删除，
+     * 保证「书没了、进度行还在」的孤儿不会留下来。
+     */
+    const dirty = this.dirtyProgress
+    this.dirtyProgress = new Set()
+    const books =
+      dirty.size === 0 ? this.state.books : this.state.books.filter((book) => dirty.has(book.id))
     try {
-      this.db.writeProgress(this.state.books)
+      this.db.writeProgress(books, dirty.size === 0)
     } catch (error) {
       console.error('[library] 写入 SQLite 进度失败：', error)
       return
@@ -967,7 +1003,7 @@ export class LibraryStore {
    * 写进 meta 覆盖表：下次扫描不会把用户填的东西冲掉。
    */
   updateMeta(bookId: string, patch: BookMetaPatch): BookItem | null {
-    const index = this.state.books.findIndex((book) => book.id === bookId)
+    const index = this.bookIndexOf(bookId)
     const existing = this.state.books[index]
     if (existing === undefined) return null
 
@@ -1090,7 +1126,7 @@ export class LibraryStore {
 
   /** 人工改判：写入覆盖表，此后自动判定不再覆盖该书的 kind。 */
   setKind(bookId: string, kind: BookKind): BookItem | null {
-    const index = this.state.books.findIndex((book) => book.id === bookId)
+    const index = this.bookIndexOf(bookId)
     const existing = this.state.books[index]
     if (existing === undefined) return null
     this.state.overrides[bookId] = kind
@@ -1110,9 +1146,39 @@ export class LibraryStore {
     return cloneBook(updated)
   }
 
+  /**
+   * 批量改判：一次遍历 + 一次落盘。
+   *
+   * 逐本 setKind 会在 5000 本时触发 5000 次 scheduleSave（每次都重置定时器并
+   * 置空排序缓存），批量对话框会明显卡顿。
+   */
+  setKinds(bookIds: readonly string[], kind: BookKind): BookItem[] {
+    const updated: BookItem[] = []
+    for (const bookId of bookIds) {
+      const index = this.bookIndexOf(bookId)
+      const existing = this.state.books[index]
+      if (existing === undefined) continue
+      this.state.overrides[bookId] = kind
+      const next: BookItem = {
+        ...existing,
+        kind,
+        overridden: true,
+        needsConfirm: false,
+        autoKind: existing.overridden ? existing.autoKind : existing.kind,
+        userUpdatedAt: this.nextUserUpdatedAt(existing.userUpdatedAt)
+      }
+      this.state.books[index] = next
+      updated.push(cloneBook(next))
+    }
+    if (updated.length === 0) return updated
+    this.markAutoCollectionsDirty()
+    this.scheduleSave()
+    return updated
+  }
+
   /** 撤销改判，回到自动判定结果（autoKind 缺失时维持现状，等下次扫描补齐）。 */
   clearKind(bookId: string): BookItem | null {
-    const index = this.state.books.findIndex((book) => book.id === bookId)
+    const index = this.bookIndexOf(bookId)
     const existing = this.state.books[index]
     if (existing === undefined) return null
     if (!(bookId in this.state.overrides)) return cloneBook(existing)
@@ -1136,7 +1202,7 @@ export class LibraryStore {
 
   /** 小说打开后拿到真实章节数，回写 pageCount（用于书架进度显示）。 */
   updatePageCount(bookId: string, pageCount: number): void {
-    const index = this.state.books.findIndex((book) => book.id === bookId)
+    const index = this.bookIndexOf(bookId)
     const existing = this.state.books[index]
     if (existing === undefined) return
     if (existing.pageCount === pageCount) return
@@ -1145,7 +1211,7 @@ export class LibraryStore {
   }
 
   /** 封面落盘后回填路径；null 表示清除（封面文件被删）。 */  updateBookCover(bookId: string, absolutePath: string | null): BookItem | null {
-    const index = this.state.books.findIndex((book) => book.id === bookId)
+    const index = this.bookIndexOf(bookId)
     const existing = this.state.books[index]
     if (existing === undefined) return null
     const coverPath = absolutePath === null ? null : path.resolve(absolutePath)
@@ -1169,7 +1235,7 @@ export class LibraryStore {
    * @param aspect 宽高比（宽 / 高）；null = 已知但拿不到
    */
   updateBookCoverAspect(bookId: string, aspect: number | null): BookItem | null {
-    const index = this.state.books.findIndex((book) => book.id === bookId)
+    const index = this.bookIndexOf(bookId)
     const existing = this.state.books[index]
     if (existing === undefined) return null
     const value = typeof aspect === 'number' && Number.isFinite(aspect) && aspect > 0 ? aspect : null
@@ -1315,9 +1381,25 @@ export class LibraryStore {
     this.db.writeSyncState(key, value)
   }
 
+  /**
+   * 同步面板用的行数快照（COUNT(*)，不导出内容）。
+   *
+   * 心跳每分钟都会问一次「有多少条」，导出五个集合再取 length 等于
+   * 每分钟把整库克隆五遍。
+   */
+  countSyncRows(): {
+    books: number
+    progress: number
+    bookmarks: number
+    annotations: number
+    sessions: number
+  } {
+    return this.db.countSyncRows()
+  }
+
   listSyncTombstones(): SyncTombstone[] {
     return this.db.listTombstones().map((item) => ({
-      entity: 'bookmark',
+      entity: item.entity as SyncTombstone['entity'],
       key: item.key,
       deletedAt: item.deletedAt,
       deviceId: item.deviceId
@@ -1466,6 +1548,8 @@ export class LibraryStore {
     sessionsAdded: number
   } {
     const byKey = this.bookIdBySyncKey()
+    // 一次建 id → 下标，别在每条远端记录里 findIndex（那是 O(书库×载荷条数)）
+    const indexById = new Map(this.state.books.map((book, index) => [book.id, index]))
     let booksChanged = 0
     let progressChanged = 0
     let bookmarksChanged = 0
@@ -1474,9 +1558,9 @@ export class LibraryStore {
     for (const entry of payload.books) {
       const bookId = byKey.get(entry.key)
       if (bookId === undefined) continue
-      const index = this.state.books.findIndex((book) => book.id === bookId)
-      const existing = this.state.books[index]
-      if (existing === undefined) continue
+      const index = indexById.get(bookId)
+      const existing = index === undefined ? undefined : this.state.books[index]
+      if (index === undefined || existing === undefined) continue
       if (entry.updatedAt <= (existing.userUpdatedAt ?? 0)) continue
 
       const next: BookItem = {
@@ -1527,9 +1611,9 @@ export class LibraryStore {
     for (const entry of payload.progress) {
       const bookId = byKey.get(entry.key)
       if (bookId === undefined) continue
-      const index = this.state.books.findIndex((book) => book.id === bookId)
-      const existing = this.state.books[index]
-      if (existing === undefined) continue
+      const index = indexById.get(bookId)
+      const existing = index === undefined ? undefined : this.state.books[index]
+      if (index === undefined || existing === undefined) continue
       if (existing.progress !== null && existing.progress.updatedAt >= entry.updatedAt) continue
       this.state.books[index] = {
         ...existing,
@@ -1540,6 +1624,7 @@ export class LibraryStore {
           updatedAt: entry.updatedAt
         }
       }
+      this.dirtyProgress.add(bookId)
       progressChanged += 1
     }
 
@@ -1745,6 +1830,13 @@ export class LibraryStore {
     }
   }
 
+  /** 今日已读秒数（心跳用；不要为此跑 365 天聚合 + 全库遍历）。 */
+  todayReadingSeconds(now = Date.now()): number {
+    const start = new Date(now)
+    start.setHours(0, 0, 0, 0)
+    return this.db.readingSecondsSince(start.getTime())
+  }
+
   /** 每日阅读目标（分钟）；未设置时返回默认 30 分钟，不落库。 */
   readingGoal(): { dailyMinutes: number; updatedAt: number | null } {
     const row = this.db.readReadingGoal()
@@ -1880,7 +1972,7 @@ export class LibraryStore {
 
   /** 收藏 / 取消收藏；返回更新后的书，不存在返回 null。 */
   setFavorite(bookId: string, favorite: boolean): BookItem | null {
-    const index = this.state.books.findIndex((book) => book.id === bookId)
+    const index = this.bookIndexOf(bookId)
     const existing = this.state.books[index]
     if (existing === undefined) return null
     const next = favorite === true
@@ -1914,7 +2006,7 @@ export class LibraryStore {
 
   /** B9：归档 / 取消归档（只改标记，不动文件与进度）。 */
   setArchived(bookId: string, archived: boolean): BookItem | null {
-    const index = this.state.books.findIndex((book) => book.id === bookId)
+    const index = this.bookIndexOf(bookId)
     const existing = this.state.books[index]
     if (existing === undefined) return null
     const next = archived === true
@@ -1959,7 +2051,7 @@ export class LibraryStore {
     for (const bookId of bookIds) {
       if (seen.has(bookId)) continue
       seen.add(bookId)
-      const index = this.state.books.findIndex((book) => book.id === bookId)
+      const index = this.bookIndexOf(bookId)
       const existing = this.state.books[index]
       if (existing === undefined) continue
       const has = existing.tagIds.includes(tagId)
@@ -2055,7 +2147,7 @@ export class LibraryStore {
     orderedIds.forEach((bookId, index) => {
       if (seen.has(bookId)) return
       seen.add(bookId)
-      const bookIndex = this.state.books.findIndex((book) => book.id === bookId)
+      const bookIndex = this.bookIndexOf(bookId)
       const existing = this.state.books[bookIndex]
       if (existing === undefined) return
       if (existing.manualOrder === index) return
@@ -2076,7 +2168,7 @@ export class LibraryStore {
    * 只改标记，不动文件 —— 文件由 coverService 负责。
    */
   setCoverCustom(bookId: string, setAt: number | null): BookItem | null {
-    const index = this.state.books.findIndex((book) => book.id === bookId)
+    const index = this.bookIndexOf(bookId)
     const existing = this.state.books[index]
     if (existing === undefined) return null
     const value = setAt === null ? null : Math.trunc(setAt)
@@ -2092,7 +2184,7 @@ export class LibraryStore {
   }
 
   saveProgress(bookId: string, progress: Omit<BookProgress, 'updatedAt'>): void {
-    const index = this.state.books.findIndex((book) => book.id === bookId)
+    const index = this.bookIndexOf(bookId)
     const existing = this.state.books[index]
     if (existing === undefined) throw new Error(`书库中找不到这本书（${bookId}）`)
     const pageIndex = Number.isFinite(progress.pageIndex) ? Math.max(0, Math.trunc(progress.pageIndex)) : 0
@@ -2104,7 +2196,8 @@ export class LibraryStore {
       updatedAt: Date.now(),
     }
     this.state.books[index] = { ...existing, progress: record }
-    // 进度只写 progress.json，不碰 4 MiB 的主库
+    // 只记这一本的增量：落盘时不再重写整张 progress 表
+    this.dirtyProgress.add(bookId)
     this.scheduleProgressSave()
   }
 
@@ -2121,6 +2214,55 @@ export class LibraryStore {
     this.pruneBookmarks(removing)
     this.markAutoCollectionsDirty()
     this.scheduleSave()
+  }
+
+  /**
+   * 改名 / 移动后换书 id：书本身、meta / 改判覆盖、合集成员，以及挂在
+   * `book_id` 上的页书签 / 页尺寸 / 标注 / 阅读会话一起改挂到新 id。
+   *
+   * 不能走「先 removeBooks 再 upsertBooks」——`removeBooks` 会调
+   * `pruneBookmarks`，把这三类 sidecar 当成「书真的没了」直接删除，
+   * 用户改名后标注与页书签就永久消失了。
+   */
+  rekeyBook(oldId: string, next: BookItem): BookItem | null {
+    const index = this.bookIndexOf(oldId)
+    if (index === -1) {
+      this.upsertBooks([next])
+      return this.getBook(next.id)
+    }
+    const existing = this.state.books[index] as BookItem
+    // relPath 变了 → 同步身份也要跟着重算；沿用旧 syncKey 会让改名后的书
+    // 继续以旧路径的身份同步，与另一台设备的同一本书对不上。
+    const moved: BookItem = {
+      ...next,
+      syncKey: undefined,
+      addedAt: next.addedAt ?? existing.addedAt
+    }
+    this.state.books[index] = moved
+    this.ensureBookSyncKeys([moved])
+
+    const meta = this.state.meta[oldId]
+    if (meta !== undefined) {
+      this.state.meta[next.id] = meta
+      delete this.state.meta[oldId]
+    }
+    const override = this.state.overrides[oldId]
+    if (override !== undefined) {
+      this.state.overrides[next.id] = override
+      delete this.state.overrides[oldId]
+    }
+    // 合集成员换 id，不能当成「书被删了」从合集里摘掉
+    for (const collection of this.state.collections) {
+      if (!collection.bookIds.includes(oldId)) continue
+      collection.bookIds = [...new Set(collection.bookIds.map((id) => (id === oldId ? next.id : id)))]
+    }
+
+    if (moved.syncKey !== undefined) {
+      this.db.rekeyBookSidecars(oldId, next.id, moved.syncKey)
+    }
+    this.markAutoCollectionsDirty()
+    this.scheduleSave()
+    return cloneBook(moved)
   }
 
   /**

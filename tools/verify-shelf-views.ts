@@ -37,10 +37,19 @@ const scene = read('LibraryShelfScene.tsx')
 const sectionBlock = read('ShelfSectionBlock.tsx')
 const scroller = read('useShelfScroller.ts')
 const views = [grid, sectionBlock, scene].join('\\n')
+const bookCard = readFileSync(join(ROOT, 'apps/desktop/src/renderer/src/components/BookCard.tsx'), 'utf8')
 
 console.log('shelf-views: 四视图')
 
 check('网格根节点声明键盘导航', /data-shelf-keyboard="true"/.test(grid))
+check(
+  '键盘选择器与卡片属性一致（[data-book-id] 真的写在 BookCard 上）',
+  /\[data-book-id\]/.test(grid) && /data-book-id=\{book\.id\}/.test(bookCard)
+)
+check(
+  'BookCard 是 roving tabindex（同网格只首卡可 Tab 到）',
+  /tabIndex=\{tabIndex\}/.test(bookCard) && /tabIndex=\{bookIndex === 0 \? 0 : -1\}/.test(sectionBlock)
+)
 check('方向键在卡片间移动', /ArrowLeft/.test(grid) && /ArrowRight/.test(grid) && /ArrowUp/.test(grid) && /ArrowDown/.test(grid))
 check('回车 / 空格打开当前卡片', /event\.key === 'Enter' \|\| event\.key === ' '/.test(grid))
 check('焦点样式走 FocusRing', /FocusRing/.test(grid))

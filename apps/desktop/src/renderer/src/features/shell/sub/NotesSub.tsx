@@ -3,10 +3,11 @@ import { t } from '@/lib/i18n'
 import type { NotesView } from '@/store/slices/route'
 import { SubGroup, SubRow } from './SubParts'
 
+// getter：模块级求值会冻结加载时的语言（见 P0-4）。
 const VIEWS: Array<{ view: NotesView; label: string; icon: 'note' | 'grid' | 'download' }> = [
-  { view: 'all', label: t('notes.sub.all'), icon: 'note' },
-  { view: 'card', label: t('notes.sub.card'), icon: 'grid' },
-  { view: 'export', label: t('notes.sub.export'), icon: 'download' }
+  { view: 'all', get label() { return t('notes.sub.all') }, icon: 'note' },
+  { view: 'card', get label() { return t('notes.sub.card') }, icon: 'grid' },
+  { view: 'export', get label() { return t('notes.sub.export') }, icon: 'download' }
 ]
 
 /** 笔记二级栏：全部 / 摘录卡 / 导出到。 */

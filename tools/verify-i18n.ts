@@ -635,6 +635,39 @@ function levenshteinRatio(left: string, right: string): number {
   check('M4-27 英文词条数与并集相等', Object.keys(enOnly).length === union.size, `${Object.keys(enOnly).length}/${union.size}`)
 }
 
+/* ───────────────────────── 11. 模块级 t() 不许在 import 时求值（P0-4） ───────────────────────── */
+
+{
+  /*
+   * 模块级常量在 import 时求值 → 界面语言被永久冻结（i18n/runtime 的初值是
+   * navigator.language，之后 applyLocale 才覆盖）。这些列表必须用 getter，
+   * 渲染时再取词。逐项数 getter 数量：把某一条改回普通属性，这里就会红。
+   */
+  const getterCounts: Array<[string, number]> = [
+    ['features/shell/sub/LibrarySub.tsx', 5],
+    ['features/shell/sub/ContinueSub.tsx', 3],
+    ['features/shell/sub/NotesSub.tsx', 3],
+    ['features/shell/sub/OrganizeSub.tsx', 2],
+    ['features/shell/sub/StatsSub.tsx', 4],
+    ['features/library/LibraryHeader.tsx', 6],
+    ['features/library/LibraryFilterBar.tsx', 4]
+  ]
+  const frozen = getterCounts
+    .filter(([rel, count]) => {
+      const file = path.join(ROOT, 'apps/desktop/src/renderer/src', rel)
+      const text = fs.readFileSync(file, 'utf8')
+      return (text.match(/get label\(\)/g) ?? []).length < count
+    })
+    .map(([rel]) => rel)
+  check('M4-28 二级栏 / 页头 / 筛选条的文案常量全部改用 getter', frozen.length === 0, frozen.join(', '))
+
+  const catalog = fs.readFileSync(
+    path.join(ROOT, 'apps/desktop/src/renderer/src/components/CatalogDialog.tsx'),
+    'utf8'
+  )
+  check('M4-29 订阅源兜底标题也走 getter（同一类冻结问题）', /get title\(\)/.test(catalog))
+}
+
 /* ───────────────────────── 汇总 ───────────────────────── */
 
 console.log('\n═══ 汇总（i18n）═══')

@@ -20,13 +20,14 @@ export interface LibraryHeaderProps {
 
 type FormatKey = ShelfFormat
 
+// getter：模块级求值会让「格式」切换器永久停在加载时的语言（见 P0-4）。
 const FORMATS: Array<{ value: FormatKey; label: string; disabled?: boolean }> = [
-  { value: 'flat', label: t('shelf.format.flat') },
-  { value: 'folder', label: t('shelf.format.folder') },
-  { value: 'list', label: t('shelf.format.list') },
-  { value: 'spine', label: t('shelf.format.spine') },
-  { value: 'coverflow', label: t('shelf.format.coverflow') },
-  { value: 'exploded', label: t('shelf.format.exploded') }
+  { value: 'flat', get label() { return t('shelf.format.flat') } },
+  { value: 'folder', get label() { return t('shelf.format.folder') } },
+  { value: 'list', get label() { return t('shelf.format.list') } },
+  { value: 'spine', get label() { return t('shelf.format.spine') } },
+  { value: 'coverflow', get label() { return t('shelf.format.coverflow') } },
+  { value: 'exploded', get label() { return t('shelf.format.exploded') } }
 ]
 
 /**

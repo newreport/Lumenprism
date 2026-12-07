@@ -125,6 +125,9 @@ export function ShelfVirtualGrid({
       {virtualizer.getVirtualItems().map((row) => {
         const start = row.index * columns
         const slice = books.slice(start, start + columns)
+        // roving tabindex：整个虚拟网格只留一个 Tab 入口（首个已挂载行首列），
+        // 否则 100 张卡全在 Tab 序里，键盘用户要按 100 次 Tab。
+        const firstRow = virtualizer.getVirtualItems()[0]?.index ?? 0
         return (
           <div
             key={row.key}
@@ -143,7 +146,7 @@ export function ShelfVirtualGrid({
               rowGap: ROW_GAP
             }}
           >
-            {slice.map((book) => {
+            {slice.map((book, column) => {
               const tagNames = tagNamesOf(book)
               const box = shelfCardBoxSize(
                 book,
@@ -173,6 +176,7 @@ export function ShelfVirtualGrid({
                     coverHeightPx={box.coverHeight}
                     selectMode={selectMode}
                     selected={selectedIds?.has(book.id) === true}
+                    tabIndex={row.index === firstRow && column === 0 ? 0 : -1}
                     onOpen={onOpen}
                     onMenu={onMenu}
                   />

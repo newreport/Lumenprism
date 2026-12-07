@@ -293,6 +293,7 @@ export function SectionBlock({
                     coverHeightPx={box?.coverHeight}
                     selectMode={selectMode}
                     selected={selectedIds?.has(book.id) === true}
+                    tabIndex={bookIndex === 0 ? 0 : -1}
                     onOpen={onOpen}
                     onMenu={onMenu}
                   />

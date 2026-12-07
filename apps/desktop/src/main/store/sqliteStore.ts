@@ -590,27 +590,69 @@ export class AppSqlite {
     }
   }
 
+  /**
+   * 同步面板只需要「有多少条」，不需要内容。
+   *
+   * 之前用 exportBookStates / exportAnnotations 等五个导出函数各跑一遍全库
+   * 再取 length，每分钟一次的自动同步心跳都会克隆整库。COUNT(*) 走覆盖索引。
+   */
+  countSyncRows(): {
+    books: number
+    progress: number
+    bookmarks: number
+    annotations: number
+    sessions: number
+  } {
+    const count = (table: string): number =>
+      (this.db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get() as { n: number }).n
+    return {
+      books: count('books'),
+      progress: count('progress'),
+      bookmarks: count('page_bookmarks'),
+      annotations: count('annotations'),
+      sessions: count('reading_sessions')
+    }
+  }
+
   writeLibrary(state: LibraryState, version: number): void {
     const now = Date.now()
     const tx = this.db.transaction(() => {
-      this.db.prepare('DELETE FROM sources').run()
-      this.db.prepare('DELETE FROM books').run()
-      this.db.prepare('DELETE FROM progress').run()
-      this.db.prepare('DELETE FROM overrides').run()
-      this.db.prepare('DELETE FROM book_meta').run()
-      this.db.prepare('DELETE FROM tags').run()
-      this.db.prepare('DELETE FROM collections').run()
-      this.db.prepare('DELETE FROM collection_books').run()
+      /*
+       * 不再「整表 DELETE + 全量 INSERT」。
+       *
+       * 7,000 本规模下，一次封面宽高比回填或改个标签都要把整张 books 表
+       * 删一遍再插一遍（重建索引 + 写满 WAL），主线程同步阻塞几百毫秒。
+       * 改成逐行 UPSERT，再按 id 差集删掉本次快照里已经不存在的行。
+       */
+      const idsOf = (sql: string, column: string): Set<string> =>
+        new Set(
+          (this.db.prepare(sql).all() as Array<Record<string, string>>).map((row) => row[column] as string)
+        )
+      const knownSourceIds = idsOf('SELECT id FROM sources', 'id')
+      const knownBookIds = idsOf('SELECT id FROM books', 'id')
+      const knownProgressIds = idsOf('SELECT book_id FROM progress', 'book_id')
+      const knownOverrideIds = idsOf('SELECT book_id FROM overrides', 'book_id')
+      const knownMetaIds = idsOf('SELECT book_id FROM book_meta', 'book_id')
+      const knownTagIds = idsOf('SELECT id FROM tags', 'id')
+      const knownCollectionIds = idsOf('SELECT id FROM collections', 'id')
 
-      const insertSource = this.db.prepare(
+      const upsertSource = this.db.prepare(
         `INSERT INTO sources (id, kind, label, uri, created_at, last_scan_at, classifier_version, sync_key)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET
+           kind = excluded.kind,
+           label = excluded.label,
+           uri = excluded.uri,
+           created_at = excluded.created_at,
+           last_scan_at = excluded.last_scan_at,
+           classifier_version = excluded.classifier_version,
+           sync_key = excluded.sync_key`
       )
       const sourceSyncKeys = new Map<string, string>()
       for (const source of state.sources) {
         const syncKey = source.syncKey?.trim() || defaultSourceSyncKey(source.kind, source.label)
         sourceSyncKeys.set(source.id, syncKey)
-        insertSource.run(
+        upsertSource.run(
           source.id,
           source.kind,
           source.label,
@@ -622,17 +664,52 @@ export class AppSqlite {
         )
       }
 
-      const insertBook = this.db.prepare(
+      const upsertBook = this.db.prepare(
         `INSERT INTO books (
           id, source_id, uri, rel_path, title, format, kind, confidence, needs_confirm,
           evidence_json, overridden, auto_kind, size_bytes, mtime, group_path,
           tags_json, tag_ids_json, author, series, status, folder_name_parsed,
           series_index, page_count, cover_path, cover_aspect, added_at, favorite, cover_custom,
           sync_key, user_updated_at, archived, rating, review, reading_status, manual_order
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(id) DO UPDATE SET
+          source_id = excluded.source_id,
+          uri = excluded.uri,
+          rel_path = excluded.rel_path,
+          title = excluded.title,
+          format = excluded.format,
+          kind = excluded.kind,
+          confidence = excluded.confidence,
+          needs_confirm = excluded.needs_confirm,
+          evidence_json = excluded.evidence_json,
+          overridden = excluded.overridden,
+          auto_kind = excluded.auto_kind,
+          size_bytes = excluded.size_bytes,
+          mtime = excluded.mtime,
+          group_path = excluded.group_path,
+          tags_json = excluded.tags_json,
+          tag_ids_json = excluded.tag_ids_json,
+          author = excluded.author,
+          series = excluded.series,
+          status = excluded.status,
+          folder_name_parsed = excluded.folder_name_parsed,
+          series_index = excluded.series_index,
+          page_count = excluded.page_count,
+          cover_path = excluded.cover_path,
+          cover_aspect = excluded.cover_aspect,
+          added_at = excluded.added_at,
+          favorite = excluded.favorite,
+          cover_custom = excluded.cover_custom,
+          sync_key = excluded.sync_key,
+          user_updated_at = excluded.user_updated_at,
+          archived = excluded.archived,
+          rating = excluded.rating,
+          review = excluded.review,
+          reading_status = excluded.reading_status,
+          manual_order = excluded.manual_order`
       )
       for (const book of state.books) {
-        insertBook.run(
+        upsertBook.run(
           book.id,
           book.sourceId,
           book.uri,
@@ -672,13 +749,22 @@ export class AppSqlite {
         )
       }
 
-      const insertProgress = this.db.prepare(
+      const upsertProgress = this.db.prepare(
         `INSERT INTO progress (book_id, permille, page_index, char_offset, updated_at)
-         VALUES (?, ?, ?, ?, ?)`
+         VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT(book_id) DO UPDATE SET
+           permille = excluded.permille,
+           page_index = excluded.page_index,
+           char_offset = excluded.char_offset,
+           updated_at = excluded.updated_at`
       )
+      const deleteProgress = this.db.prepare('DELETE FROM progress WHERE book_id = ?')
       for (const book of state.books) {
-        if (book.progress === null || book.progress === undefined) continue
-        insertProgress.run(
+        if (book.progress === null || book.progress === undefined) {
+          if (knownProgressIds.has(book.id)) deleteProgress.run(book.id)
+          continue
+        }
+        upsertProgress.run(
           book.id,
           book.progress.permille,
           book.progress.pageIndex,
@@ -687,36 +773,50 @@ export class AppSqlite {
         )
       }
 
-      const insertOverride = this.db.prepare(
-        'INSERT INTO overrides (book_id, kind) VALUES (?, ?)'
+      const upsertOverride = this.db.prepare(
+        `INSERT INTO overrides (book_id, kind) VALUES (?, ?)
+         ON CONFLICT(book_id) DO UPDATE SET kind = excluded.kind`
       )
       for (const [bookId, kind] of Object.entries(state.overrides)) {
-        insertOverride.run(bookId, kind)
+        upsertOverride.run(bookId, kind)
       }
 
-      const insertMeta = this.db.prepare(
-        'INSERT INTO book_meta (book_id, patch_json) VALUES (?, ?)'
+      const upsertMeta = this.db.prepare(
+        `INSERT INTO book_meta (book_id, patch_json) VALUES (?, ?)
+         ON CONFLICT(book_id) DO UPDATE SET patch_json = excluded.patch_json`
       )
       for (const [bookId, patch] of Object.entries(state.meta)) {
-        insertMeta.run(bookId, JSON.stringify(patch))
+        upsertMeta.run(bookId, JSON.stringify(patch))
       }
 
-      const insertTag = this.db.prepare(
-        'INSERT INTO tags (id, name, parent_id, created_at) VALUES (?, ?, ?, ?)'
+      const upsertTag = this.db.prepare(
+        `INSERT INTO tags (id, name, parent_id, created_at) VALUES (?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET
+           name = excluded.name,
+           parent_id = excluded.parent_id,
+           created_at = excluded.created_at`
       )
       for (const tag of state.tags) {
-        insertTag.run(tag.id, tag.name, tag.parentId, tag.createdAt)
+        upsertTag.run(tag.id, tag.name, tag.parentId, tag.createdAt)
       }
 
-      const insertCollection = this.db.prepare(
+      const upsertCollection = this.db.prepare(
         `INSERT INTO collections (id, name, description, rule_json, created_at, updated_at, parent_id)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`
+         VALUES (?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET
+           name = excluded.name,
+           description = excluded.description,
+           rule_json = excluded.rule_json,
+           created_at = excluded.created_at,
+           updated_at = excluded.updated_at,
+           parent_id = excluded.parent_id`
       )
+      const clearMembers = this.db.prepare('DELETE FROM collection_books WHERE collection_id = ?')
       const insertMember = this.db.prepare(
         'INSERT INTO collection_books (collection_id, book_id, ord) VALUES (?, ?, ?)'
       )
       for (const collection of state.collections) {
-        insertCollection.run(
+        upsertCollection.run(
           collection.id,
           collection.name,
           collection.description,
@@ -725,9 +825,43 @@ export class AppSqlite {
           collection.updatedAt,
           collection.parentId ?? null
         )
+        // 成员表很小，整组换掉比逐条 diff 简单，也不会留下顺序错位
+        clearMembers.run(collection.id)
         collection.bookIds.forEach((bookId, index) => {
           insertMember.run(collection.id, bookId, index)
         })
+      }
+
+      // ── 删掉本次快照里已不存在的行 ──────────────────────────────────
+      const sourceIds = new Set(state.sources.map((source) => source.id))
+      const deleteSource = this.db.prepare('DELETE FROM sources WHERE id = ?')
+      for (const id of knownSourceIds) if (!sourceIds.has(id)) deleteSource.run(id)
+
+      const bookIds = new Set(state.books.map((book) => book.id))
+      const deleteBook = this.db.prepare('DELETE FROM books WHERE id = ?')
+      for (const id of knownBookIds) {
+        if (!bookIds.has(id)) {
+          deleteBook.run(id)
+          deleteProgress.run(id)
+        }
+      }
+      for (const id of knownProgressIds) if (!bookIds.has(id)) deleteProgress.run(id)
+
+      const deleteOverride = this.db.prepare('DELETE FROM overrides WHERE book_id = ?')
+      for (const id of knownOverrideIds) if (!(id in state.overrides)) deleteOverride.run(id)
+      const deleteMeta = this.db.prepare('DELETE FROM book_meta WHERE book_id = ?')
+      for (const id of knownMetaIds) if (!(id in state.meta)) deleteMeta.run(id)
+
+      const tagIds = new Set(state.tags.map((tag) => tag.id))
+      const deleteTag = this.db.prepare('DELETE FROM tags WHERE id = ?')
+      for (const id of knownTagIds) if (!tagIds.has(id)) deleteTag.run(id)
+
+      const collectionIds = new Set(state.collections.map((collection) => collection.id))
+      const deleteCollection = this.db.prepare('DELETE FROM collections WHERE id = ?')
+      for (const id of knownCollectionIds) {
+        if (collectionIds.has(id)) continue
+        deleteCollection.run(id)
+        clearMembers.run(id)
       }
 
       this.db
@@ -743,22 +877,45 @@ export class AppSqlite {
     tx()
   }
 
-  writeProgress(books: readonly BookItem[]): void {
+  /**
+   * 写进度。
+   *
+   * @param books 要写的书。心跳 / 翻页只传发生变化的那一本，不再整表重写。
+   * @param pruneMissing 全量核对：库里存在、但本次快照里已经没有的书，其进度行要删掉。
+   *        传 false（单行写入）时只 UPSERT 传入的行，绝不碰别人的进度。
+   */
+  writeProgress(books: readonly BookItem[], pruneMissing = false): void {
     const tx = this.db.transaction(() => {
-      this.db.prepare('DELETE FROM progress').run()
-      const insert = this.db.prepare(
+      const upsert = this.db.prepare(
         `INSERT INTO progress (book_id, permille, page_index, char_offset, updated_at)
-         VALUES (?, ?, ?, ?, ?)`
+         VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT(book_id) DO UPDATE SET
+           permille = excluded.permille,
+           page_index = excluded.page_index,
+           char_offset = excluded.char_offset,
+           updated_at = excluded.updated_at`
       )
+      const remove = this.db.prepare('DELETE FROM progress WHERE book_id = ?')
+      const present = new Set<string>()
       for (const book of books) {
-        if (book.progress === null || book.progress === undefined) continue
-        insert.run(
+        present.add(book.id)
+        if (book.progress === null || book.progress === undefined) {
+          remove.run(book.id)
+          continue
+        }
+        upsert.run(
           book.id,
           book.progress.permille,
           book.progress.pageIndex,
           book.progress.charOffset,
           book.progress.updatedAt
         )
+      }
+      if (pruneMissing) {
+        const rows = this.db.prepare('SELECT book_id FROM progress').all() as Array<{ book_id: string }>
+        for (const row of rows) {
+          if (!present.has(row.book_id)) remove.run(row.book_id)
+        }
       }
     })
     tx()
@@ -938,6 +1095,25 @@ export class AppSqlite {
     const del = this.db.prepare('DELETE FROM annotations WHERE book_id = ?')
     const tx = this.db.transaction(() => {
       for (const id of bookIds) del.run(id)
+    })
+    tx()
+  }
+
+  /**
+   * 改名 / 移动后把挂在旧书 id 上的 sidecar 改挂到新 id。
+   *
+   * 只改 book_id（标注顺带改书键），不动内容。进度 / 覆盖 / 合集成员
+   * 由 writeLibrary 从内存快照整表重写，不在这里处理。
+   */
+  rekeyBookSidecars(oldId: string, newId: string, newSyncKey: string): void {
+    if (oldId === newId) return
+    const tx = this.db.transaction(() => {
+      this.db.prepare('UPDATE page_bookmarks SET book_id = ? WHERE book_id = ?').run(newId, oldId)
+      this.db.prepare('UPDATE comic_page_sizes SET book_id = ? WHERE book_id = ?').run(newId, oldId)
+      this.db
+        .prepare('UPDATE annotations SET book_id = ?, book_sync_key = ? WHERE book_id = ?')
+        .run(newId, newSyncKey, oldId)
+      this.db.prepare('UPDATE reading_sessions SET book_id = ? WHERE book_id = ?').run(newId, oldId)
     })
     tx()
   }
@@ -1252,6 +1428,14 @@ export class AppSqlite {
       )
       .all(since) as Array<{ day: string; seconds: number; sessions: number }>
     return rows.map((row) => ({ date: row.day, seconds: row.seconds, sessions: row.sessions }))
+  }
+
+  /** 只看某时刻之后的阅读秒数（心跳判断今日目标用，别跑整表聚合）。 */
+  readingSecondsSince(since: number): number {
+    const row = this.db
+      .prepare('SELECT COALESCE(SUM(seconds), 0) AS n FROM reading_sessions WHERE started_at >= ?')
+      .get(since) as { n: number }
+    return row.n
   }
 
   // ── 阅读目标 / 成就（v9）──────────────────────────────────────────────

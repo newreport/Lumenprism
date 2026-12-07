@@ -3,9 +3,10 @@ import { t } from '@/lib/i18n'
 import type { OrganizeView } from '@/store/slices/route'
 import { SubGroup, SubRow } from './SubParts'
 
+// getter：模块级求值会冻结加载时的语言（见 P0-4）。
 const VIEWS: Array<{ view: OrganizeView; label: string; icon: 'tag' | 'collection' }> = [
-  { view: 'tags', label: t('organize.sub.tags'), icon: 'tag' },
-  { view: 'collections', label: t('organize.sub.collections'), icon: 'collection' }
+  { view: 'tags', get label() { return t('organize.sub.tags') }, icon: 'tag' },
+  { view: 'collections', get label() { return t('organize.sub.collections') }, icon: 'collection' }
 ]
 
 /** 整理二级栏：标签 / 合集。 */

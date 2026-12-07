@@ -24,11 +24,12 @@ export interface LibraryFilterBarProps {
 
 type MenuKey = 'kind' | 'tag' | 'collection' | 'format'
 
+// getter：模块级求值会让「类型」胶囊永久停在加载时的语言（见 P0-4）。
 const KINDS: Array<{ key: KindFilter; label: string }> = [
-  { key: 'all', label: t('shelf.kind.all') },
-  { key: 'comic', label: t('shelf.kind.comic') },
-  { key: 'novel', label: t('shelf.kind.novel') },
-  { key: 'unsupported', label: t('shelf.kind.unsupported') }
+  { key: 'all', get label() { return t('shelf.kind.all') } },
+  { key: 'comic', get label() { return t('shelf.kind.comic') } },
+  { key: 'novel', get label() { return t('shelf.kind.novel') } },
+  { key: 'unsupported', get label() { return t('shelf.kind.unsupported') } }
 ]
 
 /**

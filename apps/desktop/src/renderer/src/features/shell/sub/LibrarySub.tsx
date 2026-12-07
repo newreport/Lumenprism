@@ -8,12 +8,14 @@ import type { LibraryScope, ShelfCategory } from '@/store/slices/scope'
 import { Icon } from '@/ui'
 import { RemoteMountDialog } from '@/components/RemoteMountDialog'
 
+// 标签必须是 getter：模块加载时求值会把当时的界面语言永久冻结，
+// 用户之后在设置里切换语言，这条二级栏也不会变。
 const CATEGORIES: ReadonlyArray<{ key: ShelfCategory; label: string }> = [
-  { key: 'all', label: t('shell.all-books') },
-  { key: 'novel', label: t('shell.novels') },
-  { key: 'comic', label: t('shell.comics') },
-  { key: 'favorites', label: t('shell.favorites') },
-  { key: 'archived', label: t('shelf.scope.archived') }
+  { key: 'all', get label() { return t('shell.all-books') } },
+  { key: 'novel', get label() { return t('shell.novels') } },
+  { key: 'comic', get label() { return t('shell.comics') } },
+  { key: 'favorites', get label() { return t('shell.favorites') } },
+  { key: 'archived', get label() { return t('shelf.scope.archived') } }
 ]
 
 /**

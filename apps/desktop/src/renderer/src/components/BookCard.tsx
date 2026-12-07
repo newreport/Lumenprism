@@ -45,6 +45,11 @@ interface BookCardProps {
   selectMode?: boolean
   /** 当前是否被选中 */
   selected?: boolean
+  /**
+   * roving tabindex：同一网格里只有第一张卡可 Tab 到（0），其余 -1。
+   * 不传 = 0（独立使用时的默认）。
+   */
+  tabIndex?: number
   onOpen(book: BookItem, modifiers?: { ctrlKey: boolean; shiftKey: boolean }): void
   onMenu(book: BookItem, x: number, y: number): void
 }
@@ -66,6 +71,7 @@ export const BookCard = memo(function BookCard({
   coverHeightPx,
   selectMode = false,
   selected = false,
+  tabIndex = 0,
   onOpen,
   onMenu
 }: BookCardProps): JSX.Element {
@@ -304,6 +310,11 @@ export const BookCard = memo(function BookCard({
     <MagicCard
       data-book-card={book.id}
       /*
+       * 键盘导航钩子：ShelfGrid 用 [data-book-id] 找同组卡片。
+       * 书脊 / 列表行也用它，三种网格必须共用同一个属性名。
+       */
+      data-book-id={book.id}
+      /*
        * 卡宽钩子：缩放是否真的生效，验收读这个属性，而不是去量 getBoundingClientRect
        * （后者受窗口宽度 / 缩放 / DPI 影响，跨环境不可复现）。
        */
@@ -313,7 +324,7 @@ export const BookCard = memo(function BookCard({
       data-lp-bookcard-selected={selected ? 'true' : 'false'}
       data-lp-bookcard-box-height={fixedBox ? String(Math.round(cardHeightPx)) : undefined}
       role="button"
-      tabIndex={0}
+      tabIndex={tabIndex}
       aria-label={
         selectMode
           ? `${selected ? t('shelf.select.deselect') : t('shelf.select.select')} ${book.title}`

@@ -121,6 +121,15 @@ try {
   NativeDatabase = null
   const firstLine = ((error as Error)?.message ?? '').split('\n')[0] ?? ''
   console.log(`SKIP DDL 执行 / 迁移演练（better-sqlite3 不可用：${firstLine.slice(0, 100)}）`)
+  /*
+   * DDL 与迁移演练是本脚本价值最高的部分，却最容易被 ABI 环境静默跳过。
+   * 默认把「本次未验迁移」按失败处理（非零退出），确需跳过时必须显式
+   * 传 --allow-skip，避免环境问题被当成「脚本全绿」。
+   */
+  if (!process.argv.includes('--allow-skip')) {
+    console.log('FAIL 迁移演练本次未验证（先跑 npm run sqlite:node；确需跳过请显式加 --allow-skip）')
+    process.exitCode = 1
+  }
 }
 
 if (NativeDatabase !== null) {

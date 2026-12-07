@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url'
 import { resolveDataRoot, writeDataRoot } from '../apps/desktop/src/main/store/dataRoot'
 import { migrateDataRoot } from '../apps/desktop/src/main/store/migrateStore'
 import { LibraryStore } from '../apps/desktop/src/main/store/libraryStore'
+import { AppSqlite } from '../apps/desktop/src/main/store/sqliteStore'
 import { defaultSettings, sanitizeSettings } from '../apps/desktop/src/main/store/settingsStore'
 
 const ROOT = fs.mkdtempSync(path.join(os.tmpdir(), 'lp-store-'))
@@ -20,8 +21,53 @@ const B = path.join(ROOT, 'dataB')
 fs.mkdirSync(U, { recursive: true })
 fs.mkdirSync(path.join(A, 'covers'), { recursive: true })
 
-const real = path.join(process.env['APPDATA'] as string, '@lumenprism', 'desktop', 'library.json')
-const snapshot = JSON.parse(fs.readFileSync(real, 'utf8'))
+type SampleSnapshot = {
+  version: number
+  sources: Array<Record<string, unknown>>
+  books: Array<Record<string, unknown>>
+}
+
+const real = path.join(process.env['APPDATA'] ?? '', '@lumenprism', 'desktop', 'library.json')
+const sample: SampleSnapshot = fs.existsSync(real)
+  ? (JSON.parse(fs.readFileSync(real, 'utf8')) as SampleSnapshot)
+  : {
+      // 真实库样本只在作者机器上存在；没有时用合成样本，断言才可复现。
+      // 合成样本不写盘、不带任何本机路径与真实书名。
+      version: 1,
+      sources: Array.from({ length: 4 }, (_, index) => ({
+        id: `src-${index}`,
+        kind: 'local',
+        label: `books-${index}`,
+        uri: `file:///D:/library/${index}`,
+        createdAt: 1
+      })),
+      books: Array.from({ length: 40 }, (_, index) => ({
+        id: `book-${index}`,
+        sourceId: `src-${index % 4}`,
+        uri: `file:///D:/library/${index % 4}/book-${index}.cbz`,
+        relPath: `book-${index}.cbz`,
+        title: `示例书名 ${index}`,
+        format: 'zip',
+        kind: 'comic',
+        confidence: 0.9,
+        needsConfirm: false,
+        evidence: [],
+        overridden: false,
+        sizeBytes: 1024,
+        mtime: 1_700_000_000_000 + index,
+        groupPath: '',
+        tags: [],
+        tagIds: [],
+        author: null,
+        series: null,
+        seriesIndex: null,
+        pageCount: 10,
+        coverPath: null,
+        addedAt: 1,
+        progress: null
+      }))
+    }
+const snapshot = sample
 // 只取前 40 本，够验证计数与路径改写
 snapshot.books = snapshot.books.slice(0, 40)
 snapshot.sources = snapshot.sources.slice(0, 4)
@@ -30,7 +76,9 @@ const coverDir = path.join(A, 'covers')
 for (let i = 0; i < 5; i += 1) {
   fs.writeFileSync(path.join(coverDir, `cover${i}.jpg`), Buffer.alloc(1024, i))
 }
-snapshot.books[0].coverPath = path.join(coverDir, 'cover0.jpg')
+const firstSampleBook = snapshot.books[0]
+if (firstSampleBook === undefined) throw new Error('样本没有书')
+firstSampleBook.coverPath = path.join(coverDir, 'cover0.jpg')
 fs.writeFileSync(path.join(A, 'library.json'), JSON.stringify(snapshot), 'utf8')
 
 function check(name: string, ok: boolean, detail = ''): void {
@@ -269,6 +317,63 @@ check(
   store.readPageSizes(sizeBookId).sizes.length === 0,
   JSON.stringify(store.readPageSizes(sizeBookId))
 )
+
+// 3f) P1-1：进度按行 UPSERT + 删书清进度（不再整表 DELETE + 全量 INSERT）
+{
+  const [p1, p2] = store.listBooks()
+  if (p1 === undefined || p2 === undefined) {
+    check('进度增量写：样本至少两本', false, `只有 ${store.listBooks().length} 本`)
+  } else {
+    const raw = new AppSqlite(A)
+    const readRow = (id: string): { rowid: number; permille: number; updated_at: number } | undefined =>
+      raw.db
+        .prepare('SELECT rowid, permille, updated_at FROM progress WHERE book_id = ?')
+        .get(id) as { rowid: number; permille: number; updated_at: number } | undefined
+    try {
+      store.saveProgress(p1.id, { permille: 111, pageIndex: 1, charOffset: 0 })
+      store.saveProgress(p2.id, { permille: 222, pageIndex: 2, charOffset: 0 })
+      store.flush()
+      const before1 = readRow(p1.id)
+      const before2 = readRow(p2.id)
+      check(
+        '进度写入落库（两本各自一行）',
+        before1?.permille === 111 && before2?.permille === 222,
+        JSON.stringify({ before1, before2 })
+      )
+
+      const waitUntil = Date.now() + 5
+      while (Date.now() < waitUntil) {
+        // 让 updated_at 可比
+      }
+      store.saveProgress(p1.id, { permille: 333, pageIndex: 3, charOffset: 0 })
+      store.flush()
+      const after1 = readRow(p1.id)
+      const after2 = readRow(p2.id)
+      check(
+        '单本进度更新只改这一行',
+        after1?.permille === 333 && (after1?.updated_at ?? 0) > (before1?.updated_at ?? 0),
+        JSON.stringify({ after1 })
+      )
+      check(
+        '其它书的进度行不被重写（值 / 时间戳 / rowid 都不变）',
+        after2?.permille === 222 &&
+          after2?.updated_at === before2?.updated_at &&
+          after2?.rowid === before2?.rowid,
+        JSON.stringify({ before2, after2 })
+      )
+
+      store.removeBooks([p2.id])
+      store.flush()
+      check(
+        '删书后进度行一起清掉（不留孤儿）',
+        readRow(p2.id) === undefined && readRow(p1.id)?.permille === 333,
+        JSON.stringify({ p2: readRow(p2.id), p1: readRow(p1.id) })
+      )
+    } finally {
+      raw.close()
+    }
+  }
+}
 
 // 4) 迁移 A -> B
 let lastPhase = ''

@@ -1196,7 +1196,12 @@ check('remote cache blocks traversal', (await remoteCache.pathOf('src', '../evil
         nodeImports.length === 0 ? coreFile : nodeImports.join(', ')
       )
     } else {
-      check('recursive delete lives in pure core (zero node: imports)', true, `跳过：找不到 ${coreFile}`)
+      // 找不到文件 = 这条红线没被验证，不能报 PASS（原来是硬编码 true 的假绿）
+      check(
+        'recursive delete lives in pure core (zero node: imports)',
+        false,
+        `找不到 ${coreFile} —— 红线未验证，按失败处理`
+      )
     }
   }
 }

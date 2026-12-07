@@ -3,10 +3,11 @@ import { t } from '@/lib/i18n'
 import type { ContinueView } from '@/store/slices/route'
 import { SubGroup, SubRow } from './SubParts'
 
+// getter：模块级求值会冻结加载时的语言（见 P0-4）。
 const VIEWS: Array<{ view: ContinueView; label: string; icon: 'play' | 'clock' | 'check' }> = [
-  { view: 'reading', label: t('continue.sub.reading'), icon: 'play' },
-  { view: 'queue', label: t('continue.sub.queue'), icon: 'clock' },
-  { view: 'finished', label: t('continue.sub.finished'), icon: 'check' }
+  { view: 'reading', get label() { return t('continue.sub.reading') }, icon: 'play' },
+  { view: 'queue', get label() { return t('continue.sub.queue') }, icon: 'clock' },
+  { view: 'finished', get label() { return t('continue.sub.finished') }, icon: 'check' }
 ]
 
 /** 续读二级栏：P0 只有导航，页面内容在 P1 落地。 */
