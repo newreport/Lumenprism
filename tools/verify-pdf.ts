@@ -232,7 +232,7 @@ const outlineResolver = read('apps/desktop/src/renderer/src/reader/pdf/pdfOutlin
 const hookSrc = read('apps/desktop/src/renderer/src/reader/pdf/usePageBookmarks.ts')
 
 check('E1 PdfReader 解析目录与页标签', pdfReader.includes('resolvePdfOutline(') && pdfReader.includes('resolvePdfLabels('))
-check('E2 侧栏浮在正文之上，不进滚动容器', pdfReader.includes('<PdfSidePanelHost') && pdfReader.includes('data-lp-pdf-panel'))
+check('E2 侧栏浮在正文之上，不进滚动容器', pdfReader.includes('<ReaderPanelHost') && pdfReader.includes('data-lp-pdf-panel'))
 check('E3 目录解析：命名目标 + 显式目标 + 悬空引用兜底', outlineResolver.includes('doc.getDestination(') && outlineResolver.includes('doc.getPageIndex('))
 check('E4 缩略图全局限并发（3）', thumb.includes('MAX_CONCURRENT_RENDERS = 3') && thumb.includes('acquireRenderSlot()'))
 check('E5 缩略图网格虚拟化 + 多列', panel.includes('lanes: columns') && panel.includes('useVirtualizer<HTMLDivElement, HTMLDivElement>('))
@@ -240,13 +240,20 @@ check('E6 侧栏三个页签', panel.includes("'outline'") && panel.includes("'g
 check('E7 侧栏用 core 的扁平化与页标签', panel.includes('flattenOutline(') && panel.includes('pageLabelOf('))
 check('E8 钩子：乐观更新 + 失败回滚', hookSrc.includes('setList(previous)') && hookSrc.includes('window.reader.bookmarks.toggle('))
 check('E9 顶栏三个页签按钮', ['outline', 'grid', 'bookmarks'].every((k) => readerView.includes(`'pdf-panel-toggle-${k}'`)))
-check('E10 顶栏「当前页书签」按钮', readerView.includes('data-testid="reader-bookmark-current"'))
+check('E10 书签页签提供「当前页书签」按钮', panel.includes('data-testid="pdf-bookmark-current"'))
 check('E11 B 键加 / 移书签', readerView.includes("event.key === 'b' || event.key === 'B'"))
 const escapeBranch = readerView.slice(readerView.indexOf("if (event.key === 'Escape')"), readerView.indexOf("if (event.target instanceof HTMLInputElement) return"))
 check('E12 Esc 先收 PDF 侧栏，再退全屏，最后才退阅读器', escapeBranch.indexOf('pdfPanelRef.current !== null') > -1 && escapeBranch.indexOf('pdfPanelRef.current !== null') < escapeBranch.indexOf('fullScreenRef.current') && escapeBranch.indexOf('fullScreenRef.current') < escapeBranch.indexOf('exit()'))
 check('E13 点正文中间只收面板不顺手翻页', readerView.includes('pdfPanelRef.current !== null') && readerView.includes('setPdfPanel(null)'))
 check('E14 书签状态只有一份（顶栏与侧栏共用）', readerView.includes('usePageBookmarks(book.id, isPdf)') && readerView.includes('bookmarks={pageBookmarks.list}'))
 check('E15 复合 verify 纳入 verify:pdf', read('package.json').includes('npm run verify:pdf'))
+check(
+  'E16 宽高比按帧合并 + 页面 memo + 标注按页分组',
+  pdfReader.includes('requestAnimationFrame(flushAspects)') &&
+    pdfReader.includes('const PdfPage = memo(') &&
+    pdfReader.includes('annotationsByPage') &&
+    pdfReader.includes('marksByPage')
+)
 
 // ═══════════════════════════════════════════════════════════════════════
 

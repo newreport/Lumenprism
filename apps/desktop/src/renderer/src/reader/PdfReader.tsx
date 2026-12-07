@@ -1,4 +1,4 @@
-import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { forwardRef, memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import * as pdfjsLib from 'pdfjs-dist'
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
@@ -42,6 +42,8 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = workerUrl
 
 const MAX_COLUMN = 900
 const DEFAULT_ASPECT = 1.414
+const NO_ANNOTATIONS: Annotation[] = []
+const NO_MARKS: PdfMark[] = []
 /** 页与页之间 / 首尾的留白（px）：估高、几何、DOM 三处必须是同一个数 */
 const PAGE_GAP = 12
 
@@ -114,7 +116,7 @@ async function resolveLinkTarget(doc: PDFDocumentProxy, dest: unknown): Promise<
   }
 }
 
-function PdfPage({
+const PdfPage = memo(function PdfPage({
   doc,
   index,
   baseWidth,
@@ -670,7 +672,7 @@ function PdfPage({
       </div>
     </div>
   )
-}
+})
 
 export interface PdfReaderProps extends ReaderCommonProps {
   /** 侧栏当前页签；null = 收起（对标 HomuraReader 的 PDF 导航面板） */
@@ -756,6 +758,28 @@ export const PdfReader = forwardRef<ReaderHandle, PdfReaderProps>(function PdfRe
   const [annotations, setAnnotations] = useState<Annotation[]>([])
   /** T46 矢量标注（应用自己的 JSON，不走 annotations 表）。 */
   const [marks, setMarks] = useState<PdfMark[]>([])
+  // 按页预分组：页面组件拿到的数组引用保持稳定，memo 才能挡住无关页的重渲染，
+  // 也不必每页都对全量 annotations / marks 做一次 filter。
+  const annotationsByPage = useMemo(() => {
+    const byPage = new Map<number, Annotation[]>()
+    for (const annotation of annotations) {
+      if (annotation.pageIndex === null || annotation.rects.length === 0) continue
+      const pageIndex = annotation.pageIndex
+      const list = byPage.get(pageIndex)
+      if (list === undefined) byPage.set(pageIndex, [annotation])
+      else list.push(annotation)
+    }
+    return byPage
+  }, [annotations])
+  const marksByPage = useMemo(() => {
+    const byPage = new Map<number, PdfMark[]>()
+    for (const mark of marks) {
+      const list = byPage.get(mark.pageIndex)
+      if (list === undefined) byPage.set(mark.pageIndex, [mark])
+      else list.push(mark)
+    }
+    return byPage
+  }, [marks])
   const [markTool, setMarkTool] = useState<PdfMarkTool | null>(null)
   const [markColor, setMarkColor] = useState<PdfMarkColor>('yellow')
   const [markText, setMarkText] = useState('')
@@ -915,11 +939,41 @@ export const PdfReader = forwardRef<ReaderHandle, PdfReaderProps>(function PdfRe
 
   const total = doc?.numPages ?? pageCount
 
-  const handleAspect = useCallback((index: number, aspect: number) => {
-    setAspects((previous) =>
-      previous[index] === aspect ? previous : { ...previous, [index]: aspect }
-    )
+  // 一帧内量到的多页宽高比合并成一次 setState：否则长文档滚动时每页各触发一次
+  // buildFlowLayout(total)，总代价是「页数 × 页数」。
+  const pendingAspects = useRef(new Map<number, number>())
+  const aspectFrame = useRef(0)
+  const flushAspects = useCallback(() => {
+    aspectFrame.current = 0
+    const pending = pendingAspects.current
+    if (pending.size === 0) return
+    const entries = [...pending]
+    pending.clear()
+    setAspects((previous) => {
+      let next = previous
+      for (const [index, aspect] of entries) {
+        if (previous[index] === aspect) continue
+        if (next === previous) next = { ...previous }
+        next[index] = aspect
+      }
+      return next
+    })
   }, [])
+  const handleAspect = useCallback(
+    (index: number, aspect: number) => {
+      if (!Number.isFinite(aspect) || aspect <= 0) return
+      pendingAspects.current.set(index, aspect)
+      if (aspectFrame.current === 0) aspectFrame.current = requestAnimationFrame(flushAspects)
+    },
+    [flushAspects]
+  )
+  useEffect(
+    () => () => {
+      cancelAnimationFrame(aspectFrame.current)
+      pendingAspects.current.clear()
+    },
+    []
+  )
 
   /**
    * 没量过真实宽高比的页用什么值估高：最近一次量到的值，而不是永远的默认值。
@@ -1376,12 +1430,10 @@ export const PdfReader = forwardRef<ReaderHandle, PdfReaderProps>(function PdfRe
                 index={current}
                 baseWidth={horizontalWidth}
                 zoom={zoom}
-                assumedAspect={aspects[current] ?? assumedAspect}
+                assumedAspect={aspects[current] ?? DEFAULT_ASPECT}
                 onAspect={handleAspect}
-                annotations={annotations.filter(
-                  (annotation) => annotation.pageIndex === current && annotation.rects.length > 0
-                )}
-                marks={marks.filter((mark) => mark.pageIndex === current)}
+                annotations={annotationsByPage.get(current) ?? NO_ANNOTATIONS}
+                marks={marksByPage.get(current) ?? NO_MARKS}
                 markTool={markTool}
                 markColor={markColor}
                 textDraft={markText}
@@ -1429,13 +1481,10 @@ export const PdfReader = forwardRef<ReaderHandle, PdfReaderProps>(function PdfRe
                   index={item.index}
                   baseWidth={baseWidth}
                   zoom={zoom}
-                  assumedAspect={aspects[item.index] ?? assumedAspect}
+                  assumedAspect={aspects[item.index] ?? DEFAULT_ASPECT}
                   onAspect={handleAspect}
-                  annotations={annotations.filter(
-                    (annotation) =>
-                      annotation.pageIndex === item.index && annotation.rects.length > 0
-                  )}
-                  marks={marks.filter((mark) => mark.pageIndex === item.index)}
+                  annotations={annotationsByPage.get(item.index) ?? NO_ANNOTATIONS}
+                  marks={marksByPage.get(item.index) ?? NO_MARKS}
                   markTool={markTool}
                   markColor={markColor}
                   textDraft={markText}
