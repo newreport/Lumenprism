@@ -10,6 +10,13 @@
  * 为什么这里可以 import electron：`nativeImage` 是解码/编码图片的唯一可靠途径（主进程没有 DOM），
  * 而 manager / manifest / sandbox / registry / paths 必须保持零 electron 才能在纯 Node 里被断言。
  * 依赖方向是单向的：apiBridge → manager，反过来不成立（manager 通过构造参数拿 createApi）。
+ *
+ * ⚠️ 已知边界：插件命令在主进程里执行，`api.*` 都是**同步**宿主调用。
+ *  - 命令返回永不 resolve 的 Promise：manager.invoke 有 30s 上限，会返回 code=timeout；
+ *  - 命令里写同步死循环：会阻塞事件循环，任何 AbortSignal / setTimeout 都进不来，
+ *    界面直接失去响应，只能禁用插件后重启（vm 的 timeout 只覆盖顶层脚本执行）。
+ * 彻底解决需要把命令搬进 worker_threads / utilityProcess，并把 api 改成消息往返；
+ * 在那之前，这条限制必须在设置页对用户明说（plugins.trust.blocking-note）。
  */
 
 import { nativeImage } from 'electron'
@@ -23,6 +30,9 @@ import type { PluginRecord } from './registry'
 import { resolveInside } from './paths'
 import { planEnhanceScale } from './enhanceLimit'
 import { PluginHostError } from './sandbox'
+
+/** `api.net.fetch` 单次响应上限：插件是第三方代码，不能让它把主进程内存读爆。 */
+const MAX_PLUGIN_FETCH_BYTES = 32 * 1024 * 1024
 
 /** `api.fs` 的形状。分读/写两组，因为它们由两个权限分别控制。 */
 export interface PluginFsApi {
@@ -341,7 +351,21 @@ export function createPluginApi(opts: CreatePluginApiOptions): PluginHostApi {
         try {
           // 用 Node 全局 fetch：主进程不受页面 CSP 约束，也不需要额外依赖
           const response = await fetch(url, (init ?? undefined) as RequestInit | undefined)
+          const declared = Number(response.headers.get('content-length') ?? '')
+          if (Number.isFinite(declared) && declared > MAX_PLUGIN_FETCH_BYTES) {
+            throw new PluginHostError(
+              'invalid',
+              `网络响应过大（${declared} 字节，上限 ${MAX_PLUGIN_FETCH_BYTES} 字节）`
+            )
+          }
           const buffer = await response.arrayBuffer()
+          // content-length 可能缺失 / 撒谎：读回后再核一次，别让插件把主进程内存吃光
+          if (buffer.byteLength > MAX_PLUGIN_FETCH_BYTES) {
+            throw new PluginHostError(
+              'invalid',
+              `网络响应过大（${buffer.byteLength} 字节，上限 ${MAX_PLUGIN_FETCH_BYTES} 字节）`
+            )
+          }
           const headers: Record<string, string> = {}
           response.headers.forEach((value, key) => {
             headers[key] = value

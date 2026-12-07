@@ -1152,6 +1152,48 @@ function createFakeApiFactory(store: Map<string, Uint8Array>, counter: { enhance
 
 fs.rmSync(managerRoot, { recursive: true, force: true })
 
+// ── H-7 悬挂命令：等待上限必须生效 ──────────────────────────────────────
+{
+  const hangRoot = path.join(ROOT, '.tmp', 'verify-plugins-hang')
+  fs.rmSync(hangRoot, { recursive: true, force: true })
+  fs.mkdirSync(path.join(hangRoot, 'hang'), { recursive: true })
+  fs.writeFileSync(
+    path.join(hangRoot, 'hang', 'plugin.json'),
+    JSON.stringify({
+      id: 'hang',
+      name: { 'zh-Hans': '悬挂样例' },
+      version: '1.0.0',
+      apiVersion: PLUGIN_API_VERSION,
+      type: 'comic',
+      main: 'index.cjs',
+      permissions: ['library.read'],
+    }),
+    'utf8',
+  )
+  fs.writeFileSync(
+    path.join(hangRoot, 'hang', 'index.cjs'),
+    "module.exports = () => ({ commands: { 'hang.wait': () => new Promise(() => {}) } })",
+    'utf8',
+  )
+  const hangManager = new PluginManager({
+    pluginsRoot: hangRoot,
+    dataDir: hangRoot,
+    createApi: () => ({}),
+    commandTimeoutMs: 120,
+  })
+  await hangManager.init()
+  const started = Date.now()
+  const hung = await hangManager.invoke('hang', 'hang.wait', null)
+  const elapsed = Date.now() - started
+  check(
+    'H-7 悬挂命令到上限返回 code=timeout（不把调用方永远挂住）',
+    hung.ok === false && hung.code === 'timeout' && elapsed >= 100 && elapsed < 1000,
+    `code=${hung.ok ? 'ok' : hung.code} 耗时=${elapsed}ms`,
+  )
+  hangManager.disposeAll()
+  fs.rmSync(hangRoot, { recursive: true, force: true })
+}
+
 // ════════════════════════════════════════════════════════════════════════════
 // G 组 · 契约一致性（防文档漂移）
 // ════════════════════════════════════════════════════════════════════════════
@@ -1220,7 +1262,8 @@ function channelOfMethod(method: string): string {
     skip('G-1 PluginPermission 成员集合 === PLUGIN_PERMISSIONS', 'pluginApi 目录不存在')
   } else {
     const typesSource = fs.readFileSync(path.join(pluginApiDir, 'types.ts'), 'utf8')
-    const union = /export\s+type\s+PluginPermission\s*=\s*([\s\S]*?)\n\n/.exec(typesSource)
+    // 行尾可能是 CRLF：只认 `\n\n` 会在 Windows 检出上解析出 0 项（假红）
+    const union = /export\s+type\s+PluginPermission\s*=\s*([\s\S]*?)(?:\r?\n){2}/.exec(typesSource)
     const declared = new Set<string>()
     if (union !== null) {
       for (const match of (union[1] ?? '').matchAll(/'([a-z.:]+)'/g)) {

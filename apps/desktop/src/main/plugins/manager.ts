@@ -90,6 +90,14 @@ export interface PluginManagerOptions {
    * 注入是唯一不会变成循环 import 的写法。
    */
   createApi: (record: PluginRecord, manager: PluginManager) => unknown
+  /**
+   * 单次命令调用的等待上限（毫秒），默认 30s。
+   *
+   * 只覆盖「命令返回了一个永远不 resolve 的 Promise」这类异步悬挂；
+   * 同步死循环仍会卡住主进程（vm 的 timeout 只作用于顶层脚本执行），
+   * 见 apiBridge 与设置页的风险提示。测试用短超时注入。
+   */
+  commandTimeoutMs?: number
 }
 
 /** 统一取可读 message（跨 realm 的错误没有 `instanceof Error`）。 */
@@ -175,6 +183,7 @@ export class PluginManager {
   private readonly pluginsRoot: string
   private readonly dataDir: string
   private readonly createApi: (record: PluginRecord, manager: PluginManager) => unknown
+  private readonly commandTimeoutMs: number
 
   private state: PluginStateFile = {}
   private readonly runtimes = new Map<string, PluginRuntime>()
@@ -184,6 +193,8 @@ export class PluginManager {
     this.pluginsRoot = options.pluginsRoot
     this.dataDir = options.dataDir
     this.createApi = options.createApi
+    // 夹到 [50ms, 2min]：太小会把正常算图误杀，太大等于没有上限
+    this.commandTimeoutMs = Math.min(120_000, Math.max(50, options.commandTimeoutMs ?? 30_000))
   }
 
   // ── 生命周期 ────────────────────────────────────────────────────────────
@@ -442,14 +453,40 @@ export class PluginManager {
       return { ok: false, code: 'not-found', error: `插件「${id}」没有命令「${command}」` }
     }
 
+    /*
+     * 带超时等结果。插件命令是宿主进程里的第三方代码：
+     * 返回一个永远不 resolve 的 Promise（等网络、等锁、单纯忘了 resolve）
+     * 会让 IPC 调用方无限挂着、界面上「处理中」永远转圈。
+     * Promise.race 只能兜住异步悬挂；同步 `while(true)` 仍会阻塞主线程，
+     * 因此设置页同时写明这条限制（见 plugins.trust.blocking-note）。
+     */
+    let timer: NodeJS.Timeout | null = null
     try {
-      const result = await fn(payload)
+      const result = await Promise.race([
+        Promise.resolve().then(() => fn(payload)),
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(() => {
+            reject(
+              new PluginHostError(
+                'timeout',
+                `插件「${this.displayName(runtime.record.manifest)}」的命令 ${command} 超过 ${Math.round(
+                  this.commandTimeoutMs / 1000
+                )} 秒未返回，已停止等待`
+              )
+            )
+          }, this.commandTimeoutMs)
+          // 不能 unref：没有其它活动句柄时 Node 会直接退出（顶层 await 悬挂），
+          // 超时定时器本身必须把事件循环撑到它触发。
+        })
+      ])
       return { ok: true, result }
     } catch (error) {
       const code: PluginErrorCode = error instanceof PluginHostError ? error.code : 'threw'
       const message = messageOf(error)
       this.log(id, 'error', `命令 ${command} 失败：${message}`)
       return { ok: false, code, error: message }
+    } finally {
+      if (timer !== null) clearTimeout(timer)
     }
   }
 

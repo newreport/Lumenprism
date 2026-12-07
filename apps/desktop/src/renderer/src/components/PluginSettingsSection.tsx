@@ -786,6 +786,9 @@ export function PluginSettingsSection(): JSX.Element {
                           <InfoIcon size={12} />
                         </span>
                         {t('plugins.trust.desc')}</p>
+                      {/* 主进程内执行是真实限制：不能承诺「插件卡死也能救回来」 */}
+                      <p className="mt-1.5 text-[11px] leading-relaxed text-amber-deep/80">
+                        {t('plugins.trust.blocking-note')}</p>
                       <div className="mt-2 flex flex-wrap items-center gap-2">
                         <button
                           type="button"
