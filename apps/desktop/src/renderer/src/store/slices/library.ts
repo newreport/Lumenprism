@@ -73,18 +73,60 @@ function kindLabel(kind: BookKind): string {
 }
 
 /**
+ * 书行指纹：只拼会变的字段，替代整对象 `JSON.stringify`。
+ *
+ * 逐本 JSON.stringify 一个 30+ 字段、带 evidence/tags 数组的对象，在 4,000 本
+ * 规模下每次扫描刷新要生成几 MB 临时字符串。指纹用分隔符拼接，字段少且固定，
+ * 仍然覆盖所有会显示 / 参与排序的字段（漏字段会表现为「扫描后不更新」）。
+ */
+function bookFingerprint(book: BookItem): string {
+  return [
+    book.id,
+    book.sourceId,
+    book.relPath,
+    book.uri,
+    book.title,
+    book.format,
+    book.kind,
+    book.autoKind ?? '',
+    book.confidence,
+    book.needsConfirm ? 1 : 0,
+    book.overridden ? 1 : 0,
+    book.evidence.join('\u0001'),
+    book.sizeBytes,
+    book.mtime,
+    book.groupPath,
+    book.pageCount,
+    book.coverPath ?? '',
+    book.coverAspect ?? '',
+    book.favorite ? 1 : 0,
+    book.coverCustom ?? '',
+    book.archived ? 1 : 0,
+    book.rating ?? '',
+    book.review ?? '',
+    book.readingStatus ?? '',
+    book.manualOrder ?? '',
+    book.userUpdatedAt ?? 0,
+    book.progress?.updatedAt ?? 0,
+    book.progress?.permille ?? '',
+    book.author ?? '',
+    book.series ?? '',
+    book.seriesIndex ?? '',
+    book.tags.join('\u0001'),
+    book.tagIds.join('\u0001')
+  ].join('\u0002')
+}
+
+/**
  * 扫描刷新时按 id 增量合并：没变化的书保留原对象引用，避免 `set({ books })`
  * 让整棵书架树（3,500+ 卡片）全部重渲染。
- *
- * 用逐本 JSON 比较而不是字段清单：BookItem 字段多且会继续增加，漏一个字段
- * 就会出现「扫描后标题/封面不更新」；比较只在刷新时做一次，不在渲染期。
  */
 function mergeBookRows(previous: BookItem[], next: BookItem[]): BookItem[] {
   const previousById = new Map(previous.map((book) => [book.id, book]))
   let changed = previous.length !== next.length
   const merged = next.map((book) => {
     const old = previousById.get(book.id)
-    if (old !== undefined && JSON.stringify(old) === JSON.stringify(book)) return old
+    if (old !== undefined && bookFingerprint(old) === bookFingerprint(book)) return old
     changed = true
     return book
   })
@@ -110,7 +152,7 @@ function mergeBookPatch(previous: BookItem[], rows: BookItem[]): BookItem[] | nu
       continue
     }
     const current = (next ?? previous)[index]
-    if (JSON.stringify(current) === JSON.stringify(row)) continue
+    if (current !== undefined && bookFingerprint(current) === bookFingerprint(row)) continue
     if (next === null) next = [...previous]
     next[index] = row
   }

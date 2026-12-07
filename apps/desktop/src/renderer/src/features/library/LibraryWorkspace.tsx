@@ -113,14 +113,61 @@ export function LibraryWorkspace(): JSX.Element {
     [browsingDir, shelfFormat]
   )
   /** 排序全集缓存：同一份书库上，切回用过的排序口径不再重排。 */
-  const sortCache = useRef(new Map<string, { books: BookItem[]; sorted: BookItem[] }>())
+  const sortCache = useRef(new Map<string, { books: BookItem[]; signature: string; sorted: BookItem[] }>())
+  /**
+   * 参与排序的字段指纹。
+   *
+   * 点一次收藏/评级只换对象引用，排序键没变；以前缓存命中条件带 `books` 引用，
+   * 于是每次收藏都要对整库重排（几千本 + 中文 collator，主线程明显卡一下）。
+   * 指纹相同就沿用旧顺序，只把变化的那几行换成新对象。
+   */
+  const sortSignature = useMemo(
+    () =>
+      directory.browsedBooks
+        .map((book) =>
+          [
+            book.id,
+            book.title,
+            book.relPath,
+            book.addedAt,
+            book.progress?.updatedAt ?? '',
+            book.author ?? '',
+            book.series ?? '',
+            book.seriesIndex ?? '',
+            book.manualOrder ?? '',
+            book.sizeBytes,
+            book.pageCount ?? ''
+          ].join('\u0001')
+        )
+        .join('\u0002'),
+    [directory.browsedBooks]
+  )
+  const freshBookById = useMemo(
+    () => new Map(directory.browsedBooks.map((book) => [book.id, book])),
+    [directory.browsedBooks]
+  )
   /** 排序全集只随书库 / 排序口径 / 分组口径变化；筛选不再触发全量排序。 */
   const sortedBooks = useMemo(() => {
     const key = `${books.length}|${currentSourceId ?? ''}|${showArchived ? 1 : 0}|${browsingDir ?? ''}|${shelfFormat}|${sortKey}|${sortDir}`
     const hit = sortCache.current.get(key)
     if (hit !== undefined && hit.books === books) return hit.sorted
+    if (hit !== undefined && hit.signature === sortSignature) {
+      // 顺序没变：只替换那些换了对象引用的行（如收藏标记），不重排
+      let changed = false
+      const refreshed = hit.sorted.map((book) => {
+        const next = freshBookById.get(book.id)
+        if (next !== undefined && next !== book) {
+          changed = true
+          return next
+        }
+        return book
+      })
+      const result = changed ? refreshed : hit.sorted
+      sortCache.current.set(key, { books, signature: sortSignature, sorted: result })
+      return result
+    }
     const sorted = sortLibraryScope(directory.browsedBooks, sortKey, sortDir, groupKeyOf)
-    sortCache.current.set(key, { books, sorted })
+    sortCache.current.set(key, { books, signature: sortSignature, sorted })
     while (sortCache.current.size > 8) {
       const oldest = sortCache.current.keys().next().value
       if (oldest === undefined) break
@@ -132,11 +179,13 @@ export function LibraryWorkspace(): JSX.Element {
     browsingDir,
     currentSourceId,
     directory.browsedBooks,
+    freshBookById,
     groupKeyOf,
     shelfFormat,
     showArchived,
     sortDir,
-    sortKey
+    sortKey,
+    sortSignature
   ])
   const visible = useMemo(
     () =>

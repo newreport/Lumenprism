@@ -18,6 +18,9 @@ export function useShelfScroller(): ShelfScroller {
   const [headerScrollTop, setHeaderScrollTop] = useState(0)
   const scrollTimer = useRef<number | null>(null)
   const scrollerRef = useRef<HTMLDivElement | null>(null)
+  /** 待提交的 scrollTop + 已排队的 rAF：滚动事件可能 120Hz，按帧合并一次 */
+  const pendingScrollTop = useRef(0)
+  const scrollFrame = useRef<number | null>(null)
 
   const handleShelfWheel = useCallback(
     (event: React.WheelEvent<HTMLDivElement>) => {
@@ -36,8 +39,15 @@ export function useShelfScroller(): ShelfScroller {
 
   const handleShelfScroll = useCallback(
     (event: React.UIEvent<HTMLDivElement>) => {
-      setShelfScrollTop(event.currentTarget.scrollTop)
-      setHeaderScrollTop(event.currentTarget.scrollTop)
+      pendingScrollTop.current = event.currentTarget.scrollTop
+      if (scrollFrame.current !== null) return
+      scrollFrame.current = window.requestAnimationFrame(() => {
+        scrollFrame.current = null
+        const top = pendingScrollTop.current
+        // 一帧只写一次：全局 store + 顶栏收缩值
+        setShelfScrollTop(top)
+        setHeaderScrollTop(top)
+      })
     },
     [setShelfScrollTop]
   )
@@ -45,6 +55,7 @@ export function useShelfScroller(): ShelfScroller {
   useEffect(() => {
     return () => {
       if (scrollTimer.current !== null) window.clearTimeout(scrollTimer.current)
+      if (scrollFrame.current !== null) window.cancelAnimationFrame(scrollFrame.current)
     }
   }, [])
 

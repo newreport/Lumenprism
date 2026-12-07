@@ -285,12 +285,15 @@ export function buildLibraryVisible(
     input.activeCollection === null
       ? null
       : input.collections.find((collection) => collection.id === input.activeCollection) ?? null
+  // 合集成员用 Set 判定：includes 在「几千本 × 合集几百本」时是纯线性空转
+  const activeCollectionIds =
+    activeCollection === null ? null : new Set(activeCollection.bookIds)
   const inScope = (book: BookItem): boolean => {
     if (input.kind !== 'all' && book.kind !== input.kind) return false
     if (input.onlyFavorites && book.favorite !== true) return false
     if (formatFilter !== null && !matchesFormatFilter(book, formatFilter)) return false
     if (input.activeTag !== null && !input.matchesTag(book, input.activeTag)) return false
-    if (activeCollection !== null && !activeCollection.bookIds.includes(book.id)) return false
+    if (activeCollectionIds !== null && !activeCollectionIds.has(book.id)) return false
     return true
   }
   // visible 走已排好的全集；scene 保持书库原始顺序，爆炸视图的分组顺序不变。

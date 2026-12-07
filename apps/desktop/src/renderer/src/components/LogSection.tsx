@@ -35,6 +35,8 @@ export function LogSection(): JSX.Element {
   const [logDir, setLogDir] = useState('')
   const boxRef = useRef<HTMLDivElement | null>(null)
   const stickToBottom = useRef(true)
+  /** 日志区是否在视口内：设置叶子「只挂不卸」，滚走后不该继续轮询 */
+  const inView = useRef(true)
 
   const refresh = useCallback(async (): Promise<void> => {
     try {
@@ -55,8 +57,23 @@ export function LogSection(): JSX.Element {
       .then(setLogDir)
       .catch(() => undefined)
     if (!autoRefresh) return
-    const timer = window.setInterval(() => void refresh(), AUTO_REFRESH_MS)
-    return () => window.clearInterval(timer)
+    const box = boxRef.current
+    const observer =
+      box === null
+        ? null
+        : new IntersectionObserver((entries) => {
+            inView.current = entries[0]?.isIntersecting ?? true
+          })
+    if (observer !== null && box !== null) observer.observe(box)
+    const timer = window.setInterval(() => {
+      // 页面在后台或日志区已滚出视口时跳过这一次轮询
+      if (document.visibilityState === 'hidden' || !inView.current) return
+      void refresh()
+    }, AUTO_REFRESH_MS)
+    return () => {
+      window.clearInterval(timer)
+      observer?.disconnect()
+    }
   }, [autoRefresh, refresh])
 
   const handleExport = useCallback(async (): Promise<void> => {
