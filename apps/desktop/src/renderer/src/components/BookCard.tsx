@@ -387,7 +387,7 @@ export const BookCard = memo(function BookCard({
             <span
               data-testid="book-select-mark"
               className={cn(
-                'absolute left-1.5 top-1.5 z-20 flex h-5 w-5 items-center justify-center rounded-full border text-white shadow-sm',
+                'absolute left-1.5 top-1.5 z-20 flex h-5 w-5 items-center justify-center rounded-full border text-accent-contrast shadow-sm',
                 selected ? 'border-accent bg-accent' : 'border-surface/80 bg-scrim/25'
               )}
             >
@@ -412,7 +412,7 @@ export const BookCard = memo(function BookCard({
             <span
               data-testid="book-favorite-mark"
               title={t('book.badge.favorited')}
-              className="pointer-events-none absolute left-1.5 top-1.5 z-20 flex h-[22px] w-[22px] items-center justify-center rounded-full bg-amber-DEFAULT text-white shadow-[0_1px_3px_rgba(0,0,0,0.25)] ring-2 ring-surface/90"
+              className="pointer-events-none absolute left-1.5 top-1.5 z-20 flex h-[22px] w-[22px] items-center justify-center rounded-full bg-amber-DEFAULT text-accent-contrast shadow-l1 ring-2 ring-surface/90"
             >
               <svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true">
                 <path
@@ -460,7 +460,7 @@ export const BookCard = memo(function BookCard({
             >
               <span
                 className={cn(
-                  'font-semibold leading-none text-white/85 drop-shadow-sm',
+                  'font-semibold leading-none text-accent-contrast/85 drop-shadow-sm',
                   degraded ? 'text-[13px]' : 'text-[34px]'
                 )}
               >
@@ -468,7 +468,7 @@ export const BookCard = memo(function BookCard({
               </span>
               {/* 降级卡上「ZIP / CBZ」这类小字挤不下，宁可不写 */}
               {degraded ? null : (
-                <span className="mt-1 line-clamp-2 text-center text-[10px] leading-tight text-white/70">
+                <span className="mt-1 line-clamp-2 text-center text-[10px] leading-tight text-accent-contrast/70">
                   {formatFormat(book.format)}
                 </span>
               )}

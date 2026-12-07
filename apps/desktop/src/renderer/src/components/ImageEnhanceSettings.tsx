@@ -292,7 +292,7 @@ export function ImageEnhanceSettings({
     <section
       data-testid="reader-enhance"
       data-enhance-active={enhance.active ? 'true' : 'false'}
-      className="rounded-xl2 border border-surface/70 bg-surface/70 p-5 shadow-card backdrop-blur-sm"
+      className="rounded-card border border-surface/70 bg-surface/70 p-5 shadow-l1 "
     >
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
@@ -425,7 +425,7 @@ export function ImageEnhanceSettings({
               className={cn(
                 'mt-[5px] h-1.5 w-1.5 shrink-0 rounded-full',
                 unavailable
-                  ? 'bg-[#c0303a]'
+                  ? 'bg-c1'
                   : enhance.backend === 'ai' && enhance.aiReady
                     ? 'bg-accent'
                     : 'bg-emerald-400'

@@ -164,7 +164,7 @@ export function AiDictionarySection({ showDictionary = true }: { showDictionary?
         </span>
       </div>
 
-      <div className="rounded-xl2 border border-surface/70 bg-surface/70 p-5 shadow-card backdrop-blur-sm">
+      <div className="rounded-card border border-surface/70 bg-surface/70 p-5 shadow-l1 ">
         <div className="flex items-center justify-between gap-4">
           <p className="flex min-w-0 items-center gap-1.5 text-[13.5px] font-semibold tracking-tight text-ink-900">
             <SparkIcon size={14} />

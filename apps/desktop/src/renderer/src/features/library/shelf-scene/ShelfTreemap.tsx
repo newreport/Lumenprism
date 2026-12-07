@@ -148,7 +148,7 @@ export function ShelfTreemap({
                 opacity: entry.dimmed === true ? 0.15 : 1
               }}
               className={cn(
-                'absolute overflow-hidden rounded-[8px] border-2 border-ink-900 p-2 text-left',
+                'absolute overflow-hidden rounded-sub border-2 border-ink-900 p-2 text-left',
                 'shadow-hard-sm outline-none focus-visible:shadow-hard',
                 toneOf(entry.id)
               )}
@@ -159,7 +159,7 @@ export function ShelfTreemap({
                 </span>
               ) : null}
               {showCount ? (
-                <span className="mt-1 block text-[11px] font-semibold leading-3 text-ink-700">
+                <span className="mt-1 block text-caption font-semibold leading-3 text-ink-700">
                   {t('shelf.exploded.total', { count: entry.count })}
                 </span>
               ) : null}

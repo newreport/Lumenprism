@@ -63,7 +63,7 @@ export function FontLibrarySection(): JSX.Element {
           data-testid="font-import"
           disabled={busy}
           onClick={() => void run(() => window.reader.fonts.import())}
-          className="h-8 shrink-0 rounded-full bg-ink-900 px-3 text-[11.5px] font-medium text-white disabled:opacity-50"
+          className="h-8 shrink-0 rounded-full bg-ink-900 px-3 text-[11.5px] font-medium text-accent-contrast disabled:opacity-50"
         >
           {busy ? t('settings.fonts.importing') : t('settings.fonts.import')}
         </button>

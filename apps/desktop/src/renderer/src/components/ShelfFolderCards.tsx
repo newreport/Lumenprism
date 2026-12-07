@@ -18,6 +18,7 @@
  */
 
 import { useEffect, useMemo, useRef, useState } from 'react'
+import type { CSSProperties } from 'react'
 import type { BookItem, DirectoryLayout } from '@reader/core'
 import {
   FOLDER_COVER_COUNT,
@@ -338,14 +339,16 @@ function FolderCoverStack({
               data-lp-folder-cover-kind={book.kind}
               data-lp-folder-cover-fallback="true"
               className="absolute bottom-0 flex items-center justify-center overflow-hidden rounded-[4px] border border-surface/90 shadow-sm"
-              style={{
-                ...shellStyle,
-                backgroundImage: `linear-gradient(150deg, ${gradient.from}, ${gradient.to})`
-              }}
+              style={
+                {
+                  ...shellStyle,
+                  backgroundImage: `linear-gradient(150deg, ${gradient.from}, ${gradient.to})`,
+                  '--lp-folder-cover-font': `${Math.max(8, 16 * factor)}px`
+                } as CSSProperties
+              }
             >
               <span
-                className="font-semibold leading-none text-white/85"
-                style={{ fontSize: Math.max(8, 16 * factor) }}
+                className="text-[length:var(--lp-folder-cover-font)] font-semibold leading-none text-accent-contrast/85"
               >
                 {coverInitial(book.title)}
               </span>
@@ -429,7 +432,7 @@ export function ShelfFolderCards({
           onClick={() => onOpenDir(folder.path)}
           title={folder.path === '' ? folder.name : folder.path}
           className={cn(
-            'lp-pressable group relative flex flex-col items-start rounded-xl2 border border-ink-900/[0.05] bg-surface text-left shadow-card transition-colors',
+            'lp-pressable group relative flex flex-col items-start rounded-card border border-ink-900/[0.05] bg-surface text-left shadow-l1 transition-colors',
             'hover:border-accent/40',
             narrow ? 'gap-1 p-2.5' : 'gap-1.5 p-3.5'
           )}

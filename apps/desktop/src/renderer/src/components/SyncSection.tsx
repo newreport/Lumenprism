@@ -180,7 +180,7 @@ export function SyncSection(): JSX.Element {
         </span>
       </div>
 
-      <div className="mt-3 rounded-xl2 border border-surface/70 bg-surface/70 p-5 shadow-card backdrop-blur-sm">
+      <div className="mt-3 rounded-card border border-surface/70 bg-surface/70 p-5 shadow-l1 ">
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label={t('sync.field.url')} hint={t('sync.field.url-hint')}>
             <input
@@ -265,7 +265,7 @@ export function SyncSection(): JSX.Element {
             type="button"
             onClick={() => void save()}
             disabled={busy !== null || !dirty}
-            className="h-8 rounded-lg bg-accent px-3.5 text-[12px] font-semibold text-white shadow-card transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
+            className="h-8 rounded-lg bg-accent px-3.5 text-[12px] font-semibold text-accent-contrast shadow-l1 transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
           >
             {busy === 'save' ? t('sync.saving') : t('sync.save')}
           </button>
@@ -348,7 +348,7 @@ function Toggle(props: {
         type="checkbox"
         checked={props.checked}
         onChange={(event) => props.onChange(event.target.checked)}
-        className="mt-0.5 h-3.5 w-3.5 accent-[rgb(var(--accent))]"
+        className="mt-0.5 h-3.5 w-3.5 accent-accent"
       />
       <span>
         <span className="block text-[11.5px] font-medium text-ink-700">{props.label}</span>

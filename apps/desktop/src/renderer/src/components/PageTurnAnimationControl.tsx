@@ -64,23 +64,14 @@ export function PageTurnAnimationControl({
   return (
     <section data-testid={scope ?? 'page-turn-animation'} data-page-turn-animation={mode}>
       <div className="flex items-center justify-between gap-2">
-        <p
-          className={cn('font-semibold', compact ? 'text-[12.5px]' : 'text-[13.5px]')}
-          style={dark ? { color: '#f2f2f4' } : undefined}
-        >
+        <p className={cn('font-semibold', compact ? 'text-[12.5px]' : 'text-[13.5px]', dark && 'text-accent-contrast')}>
           {t('reader.animation.title')}</p>
-        <span
-          className="text-[10.5px]"
-          style={dark ? { color: 'rgba(255,255,255,0.45)' } : undefined}
-        >
+        <span className={cn('text-[10.5px]', dark && 'text-accent-contrast/45')}>
           {horizontal ? t('reader.animation.horizontal-only') : t('reader.animation.ttb-none')}
         </span>
       </div>
       {!compact ? (
-        <p
-          className="mt-1 text-[11.5px] leading-relaxed"
-          style={dark ? { color: 'rgba(255,255,255,0.55)' } : undefined}
-        >
+        <p className={cn('mt-1 text-[11.5px] leading-relaxed', dark && 'text-accent-contrast/55')}>
           {t('reader.animation.desc')}</p>
       ) : null}
       <div
@@ -99,20 +90,14 @@ export function PageTurnAnimationControl({
             onClick={() => setMode(item)}
             className={cn(
               'rounded-full border px-3 py-1.5 text-[12px] font-medium transition-colors',
-              !dark &&
-                (mode === item
-                  ? 'border-ink-900 bg-ink-900 text-paper-100'
-                  : 'border-ink-100 bg-surface/70 text-ink-500 hover:border-ink-300 hover:text-ink-700')
-            )}
-            style={
               dark
-                ? {
-                    background: mode === item ? '#5b6cf9' : 'rgba(255,255,255,0.08)',
-                    borderColor: mode === item ? '#5b6cf9' : 'rgba(255,255,255,0.16)',
-                    color: mode === item ? '#fff' : 'rgba(255,255,255,0.72)'
-                  }
-                : undefined
-            }
+                ? mode === item
+                  ? 'border-accent bg-accent text-accent-contrast'
+                  : 'border-accent-contrast/15 bg-accent-contrast/10 text-accent-contrast/70 hover:bg-accent-contrast/15'
+                : mode === item
+                  ? 'border-ink-900 bg-ink-900 text-paper-100'
+                  : 'border-ink-100 bg-surface/70 text-ink-500 hover:border-ink-300 hover:text-ink-700'
+            )}
           >
             {LABELS[item]}
           </button>

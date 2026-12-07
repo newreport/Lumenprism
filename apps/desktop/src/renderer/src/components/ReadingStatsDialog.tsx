@@ -141,8 +141,8 @@ export function ReadingStatsDialog({ onClose, variant = 'dialog' }: ReadingStats
       aria-label={t('stats.title')}
       data-testid={isPage ? 'reading-stats-page' : 'reading-stats-dialog'}
       className={cn(
-        'w-full overflow-hidden rounded-2xl border border-surface/80 bg-surface/95 shadow-lift backdrop-blur-xl',
-        isPage ? 'max-w-none shadow-card' : 'max-w-[640px]'
+        'w-full overflow-hidden rounded-2xl border border-surface/80 bg-surface/95 shadow-l3 ',
+        isPage ? 'max-w-none shadow-l1' : 'max-w-[640px]'
       )}
     >
         <div className="flex items-center justify-between border-b border-ink-900/[0.06] px-5 py-4">
@@ -190,18 +190,17 @@ export function ReadingStatsDialog({ onClose, variant = 'dialog' }: ReadingStats
                   data-goal-met={goalMet ? 'true' : 'false'}
                 >
                   <svg viewBox="0 0 64 64" className="h-full w-full -rotate-90">
-                    <circle cx="32" cy="32" r="26" fill="none" stroke="rgb(var(--ink-900) / 0.07)" strokeWidth="6" />
+                    <circle cx="32" cy="32" r="26" fill="none" strokeWidth="6" className="stroke-separator" />
                     <circle
                       cx="32"
                       cy="32"
                       r="26"
                       fill="none"
-                      stroke="rgb(var(--accent))"
                       strokeWidth="6"
                       strokeLinecap="round"
                       strokeDasharray={ringCircumference}
                       strokeDashoffset={ringCircumference * (1 - goalPercent / 100)}
-                      className="transition-[stroke-dashoffset] duration-500"
+                      className="stroke-accent transition-[stroke-dashoffset] duration-500"
                     />
                   </svg>
                   <span className="absolute inset-0 flex items-center justify-center text-[12px] font-semibold text-ink-900">
@@ -380,7 +379,7 @@ export function ReadingStatsDialog({ onClose, variant = 'dialog' }: ReadingStats
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[120] flex items-center justify-center bg-scrim/25 px-6 backdrop-blur-[2px]"
+      className="fixed inset-0 z-[120] flex items-center justify-center bg-scrim/25 px-6 "
       role="presentation"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose()

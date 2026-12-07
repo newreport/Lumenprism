@@ -52,7 +52,7 @@ export function BulkTagDialog({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[140] flex items-center justify-center bg-scrim/25 px-6 backdrop-blur-[2px]"
+      className="fixed inset-0 z-[140] flex items-center justify-center bg-scrim/25 px-6 "
       role="presentation"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose()
@@ -63,7 +63,7 @@ export function BulkTagDialog({
         aria-modal="true"
         aria-label={t('bulk-tag.title')}
         data-testid="bulk-tag-dialog"
-        className="w-[min(420px,92vw)] rounded-2xl border border-ink-900/[0.08] bg-surface p-5 shadow-[0_30px_80px_-24px_rgba(16,18,24,0.45)]"
+        className="w-[min(420px,92vw)] rounded-2xl border border-ink-900/[0.08] bg-surface p-5 shadow-l3"
       >
         <header className="flex items-center gap-3">
           <div className="min-w-0 flex-1">
@@ -98,7 +98,7 @@ export function BulkTagDialog({
                   onClick={() => setMode(value)}
                   className={
                     mode === value
-                      ? 'flex-1 rounded-md bg-surface py-1.5 text-[12px] font-medium text-accent shadow-card'
+                      ? 'flex-1 rounded-md bg-surface py-1.5 text-[12px] font-medium text-accent shadow-l1'
                       : 'flex-1 rounded-md py-1.5 text-[12px] text-ink-500'
                   }
                 >
@@ -125,7 +125,7 @@ export function BulkTagDialog({
               data-testid="bulk-tag-apply"
               disabled={tagId === '' || busy}
               onClick={() => void apply()}
-              className="h-9 w-full rounded-lg bg-accent text-[12.5px] font-medium text-white disabled:opacity-40"
+              className="h-9 w-full rounded-lg bg-accent text-[12.5px] font-medium text-accent-contrast disabled:opacity-40"
             >
               {t('bulk-tag.apply')}
             </button>

@@ -8,8 +8,8 @@ interface ShimmerButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 }
 
 const toneClass: Record<NonNullable<ShimmerButtonProps['tone']>, string> = {
-  accent: 'bg-accent text-accent-contrast shadow-[0_10px_24px_-12px_rgb(var(--accent)_/_0.45)] hover:bg-accent-deep',
-  dark: 'bg-ink-900 text-paper-100 shadow-card hover:bg-ink-700',
+  accent: 'bg-accent text-accent-contrast shadow-l2 hover:bg-accent-deep',
+  dark: 'bg-ink-900 text-paper-100 shadow-l1 hover:bg-ink-700',
   ghost: 'bg-surface/80 text-ink-700 border border-ink-100 hover:bg-surface'
 }
 
@@ -41,7 +41,7 @@ export function ShimmerButton({
     >
       <span
         aria-hidden
-        className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/25 to-transparent"
+        className="pointer-events-none absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-accent-contrast/25 to-transparent"
       />
       <span className="relative z-10 inline-flex items-center gap-2">{children}</span>
     </button>

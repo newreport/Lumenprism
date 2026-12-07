@@ -247,7 +247,7 @@ export function RemoteMountDialog({ onClose, source }: RemoteMountDialogProps): 
 
   const card = (
     <div
-      className="fixed inset-0 z-[120] flex items-center justify-center bg-scrim/25 px-4 py-6 backdrop-blur-[2px]"
+      className="fixed inset-0 z-[120] flex items-center justify-center bg-scrim/25 px-4 py-6 "
       data-testid="remote-mount-overlay"
       role="presentation"
       onClick={(event) => {
@@ -259,7 +259,7 @@ export function RemoteMountDialog({ onClose, source }: RemoteMountDialogProps): 
         aria-modal="true"
         aria-labelledby="remote-mount-title"
         data-testid="remote-mount-dialog"
-        className="animate-reveal flex max-h-[calc(100vh-48px)] w-full max-w-[620px] flex-col overflow-hidden rounded-2xl border border-ink-900/[0.08] bg-surface shadow-lift"
+        className="animate-reveal flex max-h-[calc(100vh-48px)] w-full max-w-[620px] flex-col overflow-hidden rounded-2xl border border-ink-900/[0.08] bg-surface shadow-l3"
         onKeyDown={(event) => {
           if (event.key !== 'Enter' || event.shiftKey) return
           if (event.target instanceof HTMLButtonElement) return
@@ -319,7 +319,7 @@ export function RemoteMountDialog({ onClose, source }: RemoteMountDialogProps): 
                   className={cn(
                     'lp-pressable rounded-xl border px-3 py-2 text-left transition-all duration-200',
                     active
-                      ? 'border-accent/40 bg-accent/[0.07] text-ink-900 shadow-card'
+                      ? 'border-accent/40 bg-accent/[0.07] text-ink-900 shadow-l1'
                       : 'border-ink-900/[0.08] bg-ink-900/[0.02] text-ink-500 hover:border-ink-900/[0.14] hover:text-ink-700',
                     editing && !active && 'cursor-not-allowed opacity-40 hover:border-ink-900/[0.08]'
                   )}
@@ -446,7 +446,7 @@ export function RemoteMountDialog({ onClose, source }: RemoteMountDialogProps): 
                   checked={usesWindowsIdentity}
                   disabled={!canUseWindowsIdentity}
                   onChange={(event) => setWindowsIdentity(event.target.checked)}
-                  className="mt-0.5 h-4 w-4 shrink-0 accent-[rgb(var(--accent))] disabled:opacity-50"
+                  className="mt-0.5 h-4 w-4 shrink-0 accent-accent disabled:opacity-50"
                 />
                 <span className="min-w-0">
                   <span className="block text-[12px] font-medium text-ink-700">
@@ -522,7 +522,7 @@ export function RemoteMountDialog({ onClose, source }: RemoteMountDialogProps): 
                   type="checkbox"
                   checked={secure}
                   onChange={(event) => setSecure(event.target.checked)}
-                  className="h-4 w-4 accent-[rgb(var(--accent))]"
+                  className="h-4 w-4 accent-accent"
                 />
                 {protocol === 'ftp' ? t('remote.secure.ftps') : t('remote.secure.https')}
               </label>
@@ -609,7 +609,7 @@ export function RemoteMountDialog({ onClose, source }: RemoteMountDialogProps): 
             onClick={() => void handleSubmit()}
             disabled={busy || testing || previewError !== null}
             data-testid="remote-mount-submit"
-            className="lp-pressable h-9 rounded-lg bg-accent px-4 text-[12.5px] font-semibold text-white shadow-card transition-opacity hover:opacity-90 disabled:cursor-wait disabled:opacity-60"
+            className="lp-pressable h-9 rounded-lg bg-accent px-4 text-[12.5px] font-semibold text-accent-contrast shadow-l1 transition-opacity hover:opacity-90 disabled:cursor-wait disabled:opacity-60"
           >
             {busy
               ? t('remote.action.busy')

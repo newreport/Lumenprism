@@ -114,7 +114,7 @@ export function LogSection(): JSX.Element {
         </span>
       </div>
 
-      <div className="mt-2 rounded-xl2 border border-surface/70 bg-surface/70 p-5 shadow-card backdrop-blur-sm">
+      <div className="mt-2 rounded-card border border-surface/70 bg-surface/70 p-5 shadow-l1 ">
         <div className="flex items-center gap-3">
           <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent">
             <LogIcon size={16} />
@@ -181,7 +181,7 @@ export function LogSection(): JSX.Element {
               data-testid="log-auto-refresh"
               checked={autoRefresh}
               onChange={(event) => setAutoRefresh(event.target.checked)}
-              className="accent-[rgb(var(--accent))]"
+              className="accent-accent"
             />
             {t('logs.auto-refresh')}</label>
           <label className="flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-ink-900/[0.06] bg-surface/80 px-3 text-[12px] text-ink-700">
@@ -190,7 +190,7 @@ export function LogSection(): JSX.Element {
               data-testid="log-warnings-only"
               checked={warningsOnly}
               onChange={(event) => setWarningsOnly(event.target.checked)}
-              className="accent-[rgb(var(--accent))]"
+              className="accent-accent"
             />
             {t('logs.only-warnings')}</label>
           <button
@@ -225,7 +225,7 @@ export function LogSection(): JSX.Element {
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.2 }}
-            className="fixed inset-0 z-50 flex items-center justify-center bg-ink-900/25 px-6 backdrop-blur-[2px]"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-ink-900/25 px-6 "
             onClick={() => setConfirmClear(false)}
           >
             <motion.div
@@ -234,7 +234,7 @@ export function LogSection(): JSX.Element {
               exit={{ opacity: 0, y: 6, scale: 0.98 }}
               transition={{ duration: 0.28, ease: EASE }}
               onClick={(event) => event.stopPropagation()}
-              className="w-full max-w-[360px] rounded-xl3 border border-surface/70 bg-surface/95 p-5 shadow-lift backdrop-blur-xl"
+              className="w-full max-w-[360px] rounded-dialog border border-surface/70 bg-surface/95 p-5 shadow-l3 "
             >
               <h3 className="flex items-center gap-2 text-[16px] font-semibold tracking-tight text-ink-900">
                 <XIcon size={16} className="text-ink-400" />

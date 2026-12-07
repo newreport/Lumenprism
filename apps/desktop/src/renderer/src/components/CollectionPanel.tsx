@@ -355,7 +355,7 @@ export function CollectionPanel({ onClose, panelMode = 'drawer' }: CollectionPan
               onClick={() => setMode(item.key)}
               className={cn(
                 'flex-1 rounded-md py-1.5 text-[12px] font-medium transition-all duration-200',
-                mode === item.key ? 'bg-surface text-ink-700 shadow-card' : 'text-ink-500 hover:text-ink-700'
+                mode === item.key ? 'bg-surface text-ink-700 shadow-l1' : 'text-ink-500 hover:text-ink-700'
               )}
             >
               {item.label}
@@ -367,7 +367,7 @@ export function CollectionPanel({ onClose, panelMode = 'drawer' }: CollectionPan
           value={name}
           onChange={(event) => setName(event.target.value)}
           placeholder={t('collections.name')}
-          className="mt-2.5 h-8 w-full rounded-md border border-ink-900/[0.08] bg-surface px-2 text-[12px] text-ink-700 placeholder:text-ink-300 focus:border-accent/50 focus:shadow-[0_0_0_3px_rgb(var(--accent)_/_0.12)]"
+          className="mt-2.5 h-8 w-full rounded-md border border-ink-900/[0.08] bg-surface px-2 text-[12px] text-ink-700 placeholder:text-ink-300 focus:border-accent/50 focus:ring-2 focus:ring-accent/40"
         />
 
         {/* 上级合集：默认顶层；选了就成为它的子合集（书架里在父合集下缩进一层） */}
@@ -431,7 +431,7 @@ export function CollectionPanel({ onClose, panelMode = 'drawer' }: CollectionPan
           type="button"
           onClick={() => void handleCreate()}
           disabled={name.trim().length === 0 || (mode === 'manual' && selected.size === 0)}
-          className="lp-pressable mt-2 flex w-full items-center justify-center gap-1.5 rounded-lg bg-accent py-2 text-[12px] font-semibold text-accent-contrast shadow-card transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
+          className="lp-pressable mt-2 flex w-full items-center justify-center gap-1.5 rounded-lg bg-accent py-2 text-[12px] font-semibold text-accent-contrast shadow-l1 transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
         >
           <PlusIcon size={12} />
           {t('collections.create')}</button>
@@ -588,7 +588,7 @@ function BookPickRow({
         type="checkbox"
         checked={checked}
         onChange={onToggle}
-        className="h-3.5 w-3.5 shrink-0 accent-[#007aff]"
+        className="h-3.5 w-3.5 shrink-0 accent-accent"
       />
       <span className="min-w-0 flex-1 truncate text-[12px] text-ink-700" title={book.title}>
         {book.title}

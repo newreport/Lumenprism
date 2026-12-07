@@ -151,14 +151,14 @@ export function BatchFileOpsDialog({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-ink-900/25 p-6 backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-ink-900/25 p-6 "
       onPointerDown={() => {
         if (!busy) onClose()
       }}
     >
       <div
         data-testid={isDelete ? 'batch-delete-dialog' : 'batch-move-dialog'}
-        className="w-full max-w-[520px] rounded-xl3 border border-surface/70 bg-surface/95 p-5 shadow-lift"
+        className="w-full max-w-[520px] rounded-dialog border border-surface/70 bg-surface/95 p-5 shadow-l3"
         onPointerDown={(event) => event.stopPropagation()}
       >
         <div className="flex items-start gap-3">
@@ -215,7 +215,7 @@ export function BatchFileOpsDialog({
                 }}
                 inputMode="numeric"
                 placeholder="2"
-                className="mt-1.5 h-9 w-full rounded-xl border border-ink-100 bg-surface px-3 text-[13px] text-ink-900 placeholder:text-ink-300 focus:border-accent/40 focus:shadow-[0_0_0_4px_rgb(var(--accent)_/_0.08)]"
+                className="mt-1.5 h-9 w-full rounded-xl border border-ink-100 bg-surface px-3 text-[13px] text-ink-900 placeholder:text-ink-300 focus:border-accent/40 focus:ring-2 focus:ring-accent/40"
               />
             </label>
           </>
@@ -290,11 +290,10 @@ export function BatchFileOpsDialog({
             onClick={() => void (isDelete ? runDelete() : runMove())}
             disabled={isDelete ? !deleteReady : !moveReady}
             className={cn(
-              'flex h-9 items-center rounded-full px-5 text-[13px] font-medium text-white transition-opacity',
+              'flex h-9 items-center rounded-full px-5 text-[13px] font-medium text-accent-contrast transition-opacity',
               busy ? 'cursor-wait opacity-60' : 'hover:opacity-85',
-              isDelete && 'bg-[#c0303a]'
+              isDelete ? 'bg-c1' : 'bg-ink-900'
             )}
-            style={isDelete ? undefined : { background: '#101014' }}
           >
             {busy ? t('common.processing') : isDelete ? t('batch.delete-action', { count: books.length }) : t('batch.move-action', { count: books.length })}
           </button>

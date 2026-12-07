@@ -25,7 +25,7 @@ export function LanguageSection(): JSX.Element {
       <h2 className="px-1 text-[11px] font-semibold uppercase tracking-[0.12em] text-ink-300">
         {t('settings.language.title')}
       </h2>
-      <div className="rounded-xl2 border border-surface/70 bg-surface/70 p-5 shadow-card backdrop-blur-sm">
+      <div className="rounded-card border border-surface/70 bg-surface/70 p-5 shadow-l1 ">
         <p className="text-[13.5px] font-semibold tracking-tight text-ink-900">
           {t('settings.language.title')}
         </p>

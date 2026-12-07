@@ -281,7 +281,7 @@ export function DataSection({ part = 'all' }: { part?: DataSectionPart } = {}): 
         ) : null}
       </div>
 
-      <div className="mt-2 rounded-xl2 border border-surface/70 bg-surface/70 p-5 shadow-card backdrop-blur-sm">
+      <div className="mt-2 rounded-card border border-surface/70 bg-surface/70 p-5 shadow-l1 ">
         {loadingInfo ? (
           <InfoSkeleton />
         ) : infoError ? (
@@ -482,7 +482,7 @@ export function DataSection({ part = 'all' }: { part?: DataSectionPart } = {}): 
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.2 }}
-            className="fixed inset-0 z-50 flex items-center justify-center bg-ink-900/25 px-6 backdrop-blur-[2px]"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-ink-900/25 px-6 "
             onClick={() => {
               if (stage !== 'migrating') closeDialog()
             }}
@@ -493,7 +493,7 @@ export function DataSection({ part = 'all' }: { part?: DataSectionPart } = {}): 
               exit={{ opacity: 0, y: 6, scale: 0.98 }}
               transition={{ duration: 0.28, ease: EASE }}
               onClick={(event) => event.stopPropagation()}
-              className="w-full max-w-[420px] rounded-xl3 border border-surface/70 bg-surface/95 p-5 shadow-lift backdrop-blur-xl"
+              className="w-full max-w-[420px] rounded-dialog border border-surface/70 bg-surface/95 p-5 shadow-l3 "
             >
               {stage === 'confirm' ? (
                 <>

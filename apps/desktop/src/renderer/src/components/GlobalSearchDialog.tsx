@@ -93,7 +93,7 @@ export function GlobalSearchDialog({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[132] flex items-start justify-center bg-scrim/25 px-6 pt-[8vh] backdrop-blur-[2px]"
+      className="fixed inset-0 z-[132] flex items-start justify-center bg-scrim/25 px-6 pt-[8vh] "
       role="presentation"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose()
@@ -104,7 +104,7 @@ export function GlobalSearchDialog({
         aria-modal="true"
         aria-label={t('search.global-title')}
         data-testid="global-search-dialog"
-        className="flex max-h-[78vh] w-[min(860px,94vw)] flex-col overflow-hidden rounded-2xl border border-ink-900/[0.08] bg-surface shadow-[0_30px_80px_-24px_rgba(16,18,24,0.45)]"
+        className="flex max-h-[78vh] w-[min(860px,94vw)] flex-col overflow-hidden rounded-2xl border border-ink-900/[0.08] bg-surface shadow-l3"
       >
         <header className="flex h-14 shrink-0 items-center gap-3 border-b border-ink-900/[0.06] px-5">
           <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent/12 text-accent">
@@ -153,7 +153,7 @@ export function GlobalSearchDialog({
               type="submit"
               disabled={query.trim().length < 2}
               data-testid="global-search-submit"
-              className="h-9 shrink-0 rounded-lg bg-accent px-3.5 text-[12.5px] font-medium text-white disabled:cursor-not-allowed disabled:opacity-40"
+              className="h-9 shrink-0 rounded-lg bg-accent px-3.5 text-[12.5px] font-medium text-accent-contrast disabled:cursor-not-allowed disabled:opacity-40"
             >
               {t('search.submit')}
             </button>

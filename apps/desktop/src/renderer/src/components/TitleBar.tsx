@@ -44,8 +44,8 @@ export function TitleBar(): JSX.Element {
       className={cn(
         'lp-drag relative z-40 flex h-11 shrink-0 items-center justify-between border-b transition-colors duration-300',
         view === 'reader'
-          ? 'border-white/10 bg-[#14141a] text-white'
-          : 'border-ink-100/70 bg-paper-50/85 backdrop-blur-xl'
+          ? 'border-accent-contrast/10 bg-ink-900 text-accent-contrast'
+          : 'border-ink-100/70 bg-paper-50/85 '
       )}
     >
       <div className="flex min-w-0 items-center gap-2 pl-4">
@@ -53,14 +53,14 @@ export function TitleBar(): JSX.Element {
         <span
           className={cn(
             'truncate text-[13px] font-semibold tracking-tight',
-            view === 'reader' ? 'text-white/90' : 'text-ink-900'
+            view === 'reader' ? 'text-accent-contrast/90' : 'text-ink-900'
           )}
         >
           {t('app.title')}</span>
         <span
           className={cn(
             'ml-1 hidden rounded-full px-2 py-[2px] text-[10px] font-medium sm:inline',
-            view === 'reader' ? 'bg-white/10 text-white/60' : 'bg-paper-100 text-ink-500'
+            view === 'reader' ? 'bg-accent-contrast/10 text-accent-contrast/60' : 'bg-paper-100 text-ink-500'
           )}
         >
           {t('app.preview-badge')}</span>
@@ -88,7 +88,7 @@ export function TitleBar(): JSX.Element {
           aria-label={t('common.close')}
           className={cn(
             'lp-no-drag flex w-[46px] items-center justify-center text-ink-500 transition-colors duration-150',
-            'hover:bg-[#e5484d] hover:text-white'
+            'hover:bg-c1 hover:text-accent-contrast'
           )}
           onClick={() => invoke('close')}
         >

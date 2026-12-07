@@ -677,13 +677,13 @@ export function PluginSettingsSection(): JSX.Element {
         </div>
 
         {groupItems.length === 0 ? (
-          <div className="rounded-xl2 border border-surface/70 bg-surface/70 px-4 py-5 shadow-card backdrop-blur-sm">
+          <div className="rounded-card border border-surface/70 bg-surface/70 px-4 py-5 shadow-l1 ">
             <p data-testid="plugin-empty" className="text-center text-[12.5px] text-ink-300">
               {emptyText}
             </p>
           </div>
         ) : (
-          <div className="overflow-hidden rounded-xl2 border border-surface/70 bg-surface/70 shadow-card backdrop-blur-sm">
+          <div className="overflow-hidden rounded-card border border-surface/70 bg-surface/70 shadow-l1 ">
             {groupItems.map((item, index) => {
               const detail = details[item.id] ?? null
               const open = openId === item.id
@@ -869,13 +869,13 @@ export function PluginSettingsSection(): JSX.Element {
       </div>
 
       {loading && items === null ? (
-        <div className="flex items-center gap-2 rounded-xl2 border border-surface/70 bg-surface/70 px-4 py-5 shadow-card backdrop-blur-sm">
+        <div className="flex items-center gap-2 rounded-card border border-surface/70 bg-surface/70 px-4 py-5 shadow-l1 ">
           <SparkIcon size={14} className="text-ink-300" />
           <p className="text-[12.5px] text-ink-300">{t('plugins.loading')}</p>
         </div>
       ) : listError !== null ? (
         // 不白屏：说清哪一步失败，并给一个当场可点的重试
-        <div className="rounded-xl2 border border-surface/70 bg-surface/70 px-4 py-5 shadow-card backdrop-blur-sm">
+        <div className="rounded-card border border-surface/70 bg-surface/70 px-4 py-5 shadow-l1 ">
           <p className="text-[12.5px] font-medium text-rose-deep">{t('plugins.list-failed')}</p>
           <p className="mt-1 break-words text-[11.5px] leading-relaxed text-ink-500">
             {listError}

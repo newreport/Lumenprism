@@ -4,10 +4,13 @@
  * 设计令牌 v2 的硬门槛：
  * 1. styles.css 里必须存在完整字号 / 4pt 间距 / 圆角 / 三档阴影 / 语义填充 / 材质 / 动效；
  * 2. tailwind.config.js 必须把这些令牌映射成同名工具类；
- * 3. 新基础层（ui / features/shell）不允许出现令牌以外的颜色、字号、圆角字面量。
+ * 3. 基础层（ui / features/shell / features/library / features/reader-shell / lib/motion）
+ *    不允许出现令牌以外的颜色、字号、圆角字面量；
+ * 4. 旧组件层（components / features/settings）同样不允许颜色字面量与旧视觉别名
+ *    （backdrop-blur / shadow-lift / shadow-card / rounded-xl2 / rounded-xl3 / text-white），
+ *    字号与任意圆角仍按逐屏迁移批次推进。
  *
- * 旧组件不在本次扫描范围：它们会在后续批次逐屏迁移，避免「一次全量迁移」把
- * 基础层验收变成全渲染层返工。扫描范围写死在下面，扩大范围必须同时清干净。
+ * 扫描范围写死在下面，扩大范围必须同时清干净。
  */
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
@@ -15,13 +18,20 @@ import { join, relative } from 'node:path'
 const ROOT = process.cwd()
 const CSS = join(ROOT, 'apps/desktop/src/renderer/src/styles.css')
 const TAILWIND = join(ROOT, 'apps/desktop/tailwind.config.js')
-const SCAN_ROOTS = [
+const BASE_ROOTS = [
   join(ROOT, 'apps/desktop/src/renderer/src/ui'),
   join(ROOT, 'apps/desktop/src/renderer/src/features/shell'),
   join(ROOT, 'apps/desktop/src/renderer/src/features/library'),
   join(ROOT, 'apps/desktop/src/renderer/src/features/reader-shell'),
   join(ROOT, 'apps/desktop/src/renderer/src/lib/motion')
 ]
+// components / settings 是逐屏迁移中的旧层：先卡死颜色字面量与旧视觉别名，
+// 字号 / 任意圆角仍按原有批次迁移，避免把一次验收变成全渲染层返工。
+const LEGACY_ROOTS = [
+  join(ROOT, 'apps/desktop/src/renderer/src/features/settings'),
+  join(ROOT, 'apps/desktop/src/renderer/src/components')
+]
+const SCAN_ROOTS = [...BASE_ROOTS, ...LEGACY_ROOTS]
 
 let failures = 0
 function fail(message: string): void {
@@ -149,16 +159,42 @@ for (const [label, snippet] of tailwindChecks) {
   else fail(`tailwind 缺少 ${label}`)
 }
 
-console.log('design-tokens: 新基础层无字面量')
-const BANNED: Array<[RegExp, string]> = [
+console.log('design-tokens: 基础层与旧组件层无字面量')
+const COLOR_AND_LEGACY: Array<[RegExp, string]> = [
   [/#[0-9a-fA-F]{3,8}\b/g, '十六进制颜色'],
   [/\b(?:rgb|rgba|hsl|hsla)\s*\(/g, '颜色函数'],
-  [/text-\[[^\]]*(?:px|rem)[^\]]*\]/g, '任意字号'],
-  [/rounded-\[[^\]]*\]/g, '任意圆角'],
   [/shadow-\[[^\]]*\]/g, '任意阴影'],
   [/\b(?:bg|text|border|ring|from|to|via)-(?:white|black)\b/g, '非令牌黑白'],
+  [/\bbackdrop-blur(?:-\S+)?\b/g, '旧模糊别名'],
+  [/\bshadow-(?:lift|card|popover|hairline)\b/g, '旧阴影别名'],
+  [/\brounded-(?:xl2|xl3|xl4|sm2|sm3)\b/g, '旧圆角别名'],
   [/\bstyle=\{\{[^}]*?(?:color|fontSize|borderRadius|boxShadow)\s*:/g, '内联颜色 / 字号 / 圆角 / 阴影']
 ]
+const BASE_ONLY: Array<[RegExp, string]> = [
+  [/text-\[[^\]]*(?:px|rem)[^\]]*\]/g, '任意字号'],
+  [/rounded-\[[^\]]*\]/g, '任意圆角']
+]
+
+// 插画、Canvas 2D 与 Three.js 材质无法读 CSS 变量；这些文件只豁免颜色字面量，
+// 旧视觉别名仍按迁移规则检查。
+const COLOR_LITERAL_EXEMPT = [
+  join('components', 'EmptyState.tsx'),
+  join('components', 'icons.tsx'),
+  join('components', 'ImageEnhanceSettings.tsx'),
+  join('components', 'magic', 'MagicCard.tsx'),
+  join('features', 'settings', 'AppearanceLeaves.tsx'),
+  join('features', 'library', 'shelf-scene', 'CoverFlowCanvas.tsx'),
+  join('features', 'library', 'shelf-scene', 'coverTextures.ts'),
+  join('features', 'library', 'shelf-scene', 'ExplodedCanvas.tsx')
+]
+
+function rulesFor(root: string, file: string): Array<[RegExp, string]> {
+  let rules = LEGACY_ROOTS.includes(root) ? [...COLOR_AND_LEGACY] : [...COLOR_AND_LEGACY, ...BASE_ONLY]
+  if (COLOR_LITERAL_EXEMPT.some((suffix) => file.endsWith(suffix))) {
+    rules = rules.filter(([, label]) => !['十六进制颜色', '颜色函数', '内联颜色 / 字号 / 圆角 / 阴影'].includes(label))
+  }
+  return rules
+}
 
 function walk(dir: string): string[] {
   const out: string[] = []
@@ -174,13 +210,14 @@ function walk(dir: string): string[] {
 let scanned = 0
 for (const root of SCAN_ROOTS) {
   for (const file of walk(root)) {
+    const rules = rulesFor(root, file)
     scanned += 1
     const text = readFileSync(file, 'utf8')
     const lines = text.split(/\r?\n/)
     for (let index = 0; index < lines.length; index += 1) {
       // 注释里可以写说明；只扫实际代码行
       const line = (lines[index] ?? '').replace(/\/\/.*$/, '').replace(/\/\*.*?\*\//g, '')
-      for (const [pattern, label] of BANNED) {
+      for (const [pattern, label] of rules) {
         // 书库页头标题字号随 scrollTop 连续插值，是唯一的动态内联字形例外。
         if (label === '内联颜色 / 字号 / 圆角 / 阴影' && file.endsWith('LibraryHeader.tsx')) continue
         pattern.lastIndex = 0
@@ -191,8 +228,8 @@ for (const root of SCAN_ROOTS) {
     }
   }
 }
-if (scanned === 0) fail('ui / features/shell 下没有可扫描的 tsx')
-else ok(`扫描 ${scanned} 个基础层文件`)
+if (scanned === 0) fail('基础层与旧组件层下没有可扫描的 tsx')
+else ok(`扫描 ${scanned} 个基础层 / 旧组件层文件`)
 
 if (failures > 0) {
   console.error(`\ndesign-tokens: ${failures} 项失败`)

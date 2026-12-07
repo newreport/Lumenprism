@@ -148,7 +148,7 @@ export function DropImportZone(): JSX.Element {
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.18 }}
-            className="fixed left-0 top-0 z-[90] flex h-screen w-screen bg-ink-900/30 p-3 backdrop-blur-[2px]"
+            className="fixed left-0 top-0 z-[90] flex h-screen w-screen bg-ink-900/30 p-3 "
           >
             <motion.div
               initial={{ scale: 0.97, y: 8 }}
@@ -209,7 +209,7 @@ export function DropImportZone(): JSX.Element {
             transition={{ duration: 0.22, ease: EASE }}
             className="pointer-events-none fixed inset-x-0 bottom-8 z-[90] flex justify-center"
           >
-            <div className="flex items-center gap-2.5 rounded-full border border-surface/70 bg-surface/95 px-4 py-2 text-[12px] text-ink-700 shadow-lift backdrop-blur-xl">
+            <div className="flex items-center gap-2.5 rounded-full border border-surface/70 bg-surface/95 px-4 py-2 text-[12px] text-ink-700 shadow-l3 ">
               <ImportIcon size={14} className="animate-pulse" />
               {t('import.importing')}</div>
           </motion.div>

@@ -231,7 +231,7 @@ export function LibraryHealthDialog({
       aria-label={t('health.title')}
       data-testid={isPage ? 'health-page' : 'library-health-dialog'}
       className={cn(
-        'flex flex-col overflow-hidden rounded-2xl border border-surface/80 bg-surface/95 shadow-lift backdrop-blur-xl',
+        'flex flex-col overflow-hidden rounded-2xl border border-surface/80 bg-surface/95 shadow-l3 ',
         isPage ? 'min-h-full' : 'max-h-[86vh] w-full max-w-[760px]'
       )}
     >
@@ -284,7 +284,7 @@ export function LibraryHealthDialog({
                       data-testid="health-delete-selected"
                       disabled={selectedIds.length === 0 || busy}
                       onClick={() => setPending({ ids: selectedIds, mode: 'selected' })}
-                      className="rounded-lg bg-rose px-2.5 py-1 text-[10.5px] font-medium text-white disabled:cursor-not-allowed disabled:opacity-40"
+                      className="rounded-lg bg-rose px-2.5 py-1 text-[10.5px] font-medium text-accent-contrast disabled:cursor-not-allowed disabled:opacity-40"
                     >
                       {t('health.duplicates.delete-selected', { count: selectedIds.length })}
                     </button>
@@ -434,7 +434,7 @@ export function LibraryHealthDialog({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[120] flex items-center justify-center bg-scrim/25 px-6 backdrop-blur-[2px]"
+      className="fixed inset-0 z-[120] flex items-center justify-center bg-scrim/25 px-6 "
       role="presentation"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose()

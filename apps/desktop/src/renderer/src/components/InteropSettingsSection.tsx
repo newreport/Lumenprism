@@ -7,7 +7,7 @@ import { cn } from '@/lib/cn'
 
 function Card({ children }: { children: ReactNode }): JSX.Element {
   return (
-    <div className="rounded-xl2 border border-surface/70 bg-surface/70 p-5 shadow-card backdrop-blur-sm">
+    <div className="rounded-card border border-surface/70 bg-surface/70 p-5 shadow-l1 ">
       {children}
     </div>
   )

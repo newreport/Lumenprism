@@ -155,7 +155,7 @@ export function BackupSection(): JSX.Element {
         <span className="text-[10.5px] text-ink-300">{t('backup.subtitle')}</span>
       </div>
 
-      <div className="rounded-xl2 border border-surface/70 bg-surface/70 p-4 shadow-card backdrop-blur-sm">
+      <div className="rounded-card border border-surface/70 bg-surface/70 p-4 shadow-l1 ">
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
@@ -203,7 +203,7 @@ export function BackupSection(): JSX.Element {
                       type="button"
                       onClick={() => void restore(item)}
                       data-testid="backup-restore-confirm"
-                      className="rounded-md bg-rose-500 px-2 py-1 text-[10.5px] text-white"
+                      className="rounded-md bg-rose-500 px-2 py-1 text-[10.5px] text-accent-contrast"
                     >
                       {t('backup.confirm-restore')}
                     </button>
@@ -243,7 +243,7 @@ export function BackupSection(): JSX.Element {
                       type="button"
                       onClick={() => void remove(item)}
                       data-testid="backup-delete-confirm"
-                      className="rounded-md bg-rose-500 px-2 py-1 text-[10.5px] text-white"
+                      className="rounded-md bg-rose-500 px-2 py-1 text-[10.5px] text-accent-contrast"
                     >
                       {t('backup.confirm-delete')}
                     </button>
@@ -277,7 +277,7 @@ export function BackupSection(): JSX.Element {
         </div>
       </div>
 
-      <div className="rounded-xl2 border border-surface/70 bg-surface/70 p-4 shadow-card backdrop-blur-sm">
+      <div className="rounded-card border border-surface/70 bg-surface/70 p-4 shadow-l1 ">
         <div className="flex flex-wrap items-center gap-2">
           <div className="min-w-0 flex-1">
             <p className="text-[12px] font-medium text-ink-700">{t('backup.remote.title')}</p>
@@ -301,7 +301,7 @@ export function BackupSection(): JSX.Element {
             type="button"
             onClick={() => void upload()}
             disabled={busy !== null}
-            className="rounded-lg bg-ink-900 px-2.5 py-1.5 text-[11px] text-white disabled:opacity-50"
+            className="rounded-lg bg-ink-900 px-2.5 py-1.5 text-[11px] text-accent-contrast disabled:opacity-50"
           >
             {busy === 'upload' ? t('backup.remote.uploading') : t('backup.remote.upload')}
           </button>

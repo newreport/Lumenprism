@@ -142,7 +142,7 @@ export function AppLockSection(): JSX.Element {
 
       <div
         data-testid="app-lock-card"
-        className="rounded-xl2 border border-surface/70 bg-surface/70 p-5 shadow-card backdrop-blur-sm"
+        className="rounded-card border border-surface/70 bg-surface/70 p-5 shadow-l1 "
       >
         <div className="flex items-start gap-3">
           <span className="mt-0.5 text-ink-400">
@@ -222,7 +222,7 @@ export function AppLockSection(): JSX.Element {
                 data-testid="app-lock-change"
                 disabled={busy}
                 onClick={() => void change()}
-                className="h-8 rounded-lg bg-ink-900 px-3 text-[11.5px] font-medium text-white transition-opacity hover:opacity-90 disabled:opacity-40"
+                className="h-8 rounded-lg bg-ink-900 px-3 text-[11.5px] font-medium text-accent-contrast transition-opacity hover:opacity-90 disabled:opacity-40"
               >
                 {t('settings.app-lock.change')}
               </button>
@@ -290,7 +290,7 @@ export function AppLockSection(): JSX.Element {
                 data-testid="app-lock-enable"
                 disabled={busy}
                 onClick={() => void enable()}
-                className="h-8 rounded-lg bg-ink-900 px-3 text-[11.5px] font-medium text-white transition-opacity hover:opacity-90 disabled:opacity-40"
+                className="h-8 rounded-lg bg-ink-900 px-3 text-[11.5px] font-medium text-accent-contrast transition-opacity hover:opacity-90 disabled:opacity-40"
               >
                 {t('settings.app-lock.enable')}
               </button>

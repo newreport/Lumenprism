@@ -71,7 +71,7 @@ export function LockScreen({ initialStatus, onUnlocked }: LockScreenProps): JSX.
       data-testid="app-lock-screen"
       className="grid h-full min-h-0 place-items-center bg-paper-50 px-6"
     >
-      <div className="w-full max-w-[380px] rounded-3xl border border-ink-900/[0.05] bg-surface/90 p-7 shadow-card backdrop-blur-xl">
+      <div className="w-full max-w-[380px] rounded-3xl border border-ink-900/[0.05] bg-surface/90 p-7 shadow-l1 ">
         <div className="flex items-center gap-3">
           <PrismMark size={34} />
           <div>
@@ -128,7 +128,7 @@ export function LockScreen({ initialStatus, onUnlocked }: LockScreenProps): JSX.
           data-testid="app-lock-submit"
           disabled={disabled}
           onClick={() => void submit()}
-          className="mt-3 h-10 w-full rounded-xl bg-ink-900 text-[13px] font-semibold text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-35"
+          className="mt-3 h-10 w-full rounded-xl bg-ink-900 text-[13px] font-semibold text-accent-contrast transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-35"
         >
           {busy ? t('lock.unlocking') : t('lock.unlock')}
         </button>

@@ -585,7 +585,7 @@ export function CatalogDialog({ onClose, variant = 'dialog' }: CatalogDialogProp
   const card = (
     <div
       className={cn(
-        isPage ? 'h-full' : 'fixed inset-0 z-[125] flex items-center justify-center bg-scrim/30 px-4 py-6 backdrop-blur-[3px]'
+        isPage ? 'h-full' : 'fixed inset-0 z-[125] flex items-center justify-center bg-scrim/30 px-4 py-6 '
       )}
       role="presentation"
       onMouseDown={(event) => {
@@ -601,7 +601,7 @@ export function CatalogDialog({ onClose, variant = 'dialog' }: CatalogDialogProp
           'relative flex flex-col overflow-hidden bg-surface',
           isPage
             ? 'h-full rounded-card border-2 border-ink-900 shadow-none'
-            : 'animate-reveal h-[min(780px,calc(100vh-48px))] w-full max-w-[1060px] rounded-2xl border border-ink-900/[0.08] shadow-lift'
+            : 'animate-reveal h-[min(780px,calc(100vh-48px))] w-full max-w-[1060px] rounded-2xl border border-ink-900/[0.08] shadow-l3'
         )}
       >
         <header className="flex items-start justify-between gap-4 border-b border-ink-900/[0.06] px-6 pb-4 pt-5">
@@ -935,7 +935,7 @@ export function CatalogDialog({ onClose, variant = 'dialog' }: CatalogDialogProp
                             >
                               <div className="relative aspect-[2/3] overflow-hidden rounded-lg border border-ink-900/[0.06] bg-ink-900/[0.02] shadow-sm transition-shadow group-hover:shadow-md">
                                 <Cover catalogId={selected.id} url={entry.thumbnailUrl ?? entry.coverUrl} />
-                                <span className="absolute left-1.5 top-1.5 rounded bg-ink-950/60 px-1.5 py-0.5 text-[9px] font-medium text-white/90 backdrop-blur-sm">
+                                <span className="absolute left-1.5 top-1.5 rounded bg-ink-950/60 px-1.5 py-0.5 text-[9px] font-medium text-accent-contrast/90 ">
                                   {t('catalog.nav.entry')}
                                 </span>
                               </div>
@@ -953,7 +953,7 @@ export function CatalogDialog({ onClose, variant = 'dialog' }: CatalogDialogProp
                                     disabled={preparingId !== null}
                                     title={preparingId === entry.id ? t('catalog.read.preparing') : t('catalog.read.open')}
                                     aria-label={t('catalog.read.open')}
-                                    className="absolute right-1.5 top-1.5 flex h-8 w-8 items-center justify-center rounded-full border border-transparent bg-ink-950/70 text-white opacity-0 backdrop-blur-sm transition-opacity hover:bg-accent focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-accent/70 group-hover:opacity-100 disabled:opacity-60"
+                                    className="absolute right-1.5 top-1.5 flex h-8 w-8 items-center justify-center rounded-full border border-transparent bg-ink-950/70 text-accent-contrast opacity-0  transition-opacity hover:bg-accent focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-accent/70 group-hover:opacity-100 disabled:opacity-60"
                                   >
                                     {preparingId === entry.id ? (
                                       <RefreshIcon size={13} className="animate-spin" />
@@ -963,7 +963,7 @@ export function CatalogDialog({ onClose, variant = 'dialog' }: CatalogDialogProp
                                   </button>
                                 ) : null}
                                 {preparingId === entry.id ? (
-                                  <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-ink-950/80 px-2 py-1.5 text-[10px] text-white backdrop-blur-sm">
+                                  <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-ink-950/80 px-2 py-1.5 text-[10px] text-accent-contrast ">
                                     <div className="flex items-center justify-between gap-2">
                                       <span className="truncate">{t('catalog.read.preparing')}</span>
                                       <span className="shrink-0 tabular-nums">
@@ -993,7 +993,7 @@ export function CatalogDialog({ onClose, variant = 'dialog' }: CatalogDialogProp
                                     disabled={downloading || targetId.length === 0}
                                     title={downloading ? t('catalog.book.downloading') : t('catalog.book.download')}
                                     aria-label={t('catalog.book.download')}
-                                    className="absolute inset-x-1.5 bottom-1.5 flex h-8 items-center justify-center gap-1 rounded-md bg-ink-950/70 text-[11px] font-medium text-white opacity-0 backdrop-blur-sm transition-opacity hover:bg-accent group-hover:opacity-100 disabled:opacity-50"
+                                    className="absolute inset-x-1.5 bottom-1.5 flex h-8 items-center justify-center gap-1 rounded-md bg-ink-950/70 text-[11px] font-medium text-accent-contrast opacity-0  transition-opacity hover:bg-accent group-hover:opacity-100 disabled:opacity-50"
                                   >
                                     {downloading ? <CheckIcon size={12} /> : <ImportIcon size={12} />}
                                     {downloading ? t('catalog.book.downloading') : t('catalog.book.download')}
@@ -1178,7 +1178,7 @@ export function CatalogDialog({ onClose, variant = 'dialog' }: CatalogDialogProp
         )}
 
         {notice !== null ? (
-          <div className="pointer-events-none absolute bottom-5 left-1/2 -translate-x-1/2 rounded-full bg-ink-950/85 px-3.5 py-1.5 text-[11.5px] text-white shadow-lg backdrop-blur">
+          <div className="pointer-events-none absolute bottom-5 left-1/2 -translate-x-1/2 rounded-full bg-ink-950/85 px-3.5 py-1.5 text-[11.5px] text-accent-contrast shadow-lg ">
             {notice}
           </div>
         ) : null}

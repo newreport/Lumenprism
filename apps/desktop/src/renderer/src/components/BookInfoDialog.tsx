@@ -270,7 +270,7 @@ export function BookInfoDialog({ book, onClose }: BookInfoDialogProps): JSX.Elem
           type="checkbox"
           checked={tagIds.includes(node.tag.id)}
           onChange={() => toggleTagId(node.tag.id)}
-          className="h-3.5 w-3.5 shrink-0 accent-[#007aff]"
+          className="h-3.5 w-3.5 shrink-0 accent-accent"
         />
         <span
           className="min-w-0 flex-1 truncate text-[12.5px] text-ink-700"
@@ -433,7 +433,7 @@ export function BookInfoDialog({ book, onClose }: BookInfoDialogProps): JSX.Elem
               if (event.key === 'Enter') void handleCreateTag()
             }}
             placeholder={t('book.info.create-tag')}
-            className="h-8 min-w-0 flex-1 rounded-lg border border-ink-100 bg-surface px-2.5 text-[12.5px] text-ink-900 placeholder:text-ink-300 focus:border-accent/40 focus:shadow-[0_0_0_4px_rgb(var(--accent)_/_0.08)]"
+            className="h-8 min-w-0 flex-1 rounded-lg border border-ink-100 bg-surface px-2.5 text-[12.5px] text-ink-900 placeholder:text-ink-300 focus:border-accent/40 focus:ring-2 focus:ring-accent/40"
           />
           {allTags.length > 0 ? (
             <select
@@ -520,7 +520,7 @@ export function BookInfoDialog({ book, onClose }: BookInfoDialogProps): JSX.Elem
               }}
               onBlur={commitDraft}
               placeholder={t('book.info.tag-input-hint')}
-              className="mt-2 h-9 w-full rounded-xl border border-ink-100 bg-surface px-3 text-[13px] text-ink-900 placeholder:text-ink-300 focus:border-accent/40 focus:shadow-[0_0_0_4px_rgb(var(--accent)_/_0.08)]"
+              className="mt-2 h-9 w-full rounded-xl border border-ink-100 bg-surface px-3 text-[13px] text-ink-900 placeholder:text-ink-300 focus:border-accent/40 focus:ring-2 focus:ring-accent/40"
             />
             {suggestions.length > 0 ? (
               <div className="mt-2 flex flex-wrap gap-1.5">
@@ -554,7 +554,7 @@ export function BookInfoDialog({ book, onClose }: BookInfoDialogProps): JSX.Elem
               value={author}
               onChange={(event) => setAuthor(event.target.value)}
               placeholder={t('book.info.optional')}
-              className="mt-1.5 h-9 w-full rounded-xl border border-ink-100 bg-surface px-3 text-[13px] text-ink-900 placeholder:text-ink-300 focus:border-accent/40 focus:shadow-[0_0_0_4px_rgb(var(--accent)_/_0.08)]"
+              className="mt-1.5 h-9 w-full rounded-xl border border-ink-100 bg-surface px-3 text-[13px] text-ink-900 placeholder:text-ink-300 focus:border-accent/40 focus:ring-2 focus:ring-accent/40"
             />
           </label>
           <label className="block">
@@ -564,7 +564,7 @@ export function BookInfoDialog({ book, onClose }: BookInfoDialogProps): JSX.Elem
               value={series}
               onChange={(event) => setSeries(event.target.value)}
               placeholder={live.series ?? t('book.info.optional')}
-              className="mt-1.5 h-9 w-full rounded-xl border border-ink-100 bg-surface px-3 text-[13px] text-ink-900 placeholder:text-ink-300 focus:border-accent/40 focus:shadow-[0_0_0_4px_rgb(var(--accent)_/_0.08)]"
+              className="mt-1.5 h-9 w-full rounded-xl border border-ink-100 bg-surface px-3 text-[13px] text-ink-900 placeholder:text-ink-300 focus:border-accent/40 focus:ring-2 focus:ring-accent/40"
             />
           </label>
         </div>
@@ -576,7 +576,7 @@ export function BookInfoDialog({ book, onClose }: BookInfoDialogProps): JSX.Elem
             onChange={(event) => setSeriesIndex(event.target.value.replace(/[^0-9]/g, ''))}
             placeholder={t('common.unknown')}
             inputMode="numeric"
-            className="mt-1.5 h-9 w-full rounded-xl border border-ink-100 bg-surface px-3 text-[13px] tabular-nums text-ink-900 placeholder:text-ink-300 focus:border-accent/40 focus:shadow-[0_0_0_4px_rgb(var(--accent)_/_0.08)]"
+            className="mt-1.5 h-9 w-full rounded-xl border border-ink-100 bg-surface px-3 text-[13px] tabular-nums text-ink-900 placeholder:text-ink-300 focus:border-accent/40 focus:ring-2 focus:ring-accent/40"
           />
         </label>
 
@@ -593,10 +593,9 @@ export function BookInfoDialog({ book, onClose }: BookInfoDialogProps): JSX.Elem
             disabled={saving}
             data-testid="book-info-save"
             className={cn(
-              'flex h-9 items-center rounded-full px-5 text-[13px] font-medium text-white transition-opacity',
+              'flex h-9 items-center rounded-full bg-ink-900 px-5 text-[13px] font-medium text-accent-contrast transition-opacity',
               saving ? 'cursor-wait opacity-60' : 'hover:opacity-85'
             )}
-            style={{ background: '#101014' }}
           >
             {saving ? t('book.info.saving') : t('common.save')}
           </button>

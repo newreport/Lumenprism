@@ -308,7 +308,7 @@ export function TagPanel({ onClose, mode = 'drawer' }: TagPanelProps): JSX.Eleme
               if (event.key === 'Enter') void handleCreate()
             }}
             placeholder={parentOf === null ? t('tags.create') : t('tags.create-child')}
-            className="h-8 min-w-0 flex-1 rounded-md border border-ink-900/[0.08] bg-surface px-2 text-[12px] text-ink-700 placeholder:text-ink-300 focus:border-accent/50 focus:shadow-[0_0_0_3px_rgb(var(--accent)_/_0.12)]"
+            className="h-8 min-w-0 flex-1 rounded-md border border-ink-900/[0.08] bg-surface px-2 text-[12px] text-ink-700 placeholder:text-ink-300 focus:border-accent/50 focus:ring-2 focus:ring-accent/40"
           />
           <button
             type="button"
@@ -359,7 +359,7 @@ export function TagPanel({ onClose, mode = 'drawer' }: TagPanelProps): JSX.Eleme
               type="button"
               disabled={mergeTarget === ''}
               onClick={() => void confirmMerge()}
-              className="h-7 shrink-0 rounded-md bg-accent px-2 text-[11.5px] font-medium text-white disabled:opacity-40"
+              className="h-7 shrink-0 rounded-md bg-accent px-2 text-[11.5px] font-medium text-accent-contrast disabled:opacity-40"
             >
               {t('tags.merge-confirm')}
             </button>
