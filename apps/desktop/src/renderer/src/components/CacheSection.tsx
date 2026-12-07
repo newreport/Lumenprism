@@ -66,7 +66,12 @@ export function CacheSection({ embedded = false }: { embedded?: boolean }): JSX.
       setPendingMove(result)
       await refresh()
       if (result.ok) {
-        pushToast(t('cache.toast.moved', { copiedFiles: result.copiedFiles }), 'success')
+        pushToast(
+          t(result.restarting === true ? 'cache.toast.moved-restarting' : 'cache.toast.moved', {
+            copiedFiles: result.copiedFiles
+          }),
+          'success'
+        )
       } else {
         pushToast(t('cache.toast.moved-warning', { warnings: result.warnings[0] ?? t('cache.toast.partial-move') }), 'info')
       }

@@ -5,7 +5,7 @@
  * `settings:set` 的白名单见 store/settingsPatch.ts。
  */
 
-import { BrowserWindow, dialog } from 'electron'
+import { app, BrowserWindow, dialog } from 'electron'
 import { promises as fsp } from 'node:fs'
 import * as path from 'node:path'
 import type { AppSettingsPayload, CacheInfo, CacheMoveResult } from '../../shared/ipc'
@@ -108,8 +108,27 @@ export function registerSettingsHandlers(context: IpcContext, ipc: IpcHandle): v
     }
 
     // 设置先切：新目录成为缓存根。旧目录保留（不删用户数据）
+    /*
+     * 只改设置不够：bootstrap 时的 cacheRoot、封面协议、RemotePageCache
+     * 都持有旧目录的快照，不重建就仍在读旧目录（设置页却显示成功）。
+     * 缓存搬迁不是高频操作，重启最可靠，也能保证协议/服务全部指向新根。
+     * 先把结果回给渲染层（提示「即将重启」），再延迟重启。
+     */
     settings.patch({ cacheDir: targetDir })
-    return { ok: warnings.length === 0, cacheDir: targetDir, copiedFiles, copiedBytes, warnings }
+    if (warnings.length === 0) {
+      setTimeout(() => {
+        app.relaunch()
+        app.quit()
+      }, 800)
+    }
+    return {
+      ok: warnings.length === 0,
+      cacheDir: targetDir,
+      copiedFiles,
+      copiedBytes,
+      warnings,
+      restarting: warnings.length === 0
+    }
   })
 
   handle(IPC.cacheClear, async (): Promise<CacheInfo> => {

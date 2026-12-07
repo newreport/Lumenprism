@@ -1731,5 +1731,7 @@ export interface CacheMoveResult {
   copiedFiles: number
   copiedBytes: number
   warnings: string[]
+  /** 搬迁成功但运行期缓存根仍指向旧目录，需重启后完全生效（调用方据此提示/重启） */
+  restarting?: boolean
 }
 
