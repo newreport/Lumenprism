@@ -226,6 +226,7 @@ const readerView = [
   read('apps/desktop/src/renderer/src/features/reader-shell/ReaderShell.tsx')
 ].join('\n')
 const pdfReader = read('apps/desktop/src/renderer/src/reader/PdfReader.tsx')
+const pdfPageView = read('apps/desktop/src/renderer/src/reader/pdf/PdfPageView.tsx')
 const panel = read('apps/desktop/src/renderer/src/reader/pdf/PdfSidePanel.tsx')
 const thumb = read('apps/desktop/src/renderer/src/reader/pdf/PdfThumbnail.tsx')
 const outlineResolver = read('apps/desktop/src/renderer/src/reader/pdf/pdfOutline.ts')
@@ -250,7 +251,7 @@ check('E15 复合 verify 纳入 verify:pdf', read('package.json').includes('npm 
 check(
   'E16 宽高比按帧合并 + 页面 memo + 标注按页分组',
   pdfReader.includes('requestAnimationFrame(flushAspects)') &&
-    pdfReader.includes('const PdfPage = memo(') &&
+    pdfPageView.includes('export const PdfPageView = memo(') &&
     pdfReader.includes('annotationsByPage') &&
     pdfReader.includes('marksByPage')
 )

@@ -14,6 +14,8 @@
 
 ### 变更（2026-12-08，收尾）
 
+- **拆分三个超大文件**：`NovelReader.tsx` 的提示面板 / 骨架屏 / 竖排测量等纯工具移到 `NovelReaderParts.tsx`，`PdfReader.tsx` 的单页渲染（canvas、文字层、标注、页内链接）移到 `pdf/PdfPageView.tsx`，`libraryStore.ts` 的快照清洗与字段规范化移到 `libraryNormalize.ts`；均为整块搬迁，行为不变。
+
 - **续读队列封顶并以当前书为中心**：会话队列最多冻结 200 本，保留当前书前后邻居，「上一本 / 下一本」不会因裁剪断掉；续读页封面图补 `loading="lazy"` / `decoding="async"`。
 - **补齐规格 7.7 的全局快捷键**：`Ctrl/Cmd + ,` 打开设置并回到上次停留的叶子，`Alt + 1…6` 切换一级栏，`Ctrl/Cmd + K` 聚焦当前页搜索框（书库 / 续读 / 笔记 / 整理）；输入框内不抢 Alt+数字与 Ctrl+K，一级栏按钮和快捷键共用同一份落点规则。
 - **清掉零引用旧组件**：删除 `SourceSidebar`、`screens/PlaceholderScreen`、`screens/StatsScreen` 与 `AnimatedShinyText`，`verify:shelf-views` 加了防回流断言。`TagPanel` / `CollectionPanel` 的 drawer / picker 两种模式都仍有调用点，未删除。
