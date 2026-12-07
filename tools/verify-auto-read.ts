@@ -432,6 +432,38 @@ section('D 定时器基本行为')
     controller.dispose()
   }
 
+  // D-11b ★ 暂停→继续要接着剩下的时间走（不能重新等一个完整间隔）
+  {
+    const clock = new FakeClock()
+    let ticks = 0
+    const controller = createAutoReadController({
+      getIntervalMs: () => 3000,
+      isEnabled: () => true,
+      onTick: () => {
+        ticks += 1
+        return true
+      },
+      now: () => clock.now(),
+      setTimer: clock.setTimer,
+      clearTimer: clock.clearTimer
+    })
+    controller.start()
+    clock.advance(2000) // 已过 2000ms，还剩 1000ms
+    controller.pause()
+    const pausedRemaining = controller.getState().remainingMs
+    clock.advance(5000) // 暂停期间时间流逝 5s（不该被计入）
+    controller.start()
+    clock.advance(999)
+    const beforeDue = ticks
+    clock.advance(2)
+    check(
+      'D-11b ★ 继续后按暂停时剩余时间触发（≈1s），不是重新等满 3s',
+      pausedRemaining <= 1001 && beforeDue === 0 && ticks === 1,
+      `remaining=${pausedRemaining} beforeDue=${beforeDue} ticks=${ticks}`
+    )
+    controller.dispose()
+  }
+
   // D-12 状态回调能反映 running
   {
     const clock = new FakeClock()

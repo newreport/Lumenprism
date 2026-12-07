@@ -6,6 +6,7 @@
  */
 
 import type { BookFormat } from './types'
+import { extensionOf } from './internal/media'
 
 /** 扩展名 → 书的格式。拖进来时先在这里过一遍，免得把 .exe 之类拷进书库再标成「未识别」。 */
 const IMPORT_FORMATS: Readonly<Record<string, BookFormat>> = {
@@ -31,11 +32,15 @@ const IMPORT_FORMATS: Readonly<Record<string, BookFormat>> = {
 
 export const IMPORT_EXTENSIONS: ReadonlySet<string> = new Set(Object.keys(IMPORT_FORMATS))
 
-/** 文件名里的扩展名（小写、不含点）；没有扩展名返回空串。 */
+/**
+ * 文件名里的扩展名（小写、不含点）；没有扩展名返回空串。
+ *
+ * 与 `internal/media.extensionOf` 保持同一口径：先切掉目录段。
+ * 以前这里直接用 `lastIndexOf('.')`，传进 `a.b/无扩展名` 这种路径时
+ * 会把目录名里的点当扩展名（`b/无扩展名`），拖拽判定就和扫描器对不上。
+ */
 export function extensionOfName(name: string): string {
-  const dot = name.lastIndexOf('.')
-  if (dot <= 0 || dot === name.length - 1) return ''
-  return name.slice(dot + 1).toLowerCase()
+  return extensionOf(name)
 }
 
 /**

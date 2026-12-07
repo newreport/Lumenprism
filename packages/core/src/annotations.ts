@@ -227,23 +227,46 @@ export function mergeOverlappingAnnotations(annotations: readonly Annotation[]):
     return left.id.localeCompare(right.id)
   })
   const kept: Annotation[] = []
+  /**
+   * 按 (书, 章, 类型, 页) 分桶后再找重叠。
+   *
+   * 原来对每条都 `kept.find(...)` 全表扫，几千条标注是平方级；而且判重只看
+   * chapterId/kind，**没看 bookId 和 pageIndex** —— 两本书里章节 id 恰好相同的
+   * 标注会被当成「重叠」，其中一条被静默丢弃。桶键收全了这两个维度，顺带把
+   * 比较范围缩到同页同章。
+   */
+  const buckets = new Map<string, Annotation[]>()
   for (const item of byNewest) {
     if (item.deletedAt !== null) continue
     if (item.startOffset === null || item.endOffset === null) {
       kept.push(item)
       continue
     }
-    const duplicate = kept.find(
+    const bucketKey = [
+      item.bookId,
+      item.chapterId,
+      item.chapterIndex ?? '',
+      item.kind,
+      item.pageIndex ?? ''
+    ].join('\u0001')
+    const bucket = buckets.get(bucketKey)
+    const duplicate = bucket?.find(
       (other) =>
         other.chapterId === item.chapterId &&
         other.chapterIndex === item.chapterIndex &&
         other.kind === item.kind &&
+        other.bookId === item.bookId &&
+        other.pageIndex === item.pageIndex &&
         other.startOffset !== null &&
         other.endOffset !== null &&
         other.startOffset < item.endOffset! &&
         other.endOffset > item.startOffset!
     )
-    if (duplicate === undefined) kept.push(item)
+    if (duplicate === undefined) {
+      kept.push(item)
+      if (bucket === undefined) buckets.set(bucketKey, [item])
+      else bucket.push(item)
+    }
   }
   return sortAnnotations(kept)
 }
@@ -265,8 +288,15 @@ export function isAnnotationNewer(left: Annotation, right: Annotation): boolean 
 }
 
 function csvCell(value: string): string {
-  if (/[",\n\r]/.test(value)) return `"${value.replace(/"/g, '""')}"`
-  return value
+  // 电子表格公式注入：= + - @ 开头的单元格会被 Excel / Numbers 当公式执行
+  const guarded = /^[=+\-@]/.test(value) ? `'${value}` : value
+  if (/[",\n\r]/.test(guarded)) return `"${guarded.replace(/"/g, '""')}"`
+  return guarded
+}
+
+/** Markdown 文字字段：标题里的 # * _ [ ] 会被当成语法，导出后书名就「消失」了 */
+function mdEscape(value: string): string {
+  return value.replace(/[#*_[\]`]/g, (match) => `\\${match}`)
 }
 
 function locationOf(annotation: Annotation): string {
@@ -398,13 +428,13 @@ ${sections.length === 0 ? '<p class="empty">还没有标注。</p>' : sections.j
     list.push(entry)
     groups.set(entry.bookTitle, list)
   }
-  const lines: string[] = [`# ${title}`, '']
+  const lines: string[] = [`# ${mdEscape(title)}`, '']
   if (visible.length === 0) lines.push('_还没有标注。_', '')
   for (const [bookTitle, list] of groups) {
-    lines.push(`## ${bookTitle}`, '')
+    lines.push(`## ${mdEscape(bookTitle)}`, '')
     for (const annotation of sortAnnotations(list.map((item) => item.annotation))) {
       const location = locationOf(annotation)
-      lines.push(`### ${location.length > 0 ? location : '未定位'}`, '')
+      lines.push(`### ${location.length > 0 ? mdEscape(location) : '未定位'}`, '')
       if (annotation.quote.length > 0) {
         lines.push(...annotation.quote.split('\n').map((line) => `> ${line}`), '')
       }

@@ -71,6 +71,13 @@ async function main(): Promise<void> {
   equal('all 大小写', parsePdfPageRange('ALL', 2).pages.length, 2)
   check('越界拒绝', parsePdfPageRange('1-11', 10).error !== null)
   check('非法写法拒绝', parsePdfPageRange('abc', 10).error !== null)
+  // ★ 页数未知（NaN）时必须报错，不能把「1-3」静默解析成第 1 页
+  check(
+    '★ 页数为 NaN 时拒绝解析而不是静默导出首页',
+    parsePdfPageRange('1-3', Number.NaN).error !== null &&
+      parsePdfPageRange('全部', Number.NaN).pages.length === 0,
+    JSON.stringify(parsePdfPageRange('1-3', Number.NaN))
+  )
   const delta = pdfSizeDelta(1000, 800)
   equal('节省字节', delta.savedBytes, 200)
   equal('节省百分比', delta.savedPercent, 20)

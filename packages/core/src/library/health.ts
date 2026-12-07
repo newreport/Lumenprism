@@ -41,7 +41,10 @@ export interface DuplicateGroup {
 
 export interface LibraryHealthSummary {
   total: number
+  /** 截断前的重复组总数（弹窗只展示前 60 组） */
   duplicateGroups: number
+  /** 重复组是否被截断，界面需要提示「只显示前 60 组」 */
+  duplicateGroupsTruncated?: boolean
   duplicateBooks: number
   missingFiles: number
   missingCover: number
@@ -163,7 +166,20 @@ export function findDuplicateGroups(
   books: readonly BookItem[],
   hashOf: ReadonlyMap<string, string> = new Map(),
 ): DuplicateGroup[] {
-  const groups: DuplicateGroup[] = []
+  return collectDuplicateGroups(books, hashOf).groups
+}
+
+/**
+ * 同 `findDuplicateGroups`，但额外带回**截断前**的组数。
+ *
+ * 弹窗只展示前 60 组（再多 DOM 会卡），以前截断是静默的：
+ * summary 报「重复 60 组」，用户以为只有 60 组，其实后面还有。
+ */
+export function collectDuplicateGroups(
+  books: readonly BookItem[],
+  hashOf: ReadonlyMap<string, string> = new Map(),
+): { groups: DuplicateGroup[]; total: number } {
+  const allGroups: DuplicateGroup[] = []
   const claimed = new Set<string>()
 
   // 0) 内容完全相同（MD5）：比书名可靠，优先命中并标记，避免下面的同名/同系列重复报。
@@ -180,7 +196,7 @@ export function findDuplicateGroups(
     if (bucket.length < 2) continue
     const first = bucket[0]
     if (first === undefined) continue
-    groups.push(makeGroup('same-hash', first.title, bucket, hashOf))
+    allGroups.push(makeGroup('same-hash', first.title, bucket, hashOf))
     for (const book of bucket) claimed.add(book.id)
   }
 
@@ -218,12 +234,12 @@ export function findDuplicateGroups(
         }
         for (const same of bySignature.values()) {
           if (same.length < 2) continue
-          groups.push(makeGroup('same-file', same[0]?.title ?? '', same, hashOf))
+          allGroups.push(makeGroup('same-file', same[0]?.title ?? '', same, hashOf))
           for (const book of same) claimed.add(book.id)
         }
         continue
       }
-      groups.push(makeGroup('same-title', bucket[0]?.title ?? '', bucket, hashOf))
+      allGroups.push(makeGroup('same-title', bucket[0]?.title ?? '', bucket, hashOf))
       for (const book of bucket) claimed.add(book.id)
     }
   }
@@ -243,13 +259,13 @@ export function findDuplicateGroups(
     if (bucket.length < 2) continue
     const first = bucket[0]
     if (first === undefined) continue
-    groups.push(makeGroup('same-series', `${first.series ?? ''} #${first.seriesIndex ?? ''}`, bucket, hashOf))
+    allGroups.push(makeGroup('same-series', `${first.series ?? ''} #${first.seriesIndex ?? ''}`, bucket, hashOf))
     for (const book of bucket) claimed.add(book.id)
   }
 
-  return groups
+  const groups = allGroups
     .sort((left, right) => right.books.length - left.books.length)
-    .slice(0, MAX_DUPLICATE_GROUPS)
+  return { groups: groups.slice(0, MAX_DUPLICATE_GROUPS), total: groups.length }
 }
 
 /**
@@ -262,7 +278,8 @@ export function buildLibraryHealth(
   remoteSkipped = 0,
   fileHashes: ReadonlyMap<string, string> = new Map(),
 ): LibraryHealthReport {
-  const duplicateGroups = findDuplicateGroups(books, fileHashes)
+  const collected = collectDuplicateGroups(books, fileHashes)
+  const duplicateGroups = collected.groups
   const duplicateBooks = duplicateGroups.reduce((sum, group) => sum + group.books.length, 0)
 
   const missingFiles: HealthBook[] = []
@@ -309,8 +326,9 @@ export function buildLibraryHealth(
   return {
     summary: {
       total: books.length,
-      duplicateGroups: duplicateGroups.length,
+      duplicateGroups: collected.total,
       duplicateBooks,
+      duplicateGroupsTruncated: collected.total > duplicateGroups.length,
       missingFiles: missingFilesCount,
       missingCover,
       missingAuthor,

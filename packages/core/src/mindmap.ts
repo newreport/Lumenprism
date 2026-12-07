@@ -12,6 +12,8 @@ export interface MindMapChunk {
   index: number
   total: number
   text: string
+  /** 原文超长被截断时，最后一块带这个标记（提示用户导图只覆盖前半章） */
+  truncated?: boolean
 }
 
 /** 按段落/换行切块；单段超长时按句号硬切，保证不会超过 maxChars 太多。 */
@@ -61,7 +63,13 @@ export function chunkChapterForMindMap(
   flush()
 
   const limited = pieces.slice(0, MINDMAP_MAX_CHUNKS)
-  return limited.map((part, index) => ({ index, total: limited.length, text: part }))
+  const cut = pieces.length > limited.length
+  return limited.map((part, index) => ({
+    index,
+    total: limited.length,
+    text: part,
+    ...(cut && index === limited.length - 1 ? { truncated: true } : {})
+  }))
 }
 
 /** 每一块给模型的指令。root 只在第一块出现，后续块作为分支补充。 */
@@ -76,7 +84,8 @@ export function mindMapPrompt(chunk: MindMapChunk, bookTitle: string, chapterTit
     chunk.index === 0
       ? '请以章节主题为根节点。'
       : '这是同一章的后半部分，不要重复根节点，只输出可以接到已有导图上的分支。'
-  return `${header}\n${root}\n请把下面的原文整理成一张 Mermaid mindmap。要求：\n1. 只输出一个 \`\`\`mermaid 代码块，不要输出其他解释；\n2. 根节点使用 ((章节主题)) 语法；\n3. 每个节点不超过 24 个字，保留人物、地点、事件因果；\n4. 不要编造原文没有的信息。\n【原文开始】\n${chunk.text}\n【原文结束】`
+  const truncationNote = chunk.truncated ? '注意：本章原文过长，本块之后还有未纳入的段落；请只整理已给出的内容。' : ''
+  return `${header}\n${root}\n${truncationNote === '' ? '' : `${truncationNote}\n`}请把下面的原文整理成一张 Mermaid mindmap。要求：\n1. 只输出一个 \`\`\`mermaid 代码块，不要输出其他解释；\n2. 根节点使用 ((章节主题)) 语法；\n3. 每个节点不超过 24 个字，保留人物、地点、事件因果；\n4. 不要编造原文没有的信息。\n【原文开始】\n${chunk.text}\n【原文结束】`
 }
 
 const MERMAID_BLOCK = /```mermaid\s*([\s\S]*?)```/i

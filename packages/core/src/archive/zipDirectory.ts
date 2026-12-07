@@ -235,7 +235,7 @@ async function readEndOfCentralDirectory(size: number, range: RangeReader): Prom
    * 尾随字节容忍。
    *
    * 规范要求 EOCD 的注释长度正好吃到文件末尾，但现实里常见「EOCD 之后又追加了
-   * 换行 / 下载器写的分隔符」的 EPUB（实测 `12我的青春恋爱物语果然有问题.epub`
+   * 换行 / 下载器写的分隔符」的 EPUB（实测 `示例.epub`
    * 在 EOCD 后多了 4 字节 `\r\n--`）。旧实现要求严格相等，于是把好文件判成
    * 「未找到 EOCD」。
    *

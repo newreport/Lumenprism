@@ -66,6 +66,10 @@ const entry = (partial: Partial<ImportEntryResult>): ImportEntryResult => ({
 check('A1 扩展名小写', extensionOfName('Book.CBZ') === 'cbz' && extensionOfName('noext') === '' && extensionOfName('.gitkeep') === '')
 check('A2 能收的格式', isImportableFileName('a.cbz') && isImportableFileName('b.pdf') && isImportableFileName('c.txt') && isImportableFileName('d.PNG'))
 check('A3 不能收的格式', !isImportableFileName('setup.exe') && !isImportableFileName('notes') && !isImportableFileName('x.cbz.tmp'))
+check(
+  'A3b ★ 带目录的路径只取文件名尾段（目录名里的点不算扩展名）',
+  extensionOfName('资料夹.v2/无扩展名') === '' && isImportableFileName('D:\\书\\第1卷.cbz') && !isImportableFileName('D:\\a.b\\readme')
+)
 check('A4 不重名就不改名', planImportName('书.cbz', ['别的.cbz']) === '书.cbz')
 check('A5 重名另起 (2) (3)', planImportName('书.cbz', ['书.cbz']) === '书 (2).cbz' && planImportName('书.cbz', ['书.cbz', '书 (2).cbz']) === '书 (3).cbz')
 check('A6 大小写不敏感（Windows）', planImportName('Book.CBZ', ['book.cbz']) === 'Book (2).CBZ')

@@ -76,6 +76,15 @@ const second = { ...base, id: 'a2', startOffset: 1, endOffset: 2, updatedAt: 200
 const merged = mergeOverlappingAnnotations([base, second])
 check('overlap keeps newest only', merged.length === 1 && merged[0]?.id === 'a2', merged.map((x) => x.id).join(','))
 check('sort by chapter/offset', sortAnnotations([{ ...base, id: 'late', startOffset: 7 }, base]).map((x) => x.id).join(',') === 'a1,late')
+// ★ 不同书 / 不同页的同区间标注不该被当成「重叠」互相吞掉
+const otherBook = { ...base, id: 'a3', bookId: 'book-2', updatedAt: 300 }
+const otherPage = { ...base, id: 'a4', pageIndex: 5, updatedAt: 400 }
+const crossBook = mergeOverlappingAnnotations([base, otherBook, otherPage])
+check(
+  '★ 判重带上 bookId / pageIndex：跨书跨页的标注都保留',
+  crossBook.length === 3 && crossBook.some((x) => x.id === 'a3') && crossBook.some((x) => x.id === 'a4'),
+  crossBook.map((x) => x.id).join(',')
+)
 
 const markdown = exportAnnotations([{ annotation: base, bookTitle: '测试书' }], 'markdown', { title: '标注导出' })
 check('markdown title', markdown.includes('# 标注导出') && markdown.includes('## 测试书'))

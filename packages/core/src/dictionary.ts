@@ -182,6 +182,8 @@ export class StarDictDictionary {
   private readonly meta: StarDictMeta
   private readonly entries: StarDictIndexEntry[]
   private readonly byLower: Map<string, number[]>
+  /** 首字母桶：`suggest` 只扫同首字母的条目，不再全表线性过一遍 */
+  private readonly byInitial: Map<string, number[]>
   private readonly synonyms: Map<string, string>
   private readonly dict: Uint8Array
 
@@ -196,11 +198,17 @@ export class StarDictDictionary {
     this.dict = dict
     this.synonyms = synonyms
     this.byLower = new Map()
+    this.byInitial = new Map()
     entries.forEach((entry, index) => {
       const key = entry.word.toLowerCase()
       const list = this.byLower.get(key)
       if (list === undefined) this.byLower.set(key, [index])
       else list.push(index)
+      const initial = key.slice(0, 1)
+      if (initial.length === 0) return
+      const bucket = this.byInitial.get(initial)
+      if (bucket === undefined) this.byInitial.set(initial, [index])
+      else bucket.push(index)
     })
     this.info = {
       name: meta.bookName,
@@ -250,7 +258,9 @@ export class StarDictDictionary {
     const needle = prefix.trim().toLowerCase()
     if (needle.length === 0) return []
     const out: string[] = []
-    for (const entry of this.entries) {
+    for (const index of this.byInitial.get(needle.slice(0, 1)) ?? []) {
+      const entry = this.entries[index]
+      if (entry === undefined) continue
       if (entry.word.toLowerCase().startsWith(needle)) {
         out.push(entry.word)
         if (out.length >= limit) break
@@ -333,6 +343,14 @@ export class MdxDictionary {
   private readonly recordBlocks: MdxRecordBlockInfo[]
   private readonly keyBlockDataStart: number
   private readonly recordDataStart: number
+  /**
+   * 最近解压过的 key block（1–2 块 LRU）。
+   *
+   * 每次查词都要二分 key blocks，回表时再解压一个 8–64KB 的块；浏览器里
+   * 连着划词查询就是反复解压同一块。缓存两块命中最常用的「上一块 / 当前块」，
+   * 不缓存 record block（正文块大得多，且一次查询只用一块）。
+   */
+  private readonly keyBlockCache = new Map<number, MdxKeyEntry[]>()
 
   private constructor(options: {
     buffer: Uint8Array
@@ -502,6 +520,24 @@ export class MdxDictionary {
   }
 
   private decodeKeyBlock(index: number): MdxKeyEntry[] {
+    const cached = this.keyBlockCache.get(index)
+    if (cached !== undefined) {
+      // 命中即提到最新（Map 保持插入序，第一条就是最旧）
+      this.keyBlockCache.delete(index)
+      this.keyBlockCache.set(index, cached)
+      return cached
+    }
+    const decoded = this.decodeKeyBlockUncached(index)
+    this.keyBlockCache.set(index, decoded)
+    while (this.keyBlockCache.size > 2) {
+      const oldest = this.keyBlockCache.keys().next().value
+      if (oldest === undefined) break
+      this.keyBlockCache.delete(oldest)
+    }
+    return decoded
+  }
+
+  private decodeKeyBlockUncached(index: number): MdxKeyEntry[] {
     const block = this.keyBlocks[index]
     if (block === undefined) return []
     const start = this.keyBlockDataStart + block.compressedOffset

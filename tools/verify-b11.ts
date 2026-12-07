@@ -242,6 +242,22 @@ async function main(): Promise<void> {
   check('TAR 第二页是 PNG', tarPage.mediaType === 'image/png' && tarPage.data.length === PNG_1X1.length)
   await tarSource.close()
 
+  // ★ 扩展名与文件头冲突：`.cbt` 的真身是 ZIP（网络上的 CBT 大多是 ZIP）
+  {
+    const zipCbt = zipSync({
+      '001.png': PNG_1X1,
+      '002.png': PNG_1X1,
+      '003.png': PNG_1X1
+    })
+    const zipCbtClass = await classifyBook({ name: '伪装的.cbt', size: zipCbt.length, range: readerOf(zipCbt) })
+    check(
+      '★ .cbt 但文件头是 ZIP → 按 ZIP 漫画识别（不再被扩展名拖去 TAR）',
+      zipCbtClass.format === 'zip' || zipCbtClass.format === 'cbz',
+      `format=${zipCbtClass.format} kind=${zipCbtClass.kind}`
+    )
+    check('★ .cbt 但文件头是 ZIP → 归类为漫画而不是不支持', zipCbtClass.kind === 'comic', `kind=${zipCbtClass.kind}`)
+  }
+
   // PPTX
   const pptx = makePptx()
   const pptxClass = await classifyBook({ name: '演示.pptx', size: pptx.length, range: readerOf(pptx) })

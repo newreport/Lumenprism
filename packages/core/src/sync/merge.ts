@@ -40,6 +40,9 @@ function strArray(value: unknown): string[] {
   return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : []
 }
 
+/** 单个数组字段的条数上限：异常载荷（或被篡改的云端文件）不该把内存吃穿 */
+const MAX_SYNC_ENTRIES = 50000
+
 /** 解析云端拿到的 JSON；结构不对就抛可读错误，绝不把半个载荷写进库。 */
 export function parseSyncPayload(raw: unknown): SyncPayload {
   if (!isObject(raw)) throw new Error('同步文件格式不对：根节点不是对象')
@@ -48,6 +51,12 @@ export function parseSyncPayload(raw: unknown): SyncPayload {
   if (!Number.isInteger(version) || version < 1) throw new Error('同步文件版本无效')
   if (version > SYNC_VERSION) {
     throw new Error(`同步文件版本 ${version} 高于本机支持的 ${SYNC_VERSION}，请先升级应用`)
+  }
+  for (const field of ['books', 'progress', 'bookmarks', 'annotations', 'tombstones', 'sessions', 'settings']) {
+    const value = raw[field]
+    if (Array.isArray(value) && value.length > MAX_SYNC_ENTRIES) {
+      throw new Error(`同步文件条目过多：${field} 有 ${value.length} 条，超过上限 ${MAX_SYNC_ENTRIES}`)
+    }
   }
   const device = isObject(raw['device']) ? raw['device'] : {}
   const books: SyncBookState[] = []
@@ -225,19 +234,23 @@ export function emptySyncPayload(device: SyncPayload['device'], schema = 0): Syn
 
 /**
  * 后写者胜：返回 true 表示 a 比 b 新。
- * 同一毫秒内按 deviceId 字典序兜底 —— 两端必须算出同一个胜者。
+ *
+ * 时间相同 → deviceId 字典序；deviceId 也相同（同一台设备重装 / 时钟回拨）
+ * 时再比一次内容指纹，否则 (a,b) 和 (b,a) 都判 false，合并结果取决于参数顺序，
+ * 两端会算出不同的胜者（违反文件头声明的交换律）。指纹相同即内容相同，取谁等价。
  */
-function isNewer(aTime: number, aDevice: string, bTime: number, bDevice: string): boolean {
+function isNewer(aTime: number, aDevice: string, bTime: number, bDevice: string, aTie = '', bTie = ''): boolean {
   if (aTime !== bTime) return aTime > bTime
-  return aDevice > bDevice
+  if (aDevice !== bDevice) return aDevice > bDevice
+  return aTie > bTie
 }
 
 function mergeBook(a: SyncBookState, b: SyncBookState): SyncBookState {
-  return isNewer(a.updatedAt, a.deviceId, b.updatedAt, b.deviceId) ? a : b
+  return isNewer(a.updatedAt, a.deviceId, b.updatedAt, b.deviceId, JSON.stringify(a), JSON.stringify(b)) ? a : b
 }
 
 function mergeProgress(a: SyncProgressEntry, b: SyncProgressEntry): SyncProgressEntry {
-  return isNewer(a.updatedAt, a.deviceId, b.updatedAt, b.deviceId) ? a : b
+  return isNewer(a.updatedAt, a.deviceId, b.updatedAt, b.deviceId, JSON.stringify(a), JSON.stringify(b)) ? a : b
 }
 
 function mergeSetting(a: SyncSetting, b: SyncSetting): SyncSetting {

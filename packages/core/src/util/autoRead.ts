@@ -418,8 +418,10 @@ export function normalizeAutoReadAdvance(
  * 绝不越界、绝不切下一本。
  */
 export function nextAutoPage(page: number, pageCount: number): number | null {
-  if (pageCount <= 0) return null
-  const current = Math.min(Math.max(0, Math.trunc(page)), pageCount - 1)
+  // 非有限值按 0 起算：NaN 会一路穿过夹紧运算，最后把 NaN 当成页号传出去
+  if (!Number.isFinite(pageCount) || pageCount <= 0) return null
+  const safePage = Number.isFinite(page) ? page : 0
+  const current = Math.min(Math.max(0, Math.trunc(safePage)), pageCount - 1)
   if (current >= pageCount - 1) return null
   return current + 1
 }
@@ -438,8 +440,9 @@ export function nextAutoPage(page: number, pageCount: number): number | null {
  * 两个函数对「当前在第几页」的假设若不一致，预读就会比翻页早/晚一拍。
  */
 export function autoReadRemainingPages(page: number, pageCount: number): number {
-  if (pageCount <= 0) return 0
-  const current = Math.min(Math.max(0, Math.trunc(page)), pageCount - 1)
+  if (!Number.isFinite(pageCount) || pageCount <= 0) return 0
+  const safePage = Number.isFinite(page) ? page : 0
+  const current = Math.min(Math.max(0, Math.trunc(safePage)), pageCount - 1)
   return Math.max(0, pageCount - 1 - current)
 }
 
@@ -748,9 +751,20 @@ export function createAutoReadController(options: AutoReadControllerOptions): Au
     // 小说用 5.0s 起步，退回 3.0s 会静默改掉用户的设定。
     intervalMs = alignAutoReadInterval(options.getIntervalMs(), intervalMs)
     const t = now()
-    nextDueAt = t + intervalMs
-    pausedRemainingMs = intervalMs
-    schedule(intervalMs)
+    /*
+     * 暂停→继续要接着剩下的时间走。
+     *
+     * `pause()` 把「离下一拍还有多久」存进 `pausedRemainingMs`，状态契约里
+     * `remainingMs` 也写着「暂停时保留暂停瞬间的值」；以前 `start()` 直接排
+     * 一个完整间隔，用户暂停 4.9s 再点继续就得重新等 5s —— 与契约相反。
+     * 只有剩余值落在 (0, intervalMs] 才采信（首次起表 / resync 后是 intervalMs，
+     * 停太久导致剩余 > 新间隔时按新间隔起）。
+     */
+    const resumeMs =
+      pausedRemainingMs > 0 && pausedRemainingMs <= intervalMs ? pausedRemainingMs : intervalMs
+    nextDueAt = t + resumeMs
+    pausedRemainingMs = resumeMs
+    schedule(resumeMs)
     emit()
   }
 

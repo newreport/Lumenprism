@@ -15,6 +15,12 @@ export interface PdfPageRangeResult {
 
 /** 把用户输入的 1 起页码（`1-3,5` / `全部`）解析成 0 起索引。 */
 export function parsePdfPageRange(input: string, pageCount: number): PdfPageRangeResult {
+  // NaN 会穿过 Math.max/min（结果仍是 NaN），下面的范围校验全部失效，
+  // 「全部」变成空数组、具体页码则静默解析成第 1 页 —— 导出是破坏性操作，
+  // 页数不可信时必须直接报错，不能猜。
+  if (!Number.isFinite(pageCount)) {
+    return { pages: [], error: '页数未知，无法解析页码范围' }
+  }
   const total = Math.max(0, Math.min(PDF_WORKFLOW_MAX_PAGES, Math.trunc(pageCount)))
   if (total === 0) return { pages: [], error: '文档没有可处理的页面' }
   const raw = String(input ?? '')

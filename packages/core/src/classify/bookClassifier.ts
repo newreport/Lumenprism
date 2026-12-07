@@ -416,7 +416,7 @@ async function classifyEpub(
     const sample = await sampleEpubSpinePages(entries, input.range, pkg.spine)
     // 抽样判据（两个维度缺一不可）：
     //  1) 图片页占比 < 0.8 → 有两成以上的页是文字页，是小说；
-    //  2) 平均文字量 > 480 字符/页 → 就算每页都配图（狼与辛香料这种卷首插画
+    //  2) 平均文字量 > 480 字符/页 → 就算每页都配图（某轻小说这种卷首插画
     //     + 正文同页的轻小说），正文体量摆在那，也是小说。
     //     vol.moe 漫画的 avgChars 实测 6~7，两者相距两个数量级。
     // 特例：spine 只有 1~2 页（整卷合并成一个大 XHTML 的转制书）时
@@ -817,20 +817,24 @@ export async function classifyBook(input: ClassifyInput): Promise<Classification
       evidence.push(`扩展名 .${extension} 与文件头（${magic}）冲突，以文件头为准，置信度下调`)
     }
 
-    // B11 格式长尾：先处理有专属容器的格式，再进入 ZIP / PDF 等旧分支
-    if (magic === 'tar' || extension === 'tar' || extension === 'cbt') {
+    // B11 格式长尾：先处理有专属容器的格式，再进入 ZIP / PDF 等旧分支。
+    // ★ 扩展名只在**文件头看不出东西**（magic === 'none'）时才有归属权：
+    //   以前 `.cbt`（真身多为 ZIP）、`.rtf`（实为 PDF）会被扩展名硬拽到 tar /
+    //   RTF 分支，把好好的书判成「不支持」。冲突留给下面的魔数分支，
+    //   penalty 已在上面按 `conflict` 记过。
+    if (magic === 'tar' || (extension === 'tar' && magic === 'none')) {
       return await classifyTar(input, extension, evidence, penalty)
     }
-    if (magic === 'djvu' || extension === 'djvu' || extension === 'djv') {
+    if (magic === 'djvu' || ((extension === 'djvu' || extension === 'djv') && magic === 'none')) {
       return classifyDjvu(evidence, penalty)
     }
-    if (magic === 'chm' || extension === 'chm') {
+    if (magic === 'chm' || (extension === 'chm' && magic === 'none')) {
       return classifyChm(evidence, penalty)
     }
-    if (magic === 'umd' || extension === 'umd') {
+    if (magic === 'umd' || (extension === 'umd' && magic === 'none')) {
       return await classifyUmd(input, evidence, penalty)
     }
-    if (magic === 'rtf' || extension === 'rtf') {
+    if (magic === 'rtf' || (extension === 'rtf' && magic === 'none')) {
       return classifyRtf(input, evidence, penalty)
     }
     if (magic === 'mhtml' && (extension === 'mhtml' || extension === 'mht' || extension === 'eml')) {

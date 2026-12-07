@@ -188,7 +188,26 @@ interface Segment {
  * 解析不出来的中文数词**留在文本段里**（不单独切出来），
  * 这样「第一二批」仍然是一整段文本，比较语义与拼音序一致。
  */
+/**
+ * 分段结果缓存。
+ *
+ * 一次 `sort` 里同一个书名会被比较 O(log n) 次，每次重跑正则切分 + 中文数词解析，
+ * 上千本的库切排序要几十毫秒。字符串是不可变的，直接按原文缓存即可；
+ * 上限 4096 条（一个书库的规模），超了清空重来，避免长会话里无限增长。
+ */
+const SEGMENT_CACHE = new Map<string, Segment[]>()
+const SEGMENT_CACHE_MAX = 4096
+
 function segmentize(input: string): Segment[] {
+  const cached = SEGMENT_CACHE.get(input)
+  if (cached !== undefined) return cached
+  const segments = segmentizeUncached(input)
+  if (SEGMENT_CACHE.size >= SEGMENT_CACHE_MAX) SEGMENT_CACHE.clear()
+  SEGMENT_CACHE.set(input, segments)
+  return segments
+}
+
+function segmentizeUncached(input: string): Segment[] {
   const segments: Segment[] = []
   let textStart = 0
   let index = 0
@@ -289,7 +308,8 @@ export function compareNames(a: string, b: string): number {
   if (a === b) return 0
   const fa = foldChineseNumerals(a)
   const fb = foldChineseNumerals(b)
-  const diff = fa.localeCompare(fb, 'zh-Hans-CN', { numeric: true })
+  // 复用模块级 collator：每次新建 Locale 对象在排序热路径上是纯浪费
+  const diff = COLLATOR.compare(fa, fb)
   if (diff !== 0) return diff
   return natCompare(a, b)
 }
