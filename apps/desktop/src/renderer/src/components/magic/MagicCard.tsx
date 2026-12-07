@@ -11,22 +11,45 @@ interface MagicCardProps extends HTMLAttributes<HTMLDivElement> {
 /**
  * 鼠标跟随光晕卡片。只写 CSS 变量，不改子节点结构，
  * 因此可以安全包裹任意卡片内容（封面、角标、菜单触发器）。
+ *
+ * 卡片边界在指针进入时量一次，移动过程中不再反复 getBoundingClientRect；
+ * 否则一帧内多次 mousemove 会把「读布局 → 写样式」串成强制同步重排。
  */
 export function MagicCard({
   children,
   className,
   radius = 260,
   onMouseMove,
+  onMouseEnter,
+  onMouseLeave,
   style,
   ...rest
 }: MagicCardProps): JSX.Element {
   const ref = useRef<HTMLDivElement | null>(null)
+  const rectRef = useRef<DOMRect | null>(null)
+
+  const handleEnter = useCallback(
+    (event: React.MouseEvent<HTMLDivElement>) => {
+      rectRef.current = ref.current?.getBoundingClientRect() ?? null
+      onMouseEnter?.(event)
+    },
+    [onMouseEnter]
+  )
+
+  const handleLeave = useCallback(
+    (event: React.MouseEvent<HTMLDivElement>) => {
+      rectRef.current = null
+      onMouseLeave?.(event)
+    },
+    [onMouseLeave]
+  )
 
   const handleMove = useCallback(
     (event: React.MouseEvent<HTMLDivElement>) => {
       const node = ref.current
       if (node) {
-        const rect = node.getBoundingClientRect()
+        const rect = rectRef.current ?? node.getBoundingClientRect()
+        rectRef.current = rect
         node.style.setProperty('--lp-mx', `${event.clientX - rect.left}px`)
         node.style.setProperty('--lp-my', `${event.clientY - rect.top}px`)
       }
@@ -42,6 +65,8 @@ export function MagicCard({
       ref={ref}
       className={cn('group relative', className)}
       style={mergedStyle}
+      onMouseEnter={handleEnter}
+      onMouseLeave={handleLeave}
       onMouseMove={handleMove}
       {...rest}
     >
