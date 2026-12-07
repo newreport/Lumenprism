@@ -261,6 +261,13 @@ check(
 await new Promise<void>((resolve) => setTimeout(resolve, 120))
 await search.search('alpha')
 check('第二次检索复用索引', builds === 1, `builds=${builds}`)
+const upper = await search.search('ALPHA')
+check(
+  '大小写查询命中同一批偏移',
+  upper.hits.length === result.hits.length &&
+    upper.hits.every((hit, index) => hit.offset === result.hits[index]?.offset),
+  JSON.stringify(upper.hits.map((hit) => hit.offset))
+)
 
 const controller = new AbortController()
 controller.abort()

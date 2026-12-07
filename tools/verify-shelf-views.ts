@@ -260,6 +260,25 @@ const queryView = buildLibraryView({
   books: orderBooks,
   deferredQuery: '第'
 })
+const cacheBook = makeOrderBook('cache', {
+  title: 'Alpha',
+  author: 'MixedCase',
+  series: 'SERIES',
+  tagIds: ['t1'],
+  tags: ['动作'],
+  groupPath: '漫画'
+})
+const cacheInput = { ...orderInput, books: [cacheBook], deferredQuery: 'mixedcase' }
+check(
+  '书库搜索不区分大小写且命中作者',
+  buildLibraryView(cacheInput).visibleBooks.length === 1
+)
+cacheBook.author = 'Changed'
+check(
+  '书库搜索缓存随书名 / 作者变化失效',
+  buildLibraryView({ ...cacheInput, deferredQuery: 'changed' }).visibleBooks.length === 1 &&
+    buildLibraryView({ ...cacheInput, deferredQuery: 'mixedcase' }).visibleBooks.length === 0
+)
 const expectedSceneIds = orderBooks
   .filter((book) => book.format === 'cbz')
   .filter((book) => book.tagIds.includes('t1'))

@@ -50,6 +50,17 @@ interface SearchIndexFile {
   truncated: boolean
 }
 
+interface CachedIndex {
+  signature: string
+  index: SearchIndexFile
+  /** 与小写查询词同一套归一化；只算一次，后续搜索直接 indexOf */
+  lowerChapters: string[]
+  chars: number
+}
+
+const INDEX_CACHE_ENTRIES = 16
+const INDEX_CACHE_CHARS = 8_000_000
+
 export interface GlobalSearchOptions {
   requestId?: string
   limit?: number
@@ -66,6 +77,9 @@ export class GlobalSearchService {
   private readonly rulesSignature: () => string
   /** 同一本书并发搜索时复用同一次索引构建 */
   private readonly building = new Map<string, Promise<SearchIndexFile>>()
+  /** 最近搜过的索引与其小写副本；命中同一签名时不再读盘 / gunzip / toLowerCase */
+  private readonly indexCache = new Map<string, CachedIndex>()
+  private indexCacheChars = 0
 
   constructor(options: {
     store: LibraryStore
@@ -183,6 +197,7 @@ export class GlobalSearchService {
 
   /** 清掉某本书的索引（书被删 / 源被移除时顺手清，避免缓存目录越积越多）。 */
   async forget(bookId: string): Promise<void> {
+    this.dropCached(bookId)
     await fs.rm(this.indexPath(bookId), { force: true }).catch(() => undefined)
   }
 
@@ -198,17 +213,59 @@ export class GlobalSearchService {
     return `${book.mtime}:${book.sizeBytes}:pdf`
   }
 
-  private async indexFor(book: BookItem): Promise<SearchIndexFile> {
+  private async indexFor(book: BookItem): Promise<CachedIndex> {
     const signature = this.signatureOf(book)
+    const warm = this.indexCache.get(book.id)
+    if (warm !== undefined && warm.signature === signature) {
+      // Map 的插入顺序当 LRU：命中后移到末尾
+      this.indexCache.delete(book.id)
+      this.indexCache.set(book.id, warm)
+      return warm
+    }
     const cached = await this.readIndex(book.id)
-    if (cached !== null && cached.signature === signature) return cached
+    if (cached !== null && cached.signature === signature) {
+      return this.remember(book.id, cached)
+    }
     const running = this.building.get(book.id)
-    if (running !== undefined) return running
+    if (running !== undefined) return this.remember(book.id, await running)
     const task = this.buildIndex(book, signature).finally(() => {
       this.building.delete(book.id)
     })
     this.building.set(book.id, task)
-    return task
+    return this.remember(book.id, await task)
+  }
+
+  private remember(bookId: string, index: SearchIndexFile): CachedIndex {
+    const existing = this.indexCache.get(bookId)
+    if (existing !== undefined && existing.signature === index.signature) return existing
+    this.dropCached(bookId)
+    const lowerChapters = index.chapters.map((chapter) => chapter.text.toLowerCase())
+    let chars = 0
+    for (const lower of lowerChapters) chars += lower.length
+    const entry: CachedIndex = {
+      signature: index.signature,
+      index,
+      lowerChapters,
+      chars
+    }
+    this.indexCache.set(bookId, entry)
+    this.indexCacheChars += chars
+    while (
+      this.indexCache.size > INDEX_CACHE_ENTRIES ||
+      this.indexCacheChars > INDEX_CACHE_CHARS
+    ) {
+      const oldest = this.indexCache.keys().next().value
+      if (oldest === undefined) break
+      this.dropCached(oldest)
+    }
+    return entry
+  }
+
+  private dropCached(bookId: string): void {
+    const existing = this.indexCache.get(bookId)
+    if (existing === undefined) return
+    this.indexCache.delete(bookId)
+    this.indexCacheChars -= existing.chars
   }
 
   private async readIndex(bookId: string): Promise<SearchIndexFile | null> {
@@ -269,7 +326,7 @@ export class GlobalSearchService {
 }
 
 function scanIndex(
-  index: SearchIndexFile,
+  cached: CachedIndex,
   lowerNeedle: string,
   needleLength: number,
   perBookLimit: number
@@ -279,8 +336,10 @@ function scanIndex(
     offset: number
     snippet: ReturnType<typeof searchSnippet>
   }> = []
-  for (const chapter of index.chapters) {
-    const lower = chapter.text.toLowerCase()
+  const chapters = cached.index.chapters
+  for (let index = 0; index < chapters.length; index += 1) {
+    const chapter = chapters[index]!
+    const lower = cached.lowerChapters[index] ?? ''
     let from = 0
     while (from <= lower.length && found.length < perBookLimit) {
       const at = lower.indexOf(lowerNeedle, from)

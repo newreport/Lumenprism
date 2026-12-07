@@ -266,6 +266,36 @@ export interface LibraryVisible {
   scopeCount: number
 }
 
+/**
+ * 书库搜索的归一化缓存。4k 本书每个键都缓存「标题 / 作者 / 系列」的小写拼接串：
+ * 同一本书对象在多次输入之间复用，连续输入时只做 includes，不再重复 toLowerCase。
+ * 书对象被替换（改名 / 重新扫描）后 WeakMap 自动释放旧值。
+ */
+const searchTextCache = new WeakMap<
+  BookItem,
+  { title: string; author: string | null; series: string | null; text: string }
+>()
+
+function searchTextOf(book: BookItem): string {
+  const cached = searchTextCache.get(book)
+  if (
+    cached !== undefined &&
+    cached.title === book.title &&
+    cached.author === book.author &&
+    cached.series === book.series
+  ) {
+    return cached.text
+  }
+  const text = `${book.title}\u0000${book.author ?? ''}\u0000${book.series ?? ''}`.toLowerCase()
+  searchTextCache.set(book, {
+    title: book.title,
+    author: book.author,
+    series: book.series,
+    text
+  })
+  return text
+}
+
 export function buildLibraryVisible(
   input: Pick<
     LibraryViewInput,
@@ -300,12 +330,7 @@ export function buildLibraryVisible(
   const byCollection = sortedBooks.filter(inScope)
   const sceneBooks = input.browsedBooks.filter(inScope)
   const visibleBooks = keyword
-    ? byCollection.filter(
-        (book) =>
-          book.title.toLowerCase().includes(keyword) ||
-          (book.author !== null && book.author.toLowerCase().includes(keyword)) ||
-          (book.series !== null && book.series.toLowerCase().includes(keyword))
-      )
+    ? byCollection.filter((book) => searchTextOf(book).includes(keyword))
     : byCollection
 
   const browsedKindCount =
