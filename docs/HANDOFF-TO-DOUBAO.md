@@ -4,7 +4,7 @@
 
 Windows 桌面端本地漫画 / 电子书阅读器。Electron 39 + React 18 + TypeScript + Tailwind，npm workspaces（`packages/core` 纯 TS 内核 + `apps/desktop` 桌面宿主）。
 
-工作区：`D:\Lumenprism`（注意：AGENTS.md 里写的 `H:\AICache\Lumenprism` 是旧路径，以实际工作区为准）。
+工作区：`H:\AICache\Lumenprism`（2026-12-08 复核确认，旧文档里的 `D:\Lumenprism` 已作废）。
 
 **动手前必须先读这三个文件，它们是硬约束：**
 1. `AGENTS.md` —— 项目边界、硬约束、分层契约、测试铁律
@@ -13,7 +13,7 @@ Windows 桌面端本地漫画 / 电子书阅读器。Electron 39 + React 18 + Ty
 
 ## 1. 硬约束（违反会被打回）
 
-- **只改 `D:\Lumenprism` 之内**。项目外（其他磁盘、桌面/文档、`%APPDATA%`、注册表、系统环境变量、其他仓库）不写、不删、不改。
+- **只改 `H:\AICache\Lumenprism` 之内**。项目外（其他磁盘、桌面/文档、`%APPDATA%`、注册表、系统环境变量、其他仓库）不写、不删、不改。
 - **依赖只装项目内**（根 `npm install`）。禁止 `npm i -g`，禁止改全局 npm / git 配置。
 - **不删不改 `data/` 里的用户书库与进度、挂载源原始文件**。可删的只有本项目产物：`dist/` `out/` `.tmp/` 构建缓存。
 - **不伪造验收**：测试红就是红；跳过的必须写明「本次跳过 + 原因」。
@@ -40,19 +40,22 @@ UI 重构按 `docs/prototype/UI-RESTRUCTURE-SPEC.md`（v2.3）分期推进，**P
 - **P2** 阅读器三态 + 共用顶底栏 + 320px 停靠面板（漫画五页签 / 小说三页签 / PDF 五页签）
 - **P3** 3D 书库：封面流 + 爆炸视图接上 three.js 画布（lazy chunk，首屏不含 three）、无 WebGL 降级矩形树图
 
-后续又做了四批优化（批 A/B/C/D）+ 批 1 扫描刷新增量 + 批 2 渲染层派生与列表渲染。最新提交 `a1cd2fb`。
+后续又做了四批优化（批 A/B/C/D）+ 批 1 扫描刷新增量 + 批 2 渲染层派生与列表渲染。2026-12-08 复核时 HEAD 为 `4997ed6`，之后又完成了交接文档、视觉令牌、懒加载、PDF 版面、搜索、死代码、快捷键与续读队列等收尾项；以 `git log -1` 为准。
 
-### 当前基线状态
+### 当前基线状态（2026-12-08）
 - `npm run typecheck` **通过**（core + desktop + tools 三段全绿）
-- 工作区干净，无未提交改动
+- `verify:design-tokens` 已扩大到 `components/` 与 `features/settings/`，并清掉旧视觉别名
 - `CHANGELOG.md` 顶部「未发布」段落记录了自 v0.1.0 起的全部改动
 
-### 已知未达标 / 遗留（CHANGELOG 已如实记录，不要当成 bug 重新修）
-- 批 2 性能：4,132 本真实库实测排序 117.3→89.7ms、筛选 65.1→55.7ms 达标，但**搜索 40.5→44.1ms 仍未达 22ms 门槛**；M6 三项目标（52/37/22ms）未全部达成
+### 旧审计项状态
+第 3、4 节列的是 2026-12-07 审计时的原始问题与位置，**其中的 P0/P1 已全部修复并提交**，仅作追溯，不要按旧行号重做。仍在跟踪的只剩第 5 节 P2 与 `CHANGELOG.md` 里明确记录的未达标项。
+
+### 仍在跟踪的已知项
+- 书库搜索已从 44.1ms 降到目标附近，但真实库最终数字以 `CHANGELOG.md` 与 `perf:library` 当次记录为准；没有实测就不写“已达标”
 - `verify:scan` 用真实库跑时有一条既有断言失败（「目录名正则：series/status/author 同时落库」），原因是真实库有 27 本父目录名为 `kindle` 的书 `series` 有值但 `status` 为空，**断言判定条件过宽**，未放宽断言
 - 当前验收会话 `supportsWebgl2() === false`，封面流 / 爆炸的 chunk 与纹理两段**没有真实 WebGL 数据**，探针已就位，换有 GPU 的桌面会话才能复测
 
-## 3. 要你改的：P0 必修（数据丢失 / 功能失效 / 测试假绿）
+## 3. 已修复：P0（保留原始审计记录）
 
 按这个顺序做，每条独立可验。
 
@@ -85,7 +88,7 @@ UI 重构按 `docs/prototype/UI-RESTRUCTURE-SPEC.md`（v2.3）分期推进，**P
 - **`tools/verify-v6.ts:272-273` / `459-463`**：一条 `skip('V6-A-1 ~ A-8 自动合集', …)` 顶掉 A 组 12+ 条断言；末尾只按 `failures` 决定 `exit(1)`。改成逐条 `skip` 列出，并对「本该跑的断言被跳过」非零退出。影响：`createCollection` 退化或方法改名时，A 组契约全部消失而脚本仍报「全部通过」
 - **`tools/verify-schema.ts:120-124`**：`better-sqlite3` 不可用（未先跑 `npm run sqlite:node`）时，迁移演练整段 SKIP 但退出码仍 0。SKIP 时设 `process.exitCode = 1`，或至少打印「本次未验迁移」并要求显式 `--allow-skip`。影响：DDL/迁移是本脚本最高价值部分，却最容易被环境静默跳过
 
-## 4. 要你改的：P1 重要（性能 / 内存 / 安全）
+## 4. 已修复：P1（性能 / 内存 / 安全，保留原始审计记录）
 
 ### P1-1 每次落盘都是「整表 DELETE + 全量 INSERT」
 - **位置**：`apps/desktop/src/main/store/sqliteStore.ts:593`（`writeLibrary`）/ `:746`（`writeProgress`）
