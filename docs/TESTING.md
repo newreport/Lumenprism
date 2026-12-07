@@ -53,6 +53,23 @@ GUI / Electron / QA 一律在 **Windows 虚拟桌面 2** 里跑，禁止在用�
 - Electron 窗口被遮挡会节流 `requestAnimationFrame`；测试窗口放桌面 2 并关闭后台节流，不要靠“多跑几次”掩盖。
 - 截图入库统一放 `docs/prototype/shots/`，文件名写清场景，不写本机路径。
 
+### 4.1 已知环境问题：better-sqlite3 预编译下载超时
+
+`npm run sqlite:node` / `npm run sqlite:electron` 内部调用 `prebuild-install`，在本机访问 GitHub Releases 会超时（输出 `prebuild-install warn install Request timed out`），脚本因此退出，二进制不会落位。
+
+绕过办法（**不改全局 npm 配置**）：从 npmmirror 的二进制镜像取同版本预编译包，解出 `build/Release/better_sqlite3.node`，覆盖到两处：
+
+- `node_modules/better-sqlite3/build/Release/better_sqlite3.node`
+- `.tmp/native/better_sqlite3-node.node`（Node 测试进程显式加载这一份）
+
+包名形如 `better-sqlite3-v<包版本>-<runtime>-v<ABI>-win32-x64.tar.gz`（Node 22 → ABI 127；Electron 39 → ABI 130，runtime 为 `electron`），镜像路径为 `https://registry.npmmirror.com/-/binary/better-sqlite3/`。落位前先核对 `node_modules/better-sqlite3/package.json` 的版本与根 `package.json` 声明的版本一致（当前都是 `12.11.1`）。
+
+注意：
+
+- `npm install` / `npm ci` 会重装依赖，手工落位的文件被冲掉；之后 `npm run verify:schema` 会以 `FAIL 迁移演练本次未验证（先跑 npm run sqlite:node…）` 退出。这是 P0-5 之后的预期行为，不是回归。
+- 同一时刻只保留一种 ABI：跑 Node 侧测试（`verify:*`、`qa6:prepare`）用 Node ABI；开 Electron（`qa6:small`、应用本体、`dist:dir` 前的本地试跑）前切 `npm run sqlite:electron`。
+- 项目 `.npmrc` 只配了 electron / electron-builder 的二进制镜像，`registry` 仍是官方源；本机「GitHub 预编译不通」这一点不要靠改全局 npm 配置解决。
+
 ## 5. 并行与子 agent
 
 - 批量日志归类、重复用例筛选、夹具生成、截图整理这类费 token 的琐碎活，可以交给多智能体 `ds1017` 的子 agent 并行做。
