@@ -8,18 +8,33 @@ import { LockScreen } from '@/components/LockScreen'
 import { ScanToast } from '@/components/ScanToast'
 import { DropImportZone } from '@/components/DropImportZone'
 import { LibraryScreen } from '@/screens/LibraryScreen'
-import { HealthScreen } from '@/screens/HealthScreen'
-import { ContinueScreen } from '@/features/pages/ContinueScreen'
-import { NotesScreen } from '@/features/pages/NotesScreen'
-import { StatsScreen } from '@/features/pages/StatsScreen'
-import { SourcesScreen } from '@/features/pages/SourcesScreen'
-import { OrganizeScreen } from '@/features/pages/OrganizeScreen'
-import { NetworkScreen } from '@/features/pages/NetworkScreen'
 import { setAppReducedMotion } from '@/lib/motion'
 import { AppTitleBar } from './AppTitleBar'
 import { AppRail } from './AppRail'
 import { AppSubSidebar } from './AppSubSidebar'
 
+// 首帧只解析书架；其余一级页面按路由拆成独立 chunk，进入才加载。
+const HealthScreen = lazy(() =>
+  import('@/screens/HealthScreen').then((module) => ({ default: module.HealthScreen }))
+)
+const ContinueScreen = lazy(() =>
+  import('@/features/pages/ContinueScreen').then((module) => ({ default: module.ContinueScreen }))
+)
+const NotesScreen = lazy(() =>
+  import('@/features/pages/NotesScreen').then((module) => ({ default: module.NotesScreen }))
+)
+const StatsScreen = lazy(() =>
+  import('@/features/pages/StatsScreen').then((module) => ({ default: module.StatsScreen }))
+)
+const SourcesScreen = lazy(() =>
+  import('@/features/pages/SourcesScreen').then((module) => ({ default: module.SourcesScreen }))
+)
+const OrganizeScreen = lazy(() =>
+  import('@/features/pages/OrganizeScreen').then((module) => ({ default: module.OrganizeScreen }))
+)
+const NetworkScreen = lazy(() =>
+  import('@/features/pages/NetworkScreen').then((module) => ({ default: module.NetworkScreen }))
+)
 const SettingsView = lazy(() =>
   import('@/SettingsView').then((module) => ({ default: module.SettingsView }))
 )
@@ -195,47 +210,55 @@ export function AppShell(): JSX.Element {
                 <LibraryScreen />
               </div>
 
-              {route.name === 'library' && route.scope.kind === 'health' ? (
-                <div className="relative h-full">
-                  <HealthScreen onOpenBook={openBookFromHealthPage} />
-                </div>
-              ) : null}
+              <Suspense
+                fallback={
+                  <div className="grid h-full place-items-center bg-bg text-callout text-ink-400">
+                    {t('common.loading')}
+                  </div>
+                }
+              >
+                {route.name === 'library' && route.scope.kind === 'health' ? (
+                  <div className="relative h-full">
+                    <HealthScreen onOpenBook={openBookFromHealthPage} />
+                  </div>
+                ) : null}
 
-              {route.name === 'library' && route.scope.kind === 'sources' ? (
-                <div className="relative h-full">
-                  <SourcesScreen />
-                </div>
-              ) : null}
+                {route.name === 'library' && route.scope.kind === 'sources' ? (
+                  <div className="relative h-full">
+                    <SourcesScreen />
+                  </div>
+                ) : null}
 
-              {route.name === 'library' && route.scope.kind === 'network' ? (
-                <div className="relative h-full">
-                  <NetworkScreen />
-                </div>
-              ) : null}
+                {route.name === 'library' && route.scope.kind === 'network' ? (
+                  <div className="relative h-full">
+                    <NetworkScreen />
+                  </div>
+                ) : null}
 
-              {route.name === 'continue' ? (
-                <div className="relative h-full">
-                  <ContinueScreen />
-                </div>
-              ) : null}
+                {route.name === 'continue' ? (
+                  <div className="relative h-full">
+                    <ContinueScreen />
+                  </div>
+                ) : null}
 
-              {route.name === 'notes' ? (
-                <div className="relative h-full">
-                  <NotesScreen />
-                </div>
-              ) : null}
+                {route.name === 'notes' ? (
+                  <div className="relative h-full">
+                    <NotesScreen />
+                  </div>
+                ) : null}
 
-              {route.name === 'organize' ? (
-                <div className="relative h-full">
-                  <OrganizeScreen />
-                </div>
-              ) : null}
+                {route.name === 'organize' ? (
+                  <div className="relative h-full">
+                    <OrganizeScreen />
+                  </div>
+                ) : null}
 
-              {route.name === 'stats' ? (
-                <div className="relative h-full">
-                  <StatsScreen />
-                </div>
-              ) : null}
+                {route.name === 'stats' ? (
+                  <div className="relative h-full">
+                    <StatsScreen />
+                  </div>
+                ) : null}
+              </Suspense>
 
               {route.name === 'settings' ? (
                 <div className="relative h-full bg-bg">
