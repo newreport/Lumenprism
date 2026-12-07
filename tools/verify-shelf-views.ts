@@ -7,7 +7,7 @@
  * - Cover Flow 固定只渲染 11 张；
  * - 书脊最多渲染 80 本。
  */
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { sortBooks, type BookItem } from '@reader/core'
 import { paginateShelfBooks } from '../apps/desktop/src/renderer/src/features/library/shelfPaging'
@@ -294,6 +294,15 @@ check(
 check(
   '排序缓存：sceneBooks 保持书库原始顺序（爆炸视图分组不因排序改变）',
   queryView.sceneBooks.map((book) => book.id).join('|') === expectedSceneIds.join('|')
+)
+check(
+  '零引用旧组件不会回流',
+  [
+    'components/SourceSidebar.tsx',
+    'screens/PlaceholderScreen.tsx',
+    'screens/StatsScreen.tsx',
+    'components/magic/AnimatedShinyText.tsx'
+  ].every((file) => !existsSync(join(ROOT, 'apps/desktop/src/renderer/src', file)))
 )
 
 if (failures > 0) {

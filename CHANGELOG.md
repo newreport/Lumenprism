@@ -14,6 +14,7 @@
 
 ### 变更（2026-12-08，收尾）
 
+- **清掉零引用旧组件**：删除 `SourceSidebar`、`screens/PlaceholderScreen`、`screens/StatsScreen` 与 `AnimatedShinyText`，`verify:shelf-views` 加了防回流断言。`TagPanel` / `CollectionPanel` 的 drawer / picker 两种模式都仍有调用点，未删除。
 - **悬停光晕不再逐次强制重排**：`MagicCard` 在指针进入时缓存卡片边界，`mousemove` 只写 CSS 变量；移出时失效，布局变化后重新进入会重新量。
 - **书库与全文搜索减少重复分配**：书库筛选把每本书的标题 / 作者 / 系列小写串缓存在 `WeakMap`，连续输入只做 `includes`；全文索引在内存里保留最近 16 本、最多 800 万字符的小写副本，命中同一签名时不再重新读盘、解压和 `toLowerCase`。
 - **PDF 长文档滚动不再逐页重算整份版面**：一帧内量到的多页宽高比合并成一次状态更新，`buildFlowLayout` 最多每帧重算一次；页面组件改为 memo，标注与绘线先按页分组，翻到某页时不再对全量标注做过滤。
