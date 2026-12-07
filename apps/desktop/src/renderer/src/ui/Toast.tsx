@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { cn } from '@/lib/cn'
+import { runToastAction } from '@/lib/toastActions'
 import { Button } from './Button'
 import { Icon } from './icons'
 import type { IconName } from './icons'
@@ -47,11 +48,11 @@ export function Toast({ toast, onDismiss }: ToastProps): JSX.Element {
         <span className="flex shrink-0 items-center gap-1">
           {toast.actions.map((action) => (
             <Button
-              key={action.label}
+              key={action.actionId}
               size="sm"
               variant="quiet"
               onClick={() => {
-                action.onAction()
+                runToastAction(action.actionId)
                 onDismiss(toast.id)
               }}
             >
@@ -64,7 +65,7 @@ export function Toast({ toast, onDismiss }: ToastProps): JSX.Element {
           size="sm"
           variant="quiet"
           onClick={() => {
-            toast.action?.onAction()
+            if (toast.action !== undefined) runToastAction(toast.action.actionId)
             onDismiss(toast.id)
           }}
         >

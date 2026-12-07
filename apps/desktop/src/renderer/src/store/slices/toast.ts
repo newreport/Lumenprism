@@ -27,10 +27,12 @@ export const createToastSlice: StateCreator<AppState, [], [], ToastSlice> = (_se
   toasts: [],
 
   pushToast(text, tone = 'info', actions) {
-    const mapped = (actions ?? []).map((action) => ({
-      label: action.label,
-      onAction: action.onSelect
-    }))
+    // 只把真的带回调的菜单项转成 toast 动作；回调由注册表接手，store 只落 id
+    const mapped = (actions ?? []).flatMap((action) =>
+      typeof action.onSelect === 'function'
+        ? [{ label: action.label, onAction: action.onSelect }]
+        : []
+    )
     get().pushOverlayToast(text, {
       tone: TONE_MAP[tone] ?? 'neutral',
       duration: mapped.length > 0 ? 6000 : 3200,

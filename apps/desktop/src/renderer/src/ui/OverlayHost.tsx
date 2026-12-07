@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react'
 import type { ReactNode } from 'react'
 import { useAppStore } from '@/store/appStore'
 import { t } from '@/lib/i18n'
@@ -18,6 +19,30 @@ export function registerOverlayContent(id: string, render: (context: OverlayRend
 }
 
 /**
+ * 焦点回归。
+ *
+ * store 只存纯数据，不再把 `document.activeElement` 塞进状态里；
+ * 改由这一层在**首次渲染**时记下打开前的焦点（渲染期只读，不写 DOM），
+ * 卸载时若元素还在就还回去。叠多层浮层时，每层各记各的，关掉确认框会回到
+ * 抽屉里原来那个按钮。
+ */
+function OverlayFocusReturn({ children }: { children: ReactNode }): JSX.Element {
+  const previous = useRef<HTMLElement | null>(null)
+  const captured = useRef(false)
+  if (!captured.current) {
+    captured.current = true
+    previous.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
+  }
+  useEffect(() => {
+    return () => {
+      const target = previous.current
+      if (target !== null && target.isConnected) target.focus({ preventScroll: true })
+    }
+  }, [])
+  return <>{children}</>
+}
+
+/**
  * 浮层宿主：渲染整个栈。
  *
  * 下层不卸载（抽屉上再弹确认框时，抽屉里的输入状态必须还在），但被设为
@@ -35,12 +60,10 @@ export function OverlayHost(): JSX.Element {
         const interactive = index === overlays.length - 1
         const close = (): void => popOverlay(entry.id)
         const render = CONTENT.get(entry.content)
-        const context: OverlayRenderContext = {
-          close,
-          returnFocus: entry.returnFocus ?? null
-        }
+        const context: OverlayRenderContext = { close }
         return (
           <div key={entry.id} data-overlay-id={entry.id} data-overlay-interactive={interactive}>
+            <OverlayFocusReturn>
             {entry.kind === 'menu' ? (
               <Menu
                 open
@@ -49,7 +72,6 @@ export function OverlayHost(): JSX.Element {
                 items={entry.items ?? []}
                 label={entry.label ?? entry.content}
                 menuId={interactive ? entry.content : undefined}
-                returnFocus={entry.returnFocus ?? null}
                 onClose={close}
               />
             ) : null}
@@ -60,7 +82,6 @@ export function OverlayHost(): JSX.Element {
                 anchor={entry.anchor ?? { x: 24, y: 24 }}
                 label={entry.label ?? entry.content}
                 menuId={interactive ? entry.content : undefined}
-                returnFocus={entry.returnFocus ?? null}
                 onClose={close}
               >
                 {render ? render(context) : null}
@@ -92,6 +113,7 @@ export function OverlayHost(): JSX.Element {
                 {render ? render(context) : null}
               </Dialog>
             ) : null}
+            </OverlayFocusReturn>
           </div>
         )
       })}

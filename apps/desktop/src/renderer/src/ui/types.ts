@@ -76,9 +76,16 @@ export interface MenuSection {
 
 export type ToastTone = 'neutral' | 'success' | 'warning' | 'danger'
 
-export interface ToastAction {
+/** 调用方传入的动作（带闭包）；store 会把它登记成 id 后再存。 */
+export interface ToastActionInput {
   label: string
   onAction: () => void
+}
+
+/** 存进 store 的动作：只有 id，可快照、可序列化。 */
+export interface ToastAction {
+  label: string
+  actionId: string
 }
 
 export interface ToastMessage {
@@ -103,7 +110,6 @@ export interface SegmentedOption<T extends string = string> {
 
 export interface OverlayRenderContext {
   close: () => void
-  returnFocus: HTMLElement | null
 }
 
 export interface OverlayContent {

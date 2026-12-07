@@ -4,12 +4,14 @@
  * 浮层是「后进先出」的：Menu / Popover / Sheet / Dialog 全走同一条栈，
  * Esc 只关栈顶，避免一次把设置抽屉和确认框一起关掉。
  *
- * 每一项都记录打开时的 `returnFocus`；关闭由 OverlayHost 负责把焦点还回去
- * （store 不碰 DOM，保证纯数据、可被 verify 直接调用）。
+ * ★ store 只存纯数据：不存 DOM，也不存函数（可快照 / 可序列化 / verify 能直接调）。
+ * 打开浮层时的焦点由 `OverlayHost` 在挂载时捕获、卸载时还回去；
+ * toast 上的动作只存注册表 id，点了再回表取函数。
  */
 import type { StateCreator } from 'zustand'
 import type { AppState } from '../appStore'
-import type { AnchorPoint, MenuItem, ToastMessage, ToastTone } from '../../ui/types'
+import type { AnchorPoint, MenuItem, ToastAction, ToastActionInput, ToastMessage, ToastTone } from '../../ui/types'
+import { registerToastAction, releaseToastAction } from '../../lib/toastActions'
 
 export type OverlayKind = 'menu' | 'popover' | 'sheet' | 'dialog'
 
@@ -25,13 +27,9 @@ export interface OverlayEntry {
   tone?: 'default' | 'danger'
   side?: 'bottom' | 'right'
   width?: number
-  returnFocus?: HTMLElement | null
 }
 
-export type OverlayInput = Omit<OverlayEntry, 'id' | 'returnFocus'> & {
-  id?: string
-  returnFocus?: HTMLElement | null
-}
+export type OverlayInput = Omit<OverlayEntry, 'id'> & { id?: string }
 
 let overlaySeq = 0
 let toastSeq = 0
@@ -56,7 +54,10 @@ export interface OverlaySlice {
   pushOverlay(entry: OverlayInput): string
   popOverlay(id?: string): void
   clearOverlays(): void
-  pushOverlayToast(message: string, options?: { tone?: ToastTone; duration?: number; action?: ToastMessage['action']; actions?: ToastMessage['actions'] }): string
+  pushOverlayToast(
+    message: string,
+    options?: { tone?: ToastTone; duration?: number; action?: ToastActionInput; actions?: ToastActionInput[] }
+  ): string
   dismissOverlayToast(id: string): void
 }
 
@@ -67,13 +68,7 @@ export const createOverlaySlice: StateCreator<AppState, [], [], OverlaySlice> = 
   pushOverlay(entry) {
     overlaySeq += 1
     const id = entry.id ?? `overlay-${overlaySeq}`
-    const returnFocus =
-      entry.returnFocus !== undefined
-        ? entry.returnFocus
-        : typeof document !== 'undefined' && document.activeElement instanceof HTMLElement
-          ? document.activeElement
-          : null
-    set({ overlays: pushOverlayEntry(get().overlays, { ...entry, id, returnFocus }) })
+    set({ overlays: pushOverlayEntry(get().overlays, { ...entry, id }) })
     return id
   },
 
@@ -87,19 +82,27 @@ export const createOverlaySlice: StateCreator<AppState, [], [], OverlaySlice> = 
 
   pushOverlayToast(message, options) {
     toastSeq += 1
+    const toStored = (input: ToastActionInput): ToastAction => ({
+      label: input.label,
+      actionId: registerToastAction(input.onAction)
+    })
     const toast: ToastMessage = {
       id: `overlay-toast-${toastSeq}`,
       message,
       tone: options?.tone ?? 'neutral',
       duration: options?.duration ?? 4000,
-      action: options?.action,
-      actions: options?.actions
+      action: options?.action === undefined ? undefined : toStored(options.action),
+      actions: options?.actions?.map(toStored)
     }
     set({ overlayToasts: [...get().overlayToasts, toast].slice(-MAX_TOASTS) })
     return toast.id
   },
 
   dismissOverlayToast(id) {
-    set({ overlayToasts: get().overlayToasts.filter((toast) => toast.id !== id) })
+    // 关掉的提示要把没执行的动作从注册表里摘掉，否则闭包会一直挂着
+    const toast = get().overlayToasts.find((item) => item.id === id)
+    if (toast?.action !== undefined) releaseToastAction(toast.action.actionId)
+    for (const action of toast?.actions ?? []) releaseToastAction(action.actionId)
+    set({ overlayToasts: get().overlayToasts.filter((item) => item.id !== id) })
   }
 })

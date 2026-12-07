@@ -126,6 +126,53 @@ check(
 
 check('OverlayHost 存在', existsSync(join(REPO, RENDERER, 'ui/OverlayHost.tsx')))
 
+/*
+ * ── 契约 ④：store 不存 DOM、不存函数 ──────────────────────────────────
+ * 文件头写着「纯数据、可快照」，之前却把 HTMLElement 与 toast 回调塞进状态：
+ *  - 未 pop 的 entry 会拽住已卸载 DOM；
+ *  - undo 闭包随提示条一直挂在 store 里；
+ *  - 快照 / 序列化会直接抛错。
+ */
+{
+  const overlaySlice = read('store/slices/overlay.ts')
+  const toastSlice = read('store/slices/toast.ts')
+  const toastUi = read('ui/Toast.tsx')
+  const registry = read('lib/toastActions.ts')
+
+  check(
+    '★ overlay store 不再持有 DOM（无 HTMLElement / document.activeElement）',
+    !overlaySlice.includes('HTMLElement') && !overlaySlice.includes('document.activeElement'),
+    'store/slices/overlay.ts 里仍出现 DOM 引用'
+  )
+  check(
+    '★ 焦点回归改由 OverlayHost 在渲染层捕获（OverlayFocusReturn）',
+    host.includes('OverlayFocusReturn') && host.includes('preventScroll: true'),
+    'OverlayHost 缺少焦点回归包装'
+  )
+  check(
+    '★ toast 动作在 store 里只存 actionId（不存 onAction 函数）',
+    overlaySlice.includes('actionId: registerToastAction') && !/onAction\s*:/.test(overlaySlice),
+    'overlay store 仍把回调写进状态'
+  )
+  check(
+    '★ toast 动作注册表独立于 store，执行后释放',
+    registry.includes('export function registerToastAction') &&
+      registry.includes('export function runToastAction') &&
+      registry.includes('ACTIONS.delete(id)'),
+    'lib/toastActions.ts 缺少注册 / 释放实现'
+  )
+  check(
+    '★ 渲染层点按走注册表（runToastAction），不直接调 onAction',
+    toastUi.includes('runToastAction(') && !toastUi.includes('action.onAction()'),
+    'ui/Toast.tsx 仍在直接执行回调'
+  )
+  check(
+    '★ 旧 pushToast 入口仍兼容（菜单项 onSelect 转注册）',
+    toastSlice.includes('pushOverlayToast') && toastSlice.includes('onSelect'),
+    'store/slices/toast.ts 兼容层被删'
+  )
+}
+
 if (failures > 0) {
   console.error(`\nlibrary-overlays: ${failures} 项失败`)
   process.exit(1)
