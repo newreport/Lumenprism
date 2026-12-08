@@ -2340,6 +2340,21 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
         exit()
         return
       }
+      // 规格 7.7：T 左面板目录、A 右面板显示；再按一次收起
+      if ((event.key === 't' || event.key === 'T') && !event.ctrlKey && !event.metaKey && !event.altKey) {
+        event.preventDefault()
+        setRightOpen(false)
+        setLeftTab('toc')
+        setLeftOpen((value) => (leftTab === 'toc' ? !value : true))
+        return
+      }
+      if ((event.key === 'a' || event.key === 'A') && !event.ctrlKey && !event.metaKey && !event.altKey) {
+        event.preventDefault()
+        setLeftOpen(false)
+        setRightTab('display')
+        setRightOpen((value) => (rightTab === 'display' ? !value : true))
+        return
+      }
       bumpChrome()
       if (event.key === 'ArrowLeft') {
         event.preventDefault()
@@ -2391,6 +2406,8 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
     jumpToChapter,
     rightOpen,
     leftOpen,
+    leftTab,
+    rightTab,
     ttsMenu,
     chromeVisible
   ])

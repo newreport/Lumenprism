@@ -126,6 +126,22 @@ assert(
     shell.includes('RAIL_ORDER'),
   '规格 7.7：Ctrl+, / Alt+1…6 / Ctrl+K 由壳层统一处理'
 )
+const readerShell = readFileSync(
+  join(ROOT, 'apps/desktop/src/renderer/src/features/reader-shell/ReaderShell.tsx'),
+  'utf8'
+)
+const novelReader = readFileSync(
+  join(ROOT, 'apps/desktop/src/renderer/src/reader/novel/NovelReader.tsx'),
+  'utf8'
+)
+assert(
+  ["event.key === 't'", "event.key === 'a'"].every(
+    (needle) => readerShell.includes(needle) && novelReader.includes(needle)
+  ) &&
+    readerShell.includes("setLeftTab('toc')") &&
+    novelReader.includes("setRightTab('display')"),
+  '规格 7.7：T 左面板目录 / A 右面板显示（漫画、PDF、小说都接）'
+)
 const railRoutes = readFileSync(
   join(ROOT, 'apps/desktop/src/renderer/src/features/shell/railRoutes.ts'),
   'utf8'

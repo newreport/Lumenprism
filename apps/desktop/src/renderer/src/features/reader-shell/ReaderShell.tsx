@@ -998,6 +998,33 @@ export function ReaderShell({
         toggleBookmarkAt(pageIndexRef.current)
         return
       }
+      // 规格 7.7：T 左面板目录、A 右面板显示；再按一次收起
+      if ((event.key === 't' || event.key === 'T') && !event.ctrlKey && !event.metaKey && !event.altKey) {
+        event.preventDefault()
+        setMoreOpen(false)
+        setChrome(true)
+        if (isPdf) {
+          setPdfPanel((current) => (current === 'outline' ? null : 'outline'))
+        } else {
+          setRightPanelOpen(false)
+          setLeftTab('toc')
+          setLeftPanelOpen((value) => (leftTab === 'toc' ? !value : true))
+        }
+        return
+      }
+      if ((event.key === 'a' || event.key === 'A') && !event.ctrlKey && !event.metaKey && !event.altKey) {
+        event.preventDefault()
+        setMoreOpen(false)
+        setChrome(true)
+        if (isPdf) {
+          readerRef.current?.togglePanel?.('right')
+        } else {
+          setLeftPanelOpen(false)
+          setRightTab('display')
+          setRightPanelOpen((value) => (rightTab === 'display' ? !value : true))
+        }
+        return
+      }
       // rtl 下语义整体反转：→ 是「上一页」（REQ-06.5）。
       // 翻页内核的 next/prev 永远按**阅读顺序**定义，所以这里做一次映射。
       if (event.key === 'ArrowRight' || event.key === 'PageDown' || event.code === 'Space') {
@@ -1030,7 +1057,9 @@ export function ReaderShell({
     chrome,
     moreOpen,
     leftPanelOpen,
-    rightPanelOpen
+    rightPanelOpen,
+    leftTab,
+    rightTab
   ])
 
   /* ---------- Ctrl + 滚轮缩放（保留 v5 行为，与控件上的滚轮互不冲突） ---------- */

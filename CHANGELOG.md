@@ -14,6 +14,7 @@
 
 ### 变更（2026-12-08，收尾）
 
+- **阅读器补齐 `T` / `A` 快捷键**：`T` 打开左面板目录、`A` 打开右面板“显示”，再按一次收起；漫画、PDF、小说三种阅读器共用同一套行为。
 - **拆分三个超大文件**：`NovelReader.tsx` 的提示面板 / 骨架屏 / 竖排测量等纯工具移到 `NovelReaderParts.tsx`，`PdfReader.tsx` 的单页渲染（canvas、文字层、标注、页内链接）移到 `pdf/PdfPageView.tsx`，`libraryStore.ts` 的快照清洗与字段规范化移到 `libraryNormalize.ts`；均为整块搬迁，行为不变。
 
 - **续读队列封顶并以当前书为中心**：会话队列最多冻结 200 本，保留当前书前后邻居，「上一本 / 下一本」不会因裁剪断掉；续读页封面图补 `loading="lazy"` / `decoding="async"`。
