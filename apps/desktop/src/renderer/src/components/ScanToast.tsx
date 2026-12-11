@@ -38,13 +38,13 @@ export function ScanToast(): JSX.Element {
           animate={{ opacity: 1, y: 0, scale: 1 }}
           exit={{ opacity: 0, y: 12, scale: 0.98 }}
           transition={{ duration: 0.35, ease: EASE }}
-          className="fixed bottom-5 right-5 z-40 w-[286px] rounded-2xl border border-surface/70 bg-surface/80 p-3.5 shadow-l3 "
+          className="fixed bottom-5 right-5 z-40 w-[286px] rounded-card border-2 border-ink-900 bg-surface p-3.5 shadow-l3 "
         >
           <div className="flex items-center gap-2">
             <span
               className={cn(
                 'relative flex h-6 w-6 items-center justify-center rounded-full',
-                phase === 'failed' ? 'bg-red-50 text-red-500' : 'bg-accent-soft text-accent'
+                phase === 'failed' ? 'bg-rose-soft text-rose' : 'bg-accent-soft text-accent'
               )}
             >
               {phase === 'done' ? (
@@ -62,7 +62,7 @@ export function ScanToast(): JSX.Element {
                 <motion.span
                   className={cn(
                     'block h-2 w-2 rounded-full',
-                    phase === 'failed' ? 'bg-red-500' : 'bg-accent'
+                    phase === 'failed' ? 'bg-rose' : 'bg-accent'
                   )}
                   animate={phase === 'failed' ? undefined : { opacity: [1, 0.35, 1] }}
                   transition={{ duration: 1.4, repeat: Infinity, ease: 'easeInOut' }}
@@ -83,7 +83,7 @@ export function ScanToast(): JSX.Element {
 
           <div className="mt-2.5 h-[3px] overflow-hidden rounded-full bg-ink-100">
             <motion.div
-              className={cn('h-full rounded-full', phase === 'failed' ? 'bg-red-400' : 'bg-accent')}
+              className={cn('h-full rounded-full', phase === 'failed' ? 'bg-rose' : 'bg-accent')}
               initial={{ width: '0%' }}
               animate={{ width: `${Math.max(3, percent)}%` }}
               transition={{ duration: 0.4, ease: EASE }}
@@ -105,10 +105,10 @@ export function ScanToast(): JSX.Element {
                 void (paused ? resumeScan(progress.sourceId) : pauseScan(progress.sourceId))
               }
               className={cn(
-                'mt-2.5 w-full rounded-control py-1.5 text-caption transition-colors',
+                'mt-2.5 w-full rounded-control border-2 border-ink-900 py-1.5 text-caption shadow-hard-sm transition-colors',
                 paused
-                  ? 'bg-amber-50 text-amber-700 hover:bg-amber-100'
-                  : 'bg-paper-100 text-ink-500 hover:bg-paper-200 hover:text-ink-900'
+                  ? 'bg-amber-soft text-amber-deep hover:bg-amber-soft'
+                  : 'bg-cream text-ink-500 hover:bg-paper-200 hover:text-ink-900'
               )}
             >
               {paused ? t('scan.resume') : t('scan.pause-hint')}

@@ -336,8 +336,8 @@ export function BookInfoDialog({ book, onClose }: BookInfoDialogProps): JSX.Elem
                     data-testid={`book-rating-${value}`}
                     onClick={() => setRating(rating === value ? null : value)}
                     className={cn(
-                      'flex h-6 w-6 items-center justify-center rounded transition-transform hover:scale-110',
-                      active ? 'text-amber-DEFAULT' : 'text-ink-200 hover:text-amber-DEFAULT/60'
+                      'flex h-6 w-6 items-center justify-center rounded-control transition-transform hover:scale-110',
+                      active ? 'text-amber' : 'text-ink-300 hover:text-amber/60'
                     )}
                   >
                     <StarIcon size={17} filled={active} />
@@ -348,7 +348,7 @@ export function BookInfoDialog({ book, onClose }: BookInfoDialogProps): JSX.Elem
                 <button
                   type="button"
                   onClick={() => setRating(null)}
-                  className="ml-1 text-caption text-ink-300 hover:text-ink-600"
+                  className="ml-1 text-caption text-ink-300 hover:text-ink-700"
                 >
                   {t('book.info.rating-clear')}
                 </button>
@@ -361,7 +361,7 @@ export function BookInfoDialog({ book, onClose }: BookInfoDialogProps): JSX.Elem
               }
               aria-label={t('book.info.reading-status')}
               data-testid="book-reading-status"
-              className="ml-auto h-7 rounded-control border-2 border-ink-900 bg-surface px-2 text-caption text-ink-600 outline-none focus:border-accent"
+              className="ml-auto h-7 rounded-control border-2 border-ink-900 bg-surface px-2 text-caption text-ink-700 outline-none focus:border-accent"
             >
               <option value="auto">{t('book.reading.auto')}</option>
               <option value="unread">{t('book.reading.unread')}</option>
@@ -576,7 +576,7 @@ export function BookInfoDialog({ book, onClose }: BookInfoDialogProps): JSX.Elem
             onChange={(event) => setSeriesIndex(event.target.value.replace(/[^0-9]/g, ''))}
             placeholder={t('common.unknown')}
             inputMode="numeric"
-            className="mt-1.5 h-9 w-full rounded-xl border border-ink-100 bg-surface px-3 text-callout tabular-nums text-ink-900 placeholder:text-ink-300 focus:border-accent/40 focus:ring-2 focus:ring-accent/40"
+            className="mt-1.5 h-9 w-full rounded-control border-2 border-ink-900 bg-surface px-3 text-callout tabular-nums text-ink-900 placeholder:text-ink-300 focus:border-accent focus:ring-2 focus:ring-accent/40"
           />
         </label>
 
@@ -584,7 +584,7 @@ export function BookInfoDialog({ book, onClose }: BookInfoDialogProps): JSX.Elem
           <button
             type="button"
             onClick={onClose}
-            className="flex h-9 items-center rounded-full border border-ink-100 px-4 text-callout text-ink-500 transition-colors hover:text-ink-900"
+            className="flex h-9 items-center rounded-pill border-2 border-ink-900 px-4 text-callout text-ink-500 shadow-hard-sm transition-colors hover:text-ink-900"
           >
             {t('common.cancel')}</button>
           <button
@@ -593,7 +593,7 @@ export function BookInfoDialog({ book, onClose }: BookInfoDialogProps): JSX.Elem
             disabled={saving}
             data-testid="book-info-save"
             className={cn(
-              'flex h-9 items-center rounded-full bg-ink-900 px-5 text-callout font-medium text-accent-contrast transition-opacity',
+              'flex h-9 items-center rounded-pill border-2 border-ink-900 bg-ink-900 px-5 text-callout font-medium text-accent-contrast shadow-hard-sm transition-opacity',
               saving ? 'cursor-wait opacity-60' : 'hover:opacity-85'
             )}
           >

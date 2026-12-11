@@ -68,7 +68,7 @@ export function LibScanLeaf(): JSX.Element {
                   <div className="min-w-0 flex-1">
                     <p className="flex items-center gap-2 text-callout font-semibold text-ink-900">
                       <span className="truncate">{source.label}</span>
-                      <span className="shrink-0 rounded-pill border border-ink-900 px-2 py-0.5 text-caption font-normal text-ink-600">
+                      <span className="shrink-0 rounded-pill border border-ink-900 px-2 py-0.5 text-caption font-normal text-ink-700">
                         {MOUNT_LABEL[source.kind]}
                       </span>
                     </p>

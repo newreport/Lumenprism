@@ -195,7 +195,7 @@ export function ReaderTextRulesSection(): JSX.Element {
             value={draft.txtTocPattern}
             onChange={(event) => patch({ txtTocPattern: event.target.value })}
             placeholder={t('settings.rules.toc.custom-placeholder')}
-            className="mt-1 w-full rounded-control border-2 border-ink-900 bg-surface px-3 py-2 font-mono text-footnote text-ink-800 outline-none focus:border-accent"
+            className="mt-1 w-full rounded-control border-2 border-ink-900 bg-surface px-3 py-2 font-mono text-footnote text-ink-900 outline-none focus:border-accent"
           />
           {tocError !== null && (
             <p className="mt-1 text-caption text-red-500" data-testid="settings-toc-error">
@@ -216,7 +216,7 @@ export function ReaderTextRulesSection(): JSX.Element {
             value={tocSample}
             onChange={(event) => setTocSample(event.target.value)}
             rows={5}
-            className="mt-1 w-full resize-y rounded-control border-2 border-ink-900 bg-surface px-3 py-2 text-footnote leading-relaxed text-ink-800 outline-none focus:border-accent"
+            className="mt-1 w-full resize-y rounded-control border-2 border-ink-900 bg-surface px-3 py-2 text-footnote leading-relaxed text-ink-900 outline-none focus:border-accent"
           />
         </div>
         <div>
@@ -303,12 +303,12 @@ export function ReaderTextRulesSection(): JSX.Element {
                     value={rule.name}
                     onChange={(event) => patchRule(rule.id, { name: event.target.value })}
                     placeholder={t('settings.rules.replace.name')}
-                    className="min-w-0 flex-1 rounded-control border-2 border-ink-900 bg-surface px-2 py-1 text-footnote text-ink-800 outline-none focus:border-accent"
+                    className="min-w-0 flex-1 rounded-control border-2 border-ink-900 bg-surface px-2 py-1 text-footnote text-ink-900 outline-none focus:border-accent"
                   />
                   <button
                     type="button"
                     onClick={() => removeRule(rule.id)}
-                    className="rounded-control px-2 py-1 text-footnote text-ink-500 hover:bg-ink-50 hover:text-red-500"
+                    className="rounded-full px-2 py-1 text-footnote text-ink-500 hover:bg-ink-50 hover:text-red-500"
                     aria-label={t('settings.rules.replace.delete')}
                   >
                     {t('settings.rules.replace.delete')}
@@ -319,13 +319,13 @@ export function ReaderTextRulesSection(): JSX.Element {
                     value={rule.pattern}
                     onChange={(event) => patchRule(rule.id, { pattern: event.target.value })}
                     placeholder={t('settings.rules.replace.pattern')}
-                    className="w-full rounded-control border-2 border-ink-900 bg-surface px-2 py-1.5 font-mono text-footnote text-ink-800 outline-none focus:border-accent"
+                    className="w-full rounded-control border-2 border-ink-900 bg-surface px-2 py-1.5 font-mono text-footnote text-ink-900 outline-none focus:border-accent"
                   />
                   <input
                     value={rule.replacement}
                     onChange={(event) => patchRule(rule.id, { replacement: event.target.value })}
                     placeholder={t('settings.rules.replace.replacement')}
-                    className="w-full rounded-control border-2 border-ink-900 bg-surface px-2 py-1.5 font-mono text-footnote text-ink-800 outline-none focus:border-accent"
+                    className="w-full rounded-control border-2 border-ink-900 bg-surface px-2 py-1.5 font-mono text-footnote text-ink-900 outline-none focus:border-accent"
                   />
                 </div>
                 <div className="mt-2 flex flex-wrap items-center gap-2 text-caption text-ink-500">
@@ -389,7 +389,7 @@ export function ReaderTextRulesSection(): JSX.Element {
               value={replaceSample}
               onChange={(event) => setReplaceSample(event.target.value)}
               rows={5}
-              className="mt-1 w-full resize-y rounded-control border-2 border-ink-900 bg-surface px-3 py-2 text-footnote leading-relaxed text-ink-800 outline-none focus:border-accent"
+              className="mt-1 w-full resize-y rounded-control border-2 border-ink-900 bg-surface px-3 py-2 text-footnote leading-relaxed text-ink-900 outline-none focus:border-accent"
             />
             <label className="mt-2 flex items-center gap-2 text-caption text-ink-500">
               {t('settings.rules.replace.preview-scope')}

@@ -304,8 +304,8 @@ export function CollectionPanel({ onClose, panelMode = 'drawer' }: CollectionPan
     <div
       data-testid="collection-panel"
       className={cn(
-        'flex w-full min-w-0 flex-col bg-surface/70',
-        picker ? 'max-h-[calc(100vh-11rem)]' : 'h-full w-[320px] shrink-0 border-l border-ink-900/[0.06]'
+        'flex w-full min-w-0 flex-col bg-surface',
+        picker ? 'max-h-[calc(100vh-11rem)]' : 'h-full w-[320px] shrink-0 border-l-2 border-ink-900'
       )}
     >
       <div className="flex items-center justify-between px-4 pb-2 pt-5">
@@ -330,7 +330,7 @@ export function CollectionPanel({ onClose, panelMode = 'drawer' }: CollectionPan
           type="button"
           onClick={() => setCreating((value) => !value)}
           aria-expanded={creating}
-          className="flex h-8 flex-1 items-center justify-center gap-1.5 rounded-control border border-dashed border-ink-200 bg-surface/60 text-caption font-medium text-ink-500 transition-colors hover:border-accent/50 hover:text-accent"
+          className="flex h-8 flex-1 items-center justify-center gap-1.5 rounded-control border-2 border-ink-900 bg-surface text-caption font-medium text-ink-500 transition-colors hover:border-accent hover:text-accent"
         >
           <PlusIcon size={12} />
           {creating ? t('common.cancel') : t('collections.create')}
@@ -367,7 +367,7 @@ export function CollectionPanel({ onClose, panelMode = 'drawer' }: CollectionPan
           value={name}
           onChange={(event) => setName(event.target.value)}
           placeholder={t('collections.name')}
-          className="mt-2.5 h-8 w-full rounded-control border border-ink-900/[0.08] bg-surface px-2 text-footnote text-ink-700 placeholder:text-ink-300 focus:border-accent/50 focus:ring-2 focus:ring-accent/40"
+          className="mt-2.5 h-8 w-full rounded-control border-2 border-ink-900 bg-surface px-2 text-footnote text-ink-700 placeholder:text-ink-300 focus:border-accent focus:ring-2 focus:ring-accent/40"
         />
 
         {/* 上级合集：默认顶层；选了就成为它的子合集（书架里在父合集下缩进一层） */}
@@ -376,7 +376,7 @@ export function CollectionPanel({ onClose, panelMode = 'drawer' }: CollectionPan
           <select
             value={createParentId ?? ''}
             onChange={(event) => setCreateParentId(event.target.value === '' ? null : event.target.value)}
-            className="h-8 w-full rounded-control border border-ink-900/[0.08] bg-surface px-1.5 text-footnote text-ink-700"
+            className="h-8 w-full rounded-control border-2 border-ink-900 bg-surface px-1.5 text-footnote text-ink-700"
           >
             <option value="">{t('collections.parent-none')}</option>
             {parentCandidates.map((item) => (
@@ -397,7 +397,7 @@ export function CollectionPanel({ onClose, panelMode = 'drawer' }: CollectionPan
                 const first = ruleOptionsFor(kind, books, sources, tags)
                 setRuleValue(first)
               }}
-              className="h-8 min-w-0 flex-1 rounded-control border border-ink-900/[0.08] bg-surface px-1.5 text-footnote text-ink-700"
+              className="h-8 min-w-0 flex-1 rounded-control border-2 border-ink-900 bg-surface px-1.5 text-footnote text-ink-700"
             >
               {(Object.keys(RULE_LABELS) as RuleKind[]).map((kind) => (
                 <option key={kind} value={kind}>
@@ -408,7 +408,7 @@ export function CollectionPanel({ onClose, panelMode = 'drawer' }: CollectionPan
             <select
               value={ruleValue}
               onChange={(event) => setRuleValue(event.target.value)}
-              className="h-8 min-w-0 flex-1 rounded-control border border-ink-900/[0.08] bg-surface px-1.5 text-footnote text-ink-700"
+              className="h-8 min-w-0 flex-1 rounded-control border-2 border-ink-900 bg-surface px-1.5 text-footnote text-ink-700"
             >
               {ruleOptions.map((option) => (
                 <option key={option.value} value={option.value}>
@@ -439,7 +439,7 @@ export function CollectionPanel({ onClose, panelMode = 'drawer' }: CollectionPan
 
       {/* 手动选书：可滚动的候选列表 */}
       {mode === 'manual' ? (
-        <div className="lp-hide-scrollbar mt-3 max-h-[240px] min-h-0 overflow-y-auto rounded-control border border-ink-900/[0.06] bg-surface/60 px-1">
+        <div className="lp-hide-scrollbar mt-3 max-h-[240px] min-h-0 overflow-y-auto rounded-control border-2 border-ink-900 bg-cream px-1">
           {candidates.length === 0 ? (
             <p className="px-2 py-6 text-center text-caption text-ink-400">{t('collections.empty-library')}</p>
           ) : (
@@ -479,7 +479,7 @@ export function CollectionPanel({ onClose, panelMode = 'drawer' }: CollectionPan
                 style={{ paddingLeft: 8 + depth * 16 }}
               >
                 {depth > 0 ? (
-                  <span aria-hidden="true" className="shrink-0 text-ink-200">
+                  <span aria-hidden="true" className="shrink-0 text-ink-300">
                     <SubtreeIcon size={12} />
                   </span>
                 ) : null}
@@ -504,7 +504,7 @@ export function CollectionPanel({ onClose, panelMode = 'drawer' }: CollectionPan
                   title={t('collections.move-under')}
                   aria-label={t('collections.move-name', { name: collection.name })}
                   aria-expanded={movingId === collection.id}
-                  className="flex h-5 w-5 items-center justify-center rounded text-ink-300 opacity-50 transition-opacity hover:bg-ink-900/[0.06] hover:text-ink-700 focus-visible:opacity-100 group-hover:opacity-100"
+                  className="flex h-5 w-5 items-center justify-center rounded-control text-ink-300 opacity-50 transition-opacity hover:bg-ink-900/[0.06] hover:text-ink-700 focus-visible:opacity-100 group-hover:opacity-100"
                 >
                   <HierarchyIcon size={12} />
                 </button>
@@ -513,7 +513,7 @@ export function CollectionPanel({ onClose, panelMode = 'drawer' }: CollectionPan
                   onClick={() => handleDelete(collection)}
                   title={t('collections.delete')}
                   aria-label={t('collections.delete-name', { name: collection.name })}
-                  className="flex h-5 w-5 items-center justify-center rounded text-ink-300 opacity-50 transition-opacity hover:bg-ink-900/[0.06] hover:text-rose focus-visible:opacity-100 group-hover:opacity-100"
+                  className="flex h-5 w-5 items-center justify-center rounded-control text-ink-300 opacity-50 transition-opacity hover:bg-ink-900/[0.06] hover:text-rose focus-visible:opacity-100 group-hover:opacity-100"
                 >
                   <TrashIcon size={12} />
                 </button>
@@ -526,14 +526,14 @@ export function CollectionPanel({ onClose, panelMode = 'drawer' }: CollectionPan
               {movingId === collection.id ? (
                 <div
                   data-testid="collection-move-targets"
-                  className="mb-1.5 flex flex-wrap gap-1 rounded-control border border-ink-900/[0.05] bg-paper-50 px-1.5 py-1.5"
+                  className="mb-1.5 flex flex-wrap gap-1 rounded-control border-2 border-ink-900 bg-cream px-1.5 py-1.5"
                   style={{ marginLeft: 8 + depth * 16 }}
                 >
                   <button
                     type="button"
                     onClick={() => moveTo(collection, null)}
                     disabled={collection.parentId === null}
-                    className="rounded-full border border-ink-900/[0.06] bg-surface px-2 py-0.5 text-caption text-ink-700 transition-colors hover:bg-paper-100 disabled:opacity-40"
+                    className="rounded-full border-2 border-ink-900 bg-surface px-2 py-0.5 text-caption text-ink-700 transition-colors hover:bg-paper-100 disabled:opacity-40"
                   >
                     {t('collections.top-level')}</button>
                   {moveTargetsOf(collection).map((target) => (
@@ -542,7 +542,7 @@ export function CollectionPanel({ onClose, panelMode = 'drawer' }: CollectionPan
                       type="button"
                       onClick={() => moveTo(collection, target.id)}
                       disabled={collection.parentId === target.id}
-                      className="max-w-[150px] truncate rounded-full border border-ink-900/[0.06] bg-surface px-2 py-0.5 text-caption text-ink-700 transition-colors hover:bg-paper-100 disabled:opacity-40"
+                      className="max-w-[150px] truncate rounded-full border-2 border-ink-900 bg-surface px-2 py-0.5 text-caption text-ink-700 transition-colors hover:bg-paper-100 disabled:opacity-40"
                     >
                       {target.label}
                     </button>
@@ -554,7 +554,7 @@ export function CollectionPanel({ onClose, panelMode = 'drawer' }: CollectionPan
         )}
       </div>
 
-      <div className="border-t border-ink-900/[0.06] px-3 py-2.5">
+      <div className="border-t-2 border-dashed border-dash px-3 py-2.5">
         <p className="text-center text-caption text-ink-400">{t('collections.browse-aria')}</p>
       </div>
 

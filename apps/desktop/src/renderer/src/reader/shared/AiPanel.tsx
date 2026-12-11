@@ -298,7 +298,7 @@ export function AiPanel({
                 type="button"
                 data-testid="ai-mindmap-open"
                 onClick={() => setMindMapOpen(true)}
-                className="h-7 shrink-0 rounded-full border-2 border-ink-900/25 px-2.5 text-caption text-ink-600 hover:border-ink-900 hover:text-ink-900"
+                className="h-7 shrink-0 rounded-full border-2 border-ink-900/25 px-2.5 text-caption text-ink-700 hover:border-ink-900 hover:text-ink-900"
               >
                 {t('mindmap.title')}
               </button>
@@ -307,7 +307,7 @@ export function AiPanel({
                   type="button"
                   data-testid="ai-batch-translate-open"
                   onClick={() => setBatchOpen(true)}
-                  className="h-7 shrink-0 rounded-full border-2 border-ink-900/25 px-2.5 text-caption text-ink-600 hover:border-ink-900 hover:text-ink-900"
+                  className="h-7 shrink-0 rounded-full border-2 border-ink-900/25 px-2.5 text-caption text-ink-700 hover:border-ink-900 hover:text-ink-900"
                 >
                   {t('batch-translate.open')}
                 </button>
@@ -316,7 +316,7 @@ export function AiPanel({
           ) : null
         ) : (
         <header className="flex shrink-0 items-center gap-2 border-b-2 border-ink-900/15 px-4 py-3">
-          <span className="flex h-7 w-7 items-center justify-center rounded-full bg-cream text-ink-800">
+          <span className="flex h-7 w-7 items-center justify-center rounded-full bg-cream text-ink-900">
             <SparkIcon size={14} />
           </span>
           <div className="min-w-0 flex-1">
@@ -331,7 +331,7 @@ export function AiPanel({
               type="button"
               data-testid="ai-mindmap-open"
               onClick={() => setMindMapOpen(true)}
-              className="h-7 shrink-0 rounded-full border-2 border-ink-900/25 px-2.5 text-caption text-ink-600 hover:border-ink-900 hover:text-ink-900"
+              className="h-7 shrink-0 rounded-full border-2 border-ink-900/25 px-2.5 text-caption text-ink-700 hover:border-ink-900 hover:text-ink-900"
             >
               {t('mindmap.title')}
             </button>
@@ -341,7 +341,7 @@ export function AiPanel({
               type="button"
               data-testid="ai-batch-translate-open"
               onClick={() => setBatchOpen(true)}
-              className="h-7 shrink-0 rounded-full border-2 border-ink-900/25 px-2.5 text-caption text-ink-600 hover:border-ink-900 hover:text-ink-900"
+              className="h-7 shrink-0 rounded-full border-2 border-ink-900/25 px-2.5 text-caption text-ink-700 hover:border-ink-900 hover:text-ink-900"
             >
               {t('batch-translate.open')}
             </button>
@@ -455,7 +455,7 @@ export function AiPanel({
               className="mt-3 rounded-card border-2 border-ink-900 bg-c2/20 p-3"
             >
               <p className="text-footnote font-medium text-ink-900">{t('ai.confirm.title')}</p>
-              <p className="mt-1 text-footnote leading-relaxed text-ink-600">
+              <p className="mt-1 text-footnote leading-relaxed text-ink-700">
                 {t('ai.confirm.body', {
                   host: status?.providerHost ?? '—',
                   model: status?.model ?? '—',
@@ -526,7 +526,7 @@ export function AiPanel({
               </div>
               <p
                 data-testid="ai-result"
-                className="max-h-[28vh] overflow-y-auto whitespace-pre-wrap text-footnote leading-6 text-ink-800"
+                className="max-h-[28vh] overflow-y-auto whitespace-pre-wrap text-footnote leading-6 text-ink-900"
               >
                 {content}
               </p>

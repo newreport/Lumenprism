@@ -71,7 +71,7 @@ export function LockScreen({ initialStatus, onUnlocked }: LockScreenProps): JSX.
       data-testid="app-lock-screen"
       className="grid h-full min-h-0 place-items-center bg-paper-50 px-6"
     >
-      <div className="w-full max-w-[380px] rounded-3xl border border-ink-900/[0.05] bg-surface/90 p-7 shadow-hard-sm ">
+      <div className="w-full max-w-[380px] rounded-card border-2 border-ink-900 bg-surface p-7 shadow-hard ">
         <div className="flex items-center gap-3">
           <PrismMark size={24} />
           <div>
@@ -102,7 +102,7 @@ export function LockScreen({ initialStatus, onUnlocked }: LockScreenProps): JSX.
                 if (event.key === 'Enter') void submit()
               }}
               placeholder={t('lock.pin-placeholder')}
-              className="mt-1 h-11 w-full rounded-xl border border-ink-100 bg-paper-50/60 px-3 text-center text-title-2 tracking-[0.4em] text-ink-900 outline-none transition-colors placeholder:text-footnote placeholder:tracking-normal placeholder:text-ink-300 focus:border-ink-400"
+              className="mt-1 h-11 w-full rounded-control border-2 border-ink-900 bg-surface px-3 text-center text-title-2 tracking-[0.4em] text-ink-900 outline-none transition-colors placeholder:text-footnote placeholder:tracking-normal placeholder:text-ink-300 focus:border-accent"
             />
           </div>
         </label>
@@ -128,7 +128,7 @@ export function LockScreen({ initialStatus, onUnlocked }: LockScreenProps): JSX.
           data-testid="app-lock-submit"
           disabled={disabled}
           onClick={() => void submit()}
-          className="mt-3 h-10 w-full rounded-xl bg-ink-900 text-callout font-semibold text-accent-contrast transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-35"
+          className="mt-3 h-10 w-full rounded-control border-2 border-ink-900 bg-ink-900 text-callout font-semibold text-accent-contrast shadow-hard-sm transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-35"
         >
           {busy ? t('lock.unlocking') : t('lock.unlock')}
         </button>
@@ -141,7 +141,7 @@ export function LockScreen({ initialStatus, onUnlocked }: LockScreenProps): JSX.
           {t('lock.quit')}
         </button>
 
-        <p className="mt-4 border-t border-ink-100/70 pt-3 text-caption leading-relaxed text-ink-300">
+        <p className="mt-4 border-t-2 border-dashed border-dash pt-3 text-caption leading-relaxed text-ink-300">
           {t('lock.note')}
         </p>
       </div>

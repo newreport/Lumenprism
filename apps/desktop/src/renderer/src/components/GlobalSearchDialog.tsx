@@ -104,10 +104,10 @@ export function GlobalSearchDialog({
         aria-modal="true"
         aria-label={t('search.global-title')}
         data-testid="global-search-dialog"
-        className="flex max-h-[78vh] w-[min(860px,94vw)] flex-col overflow-hidden rounded-2xl border border-ink-900/[0.08] bg-surface shadow-l3"
+        className="flex max-h-[78vh] w-[min(860px,94vw)] flex-col overflow-hidden rounded-card border-2 border-ink-900 bg-surface shadow-l3"
       >
-        <header className="flex h-14 shrink-0 items-center gap-3 border-b border-ink-900/[0.06] px-5">
-          <span className="flex h-8 w-8 items-center justify-center rounded-control bg-accent/12 text-accent">
+        <header className="flex h-14 shrink-0 items-center gap-3 border-b-2 border-dashed border-dash px-5">
+          <span className="flex h-8 w-8 items-center justify-center rounded-control bg-accent/15 text-accent">
             <SearchIcon size={15} />
           </span>
           <div className="min-w-0 flex-1">
@@ -125,7 +125,7 @@ export function GlobalSearchDialog({
         </header>
 
         <form
-          className="flex shrink-0 items-center gap-2 border-b border-ink-900/[0.06] px-5 py-3"
+          className="flex shrink-0 items-center gap-2 border-b-2 border-dashed border-dash px-5 py-3"
           onSubmit={(event) => {
             event.preventDefault()
             void run()
@@ -137,14 +137,14 @@ export function GlobalSearchDialog({
             onChange={(event) => setQuery(event.target.value)}
             placeholder={t('search.global-placeholder')}
             data-testid="global-search-input"
-            className="h-9 min-w-0 flex-1 rounded-control border border-ink-900/10 bg-paper-50 px-3 text-callout outline-none focus:border-accent/50"
+            className="h-9 min-w-0 flex-1 rounded-control border-2 border-ink-900 bg-surface px-3 text-callout outline-none focus:border-accent"
           />
           {searching ? (
             <button
               type="button"
               onClick={cancel}
               data-testid="global-search-cancel"
-              className="h-9 shrink-0 rounded-control border border-ink-900/10 px-3 text-footnote text-ink-500 hover:text-ink-900"
+              className="h-9 shrink-0 rounded-control border-2 border-ink-900 px-3 text-footnote text-ink-500 shadow-hard-sm hover:text-ink-900"
             >
               {t('search.cancel')}
             </button>
@@ -153,7 +153,7 @@ export function GlobalSearchDialog({
               type="submit"
               disabled={query.trim().length < 2}
               data-testid="global-search-submit"
-              className="h-9 shrink-0 rounded-control bg-accent px-3.5 text-footnote font-medium text-accent-contrast disabled:cursor-not-allowed disabled:opacity-40"
+              className="h-9 shrink-0 rounded-control border-2 border-ink-900 bg-accent px-3.5 text-footnote font-medium text-accent-contrast shadow-hard-sm disabled:cursor-not-allowed disabled:opacity-40"
             >
               {t('search.submit')}
             </button>
@@ -162,12 +162,12 @@ export function GlobalSearchDialog({
 
         <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
           {error !== null ? (
-            <p className="rounded-control bg-red-50 px-3 py-2 text-footnote text-red-700">{error}</p>
+            <p className="rounded-control bg-rose-soft px-3 py-2 text-footnote text-rose-deep">{error}</p>
           ) : null}
 
           {searching ? (
             <div data-testid="global-search-progress" className="space-y-2 py-6 text-center">
-              <p className="text-callout text-ink-600">
+              <p className="text-callout text-ink-700">
                 {progress === null
                   ? t('search.preparing')
                   : t('search.progress', {
@@ -193,12 +193,12 @@ export function GlobalSearchDialog({
                 })}
               </p>
               {result.timedOut ? (
-                <p className="rounded-control bg-amber-50 px-3 py-2 text-caption text-amber-700">
+                <p className="rounded-control bg-amber-soft px-3 py-2 text-caption text-amber-deep">
                   {t('search.timed-out')}
                 </p>
               ) : null}
               {result.cancelled ? (
-                <p className="rounded-control bg-ink-900/[0.04] px-3 py-2 text-caption text-ink-500">
+                <p className="rounded-control bg-cream px-3 py-2 text-caption text-ink-500">
                   {t('search.cancelled')}
                 </p>
               ) : null}
@@ -206,8 +206,8 @@ export function GlobalSearchDialog({
                 <p className="py-10 text-center text-callout text-ink-400">{t('search.empty')}</p>
               ) : null}
               {groups.map((group) => (
-                <section key={group.bookId} className="rounded-xl border border-ink-900/[0.06]">
-                  <header className="flex items-center gap-2 border-b border-ink-900/[0.04] px-3 py-2">
+                <section key={group.bookId} className="rounded-card border-2 border-ink-900 bg-surface shadow-hard">
+                  <header className="flex items-center gap-2 border-b-2 border-dashed border-dash px-3 py-2">
                     <button
                       type="button"
                       onClick={() => onOpenBook(group.bookId)}
@@ -222,7 +222,7 @@ export function GlobalSearchDialog({
                       {t('search.hits-in-book', { count: group.hits.length })}
                     </span>
                   </header>
-                  <ul className="divide-y divide-ink-900/[0.04]">
+                  <ul className="divide-y-2 divide-dashed divide-ink-900">
                     {group.hits.map((hit, index) => (
                       <li key={`${hit.chapterIndex}-${hit.offset}-${index}`}>
                         <button
@@ -235,7 +235,7 @@ export function GlobalSearchDialog({
                           </span>
                           <span className="min-w-0 flex-1 text-footnote leading-relaxed text-ink-700">
                             {hit.snippet.slice(0, hit.highlightStart)}
-                            <mark className="rounded bg-amber-200/70 px-0.5 text-ink-900">
+                            <mark className="rounded-control bg-amber-soft px-0.5 text-ink-900">
                               {hit.snippet.slice(hit.highlightStart, hit.highlightEnd)}
                             </mark>
                             {hit.snippet.slice(hit.highlightEnd)}
@@ -257,7 +257,7 @@ export function GlobalSearchDialog({
           ) : null}
         </div>
 
-        <footer className="flex shrink-0 items-center justify-between border-t border-ink-900/[0.06] px-5 py-2 text-caption text-ink-300">
+        <footer className="flex shrink-0 items-center justify-between border-t-2 border-dashed border-dash px-5 py-2 text-caption text-ink-300">
           <span>{t('search.scope-hint')}</span>
           <span className={cn('tabular-nums', searching && 'text-accent')}>
             {searching ? t('search.running') : t('search.idle')}

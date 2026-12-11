@@ -85,7 +85,9 @@ export const SearchField = forwardRef<HTMLInputElement, SearchFieldProps>(functi
           }}
         />
       ) : shortcut ? (
-        <kbd className="lp-mono rounded-control border border-separator px-1 text-caption text-ink-400">{shortcut}</kbd>
+        <kbd className="lp-mono shrink-0 rounded-control border-2 border-ink-900 bg-cream px-1.5 text-caption text-ink-700">
+          {shortcut}
+        </kbd>
       ) : null}
     </div>
   )

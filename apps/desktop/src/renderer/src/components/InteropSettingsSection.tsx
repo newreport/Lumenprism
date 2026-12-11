@@ -53,7 +53,7 @@ function Check({
   label: string
 }): JSX.Element {
   return (
-    <label className="mt-2 flex items-center gap-2 text-footnote text-ink-600">
+    <label className="mt-2 flex items-center gap-2 text-footnote text-ink-700">
       <input
         type="checkbox"
         checked={checked}

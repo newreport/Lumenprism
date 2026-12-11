@@ -141,11 +141,11 @@ export function ReadingStatsDialog({ onClose, variant = 'dialog' }: ReadingStats
       aria-label={t('stats.title')}
       data-testid={isPage ? 'reading-stats-page' : 'reading-stats-dialog'}
       className={cn(
-        'w-full overflow-hidden rounded-2xl border border-surface/80 bg-surface/95 shadow-l3 ',
-        isPage ? 'max-w-none shadow-hard-sm' : 'max-w-[640px]'
+        'w-full overflow-hidden rounded-card border-2 border-ink-900 bg-surface ',
+        isPage ? 'max-w-none shadow-hard' : 'max-w-[640px] shadow-l3'
       )}
     >
-        <div className="flex items-center justify-between border-b border-ink-900/[0.06] px-5 py-4">
+        <div className="flex items-center justify-between border-b-2 border-dashed border-dash px-5 py-4">
           <div>
             <h2 className="text-title-3 font-semibold tracking-tight text-ink-900">
               {t('stats.title')}
@@ -182,7 +182,7 @@ export function ReadingStatsDialog({ onClose, variant = 'dialog' }: ReadingStats
                 />
               </div>
 
-              <div className="mt-5 flex flex-wrap items-center gap-4 rounded-xl border border-ink-900/[0.05] bg-paper-100/50 px-4 py-3">
+              <div className="mt-5 flex flex-wrap items-center gap-4 rounded-sub border-2 border-ink-900 bg-cream px-4 py-3">
                 <div
                   className="relative h-[68px] w-[68px] shrink-0"
                   data-testid="reading-goal-ring"
@@ -208,7 +208,7 @@ export function ReadingStatsDialog({ onClose, variant = 'dialog' }: ReadingStats
                   </span>
                 </div>
                 <div className="min-w-0 flex-1">
-                  <p className="text-caption font-medium text-ink-600">{t('stats.goal.title')}</p>
+                  <p className="text-caption font-medium text-ink-700">{t('stats.goal.title')}</p>
                   <p className="mt-0.5 text-caption leading-relaxed text-ink-400">
                     {goalMet
                       ? t('stats.goal.met', { minutes: goal?.dailyMinutes ?? 30 })
@@ -228,7 +228,7 @@ export function ReadingStatsDialog({ onClose, variant = 'dialog' }: ReadingStats
                     onKeyDown={(event) => {
                       if (event.key === 'Enter') void saveGoal()
                     }}
-                    className="h-7 w-16 rounded-control border border-ink-900/[0.10] bg-surface px-2 text-caption text-ink-800 outline-none focus:border-accent/60"
+                    className="h-7 w-16 rounded-control border-2 border-ink-900 bg-surface px-2 text-caption text-ink-900 outline-none focus:border-accent"
                   />
                   <span>{t('stats.goal.minutes')}</span>
                 </label>
@@ -236,7 +236,7 @@ export function ReadingStatsDialog({ onClose, variant = 'dialog' }: ReadingStats
                   type="button"
                   onClick={() => void saveGoal()}
                   disabled={savingGoal}
-                  className="rounded-control bg-accent px-2.5 py-1.5 text-caption font-medium text-accent-contrast disabled:opacity-50"
+                  className="rounded-control border-2 border-ink-900 bg-accent px-2.5 py-1.5 text-caption font-medium text-accent-contrast shadow-hard-sm disabled:opacity-50"
                 >
                   {t('stats.goal.save')}
                 </button>
@@ -259,28 +259,28 @@ export function ReadingStatsDialog({ onClose, variant = 'dialog' }: ReadingStats
                       data-achievement={item.id}
                       data-unlocked={item.unlocked ? '1' : '0'}
                       className={cn(
-                        'flex items-center gap-3 rounded-xl border px-3 py-2.5',
+                        'flex items-center gap-3 rounded-sub border-2 px-3 py-2.5',
                         item.unlocked
-                          ? 'border-accent/25 bg-accent-soft/60'
-                          : 'border-ink-900/[0.05] bg-paper-100/40'
+                          ? 'border-ink-900 bg-accent-soft'
+                          : 'border-ink-900 bg-cream'
                       )}
                     >
                       <span
                         className={cn(
                           'flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-callout',
-                          item.unlocked ? 'bg-accent text-accent-contrast' : 'bg-ink-900/[0.06] text-ink-300'
+                          item.unlocked ? 'bg-accent text-accent-contrast' : 'bg-cream text-ink-300'
                         )}
                       >
                         {item.unlocked ? '✓' : '·'}
                       </span>
                       <div className="min-w-0 flex-1">
-                        <p className="text-caption font-medium text-ink-800">
+                        <p className="text-caption font-medium text-ink-900">
                           {t(`stats.achievement.${item.id}.title`)}
                         </p>
                         <p className="mt-0.5 text-caption leading-relaxed text-ink-400">
                           {t(`stats.achievement.${item.id}.desc`)}
                         </p>
-                        <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-ink-900/[0.07]">
+                        <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-cream">
                           <div
                             className="h-full rounded-full bg-accent transition-[width] duration-500"
                             style={{ width: `${Math.min(100, Math.floor((item.progress / item.target) * 100))}%` }}
@@ -337,21 +337,21 @@ export function ReadingStatsDialog({ onClose, variant = 'dialog' }: ReadingStats
               </div>
 
               <div className="mt-5 grid gap-2 sm:grid-cols-2">
-                <div className="rounded-xl bg-paper-100/60 px-3.5 py-3">
+                <div className="rounded-sub bg-cream px-3.5 py-3">
                   <p className="text-caption text-ink-300">
                     {t('stats.best-day')}
                   </p>
-                  <p className="mt-1 text-callout font-medium text-ink-800">
+                  <p className="mt-1 text-callout font-medium text-ink-900">
                     {maxDay !== null && maxDay.seconds > 0
                       ? `${maxDay.date} · ${formatDuration(maxDay.seconds)}`
                       : t('stats.no-data')}
                   </p>
                 </div>
-                <div className="rounded-xl bg-paper-100/60 px-3.5 py-3">
+                <div className="rounded-sub bg-cream px-3.5 py-3">
                   <p className="text-caption text-ink-300">
                     {t('stats.sessions')}
                   </p>
-                  <p className="mt-1 text-callout font-medium text-ink-800">
+                  <p className="mt-1 text-callout font-medium text-ink-900">
                     {t('stats.sessions-value', {
                       sessions: stats.totalSessions,
                       books: stats.readingBooks
@@ -393,7 +393,7 @@ export function ReadingStatsDialog({ onClose, variant = 'dialog' }: ReadingStats
 
 function StatTile({ label, value }: { label: string; value: string }): JSX.Element {
   return (
-    <div className="rounded-xl border border-ink-900/[0.05] bg-paper-100/50 px-3 py-2.5">
+    <div className="rounded-card border-2 border-ink-900 bg-surface px-3 py-2.5 shadow-hard-sm">
       <p className="text-caption text-ink-400">{label}</p>
       <p className="mt-0.5 text-title-3 font-semibold tracking-tight text-ink-900">{value}</p>
     </div>

@@ -1424,7 +1424,7 @@ export function ReaderShell({
                           data-page={index}
                           className={cn(
                             'flex w-full items-center justify-between rounded-sub px-2 py-1 text-left text-caption',
-                            index === pageIndex ? 'bg-accent/15 font-semibold text-ink-900' : 'text-ink-600 hover:bg-cream'
+                            index === pageIndex ? 'bg-accent/15 font-semibold text-ink-900' : 'text-ink-700 hover:bg-cream'
                           )}
                         >
                           <span>{t('reader.panel.page-number', { PAGE: index + 1 })}</span>
@@ -1548,7 +1548,7 @@ export function ReaderShell({
                 <span className="text-caption font-semibold tabular-nums">
                   {t('pdf.bookmark.page', { pageIndex: hit.pageIndex + 1 })}
                 </span>
-                <span className="mt-0.5 line-clamp-2 block text-footnote leading-5 text-ink-600">{hit.snippet}</span>
+                <span className="mt-0.5 line-clamp-2 block text-footnote leading-5 text-ink-700">{hit.snippet}</span>
               </button>
             </li>
           ))}
@@ -1597,7 +1597,7 @@ export function ReaderShell({
   )
   const comicOcrBody = (
     <div data-testid="comic-ocr-entry" className="space-y-3">
-      <p className="text-callout text-ink-600">{t('reader.panel.ocr-hint')}</p>
+      <p className="text-callout text-ink-700">{t('reader.panel.ocr-hint')}</p>
       <Button variant="secondary" size="sm" fullWidth onClick={() => setOcrOpen(true)}>
         {t('reader.panel.ocr-open')}
       </Button>

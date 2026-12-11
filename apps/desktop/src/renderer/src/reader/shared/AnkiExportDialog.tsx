@@ -166,7 +166,7 @@ export function AnkiExportDialog({ cards, onClose }: AnkiExportDialogProps): JSX
             onClick={() =>
               setMapping((prev) => [...prev, { field: `Field${prev.length + 1}`, key: 'dictionary' }])
             }
-            className="mt-2 rounded-full border-2 border-ink-900/25 px-2.5 py-1 text-footnote text-ink-600 hover:border-ink-900"
+            className="mt-2 rounded-full border-2 border-ink-900/25 px-2.5 py-1 text-footnote text-ink-700 hover:border-ink-900"
           >
             {t('anki.add-field')}
           </button>

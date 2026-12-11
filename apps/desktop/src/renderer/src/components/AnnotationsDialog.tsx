@@ -248,7 +248,7 @@ export function AnnotationsDialog({
             type="button"
             disabled={notesExporting !== null || filtered.length === 0}
             onClick={() => void runNotesExport('obsidian')}
-            className="h-8 rounded-full border-2 border-ink-900/15 bg-cream/60 px-3 text-footnote text-ink-600 disabled:opacity-40"
+            className="h-8 rounded-full border-2 border-ink-900/15 bg-cream/60 px-3 text-footnote text-ink-700 disabled:opacity-40"
           >
             {notesExporting === 'obsidian' ? t('common.loading') : t('annotations.export-obsidian')}
           </button>
@@ -256,7 +256,7 @@ export function AnnotationsDialog({
             type="button"
             disabled={notesExporting !== null || filtered.length === 0}
             onClick={() => void runNotesExport('notion')}
-            className="h-8 rounded-full border-2 border-ink-900/15 bg-cream/60 px-3 text-footnote text-ink-600 disabled:opacity-40"
+            className="h-8 rounded-full border-2 border-ink-900/15 bg-cream/60 px-3 text-footnote text-ink-700 disabled:opacity-40"
           >
             {notesExporting === 'notion' ? t('common.loading') : t('annotations.export-notion')}
           </button>
@@ -294,7 +294,7 @@ export function AnnotationsDialog({
                       className="inline-block h-2 w-2 shrink-0 rounded-full"
                       style={{ background: item.color }}
                     />
-                    <span className="truncate font-medium text-ink-600">{item.bookTitle}</span>
+                    <span className="truncate font-medium text-ink-700">{item.bookTitle}</span>
                     <span className="shrink-0">·</span>
                     <span className="min-w-0 truncate">
                       {item.chapterTitle ||
@@ -307,7 +307,7 @@ export function AnnotationsDialog({
                     </span>
                   </div>
                   {item.quote.length > 0 ? (
-                    <blockquote className="mt-1.5 border-l-2 border-ink-900/25 pl-2.5 text-footnote leading-6 text-ink-800">
+                    <blockquote className="mt-1.5 border-l-2 border-ink-900/25 pl-2.5 text-footnote leading-6 text-ink-900">
                       {item.quote}
                     </blockquote>
                   ) : null}

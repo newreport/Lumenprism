@@ -131,7 +131,7 @@ export function PageNoteDialog({
           value={note}
           onChange={(event) => setNote(event.target.value)}
           placeholder={t('page-note.placeholder')}
-          className="mt-3 w-full resize-none rounded-card border-2 border-ink-900/15 bg-cream/60 p-3 text-footnote leading-6 text-ink-800 outline-none focus:border-ink-900"
+          className="mt-3 w-full resize-none rounded-card border-2 border-ink-900/15 bg-cream/60 p-3 text-footnote leading-6 text-ink-900 outline-none focus:border-ink-900"
         />
         {error !== null ? <p className="mt-2 text-footnote text-c1">{error}</p> : null}
         <footer className="mt-3 flex items-center justify-between">

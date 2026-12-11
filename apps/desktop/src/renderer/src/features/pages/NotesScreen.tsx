@@ -202,7 +202,7 @@ export function NotesScreen(): JSX.Element {
             }
           />
         </div>
-        <p className="mt-5 rounded-card border-2 border-dashed border-dash bg-surface/60 px-4 py-3 text-footnote leading-relaxed text-ink-500">
+        <p className="mt-5 rounded-card border-2 border-dashed border-dash bg-cream px-4 py-3 text-footnote leading-relaxed text-ink-500">
           {t('p1.notes.export-warning')}
         </p>
       </PageScaffold>
@@ -325,7 +325,7 @@ export function NotesScreen(): JSX.Element {
                     ) : null}
                   </div>
                   {item.quote.trim() !== '' ? (
-                    <blockquote className={cn('mt-3 rounded-sub border-l-4 border-ink-900 px-3 py-2 text-body leading-relaxed text-ink-800', COLOR_CLASS[item.color])}>
+                    <blockquote className={cn('mt-3 rounded-sub border-l-4 border-ink-900 px-3 py-2 text-body leading-relaxed text-ink-900', COLOR_CLASS[item.color])}>
                       {item.quote}
                     </blockquote>
                   ) : null}
@@ -379,7 +379,7 @@ function FilterDot({
       onClick={onClick}
       className={cn(
         'flex h-8 min-w-8 items-center justify-center rounded-pill border-2 px-2 text-caption font-semibold',
-        active ? 'border-ink-900 bg-ink-900 text-paper-100' : 'border-ink-900 bg-surface text-ink-600'
+        active ? 'border-ink-900 bg-ink-900 text-paper-100' : 'border-ink-900 bg-surface text-ink-700'
       )}
     >
       {color === undefined ? t('common.all') : <span className={cn('h-4 w-4 rounded-full border border-ink-900', COLOR_CLASS[color])} />}
@@ -432,7 +432,7 @@ function ExcerptTemplates(): JSX.Element {
           </div>
         ))}
       </div>
-      <p className="mt-6 rounded-card border-2 border-dashed border-dash bg-surface/60 px-4 py-3 text-callout leading-relaxed text-ink-500">
+      <p className="mt-6 rounded-card border-2 border-dashed border-dash bg-cream px-4 py-3 text-callout leading-relaxed text-ink-500">
         {t('p1.notes.card-help')}
       </p>
     </PageScaffold>

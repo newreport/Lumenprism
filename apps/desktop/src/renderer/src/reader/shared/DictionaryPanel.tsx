@@ -134,7 +134,7 @@ export function DictionaryPanel({
       >
         {embedded ? null : (
         <header className="flex shrink-0 items-center gap-2 border-b-2 border-ink-900/15 px-4 py-3">
-          <span className="flex h-7 w-7 items-center justify-center rounded-full bg-cream text-ink-800">
+          <span className="flex h-7 w-7 items-center justify-center rounded-full bg-cream text-ink-900">
             <BookIcon size={14} />
           </span>
           <div className="min-w-0 flex-1">
@@ -226,7 +226,7 @@ export function DictionaryPanel({
                     className="rounded-card border-2 border-ink-900/15 bg-cream/60 px-3 py-2.5"
                   >
                     <div className="mb-1 flex flex-wrap items-baseline gap-2">
-                      <h3 className="text-callout font-semibold text-ink-800">{entry.word}</h3>
+                      <h3 className="text-callout font-semibold text-ink-900">{entry.word}</h3>
                       <span className="rounded-full bg-cream px-1.5 py-0.5 text-caption text-ink-400">
                         {entry.dictionary}
                       </span>
@@ -271,7 +271,7 @@ export function DictionaryPanel({
             data-testid="dictionary-export"
             disabled={!canExport}
             onClick={openExport}
-            className="shrink-0 rounded-full border-2 border-ink-900/25 px-2.5 py-1 text-caption text-ink-600 hover:border-ink-900 hover:text-ink-900 disabled:opacity-30"
+            className="shrink-0 rounded-full border-2 border-ink-900/25 px-2.5 py-1 text-caption text-ink-700 hover:border-ink-900 hover:text-ink-900 disabled:opacity-30"
           >
             {t('anki.open')}
           </button>

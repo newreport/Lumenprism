@@ -154,9 +154,9 @@ export function DropImportZone(): JSX.Element {
               initial={{ scale: 0.97, y: 8 }}
               animate={{ scale: 1, y: 0 }}
               transition={{ duration: 0.26, ease: EASE }}
-              className="flex h-full w-full flex-col items-center justify-center gap-4 rounded-panel border-2 border-accent px-8 py-9 text-center shadow-l3"
+              className="flex h-full w-full flex-col items-center justify-center gap-4 rounded-panel border-2 border-ink-900 px-8 py-9 text-center shadow-l3"
             >
-              <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-accent-soft text-accent">
+              <span className="flex h-14 w-14 items-center justify-center rounded-sub bg-accent-soft text-accent">
                 <ImportIcon size={26} />
               </span>
               <p className="text-title-2 font-semibold tracking-tight text-ink-900">
@@ -174,7 +174,7 @@ export function DropImportZone(): JSX.Element {
                     targetIdRef.current = event.target.value
                     setTargetId(event.target.value)
                   }}
-                  className="min-w-0 flex-1 rounded-control border border-ink-900/[0.08] bg-paper-100/80 px-2.5 py-1.5 text-footnote text-ink-900 disabled:opacity-70"
+                  className="min-w-0 flex-1 rounded-control border-2 border-ink-900 bg-surface px-2.5 py-1.5 text-footnote text-ink-900 disabled:opacity-70"
                 >
                   {localSources.length === 0 ? <option value="">{t('import.no-library-suffix')}</option> : null}
                   {localSources.map((source) => (
@@ -209,7 +209,7 @@ export function DropImportZone(): JSX.Element {
             transition={{ duration: 0.22, ease: EASE }}
             className="pointer-events-none fixed inset-x-0 bottom-8 z-[90] flex justify-center"
           >
-            <div className="flex items-center gap-2.5 rounded-full border border-surface/70 bg-surface/95 px-4 py-2 text-footnote text-ink-700 shadow-l3 ">
+            <div className="flex items-center gap-2.5 rounded-pill border-2 border-ink-900 bg-surface px-4 py-2 text-footnote text-ink-700 shadow-l3 ">
               <ImportIcon size={14} className="animate-pulse" />
               {t('import.importing')}</div>
           </motion.div>

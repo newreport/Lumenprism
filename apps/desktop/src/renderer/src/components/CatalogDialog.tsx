@@ -43,7 +43,7 @@ interface TrailItem {
 }
 
 const FIELD_CLASS =
-  'mt-1 h-9 w-full rounded-control border border-ink-900/[0.10] bg-surface px-3 text-callout text-ink-900 outline-none transition-[border-color,box-shadow] placeholder:text-ink-300 focus:border-accent/60 focus:ring-4 focus:ring-accent/10'
+  'mt-1 h-9 w-full rounded-control border-2 border-ink-900 bg-surface px-3 text-callout text-ink-900 outline-none transition-[border-color,box-shadow] placeholder:text-ink-300 focus:border-accent focus:ring-4 focus:ring-accent/10'
 
 const LABEL_CLASS = 'text-footnote font-medium text-ink-500'
 
@@ -112,11 +112,11 @@ function statusLabel(status: DownloadJob['status']): string {
 }
 
 function statusTone(status: DownloadJob['status']): string {
-  if (status === 'done') return 'bg-emerald-500/10 text-emerald-700'
-  if (status === 'failed') return 'bg-rose-500/10 text-rose-700'
-  if (status === 'paused' || status === 'cancelled') return 'bg-ink-900/[0.06] text-ink-500'
+  if (status === 'done') return 'bg-green-soft text-green-deep'
+  if (status === 'failed') return 'bg-rose-soft text-rose-deep'
+  if (status === 'paused' || status === 'cancelled') return 'bg-cream text-ink-500'
   if (status === 'downloading') return 'bg-accent-soft text-accent-deep'
-  return 'bg-amber-500/10 text-amber-700'
+  return 'bg-amber-soft text-amber-deep'
 }
 
 function acquisitionOf(entry: OpdsEntry): { href: string; extension: string; size: number } | null {
@@ -179,7 +179,7 @@ function Cover({ catalogId, url }: { catalogId: string; url: string | null }): J
 
   if (src === null) {
     return (
-      <div className="flex h-full w-full items-center justify-center bg-ink-900/[0.04] text-ink-300">
+      <div className="flex h-full w-full items-center justify-center bg-cream text-ink-300">
         <FolderIcon size={22} />
       </div>
     )
@@ -601,10 +601,10 @@ export function CatalogDialog({ onClose, variant = 'dialog' }: CatalogDialogProp
           'relative flex flex-col overflow-hidden bg-surface',
           isPage
             ? 'h-full rounded-card border-2 border-ink-900 shadow-none'
-            : 'animate-reveal h-[min(780px,calc(100vh-48px))] w-full max-w-[1060px] rounded-2xl border border-ink-900/[0.08] shadow-l3'
+            : 'animate-reveal h-[min(780px,calc(100vh-48px))] w-full max-w-[1060px] rounded-card border-2 border-ink-900 shadow-l3'
         )}
       >
-        <header className="flex items-start justify-between gap-4 border-b border-ink-900/[0.06] px-6 pb-4 pt-5">
+        <header className="flex items-start justify-between gap-4 border-b-2 border-dashed border-dash px-6 pb-4 pt-5">
           <div>
             <h2 id="catalog-dialog-title" className="text-title-2 font-semibold tracking-tight text-ink-900">
               {t('catalog.title')}
@@ -624,7 +624,7 @@ export function CatalogDialog({ onClose, variant = 'dialog' }: CatalogDialogProp
           )}
         </header>
 
-        <div className="flex items-center gap-1 border-b border-ink-900/[0.06] px-5">
+        <div className="flex items-center gap-1 border-b-2 border-dashed border-dash px-5">
           {(['browse', 'downloads', 'cached'] as const).map((item) => (
             <button
               key={item}
@@ -646,7 +646,7 @@ export function CatalogDialog({ onClose, variant = 'dialog' }: CatalogDialogProp
                 </span>
               ) : null}
               {item === 'cached' && cached.length > 0 ? (
-                <span className="ml-1.5 rounded-full bg-ink-900/[0.06] px-1.5 py-[1px] text-caption tabular-nums text-ink-500">
+                <span className="ml-1.5 rounded-full bg-cream px-1.5 py-[1px] text-caption tabular-nums text-ink-500">
                   {cached.length}
                 </span>
               ) : null}
@@ -661,7 +661,7 @@ export function CatalogDialog({ onClose, variant = 'dialog' }: CatalogDialogProp
                   data-testid="catalog-target"
                   value={targetId}
                   onChange={(event) => setTargetId(event.target.value)}
-                  className="h-7 max-w-[170px] rounded-control border border-ink-900/[0.10] bg-surface px-1.5 text-caption text-ink-600 outline-none focus:border-accent/60"
+                  className="h-7 max-w-[170px] rounded-control border-2 border-ink-900 bg-surface px-1.5 text-caption text-ink-700 outline-none focus:border-accent"
                 >
                   {localSources.map((source) => (
                     <option key={source.id} value={source.id}>
@@ -680,7 +680,7 @@ export function CatalogDialog({ onClose, variant = 'dialog' }: CatalogDialogProp
 
         {tab === 'browse' ? (
           <div className="flex min-h-0 flex-1">
-            <aside className="flex w-[220px] shrink-0 flex-col border-r border-ink-900/[0.06] bg-ink-900/[0.015]">
+            <aside className="flex w-[220px] shrink-0 flex-col border-r-2 border-dashed border-dash bg-cream">
               <div className="flex items-center justify-between px-3 pb-1 pt-3">
                 <span className="text-caption font-semibold text-ink-300">
                   {t('catalog.title')}
@@ -698,7 +698,7 @@ export function CatalogDialog({ onClose, variant = 'dialog' }: CatalogDialogProp
               </div>
 
               {addOpen ? (
-                <form onSubmit={(event) => void addCatalog(event)} className="mx-2 mb-2 rounded-xl border border-ink-900/[0.08] bg-surface p-2.5 shadow-sm">
+                <form onSubmit={(event) => void addCatalog(event)} className="mx-2 mb-2 rounded-sub border-2 border-ink-900 bg-surface p-2.5 shadow-hard-sm">
                   <div className="mb-2 grid grid-cols-2 gap-1">
                     {sourceOptions.map((item) => (
                       <button
@@ -709,7 +709,7 @@ export function CatalogDialog({ onClose, variant = 'dialog' }: CatalogDialogProp
                         title={item.description ?? item.title}
                         className={cn(
                           'rounded-control px-1 py-1 text-caption font-medium transition-colors',
-                          kind === item.kind ? 'bg-accent text-accent-contrast' : 'bg-ink-900/[0.04] text-ink-500 hover:text-ink-700'
+                          kind === item.kind ? 'bg-accent text-accent-contrast shadow-hard-sm' : 'bg-cream text-ink-500 hover:text-ink-700'
                         )}
                       >
                         {item.title}
@@ -775,7 +775,7 @@ export function CatalogDialog({ onClose, variant = 'dialog' }: CatalogDialogProp
                     <button
                       type="submit"
                       disabled={adding || label.trim().length === 0 || url.trim().length === 0}
-                      className="lp-pressable flex-1 rounded-control bg-accent px-2 py-1.5 text-caption font-medium text-accent-contrast disabled:opacity-50"
+                      className="lp-pressable flex-1 rounded-control border-2 border-ink-900 bg-accent px-2 py-1.5 text-caption font-medium text-accent-contrast shadow-hard-sm disabled:opacity-50"
                     >
                       {adding ? t('catalog.add.busy') : t('catalog.add.submit')}
                     </button>
@@ -804,7 +804,7 @@ export function CatalogDialog({ onClose, variant = 'dialog' }: CatalogDialogProp
                       data-label={record.label}
                       className={cn(
                         'group mb-0.5 flex items-center gap-2 rounded-control px-2 py-2 transition-colors',
-                        record.id === selectedId ? 'bg-accent-soft text-accent-deep' : 'text-ink-600 hover:bg-ink-900/[0.04]'
+                        record.id === selectedId ? 'bg-accent-soft text-accent-deep' : 'text-ink-700 hover:bg-ink-900/[0.04]'
                       )}
                     >
                       <button
@@ -833,12 +833,12 @@ export function CatalogDialog({ onClose, variant = 'dialog' }: CatalogDialogProp
 
             <section className="flex min-w-0 flex-1 flex-col">
               {selected !== null && feed !== null ? (
-                <div className="flex items-center gap-2 border-b border-ink-900/[0.05] px-4 py-2.5">
+                <div className="flex items-center gap-2 border-b-2 border-dashed border-dash px-4 py-2.5">
                   <nav className="flex min-w-0 flex-1 items-center gap-1 overflow-hidden text-caption text-ink-400">
                     <button
                       type="button"
                       onClick={() => chooseCatalog(selected)}
-                      className="shrink-0 truncate rounded px-1 py-0.5 hover:bg-ink-900/[0.05] hover:text-ink-700"
+                      className="shrink-0 truncate rounded-control px-1 py-0.5 hover:bg-ink-900/[0.05] hover:text-ink-700"
                     >
                       {selected.label}
                     </button>
@@ -848,7 +848,7 @@ export function CatalogDialog({ onClose, variant = 'dialog' }: CatalogDialogProp
                         <button
                           type="button"
                           onClick={() => jumpTrail(index)}
-                          className="max-w-[150px] truncate rounded px-1 py-0.5 hover:bg-ink-900/[0.05] hover:text-ink-700"
+                          className="max-w-[150px] truncate rounded-control px-1 py-0.5 hover:bg-ink-900/[0.05] hover:text-ink-700"
                         >
                           {item.title}
                         </button>
@@ -872,14 +872,14 @@ export function CatalogDialog({ onClose, variant = 'dialog' }: CatalogDialogProp
               ) : null}
 
               {selected !== null && (selectedSource.supportsSearch || searchTemplate !== null) ? (
-                <form onSubmit={runSearch} className="flex items-center gap-2 border-b border-ink-900/[0.05] px-4 py-2">
+                <form onSubmit={runSearch} className="flex items-center gap-2 border-b-2 border-dashed border-dash px-4 py-2">
                   <div className="relative flex-1">
                     <SearchIcon size={13} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-ink-300" />
                     <input
                       value={query}
                       onChange={(event) => setQuery(event.target.value)}
                       placeholder={t('catalog.search.placeholder')}
-                      className="h-8 w-full rounded-control border border-ink-900/[0.08] bg-ink-900/[0.02] pl-8 pr-3 text-footnote text-ink-800 outline-none transition-colors placeholder:text-ink-300 focus:border-accent/50 focus:bg-surface"
+                      className="h-8 w-full rounded-control border-2 border-ink-900 bg-cream pl-8 pr-3 text-footnote text-ink-900 outline-none transition-colors placeholder:text-ink-300 focus:border-accent focus:bg-surface"
                     />
                   </div>
                   <button
@@ -897,8 +897,8 @@ export function CatalogDialog({ onClose, variant = 'dialog' }: CatalogDialogProp
                   <div className="grid grid-cols-[repeat(auto-fill,minmax(130px,1fr))] gap-3">
                     {Array.from({ length: 8 }).map((_, index) => (
                       <div key={index} className="animate-pulse">
-                        <div className="aspect-[2/3] rounded-control bg-ink-900/[0.05]" />
-                        <div className="mt-2 h-3 w-3/4 rounded bg-ink-900/[0.05]" />
+                        <div className="aspect-[2/3] rounded-control bg-cream" />
+                        <div className="mt-2 h-3 w-3/4 rounded-control bg-cream" />
                       </div>
                     ))}
                   </div>
@@ -933,17 +933,17 @@ export function CatalogDialog({ onClose, variant = 'dialog' }: CatalogDialogProp
                               onClick={() => openNavigation(entry)}
                               className="lp-pressable block w-full text-left"
                             >
-                              <div className="relative aspect-[2/3] overflow-hidden rounded-control border border-ink-900/[0.06] bg-ink-900/[0.02] shadow-sm transition-shadow group-hover:shadow-md">
+                              <div className="relative aspect-[2/3] overflow-hidden rounded-control border-2 border-ink-900 bg-cream shadow-hard-sm transition-shadow group-hover:shadow-hard">
                                 <Cover catalogId={selected.id} url={entry.thumbnailUrl ?? entry.coverUrl} />
-                                <span className="absolute left-1.5 top-1.5 rounded bg-ink-950/60 px-1.5 py-0.5 text-caption font-medium text-accent-contrast/90 ">
+                                <span className="absolute left-1.5 top-1.5 rounded-control bg-ink-900/60 px-1.5 py-0.5 text-caption font-medium text-accent-contrast/90 ">
                                   {t('catalog.nav.entry')}
                                 </span>
                               </div>
-                              <p className="mt-2 line-clamp-2 text-footnote font-medium leading-snug text-ink-800">{entry.title}</p>
+                              <p className="mt-2 line-clamp-2 text-footnote font-medium leading-snug text-ink-900">{entry.title}</p>
                             </button>
                           ) : (
                             <>
-                              <div className="relative aspect-[2/3] overflow-hidden rounded-control border border-ink-900/[0.06] bg-ink-900/[0.02] shadow-sm transition-shadow group-hover:shadow-md">
+                              <div className="relative aspect-[2/3] overflow-hidden rounded-control border-2 border-ink-900 bg-cream shadow-hard-sm transition-shadow group-hover:shadow-hard">
                                 <Cover catalogId={selected.id} url={entry.thumbnailUrl ?? entry.coverUrl} />
                                 {acquisition !== null && READABLE_EXTENSIONS.has(acquisition.extension) ? (
                                   <button
@@ -953,7 +953,7 @@ export function CatalogDialog({ onClose, variant = 'dialog' }: CatalogDialogProp
                                     disabled={preparingId !== null}
                                     title={preparingId === entry.id ? t('catalog.read.preparing') : t('catalog.read.open')}
                                     aria-label={t('catalog.read.open')}
-                                    className="absolute right-1.5 top-1.5 flex h-8 w-8 items-center justify-center rounded-full border border-transparent bg-ink-950/70 text-accent-contrast opacity-0  transition-opacity hover:bg-accent focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-accent/70 group-hover:opacity-100 disabled:opacity-60"
+                                    className="absolute right-1.5 top-1.5 flex h-8 w-8 items-center justify-center rounded-pill border-2 border-ink-900 bg-ink-900/70 text-accent-contrast opacity-0  transition-opacity hover:bg-accent focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-accent/70 group-hover:opacity-100 disabled:opacity-60"
                                   >
                                     {preparingId === entry.id ? (
                                       <RefreshIcon size={13} className="animate-spin" />
@@ -963,7 +963,7 @@ export function CatalogDialog({ onClose, variant = 'dialog' }: CatalogDialogProp
                                   </button>
                                 ) : null}
                                 {preparingId === entry.id ? (
-                                  <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-ink-950/80 px-2 py-1.5 text-caption text-accent-contrast ">
+                                  <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-ink-900/80 px-2 py-1.5 text-caption text-accent-contrast ">
                                     <div className="flex items-center justify-between gap-2">
                                       <span className="truncate">{t('catalog.read.preparing')}</span>
                                       <span className="shrink-0 tabular-nums">
@@ -972,7 +972,7 @@ export function CatalogDialog({ onClose, variant = 'dialog' }: CatalogDialogProp
                                           : formatBytes(readProgress?.receivedBytes ?? 0)}
                                       </span>
                                     </div>
-                                    <div className="mt-1 h-1 overflow-hidden rounded-full bg-ink-100/30">
+                                    <div className="mt-1 h-1 overflow-hidden rounded-full bg-ink-100">
                                       <div
                                         className="h-full rounded-full bg-accent transition-[width] duration-200"
                                         style={{
@@ -993,14 +993,14 @@ export function CatalogDialog({ onClose, variant = 'dialog' }: CatalogDialogProp
                                     disabled={downloading || targetId.length === 0}
                                     title={downloading ? t('catalog.book.downloading') : t('catalog.book.download')}
                                     aria-label={t('catalog.book.download')}
-                                    className="absolute inset-x-1.5 bottom-1.5 flex h-8 items-center justify-center gap-1 rounded-control bg-ink-950/70 text-caption font-medium text-accent-contrast opacity-0  transition-opacity hover:bg-accent group-hover:opacity-100 disabled:opacity-50"
+                                    className="absolute inset-x-1.5 bottom-1.5 flex h-8 items-center justify-center gap-1 rounded-control border-2 border-ink-900 bg-ink-900/70 text-caption font-medium text-accent-contrast opacity-0  transition-opacity hover:bg-accent group-hover:opacity-100 disabled:opacity-50"
                                   >
                                     {downloading ? <CheckIcon size={12} /> : <ImportIcon size={12} />}
                                     {downloading ? t('catalog.book.downloading') : t('catalog.book.download')}
                                   </button>
                                 ) : null}
                               </div>
-                              <p className="mt-2 line-clamp-2 text-footnote font-medium leading-snug text-ink-800">{entry.title}</p>
+                              <p className="mt-2 line-clamp-2 text-footnote font-medium leading-snug text-ink-900">{entry.title}</p>
                               <p className="mt-0.5 truncate text-caption text-ink-400">
                                 {entry.author ?? entry.formats[0]?.label ?? ''}
                               </p>
@@ -1014,7 +1014,7 @@ export function CatalogDialog({ onClose, variant = 'dialog' }: CatalogDialogProp
               </div>
 
               {feed !== null && (feed.prevUrl !== null || feed.nextUrl !== null) ? (
-                <div className="flex items-center justify-between border-t border-ink-900/[0.05] px-4 py-2">
+                <div className="flex items-center justify-between border-t-2 border-dashed border-dash px-4 py-2">
                   <button
                     type="button"
                     disabled={feed.prevUrl === null || selected === null}
@@ -1053,11 +1053,11 @@ export function CatalogDialog({ onClose, variant = 'dialog' }: CatalogDialogProp
                     job.totalBytes > 0 ? Math.min(100, Math.round((job.receivedBytes / job.totalBytes) * 100)) : 0
                   const active = job.status === 'downloading' || job.status === 'queued'
                   return (
-                    <article key={job.id} data-testid="download-job" data-job-id={job.id} data-status={job.status} className="rounded-xl border border-ink-900/[0.07] bg-surface px-3.5 py-3">
+                    <article key={job.id} data-testid="download-job" data-job-id={job.id} data-status={job.status} className="rounded-card border-2 border-ink-900 bg-surface px-3.5 py-3 shadow-hard-sm">
                       <div className="flex items-start gap-3">
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center gap-2">
-                            <h3 className="truncate text-footnote font-medium text-ink-800">{job.title}</h3>
+                            <h3 className="truncate text-footnote font-medium text-ink-900">{job.title}</h3>
                             <span className={cn('shrink-0 rounded-full px-1.5 py-[1px] text-caption font-medium', statusTone(job.status))}>
                               {statusLabel(job.status)}
                             </span>
@@ -1111,7 +1111,7 @@ export function CatalogDialog({ onClose, variant = 'dialog' }: CatalogDialogProp
                             <button
                               type="button"
                               onClick={() => void openDownloaded(job)}
-                              className="rounded-control bg-accent px-2.5 py-1 text-caption font-medium text-accent-contrast"
+                              className="rounded-control border-2 border-ink-900 bg-accent px-2.5 py-1 text-caption font-medium text-accent-contrast shadow-hard-sm"
                             >
                               {t('catalog.action.open')}
                             </button>
@@ -1119,7 +1119,7 @@ export function CatalogDialog({ onClose, variant = 'dialog' }: CatalogDialogProp
                         </div>
                       </div>
                       {job.status === 'downloading' || job.status === 'paused' ? (
-                        <div className="mt-2.5 h-1 overflow-hidden rounded-full bg-ink-900/[0.06]">
+                        <div className="mt-2.5 h-1 overflow-hidden rounded-full bg-cream">
                           <div
                             className={cn('h-full rounded-full transition-[width] duration-300', job.status === 'paused' ? 'bg-ink-300' : 'bg-accent')}
                             style={{ width: `${job.totalBytes > 0 ? Math.max(2, percent) : 8}%` }}
@@ -1148,10 +1148,10 @@ export function CatalogDialog({ onClose, variant = 'dialog' }: CatalogDialogProp
                       key={item.book.id}
                       data-testid="cached-book"
                       data-title={item.book.title}
-                      className="flex items-start gap-3 rounded-xl border border-ink-900/[0.07] bg-surface px-3.5 py-3"
+                      className="flex items-start gap-3 rounded-card border-2 border-ink-900 bg-surface px-3.5 py-3 shadow-hard-sm"
                     >
                       <div className="min-w-0 flex-1">
-                        <h3 className="truncate text-footnote font-medium text-ink-800">{item.book.title}</h3>
+                        <h3 className="truncate text-footnote font-medium text-ink-900">{item.book.title}</h3>
                         <p className="mt-1 text-caption text-ink-400">
                           {item.catalogLabel}
                           {item.cachedAt !== null ? ` · ${new Date(item.cachedAt).toLocaleDateString()}` : ''}
@@ -1165,7 +1165,7 @@ export function CatalogDialog({ onClose, variant = 'dialog' }: CatalogDialogProp
                         type="button"
                         data-testid="cached-open"
                         onClick={() => void openCachedBook(item)}
-                        className="lp-pressable shrink-0 rounded-control bg-accent px-2.5 py-1 text-caption font-medium text-accent-contrast"
+                        className="lp-pressable shrink-0 rounded-control border-2 border-ink-900 bg-accent px-2.5 py-1 text-caption font-medium text-accent-contrast shadow-hard-sm"
                       >
                         {t('catalog.read.open')}
                       </button>
@@ -1178,7 +1178,7 @@ export function CatalogDialog({ onClose, variant = 'dialog' }: CatalogDialogProp
         )}
 
         {notice !== null ? (
-          <div className="pointer-events-none absolute bottom-5 left-1/2 -translate-x-1/2 rounded-full bg-ink-950/85 px-3.5 py-1.5 text-caption text-accent-contrast shadow-lg ">
+          <div className="pointer-events-none absolute bottom-5 left-1/2 -translate-x-1/2 rounded-pill border-2 border-ink-900 bg-ink-900 px-3.5 py-1.5 text-caption text-accent-contrast shadow-l2 ">
             {notice}
           </div>
         ) : null}

@@ -51,10 +51,10 @@ function BookRow({
           data-testid={`health-duplicate-select-${book.id}`}
           onClick={() => onToggle(book.id)}
           className={cn(
-            'flex h-4 w-4 shrink-0 items-center justify-center rounded border text-caption transition-colors',
+            'flex h-4 w-4 shrink-0 items-center justify-center rounded-control border-2 text-caption transition-colors',
             selected === true
-              ? 'border-accent bg-accent text-accent-contrast'
-              : 'border-ink-900/20 bg-surface text-transparent hover:border-accent/60'
+              ? 'border-ink-900 bg-accent text-accent-contrast'
+              : 'border-ink-900 bg-surface text-transparent hover:border-accent'
           )}
         >
           ✓
@@ -66,16 +66,16 @@ function BookRow({
         className="flex min-w-0 flex-1 items-center gap-3 rounded-control px-1.5 py-1.5 text-left"
         title={book.relPath}
       >
-        <span className="min-w-0 flex-1 truncate text-footnote text-ink-800">{book.title}</span>
+        <span className="min-w-0 flex-1 truncate text-footnote text-ink-900">{book.title}</span>
         {book.fileHash !== undefined && book.fileHash !== null ? (
-          <span className="shrink-0 rounded bg-ink-900/[0.04] px-1.5 py-0.5 font-mono text-caption text-ink-400">
+          <span className="shrink-0 rounded-control bg-cream px-1.5 py-0.5 font-mono text-caption text-ink-400">
             {book.fileHash.slice(0, 8)}
           </span>
         ) : null}
         {suffix !== undefined ? (
           <span className="shrink-0 text-caption text-ink-400">{suffix}</span>
         ) : null}
-        <span className="shrink-0 rounded bg-ink-900/[0.05] px-1.5 py-0.5 text-caption tabular-nums text-ink-400">
+        <span className="shrink-0 rounded-control bg-cream px-1.5 py-0.5 text-caption tabular-nums text-ink-400">
           {formatFormat(book.format)}
         </span>
         <span className="w-14 shrink-0 text-right text-caption tabular-nums text-ink-400">
@@ -98,9 +98,9 @@ function Section({
   action?: ReactNode
 }): JSX.Element {
   return (
-    <section className="rounded-xl border border-ink-900/[0.06] bg-ink-900/[0.015] p-3">
+    <section className="rounded-sub border-2 border-ink-900 bg-cream p-3">
       <div className="mb-1.5 flex items-baseline justify-between gap-3 px-0.5">
-        <h3 className="text-footnote font-semibold text-ink-800">{title}</h3>
+        <h3 className="text-footnote font-semibold text-ink-900">{title}</h3>
         <div className="flex items-center gap-2">
           {hint !== undefined ? <span className="text-caption text-ink-400">{hint}</span> : null}
           {action}
@@ -113,7 +113,7 @@ function Section({
 
 function StatTile({ label, value, tone = 'normal' }: { label: string; value: number; tone?: 'normal' | 'warn' }): JSX.Element {
   return (
-    <div className="rounded-xl border border-ink-900/[0.06] bg-surface/70 px-3 py-2.5">
+    <div className="rounded-card border-2 border-ink-900 bg-surface px-3 py-2.5 shadow-hard-sm">
       <div
         className={cn(
           'text-title-2 font-semibold tabular-nums tracking-tight',
@@ -231,11 +231,11 @@ export function LibraryHealthDialog({
       aria-label={t('health.title')}
       data-testid={isPage ? 'health-page' : 'library-health-dialog'}
       className={cn(
-        'flex flex-col overflow-hidden rounded-2xl border border-surface/80 bg-surface/95 shadow-l3 ',
+        'flex flex-col overflow-hidden rounded-card border-2 border-ink-900 bg-surface shadow-l3 ',
         isPage ? 'min-h-full' : 'max-h-[86vh] w-full max-w-[760px]'
       )}
     >
-      <div className="flex items-center justify-between border-b border-ink-900/[0.06] px-5 py-4">
+      <div className="flex items-center justify-between border-b-2 border-dashed border-dash px-5 py-4">
         <div>
           <h2 className="text-title-3 font-semibold tracking-tight text-ink-900">{t('health.title')}</h2>
           <p className="mt-0.5 text-caption text-ink-400">{t('health.subtitle')}</p>
@@ -253,7 +253,7 @@ export function LibraryHealthDialog({
 
       <div className={cn('min-h-0 flex-1 overflow-y-auto px-5 py-4', isPage && 'flex-none overflow-visible')}>
         {error !== null ? (
-          <p className="rounded-control bg-red-500/[0.06] px-3 py-2 text-footnote text-red-600">{error}</p>
+          <p className="rounded-control bg-rose-soft px-3 py-2 text-footnote text-rose-deep">{error}</p>
         ) : report === null || summary === undefined ? (
           <p className="py-10 text-center text-footnote text-ink-400">{t('common.loading')}</p>
         ) : (
@@ -284,7 +284,7 @@ export function LibraryHealthDialog({
                       data-testid="health-delete-selected"
                       disabled={selectedIds.length === 0 || busy}
                       onClick={() => setPending({ ids: selectedIds, mode: 'selected' })}
-                      className="rounded-control bg-rose px-2.5 py-1 text-caption font-medium text-accent-contrast disabled:cursor-not-allowed disabled:opacity-40"
+                      className="rounded-control border-2 border-ink-900 bg-rose px-2.5 py-1 text-caption font-medium text-accent-contrast shadow-hard-sm disabled:cursor-not-allowed disabled:opacity-40"
                     >
                       {t('health.duplicates.delete-selected', { count: selectedIds.length })}
                     </button>
@@ -293,7 +293,7 @@ export function LibraryHealthDialog({
                       data-testid="health-delete-long"
                       disabled={longerNameIds.length === 0 || busy}
                       onClick={() => setPending({ ids: longerNameIds, mode: 'long' })}
-                      className="rounded-control border border-rose/30 px-2.5 py-1 text-caption font-medium text-rose disabled:cursor-not-allowed disabled:opacity-40"
+                      className="rounded-control border-2 border-ink-900 px-2.5 py-1 text-caption font-medium text-rose shadow-hard-sm disabled:cursor-not-allowed disabled:opacity-40"
                     >
                       {t('health.duplicates.delete-long')}
                     </button>
@@ -308,7 +308,7 @@ export function LibraryHealthDialog({
                       key={group.key}
                       data-testid="health-duplicate-group"
                       data-duplicate-reason={group.reason}
-                      className="rounded-control border border-ink-900/[0.05] bg-surface/60 p-2"
+                      className="rounded-sub border-2 border-ink-900 bg-surface p-2"
                     >
                       <div className="mb-1 flex items-center gap-2 px-1">
                         <button
@@ -327,10 +327,10 @@ export function LibraryHealthDialog({
                         >
                           {allSelected ? t('health.duplicates.none') : t('health.duplicates.all')}
                         </button>
-                        <span className="min-w-0 flex-1 truncate text-caption font-medium text-ink-600">
+                        <span className="min-w-0 flex-1 truncate text-caption font-medium text-ink-700">
                           {group.label}
                         </span>
-                        <span className="shrink-0 rounded-full bg-amber-500/10 px-2 py-0.5 text-caption text-amber-700">
+                        <span className="shrink-0 rounded-pill bg-amber-soft px-2 py-0.5 text-caption text-amber-deep">
                           {reasonLabel(group.reason)}
                         </span>
                       </div>
@@ -396,7 +396,7 @@ export function LibraryHealthDialog({
             report.metadataGaps.length === 0 &&
             report.unsupported.length === 0 &&
             report.emptyFiles.length === 0 ? (
-              <p className="rounded-xl bg-emerald-500/[0.06] px-3 py-4 text-center text-footnote text-emerald-700">
+              <p className="rounded-sub bg-green-soft px-3 py-4 text-center text-footnote text-green-deep">
                 {t('health.empty')}
               </p>
             ) : null}

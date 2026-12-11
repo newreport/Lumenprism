@@ -13,7 +13,7 @@ import { ipcErrorMessage } from '@/lib/ipcError'
 import { cn } from '@/lib/cn'
 
 const INPUT_CLASS =
-  'h-9 w-full rounded-control border-2 border-ink-900 bg-surface px-2.5 text-footnote text-ink-800 outline-none transition-colors placeholder:text-ink-500 focus:border-accent'
+  'h-9 w-full rounded-control border-2 border-ink-900 bg-surface px-2.5 text-footnote text-ink-900 outline-none transition-colors placeholder:text-ink-500 focus:border-accent'
 
 export function AppLockSection(): JSX.Element {
   const [status, setStatus] = useState<AppLockStatus | null>(null)

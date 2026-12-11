@@ -15,7 +15,7 @@ export interface EmptyStateProps {
 export function EmptyState({ icon = 'book', title, description, action, className }: EmptyStateProps): JSX.Element {
   return (
     <div className={cn('flex flex-col items-center justify-center px-page py-12 text-center', className)}>
-      <span className="flex h-12 w-12 items-center justify-center rounded-full bg-fill text-ink-400">
+      <span className="flex h-12 w-12 items-center justify-center rounded-full border-2 border-ink-900 bg-cream text-ink-700 shadow-hard-sm">
         <Icon name={icon} size={24} />
       </span>
       <h3 className="mt-4 text-title-3 text-ink-900">{title}</h3>

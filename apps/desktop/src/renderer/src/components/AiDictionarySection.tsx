@@ -13,7 +13,7 @@ import { FolderIcon, RefreshIcon, SparkIcon } from '@/components/icons'
 import { t } from '@/lib/i18n'
 
 const INPUT_CLASS =
-  'h-9 w-full rounded-control border-2 border-ink-900 bg-surface px-2.5 text-footnote text-ink-800 outline-none transition-colors placeholder:text-ink-500 focus:border-accent'
+  'h-9 w-full rounded-control border-2 border-ink-900 bg-surface px-2.5 text-footnote text-ink-900 outline-none transition-colors placeholder:text-ink-500 focus:border-accent'
 
 export function AiDictionarySection({ showDictionary = true }: { showDictionary?: boolean } = {}): JSX.Element {
   const aiEnabled = useAppStore((state) => state.aiEnabled)
@@ -315,7 +315,7 @@ export function AiDictionarySection({ showDictionary = true }: { showDictionary?
                 data-testid="settings-dictionary-choose"
                 disabled={busy}
                 onClick={() => void chooseDictionaryDir()}
-                className="flex h-8 items-center gap-1 rounded-full border-2 border-ink-900 px-2.5 text-caption text-ink-600 hover:border-accent disabled:opacity-45"
+                className="flex h-8 items-center gap-1 rounded-full border-2 border-ink-900 px-2.5 text-caption text-ink-700 hover:border-accent disabled:opacity-45"
               >
                 <FolderIcon size={12} />
                 {t('settings.dictionary.choose')}
@@ -438,7 +438,7 @@ export function DictionarySettingsSection(): JSX.Element {
               data-testid="settings-dictionary-choose"
               disabled={busy}
               onClick={() => void chooseDictionaryDir()}
-              className="flex h-8 items-center gap-1 rounded-full border-2 border-ink-900 px-2.5 text-caption text-ink-600 hover:border-accent disabled:opacity-45"
+              className="flex h-8 items-center gap-1 rounded-full border-2 border-ink-900 px-2.5 text-caption text-ink-700 hover:border-accent disabled:opacity-45"
             >
               <FolderIcon size={12} />
               {t('settings.dictionary.choose')}

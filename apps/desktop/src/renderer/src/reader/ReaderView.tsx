@@ -9,7 +9,7 @@ export function ReaderView(): JSX.Element {
   const closeBook = useAppStore((state) => state.closeBook)
   useReadingSession(session?.book.id)
 
-  if (!session) return <div className="h-full bg-paper-900" />
+  if (!session) return <div className="h-full bg-reader-canvas" />
 
   if (session.book.kind === 'novel') {
     return (

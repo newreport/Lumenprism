@@ -98,7 +98,7 @@ export function SourcesScreen(): JSX.Element {
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2">
                       <p className="truncate text-body font-semibold text-ink-900">{source.label}</p>
-                      <span className="shrink-0 rounded-pill border border-ink-900 bg-cream px-2 py-0.5 text-caption font-semibold text-ink-600">
+                      <span className="shrink-0 rounded-pill border border-ink-900 bg-cream px-2 py-0.5 text-caption font-semibold text-ink-700">
                         {t(`p1.sources.kind.${source.kind}`)}
                       </span>
                       {paused ? (
@@ -185,7 +185,7 @@ export function SourcesScreen(): JSX.Element {
         </div>
       )}
 
-      <p className="mt-5 rounded-card border-2 border-dashed border-dash bg-surface/60 px-4 py-3 text-footnote leading-relaxed text-ink-500">
+      <p className="mt-5 rounded-card border-2 border-dashed border-dash bg-cream px-4 py-3 text-footnote leading-relaxed text-ink-500">
         {t('p1.sources.note')}
       </p>
 

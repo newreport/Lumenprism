@@ -188,7 +188,7 @@ export function SyncSection(): JSX.Element {
               onChange={(event) => setUrl(event.target.value)}
               placeholder="https://dav.example.com/remote.php/dav/files/me"
               spellCheck={false}
-              className="w-full rounded-control border border-ink-900/[0.08] bg-paper-50 px-2.5 py-1.5 font-mono text-caption text-ink-800 outline-none transition-colors focus:border-accent/50"
+              className="w-full rounded-control border-2 border-ink-900 bg-surface px-2.5 py-1.5 font-mono text-caption text-ink-900 outline-none transition-colors focus:border-accent"
             />
           </Field>
           <Field label={t('sync.field.dir')} hint={t('sync.field.dir-hint')}>
@@ -197,7 +197,7 @@ export function SyncSection(): JSX.Element {
               onChange={(event) => setDir(event.target.value)}
               placeholder="Lumenprism"
               spellCheck={false}
-              className="w-full rounded-control border border-ink-900/[0.08] bg-paper-50 px-2.5 py-1.5 font-mono text-caption text-ink-800 outline-none transition-colors focus:border-accent/50"
+              className="w-full rounded-control border-2 border-ink-900 bg-surface px-2.5 py-1.5 font-mono text-caption text-ink-900 outline-none transition-colors focus:border-accent"
             />
           </Field>
           <Field label={t('sync.field.user')}>
@@ -206,7 +206,7 @@ export function SyncSection(): JSX.Element {
               onChange={(event) => setUser(event.target.value)}
               autoComplete="off"
               spellCheck={false}
-              className="w-full rounded-control border border-ink-900/[0.08] bg-paper-50 px-2.5 py-1.5 text-footnote text-ink-800 outline-none transition-colors focus:border-accent/50"
+              className="w-full rounded-control border-2 border-ink-900 bg-surface px-2.5 py-1.5 text-footnote text-ink-900 outline-none transition-colors focus:border-accent"
             />
           </Field>
           <Field
@@ -219,7 +219,7 @@ export function SyncSection(): JSX.Element {
               onChange={(event) => setPassword(event.target.value)}
               placeholder={status?.hasCredential ? '••••••••' : ''}
               autoComplete="new-password"
-              className="w-full rounded-control border border-ink-900/[0.08] bg-paper-50 px-2.5 py-1.5 text-footnote text-ink-800 outline-none transition-colors focus:border-accent/50"
+              className="w-full rounded-control border-2 border-ink-900 bg-surface px-2.5 py-1.5 text-footnote text-ink-900 outline-none transition-colors focus:border-accent"
             />
           </Field>
           <Field label={t('sync.field.device')} hint={t('sync.field.device-hint')}>
@@ -227,14 +227,14 @@ export function SyncSection(): JSX.Element {
               value={deviceName}
               onChange={(event) => setDeviceName(event.target.value)}
               placeholder={status?.deviceName ?? ''}
-              className="w-full rounded-control border border-ink-900/[0.08] bg-paper-50 px-2.5 py-1.5 text-footnote text-ink-800 outline-none transition-colors focus:border-accent/50"
+              className="w-full rounded-control border-2 border-ink-900 bg-surface px-2.5 py-1.5 text-footnote text-ink-900 outline-none transition-colors focus:border-accent"
             />
           </Field>
           <Field label={t('sync.field.interval')}>
             <select
               value={interval}
               onChange={(event) => setIntervalMinutes(Number(event.target.value))}
-              className="w-full rounded-control border border-ink-900/[0.08] bg-paper-50 px-2.5 py-1.5 text-footnote text-ink-800 outline-none transition-colors focus:border-accent/50"
+              className="w-full rounded-control border-2 border-ink-900 bg-surface px-2.5 py-1.5 text-footnote text-ink-900 outline-none transition-colors focus:border-accent"
             >
               {INTERVALS.map((value) => (
                 <option key={value} value={value}>
@@ -273,7 +273,7 @@ export function SyncSection(): JSX.Element {
             type="button"
             onClick={() => void test()}
             disabled={busy !== null}
-            className="h-8 rounded-control border border-ink-900/[0.08] px-3.5 text-footnote font-medium text-ink-700 transition-colors hover:bg-paper-100 disabled:opacity-50"
+            className="h-8 rounded-control border-2 border-ink-900 px-3.5 text-footnote font-medium text-ink-700 transition-colors hover:bg-paper-100 disabled:opacity-50"
           >
             {busy === 'test' ? t('sync.testing') : t('sync.test')}
           </button>
@@ -281,7 +281,7 @@ export function SyncSection(): JSX.Element {
             type="button"
             onClick={() => void run()}
             disabled={busy !== null}
-            className="h-8 rounded-control border border-ink-900/[0.08] px-3.5 text-footnote font-medium text-ink-700 transition-colors hover:bg-paper-100 disabled:opacity-50"
+            className="h-8 rounded-control border-2 border-ink-900 px-3.5 text-footnote font-medium text-ink-700 transition-colors hover:bg-paper-100 disabled:opacity-50"
           >
             {busy === 'run' ? t('sync.running') : t('sync.run')}
           </button>
@@ -303,7 +303,7 @@ export function SyncSection(): JSX.Element {
         ) : null}
 
         {counts !== undefined ? (
-          <div className="mt-4 grid grid-cols-2 gap-2 border-t border-ink-900/[0.05] pt-3 sm:grid-cols-5">
+          <div className="mt-4 grid grid-cols-2 gap-2 border-t-2 border-dashed border-dash pt-3 sm:grid-cols-5">
             <Count label={t('sync.count.books')} value={counts.books} />
             <Count label={t('sync.count.progress')} value={counts.progress} />
             <Count label={t('sync.count.bookmarks')} value={counts.bookmarks} />
@@ -326,7 +326,7 @@ function Field(props: {
   return (
     <label className="block">
       <span className="flex items-baseline gap-1.5">
-        <span className="text-caption font-medium text-ink-600">{props.label}</span>
+        <span className="text-caption font-medium text-ink-700">{props.label}</span>
         {props.hint !== undefined ? (
           <span className="text-footnote text-ink-500">{props.hint}</span>
         ) : null}

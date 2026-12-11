@@ -159,7 +159,7 @@ export function CacheSection({ embedded = false }: { embedded?: boolean }): JSX.
             </div>
 
             {info.warning !== null ? (
-              <p className="mt-3 flex items-start gap-1.5 rounded-control bg-amber-soft px-3 py-2 text-caption leading-relaxed text-amber-DEFAULT">
+              <p className="mt-3 flex items-start gap-1.5 rounded-control bg-amber-soft px-3 py-2 text-caption leading-relaxed text-amber">
                 <InfoIcon size={12} className="mt-0.5 shrink-0" />
                 {info.warning}
               </p>
@@ -271,7 +271,7 @@ export function CacheSection({ embedded = false }: { embedded?: boolean }): JSX.
               <p className="mt-2 text-footnote leading-relaxed text-ink-500">
                 {t('cache.moved-desc', { copiedFiles: pendingMove.copiedFiles, copiedBytes: formatBytes(pendingMove.copiedBytes) })}</p>
               {pendingMove.warnings.length > 0 ? (
-                <ul className="mt-2 space-y-1 text-caption leading-relaxed text-amber-DEFAULT">
+                <ul className="mt-2 space-y-1 text-caption leading-relaxed text-amber">
                   {pendingMove.warnings.map((warning, index) => (
                     <li key={index}>· {warning}</li>
                   ))}

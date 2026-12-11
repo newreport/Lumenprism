@@ -68,7 +68,7 @@ export function FontLibrarySection(): JSX.Element {
       ) : null}
 
       {loaded && fonts.length === 0 ? (
-        <p className="mt-3 rounded-control border border-dashed border-ink-200 px-3 py-4 text-center text-footnote text-ink-500">
+        <p className="mt-3 rounded-control border-2 border-dashed border-dash px-3 py-4 text-center text-footnote text-ink-500">
           {t('settings.fonts.empty')}
         </p>
       ) : null}
@@ -78,7 +78,7 @@ export function FontLibrarySection(): JSX.Element {
           {fonts.map((font) => (
             <li key={font.id} className="flex items-center justify-between gap-3 px-3 py-2">
               <div className="min-w-0">
-                <p className="truncate text-footnote font-medium text-ink-800" style={{ fontFamily: `"LPFont-${font.id}", inherit` }}>
+                <p className="truncate text-footnote font-medium text-ink-900" style={{ fontFamily: `"LPFont-${font.id}", inherit` }}>
                   {font.name}
                 </p>
                 <p className="text-footnote text-ink-500">

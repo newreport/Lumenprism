@@ -272,7 +272,7 @@ export function BatchTranslateDialog(props: BatchTranslateDialogProps): JSX.Elem
           ) : null}
 
           {phase === 'running' ? (
-            <p data-testid="batch-translate-progress" className="mt-3 text-footnote text-ink-600">
+            <p data-testid="batch-translate-progress" className="mt-3 text-footnote text-ink-700">
               {progress}
             </p>
           ) : null}

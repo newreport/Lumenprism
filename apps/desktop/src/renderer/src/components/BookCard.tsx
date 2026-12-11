@@ -412,7 +412,7 @@ export const BookCard = memo(function BookCard({
             <span
               data-testid="book-favorite-mark"
               title={t('book.badge.favorited')}
-              className="pointer-events-none absolute left-1.5 top-1.5 z-20 flex h-[22px] w-[22px] items-center justify-center rounded-full bg-amber-DEFAULT text-accent-contrast shadow-hard-sm ring-2 ring-surface/90"
+              className="pointer-events-none absolute left-1.5 top-1.5 z-20 flex h-[22px] w-[22px] items-center justify-center rounded-full bg-amber text-accent-contrast shadow-hard-sm ring-2 ring-surface/90"
             >
               <svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true">
                 <path
@@ -513,26 +513,26 @@ export const BookCard = memo(function BookCard({
                 <span className="shrink-0">{unsupported ? t('book.badge.unrecognized') : formatKindLabel(book.kind)}</span>
                 {!unsupported && book.status !== null && book.status !== undefined ? (
                   <>
-                    <span className="text-ink-200">·</span>
+                    <span className="text-ink-300">·</span>
                     <span className="shrink-0 font-medium text-ink-500">{book.status}</span>
                   </>
                 ) : null}
                 {unsupported ? (
                   <>
-                    <span className="text-ink-200">·</span>
+                    <span className="text-ink-300">·</span>
                     <span className="shrink-0">{t('book.badge.needs-confirm')}</span>
                   </>
                 ) : (
                   <>
                     {book.pageCount !== null && book.pageCount > 0 ? (
                       <>
-                        <span className="text-ink-200">·</span>
+                        <span className="text-ink-300">·</span>
                         <span className="shrink-0 tabular-nums" title={t('book.page-count', { count: book.pageCount })}>
                           {book.pageCount}P
                         </span>
                       </>
                     ) : null}
-                    <span className="text-ink-200">·</span>
+                    <span className="text-ink-300">·</span>
                     <span className="shrink-0 tabular-nums" title={t('book.file-size')}>
                       {formatBytes(book.sizeBytes)}
                     </span>
@@ -552,9 +552,9 @@ export const BookCard = memo(function BookCard({
               {!unsupported && (book.rating != null || book.readingStatus !== undefined) ? (
                 <p className="mt-1 flex items-center gap-1.5 text-caption leading-none">
                   {book.rating != null ? (
-                    <span className="text-amber-DEFAULT" title={t('book.rating.value', { value: book.rating })}>
+                    <span className="text-amber" title={t('book.rating.value', { value: book.rating })}>
                       {'★'.repeat(book.rating)}
-                      <span className="text-ink-200">{'★'.repeat(5 - book.rating)}</span>
+                      <span className="text-ink-300">{'★'.repeat(5 - book.rating)}</span>
                     </span>
                   ) : null}
                   {book.readingStatus !== undefined ? (

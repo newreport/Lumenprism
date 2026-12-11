@@ -329,6 +329,39 @@ for (const dead of ['MagicCard', 'ShimmerButton', 'BlurFade']) {
   else fail(`装饰组件 ${dead} 仍被子引用：${relative(ROOT, hits[0] ?? '')}`)
 }
 
+/*
+ * 不存在的令牌类。
+ *
+ * Tailwind 对不认识的类**静默忽略**：`text-ink-800` / `text-amber-DEFAULT` 写上去
+ * 不报错、不生效，元素直接继承父级颜色 —— 视觉上就是「次级文字变成主文字」
+ * 「收藏星不是琥珀色」这类查不出原因的错。tailwind.config.js 里 ink 只有
+ * 900/700/500/400/300/100、paper 只有 50/100/200，语义色是 DEFAULT/deep/soft。
+ */
+console.log('design-tokens: 无效令牌类')
+const INVALID_TOKEN_CLASSES: Array<[RegExp, string]> = [
+  [/\b(?:text|bg|border|ring|from|to|via|divide|fill|stroke)-ink-(?:0|200|600|800|950)\b/g, '不存在的 ink 档位'],
+  [/\b(?:text|bg|border|ring|from|to|via|divide|fill|stroke)-paper-(?:0|300|400|500|600|700|800|900)\b/g, '不存在的 paper 档位'],
+  [/\b(?:text|bg|border|ring|fill|stroke)-(?:amber|rose|green|accent|ink|paper|surface)-DEFAULT\b/g, '多余的 -DEFAULT 后缀'],
+  [/\b(?:text|bg|border|ring|divide)-(?:ink|paper|surface|accent|cream|dash|bg|c[1-6]|amber|rose|green)\/(?:12|72|8|14|18|22|28|32|38|42|48|52|58|62|68|78|82|88|92|96|98)\b/g, 'Tailwind 默认刻度之外的透明度']
+]
+let invalidHits = 0
+for (const file of walk(join(ROOT, 'apps/desktop/src/renderer/src'))) {
+  if (!/\.(tsx|ts)$/.test(file)) continue
+  const text = readFileSync(file, 'utf8')
+  const lines = text.split(/\r?\n/)
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = (lines[index] ?? '').replace(/\/\/.*$/, '')
+    for (const [pattern, label] of INVALID_TOKEN_CLASSES) {
+      pattern.lastIndex = 0
+      if (pattern.test(line)) {
+        invalidHits += 1
+        fail(`${relative(ROOT, file)}:${index + 1} 出现${label}：${line.trim().slice(0, 90)}`)
+      }
+    }
+  }
+}
+if (invalidHits === 0) ok('渲染层没有不存在的令牌类与刻度外透明度')
+
 if (failures > 0) {
   console.error(`\ndesign-tokens: ${failures} 项失败`)
   process.exit(1)

@@ -55,7 +55,7 @@ export function FavoriteButton({
         // light：压在漫画阅读器永远的深色渐变顶栏上，所以是真白，不随主题走
         tone === 'light' ? 'bg-accent-contrast/10 text-accent-contrast/85 hover:bg-accent-contrast/20' : 'text-ink-500 hover:bg-ink-900/[0.05] hover:text-ink-900',
         // 收藏态统一琥珀色实心星（iOS system orange），两种底色下都读得清
-        favorite && 'text-amber-DEFAULT hover:text-amber-DEFAULT',
+        favorite && 'text-amber hover:text-amber',
         className
       )}
     >

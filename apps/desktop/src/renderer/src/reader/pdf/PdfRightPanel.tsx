@@ -118,7 +118,7 @@ export function PdfRightPanelContent({
 
       <section className="border-t-2 border-ink-900/15 pt-3">
         <p className="text-caption font-semibold text-ink-500">{t('pdf.tabs.aria')}</p>
-        <p data-testid="pdf-panel-tabs-hint" className="mt-1.5 rounded-sub border-2 border-dash px-2.5 py-2 text-footnote leading-relaxed text-ink-600">
+        <p data-testid="pdf-panel-tabs-hint" className="mt-1.5 rounded-sub border-2 border-dash px-2.5 py-2 text-footnote leading-relaxed text-ink-700">
           {t('pdf.right.tabs-enabled')}
         </p>
       </section>

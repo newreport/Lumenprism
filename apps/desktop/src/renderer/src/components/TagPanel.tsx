@@ -197,7 +197,7 @@ export function TagPanel({ onClose, mode = 'drawer' }: TagPanelProps): JSX.Eleme
               }
             }}
             aria-label={t('tags.rename')}
-            className="h-7 min-w-0 flex-1 rounded-control border border-accent/40 bg-surface px-1.5 text-footnote text-ink-700 outline-none"
+            className="h-7 min-w-0 flex-1 rounded-control border-2 border-ink-900 bg-surface px-1.5 text-footnote text-ink-700 outline-none"
           />
         ) : (
           /*
@@ -232,7 +232,7 @@ export function TagPanel({ onClose, mode = 'drawer' }: TagPanelProps): JSX.Eleme
           }}
           title={t('tags.rename')}
           aria-label={t('tags.rename-name', { name: node.tag.name })}
-          className="flex h-5 w-5 items-center justify-center rounded text-ink-300 opacity-50 transition-opacity hover:bg-ink-900/[0.06] hover:text-ink-700 focus-visible:opacity-100 group-hover:opacity-100"
+          className="flex h-5 w-5 items-center justify-center rounded-control text-ink-300 opacity-50 transition-opacity hover:bg-ink-900/[0.06] hover:text-ink-700 focus-visible:opacity-100 group-hover:opacity-100"
         >
           <EditIcon size={12} />
         </button>
@@ -244,7 +244,7 @@ export function TagPanel({ onClose, mode = 'drawer' }: TagPanelProps): JSX.Eleme
           }}
           title={t('tags.merge')}
           aria-label={t('tags.merge-name', { name: node.tag.name })}
-          className="flex h-5 w-5 items-center justify-center rounded text-ink-300 opacity-50 transition-opacity hover:bg-ink-900/[0.06] hover:text-ink-700 focus-visible:opacity-100 group-hover:opacity-100"
+          className="flex h-5 w-5 items-center justify-center rounded-control text-ink-300 opacity-50 transition-opacity hover:bg-ink-900/[0.06] hover:text-ink-700 focus-visible:opacity-100 group-hover:opacity-100"
         >
           <MergeIcon size={12} />
         </button>
@@ -256,7 +256,7 @@ export function TagPanel({ onClose, mode = 'drawer' }: TagPanelProps): JSX.Eleme
           }}
           title={t('tags.add-child')}
           aria-label={t('tags.add-child-aria', { name: node.tag.name })}
-          className="flex h-5 w-5 items-center justify-center rounded text-ink-300 opacity-50 transition-opacity hover:bg-ink-900/[0.06] hover:text-ink-700 focus-visible:opacity-100 group-hover:opacity-100"
+          className="flex h-5 w-5 items-center justify-center rounded-control text-ink-300 opacity-50 transition-opacity hover:bg-ink-900/[0.06] hover:text-ink-700 focus-visible:opacity-100 group-hover:opacity-100"
         >
           <SubtreeIcon size={12} />
         </button>
@@ -265,7 +265,7 @@ export function TagPanel({ onClose, mode = 'drawer' }: TagPanelProps): JSX.Eleme
           onClick={() => handleDelete(node.tag)}
           title={t('tags.delete')}
           aria-label={t('tags.delete-name', { name: node.tag.name })}
-          className="flex h-5 w-5 items-center justify-center rounded text-ink-300 opacity-50 transition-opacity hover:bg-ink-900/[0.06] hover:text-rose focus-visible:opacity-100 group-hover:opacity-100"
+          className="flex h-5 w-5 items-center justify-center rounded-control text-ink-300 opacity-50 transition-opacity hover:bg-ink-900/[0.06] hover:text-rose focus-visible:opacity-100 group-hover:opacity-100"
         >
           <TrashIcon size={12} />
         </button>
@@ -277,8 +277,8 @@ export function TagPanel({ onClose, mode = 'drawer' }: TagPanelProps): JSX.Eleme
     <div
       data-testid="tag-panel"
       className={cn(
-        'flex w-full min-w-0 flex-col bg-surface/70',
-        picker ? 'max-h-[calc(100vh-11rem)]' : 'h-full w-[300px] shrink-0 border-l border-ink-900/[0.06]'
+        'flex w-full min-w-0 flex-col bg-surface',
+        picker ? 'max-h-[calc(100vh-11rem)]' : 'h-full w-[300px] shrink-0 border-l-2 border-ink-900'
       )}
     >
       <div className="flex items-center justify-between px-4 pb-2 pt-5">
@@ -308,7 +308,7 @@ export function TagPanel({ onClose, mode = 'drawer' }: TagPanelProps): JSX.Eleme
               if (event.key === 'Enter') void handleCreate()
             }}
             placeholder={parentOf === null ? t('tags.create') : t('tags.create-child')}
-            className="h-8 min-w-0 flex-1 rounded-control border border-ink-900/[0.08] bg-surface px-2 text-footnote text-ink-700 placeholder:text-ink-300 focus:border-accent/50 focus:ring-2 focus:ring-accent/40"
+            className="h-8 min-w-0 flex-1 rounded-control border-2 border-ink-900 bg-surface px-2 text-footnote text-ink-700 placeholder:text-ink-300 focus:border-accent focus:ring-2 focus:ring-accent/40"
           />
           <button
             type="button"
@@ -334,7 +334,7 @@ export function TagPanel({ onClose, mode = 'drawer' }: TagPanelProps): JSX.Eleme
       {mergeSource !== null ? (
         <div
           data-testid="tag-merge-bar"
-          className="mx-3 mt-2 rounded-control border border-accent/20 bg-accent-soft/60 p-2"
+          className="mx-3 mt-2 rounded-control border-2 border-ink-900 bg-accent-soft/60 p-2"
         >
           <p className="text-caption text-ink-500">
             {t('tags.merge-hint', { name: mergeSource.name })}
@@ -344,7 +344,7 @@ export function TagPanel({ onClose, mode = 'drawer' }: TagPanelProps): JSX.Eleme
               value={mergeTarget}
               onChange={(event) => setMergeTarget(event.target.value)}
               aria-label={t('tags.merge-target')}
-              className="h-7 min-w-0 flex-1 rounded-control border border-ink-900/10 bg-surface px-1.5 text-caption outline-none"
+              className="h-7 min-w-0 flex-1 rounded-control border-2 border-ink-900 bg-surface px-1.5 text-caption outline-none"
             >
               <option value="">{t('tags.merge-choose')}</option>
               {tags
@@ -392,7 +392,7 @@ export function TagPanel({ onClose, mode = 'drawer' }: TagPanelProps): JSX.Eleme
         )}
       </div>
 
-      <div className="border-t border-ink-900/[0.06] px-3 py-2.5">
+      <div className="border-t-2 border-dashed border-dash px-3 py-2.5">
         <p className="text-center text-caption text-ink-400">
           {t('tags.hint')}</p>
       </div>

@@ -411,7 +411,7 @@ export function ReadRulesLeaf(): JSX.Element {
                 : t('settings.folder-pattern.no-match')}
             </p>
           ) : (
-            <p className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-footnote text-ink-600">
+            <p className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-footnote text-ink-700">
               <span>{t('settings.folder-pattern.status', { status: folderPreview.status ?? '—' })}</span>
               <span>
                 {t('settings.folder-pattern.authors', {
