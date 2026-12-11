@@ -83,31 +83,47 @@ export function ShelfVirtualGrid({
 
   const columns = shelfColumnCount(width, cardBoxWidthPx, COLUMN_GAP)
   const rows = Math.ceil(books.length / columns)
+  const degraded = isDegradedCardWidth(cardWidthPx)
+
+  /**
+   * 每本书的外框尺寸只算一次。
+   *
+   * 行高估算与实际渲染都要用到它；分开算等于把整库的书各算两遍
+   * （4k 本就是 8k 次 `shelfCardBoxSize`）。这里一次性算好，渲染时直接查。
+   * 结果按「书对象 → 尺寸」缓存，书被替换（收藏 / 进度变化）时自然失效。
+   */
+  const boxCache = useRef(new WeakMap<BookItem, { width: number; coverHeight: number; height: number }>())
+  const boxes = useMemo(() => {
+    const cache = boxCache.current
+    const list: Array<{ width: number; coverHeight: number; height: number }> = new Array(books.length)
+    for (let index = 0; index < books.length; index += 1) {
+      const book = books[index]
+      if (book === undefined) continue
+      let box = cache.get(book)
+      if (box === undefined) {
+        box = shelfCardBoxSize(book, cardBoxWidthPx, coverSizeMode, tagNamesOf(book), degraded)
+        cache.set(book, box)
+      }
+      list[index] = box
+    }
+    return list
+  }, [books, cardBoxWidthPx, coverSizeMode, degraded, tagNamesOf])
 
   /** 每行高度取该行所有卡片的真实最大高度，不再拿第一本代表整行。 */
   const rowSizes = useMemo(() => {
-    const degraded = isDegradedCardWidth(cardWidthPx)
     const sizes: number[] = []
     for (let rowIndex = 0; rowIndex < rows; rowIndex += 1) {
       const start = rowIndex * columns
       const end = Math.min(start + columns, books.length)
       let maxHeight = 0
       for (let index = start; index < end; index += 1) {
-        const book = books[index]
-        if (book === undefined) continue
-        const box = shelfCardBoxSize(
-          book,
-          cardBoxWidthPx,
-          coverSizeMode,
-          tagNamesOf(book),
-          degraded
-        )
-        if (box.height > maxHeight) maxHeight = box.height
+        const box = boxes[index]
+        if (box !== undefined && box.height > maxHeight) maxHeight = box.height
       }
       sizes.push((maxHeight > 0 ? maxHeight : 320) + ROW_GAP)
     }
     return sizes
-  }, [books, cardBoxWidthPx, cardWidthPx, columns, coverSizeMode, rows, tagNamesOf])
+  }, [books.length, boxes, columns, rows])
 
   const virtualizer = useVirtualizer({
     count: rows,
@@ -148,13 +164,8 @@ export function ShelfVirtualGrid({
           >
             {slice.map((book, column) => {
               const tagNames = tagNamesOf(book)
-              const box = shelfCardBoxSize(
-                book,
-                cardBoxWidthPx,
-                coverSizeMode,
-                tagNames,
-                isDegradedCardWidth(cardWidthPx)
-              )
+              const box = boxes[start + column]
+              if (box === undefined) return null
               return (
                 <div
                   key={book.id}

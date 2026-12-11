@@ -74,10 +74,28 @@ export function ContinueScreen(): JSX.Element {
   const [bookTotals, setBookTotals] = useState<ReadingBookTotals>({})
   const view = route.name === 'continue' ? route.view : 'reading'
 
-  const progressStamp = useMemo(
-    () => books.reduce((sum, book) => sum + (book.progress?.updatedAt ?? 0), 0),
-    [books]
-  )
+  /**
+   * 一趟循环把四件事算完：进度指纹、有进度的书、在读、读完。
+   *
+   * 以前是四次独立 memo（reduce + filter + sort + 两次 filter），
+   * 每次 `books` 变化（读书时每翻几页就变一次）都要把整库扫四遍。
+   */
+  const { progressStamp, readingAll, finished } = useMemo(() => {
+    let stamp = 0
+    const withProgress: BookItem[] = []
+    for (const book of books) {
+      stamp += book.progress?.updatedAt ?? 0
+      if (book.archived !== true && book.progress !== null) withProgress.push(book)
+    }
+    withProgress.sort((left, right) => (right.progress?.updatedAt ?? 0) - (left.progress?.updatedAt ?? 0))
+    const reading: BookItem[] = []
+    const done: BookItem[] = []
+    for (const book of withProgress) {
+      if ((book.progress?.permille ?? 0) >= 1000) done.push(book)
+      else reading.push(book)
+    }
+    return { progressStamp: stamp, readingAll: reading, finished: done }
+  }, [books])
 
   useEffect(() => {
     let cancelled = false
@@ -98,20 +116,6 @@ export function ContinueScreen(): JSX.Element {
     return seconds > 0 ? formatDuration(seconds) : '—'
   }
 
-  /** 有进度的书按 updatedAt 排一次；搜索只在结果上过滤，不重排。 */
-  const ordered = useMemo(
-    () =>
-      books
-        .filter((book) => book.archived !== true && book.progress !== null)
-        .sort((left, right) => (right.progress?.updatedAt ?? 0) - (left.progress?.updatedAt ?? 0)),
-    [books]
-  )
-
-  const readingAll = useMemo(
-    () => ordered.filter((book) => (book.progress?.permille ?? 0) < 1000),
-    [ordered]
-  )
-
   const reading = useMemo(() => {
     const keyword = query.trim().toLowerCase()
     if (keyword === '') return readingAll
@@ -119,11 +123,6 @@ export function ContinueScreen(): JSX.Element {
       `${book.title} ${book.author ?? ''} ${book.series ?? ''}`.toLowerCase().includes(keyword)
     )
   }, [query, readingAll])
-
-  const finished = useMemo(
-    () => ordered.filter((book) => (book.progress?.permille ?? 0) >= 1000),
-    [ordered]
-  )
 
   const queue = useMemo(() => {
     if (session === null) {
