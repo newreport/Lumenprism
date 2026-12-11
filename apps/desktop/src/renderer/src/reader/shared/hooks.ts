@@ -1,5 +1,6 @@
 import { useCallback, useLayoutEffect, useRef, useState, useEffect } from 'react'
 import type { RefObject } from 'react'
+import { webErrorMessage } from '../../lib/webError'
 
 /** 观测滚动容器宽度，用于换算页面布局尺寸。 */
 export function useElementWidth(ref: RefObject<HTMLElement | null>): number {
@@ -59,6 +60,8 @@ export function useZoomAnchor(
 
 /** 统一把未知错误转成可读文案。 */
 export function readableError(error: unknown, fallback: string): string {
+  const web = webErrorMessage(error)
+  if (web !== null) return web
   if (error instanceof Error && error.message) return error.message
   if (typeof error === 'string' && error) return error
   return fallback

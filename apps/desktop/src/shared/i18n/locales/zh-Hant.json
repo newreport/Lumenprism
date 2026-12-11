@@ -2282,5 +2282,6 @@
   "settings.web.token-regenerate-hint": "重新產生後，所有已登入的裝置都將離線，需要用新權杖重新登入。",
   "settings.web.token-regenerated": "權杖已重新產生",
   "settings.web.copied": "已複製",
-  "settings.web.copy-failed": "複製失敗，請手動選取複製"
+  "settings.web.copy-failed": "複製失敗，請手動選取複製",
+  "web.offline": "網路連線中斷，請稍後重試"
 }

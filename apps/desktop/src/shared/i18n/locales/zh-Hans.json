@@ -2282,5 +2282,6 @@
   "settings.web.token-regenerate-hint": "重新生成后，所有已登录的设备都会掉线，需要用新令牌重新登录。",
   "settings.web.token-regenerated": "令牌已重新生成",
   "settings.web.copied": "已复制",
-  "settings.web.copy-failed": "复制失败，请手动选中复制"
+  "settings.web.copy-failed": "复制失败，请手动选中复制",
+  "web.offline": "网络连接中断，请稍后重试"
 }

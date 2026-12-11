@@ -2282,5 +2282,6 @@
   "settings.web.token-regenerate-hint": "Regenerating signs out every connected device; they must sign in again with the new token.",
   "settings.web.token-regenerated": "Token regenerated",
   "settings.web.copied": "Copied",
-  "settings.web.copy-failed": "Copy failed, please select and copy manually"
+  "settings.web.copy-failed": "Copy failed, please select and copy manually",
+  "web.offline": "Network connection lost. Please try again."
 }

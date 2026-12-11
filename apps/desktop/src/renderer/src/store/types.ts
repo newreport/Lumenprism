@@ -7,6 +7,7 @@
 
 import type { BookItem } from '@reader/core'
 import type { OpenBookResult } from '../../../shared/ipc'
+import { webErrorMessage } from '../lib/webError'
 
 export type ViewMode = 'shelf' | 'reader' | 'settings' | 'stats' | 'health' | 'organize'
 
@@ -85,6 +86,8 @@ export interface EnhanceState {
 
 /** 把异常收敛成一句可读文案；空消息回落到 fallback。 */
 export function errorText(error: unknown, fallback: string): string {
+  const web = webErrorMessage(error)
+  if (web !== null) return web
   if (error instanceof Error && error.message.trim()) return error.message
   if (typeof error === 'string' && error.trim()) return error
   return fallback

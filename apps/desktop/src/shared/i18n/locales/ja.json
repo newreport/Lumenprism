@@ -2282,5 +2282,6 @@
   "settings.web.token-regenerate-hint": "再生成すると、ログイン済みの端末はすべて切断され、新しいトークンでログインし直す必要があります。",
   "settings.web.token-regenerated": "トークンを再生成しました",
   "settings.web.copied": "コピーしました",
-  "settings.web.copy-failed": "コピーに失敗しました。手動で選択してコピーしてください"
+  "settings.web.copy-failed": "コピーに失敗しました。手動で選択してコピーしてください",
+  "web.offline": "ネットワーク接続が切断されました。もう一度お試しください。"
 }
