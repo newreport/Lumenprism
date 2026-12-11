@@ -4,6 +4,7 @@ import type { ReactNode } from 'react'
 export type IconName =
   | 'arrow-left'
   | 'arrow-right'
+  | 'arrow-up'
   | 'chevron-left'
   | 'chevron-right'
   | 'chevron-down'

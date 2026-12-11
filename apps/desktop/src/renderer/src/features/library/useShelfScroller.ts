@@ -10,6 +10,9 @@ export interface ShelfScroller {
    * 一次滚动手势通常只提交 0–2 次。高度与标题字号都由这一个布尔量决定。
    */
   collapsed: boolean
+  /** 「回到顶部」按钮：显隐由滚动回调直接写属性，不进 React 状态 */
+  backToTopRef: React.RefObject<HTMLButtonElement>
+  scrollToTop: () => void
   handleShelfWheel: (event: React.WheelEvent<HTMLDivElement>) => void
   handleShelfScroll: (event: React.UIEvent<HTMLDivElement>) => void
 }
@@ -22,6 +25,8 @@ const RESTORE_AT = 12
 const SCROLLBAR_HIDE_MS = 800
 /** 滚动停下后多久把位置写回 store（只在停下时写一次） */
 const PERSIST_DELAY_MS = 240
+/** 滚过一屏多才出现「回到顶部」，避免刚滚就看到一个用不上的按钮 */
+const BACK_TO_TOP_AT = 720
 
 /**
  * 书库滚动。
@@ -42,11 +47,28 @@ export function useShelfScroller(): ShelfScroller {
   const [collapsed, setCollapsed] = useState(false)
   const collapsedRef = useRef(false)
   const scrollerRef = useRef<HTMLDivElement | null>(null)
+  const backToTopRef = useRef<HTMLButtonElement | null>(null)
+  const backToTopShown = useRef(false)
   const scrollTimer = useRef<number | null>(null)
   const persistTimer = useRef<number | null>(null)
   /** 待提交的 scrollTop + 已排队的 rAF：滚动事件可能 120Hz，按帧合并一次 */
   const pendingScrollTop = useRef(0)
   const scrollFrame = useRef<number | null>(null)
+
+  /** 回到顶部按钮的显隐：只写属性，跨过阈值时写一次 */
+  const syncBackToTop = useCallback((top: number): void => {
+    const next = top >= BACK_TO_TOP_AT
+    if (next === backToTopShown.current) return
+    backToTopShown.current = next
+    const button = backToTopRef.current
+    if (button === null) return
+    if (next) button.removeAttribute('data-hidden')
+    else button.setAttribute('data-hidden', 'true')
+  }, [])
+
+  const scrollToTop = useCallback((): void => {
+    scrollerRef.current?.scrollTo({ top: 0, behavior: 'smooth' })
+  }, [])
 
   /**
    * 滚动条显形：属性只在「开始滚」与「停手」两个时刻写。
@@ -89,6 +111,7 @@ export function useShelfScroller(): ShelfScroller {
           collapsedRef.current = next
           setCollapsed(next)
         }
+        syncBackToTop(top)
         // 位置只在停手后写回 store：滚动途中不惊动任何订阅者
         if (persistTimer.current !== null) window.clearTimeout(persistTimer.current)
         persistTimer.current = window.setTimeout(() => {
@@ -97,7 +120,7 @@ export function useShelfScroller(): ShelfScroller {
         }, PERSIST_DELAY_MS)
       })
     },
-    [markScrolling, setShelfScrollTop]
+    [markScrolling, setShelfScrollTop, syncBackToTop]
   )
 
   useEffect(() => {
@@ -121,10 +144,11 @@ export function useShelfScroller(): ShelfScroller {
     // 恢复位置后按同一套阈值决定页头初始是展开还是收起
     collapsedRef.current = top >= COLLAPSE_AT
     setCollapsed(collapsedRef.current)
+    syncBackToTop(top)
     requestAnimationFrame(() => {
       element.scrollTop = top
     })
-  }, [])
+  }, [syncBackToTop])
 
-  return { scrollerRef, collapsed, handleShelfWheel, handleShelfScroll }
+  return { scrollerRef, collapsed, backToTopRef, scrollToTop, handleShelfWheel, handleShelfScroll }
 }

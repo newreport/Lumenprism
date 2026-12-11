@@ -1663,6 +1663,7 @@
   "settings.tts.system-timeout": "System speech did not start within 12 seconds; it may be blocked by system policy.",
   "settings.tts.title": "Read-aloud engine",
   "settings.tts.voice": "Voice",
+  "shelf.back-to-top": "Back to top",
   "shelf.bulk.clear": "Clear selection",
   "shelf.bulk.delete": "Delete…",
   "shelf.bulk.exit": "Exit bulk mode",

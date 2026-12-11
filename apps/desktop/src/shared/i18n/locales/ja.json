@@ -1663,6 +1663,7 @@
   "settings.tts.system-timeout": "システム音声が 12 秒以内に開始しませんでした。システムポリシーでブロックされている可能性があります。",
   "settings.tts.title": "読み上げエンジン",
   "settings.tts.voice": "声",
+  "shelf.back-to-top": "先頭へ戻る",
   "shelf.bulk.clear": "選択をクリア",
   "shelf.bulk.delete": "削除…",
   "shelf.bulk.exit": "一括モードを終了",

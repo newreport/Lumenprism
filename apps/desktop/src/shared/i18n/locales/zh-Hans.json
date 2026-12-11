@@ -1663,6 +1663,7 @@
   "settings.tts.system-timeout": "系统语音 12 秒内没有开始播放，可能被系统策略拦截。",
   "settings.tts.title": "听书引擎",
   "settings.tts.voice": "音色",
+  "shelf.back-to-top": "回到顶部",
   "shelf.bulk.clear": "清空选择",
   "shelf.bulk.delete": "删除…",
   "shelf.bulk.exit": "退出批量",

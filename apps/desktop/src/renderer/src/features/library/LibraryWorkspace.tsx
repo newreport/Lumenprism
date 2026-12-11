@@ -29,6 +29,7 @@ import { LibraryOverlays, type MenuState } from './LibraryOverlays'
 import { LibraryMoreMenu } from './LibraryMoreMenu'
 import { LibraryShelfScene } from './LibraryShelfScene'
 import { paginateShelfBooks } from './shelfPaging'
+import { IconButton } from '@/ui'
 import type { AnchorPoint } from '@/ui'
 
 export function LibraryWorkspace(): JSX.Element {
@@ -74,7 +75,8 @@ export function LibraryWorkspace(): JSX.Element {
   const reorderBooks = useAppStore((state) => state.reorderBooks)
   const narrow = useNarrowViewport()
   const compactHeader = useMediaQuery('(max-width: 1119px)')
-  const { scrollerRef, collapsed, handleShelfWheel, handleShelfScroll } = useShelfScroller()
+  const { scrollerRef, collapsed, backToTopRef, scrollToTop, handleShelfWheel, handleShelfScroll } =
+    useShelfScroller()
   const query = useAppStore((state) => state.shelfQuery)
   const setQuery = useAppStore((state) => state.setShelfQuery)
   const kind = useAppStore((state) => state.shelfKind) as KindFilter
@@ -346,14 +348,48 @@ export function LibraryWorkspace(): JSX.Element {
   useEffect(() => {
     if (!selectMode) return
     const onKey = (event: KeyboardEvent): void => {
-      if (event.key !== 'Escape') return
-      setSelectMode(false)
-      setSelectedIds(new Set<string>())
-      setBatchOps(null)
+      if (event.key === 'Escape') {
+        setSelectMode(false)
+        setSelectedIds(new Set<string>())
+        setBatchOps(null)
+        return
+      }
+      // Ctrl+A 全选当前可见范围；不拦的话浏览器会选中整页文字
+      if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === 'a') {
+        const target = event.target
+        if (
+          target instanceof HTMLElement &&
+          target.closest('input, textarea, select, [contenteditable="true"]') !== null
+        ) {
+          return
+        }
+        event.preventDefault()
+        selectAll()
+      }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [selectMode, setBatchOps, setSelectMode, setSelectedIds])
+  }, [selectAll, selectMode, setBatchOps, setSelectMode, setSelectedIds])
+
+  // Ctrl+F：书库内直接打开全文搜索（浏览器默认的页内查找在这里没有意义）
+  useEffect(() => {
+    if (routeName !== 'library') return
+    const onKey = (event: KeyboardEvent): void => {
+      if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return
+      if (event.key.toLowerCase() !== 'f') return
+      const target = event.target
+      if (
+        target instanceof HTMLElement &&
+        target.closest('input, textarea, select, [contenteditable="true"]') !== null
+      ) {
+        return
+      }
+      event.preventDefault()
+      setGlobalSearchOpen(true)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [routeName])
 
   useEffect(() => {
     setGroupFull(new Set<string>())
@@ -475,7 +511,7 @@ export function LibraryWorkspace(): JSX.Element {
       <main
         data-shelf-view={shelfFormat}
         data-lp-shelf-format={shelfFormat}
-        className="flex min-w-0 flex-1 flex-col"
+        className="relative flex min-w-0 flex-1 flex-col"
       >
         {sources.length === 0 ? (
           <div className="min-h-0 flex-1">
@@ -604,6 +640,22 @@ export function LibraryWorkspace(): JSX.Element {
               onMenu={handleMenu}
               onReorder={handleShelfReorder}
               onLongPress={enterSelectMode}
+            />
+
+            {/*
+              回到顶部：显隐由滚动回调直接写 data-hidden，滚动途中零 React 提交。
+              选择模式下让位给底部的批量操作条。
+            */}
+            <IconButton
+              ref={backToTopRef}
+              icon="arrow-up"
+              label={t('shelf.back-to-top')}
+              variant="solid"
+              size="lg"
+              data-hidden="true"
+              data-testid="shelf-back-to-top"
+              onClick={scrollToTop}
+              className="absolute bottom-6 right-6 z-20 shadow-hard-sm transition-opacity duration-menu ease-ios data-[hidden=true]:pointer-events-none data-[hidden=true]:opacity-0"
             />
           </>
         )}
