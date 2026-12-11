@@ -261,7 +261,7 @@ export function BookInfoDialog({ book, onClose }: BookInfoDialogProps): JSX.Elem
       <label
         key={node.tag.id}
         className={cn(
-          'flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 transition-colors hover:bg-ink-900/[0.03]',
+          'flex cursor-pointer items-center gap-2 rounded-control px-2 py-1.5 transition-colors hover:bg-ink-900/[0.03]',
           tagIds.includes(node.tag.id) && 'bg-accent-soft'
         )}
         style={{ paddingLeft: `${8 + node.depth * 14}px` }}
@@ -273,12 +273,12 @@ export function BookInfoDialog({ book, onClose }: BookInfoDialogProps): JSX.Elem
           className="h-3.5 w-3.5 shrink-0 accent-accent"
         />
         <span
-          className="min-w-0 flex-1 truncate text-[12.5px] text-ink-700"
+          className="min-w-0 flex-1 truncate text-footnote text-ink-700"
           title={tagPaths.get(node.tag.id) ?? node.tag.name}
         >
           {node.tag.name}
         </span>
-        <span className="shrink-0 text-[10.5px] tabular-nums text-ink-400">
+        <span className="shrink-0 text-caption tabular-nums text-ink-400">
           {tagCounts.get(node.tag.id) ?? 0}
         </span>
       </label>,
@@ -300,7 +300,7 @@ export function BookInfoDialog({ book, onClose }: BookInfoDialogProps): JSX.Elem
           <img
             src={window.reader.coverUrl(live.id)}
             alt=""
-            className="h-36 w-24 shrink-0 rounded-card bg-paper-100 object-cover shadow-l1"
+            className="h-36 w-24 shrink-0 rounded-card bg-paper-100 object-cover shadow-hard-sm"
             onError={(event) => {
               event.currentTarget.style.visibility = 'hidden'
             }}
@@ -320,7 +320,7 @@ export function BookInfoDialog({ book, onClose }: BookInfoDialogProps): JSX.Elem
         {/* ── B9：个人评分 / 阅读状态 / 书评 ───────────────────────── */}
         <div className="mt-4 space-y-3 rounded-xl border border-ink-900/[0.06] bg-paper-50/60 p-3">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="w-[52px] shrink-0 text-[11px] font-semibold text-ink-400">
+            <span className="w-[52px] shrink-0 text-caption font-semibold text-ink-400">
               {t('book.info.rating')}
             </span>
             <div className="flex items-center gap-0.5" role="radiogroup" aria-label={t('book.info.rating')}>
@@ -348,7 +348,7 @@ export function BookInfoDialog({ book, onClose }: BookInfoDialogProps): JSX.Elem
                 <button
                   type="button"
                   onClick={() => setRating(null)}
-                  className="ml-1 text-[10.5px] text-ink-300 hover:text-ink-600"
+                  className="ml-1 text-caption text-ink-300 hover:text-ink-600"
                 >
                   {t('book.info.rating-clear')}
                 </button>
@@ -361,7 +361,7 @@ export function BookInfoDialog({ book, onClose }: BookInfoDialogProps): JSX.Elem
               }
               aria-label={t('book.info.reading-status')}
               data-testid="book-reading-status"
-              className="ml-auto h-7 rounded-lg border border-ink-900/10 bg-surface px-2 text-[11.5px] text-ink-600 outline-none focus:border-accent/40"
+              className="ml-auto h-7 rounded-control border border-ink-900/10 bg-surface px-2 text-caption text-ink-600 outline-none focus:border-accent/40"
             >
               <option value="auto">{t('book.reading.auto')}</option>
               <option value="unread">{t('book.reading.unread')}</option>
@@ -377,12 +377,12 @@ export function BookInfoDialog({ book, onClose }: BookInfoDialogProps): JSX.Elem
             data-testid="book-review"
             maxLength={2000}
             rows={3}
-            className="w-full resize-none rounded-lg border border-ink-900/10 bg-surface px-2.5 py-2 text-[12px] leading-relaxed text-ink-700 outline-none placeholder:text-ink-300 focus:border-accent/40"
+            className="w-full resize-none rounded-control border border-ink-900/10 bg-surface px-2.5 py-2 text-footnote leading-relaxed text-ink-700 outline-none placeholder:text-ink-300 focus:border-accent/40"
           />
         </div>
 
         {/* ── 多级标签（多选）─────────────────────────────────────── */}
-        <p className="mt-4 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-ink-300">
+        <p className="mt-4 flex items-center gap-1.5 text-caption font-semibold  tracking-wider text-ink-300">
           <TagIcon size={12} />
           {t('book.info.tags')}</p>
 
@@ -391,7 +391,7 @@ export function BookInfoDialog({ book, onClose }: BookInfoDialogProps): JSX.Elem
             {tagIds.map((id) => (
               <span
                 key={id}
-                className="flex h-7 items-center gap-1.5 rounded-full border border-accent/30 bg-accent-soft pl-3 pr-2 text-[12px] text-accent-deep"
+                className="flex h-7 items-center gap-1.5 rounded-full border border-accent/30 bg-accent-soft pl-3 pr-2 text-footnote text-accent-deep"
                 title={tagPaths.get(id) ?? id}
               >
                 {tagPaths.get(id) ?? id}
@@ -416,7 +416,7 @@ export function BookInfoDialog({ book, onClose }: BookInfoDialogProps): JSX.Elem
         ) : null}
 
         {allTags.length === 0 ? (
-          <p className="mt-2 rounded-lg bg-paper-100/70 px-3 py-3 text-center text-[11.5px] leading-relaxed text-ink-400">
+          <p className="mt-2 rounded-control bg-paper-100/70 px-3 py-3 text-center text-caption leading-relaxed text-ink-400">
             {t('book.info.no-tags')}</p>
         ) : (
           <div className="lp-hide-scrollbar mt-2 max-h-[168px] min-h-0 overflow-y-auto rounded-xl border border-ink-900/[0.06] bg-surface/60 p-1">
@@ -433,7 +433,7 @@ export function BookInfoDialog({ book, onClose }: BookInfoDialogProps): JSX.Elem
               if (event.key === 'Enter') void handleCreateTag()
             }}
             placeholder={t('book.info.create-tag')}
-            className="h-8 min-w-0 flex-1 rounded-lg border border-ink-100 bg-surface px-2.5 text-[12.5px] text-ink-900 placeholder:text-ink-300 focus:border-accent/40 focus:ring-2 focus:ring-accent/40"
+            className="h-8 min-w-0 flex-1 rounded-control border border-ink-100 bg-surface px-2.5 text-footnote text-ink-900 placeholder:text-ink-300 focus:border-accent/40 focus:ring-2 focus:ring-accent/40"
           />
           {allTags.length > 0 ? (
             <select
@@ -442,7 +442,7 @@ export function BookInfoDialog({ book, onClose }: BookInfoDialogProps): JSX.Elem
                 setNewTagParent(event.target.value === '' ? null : event.target.value)
               }
               title={t('book.info.new-tag-parent')}
-              className="h-8 max-w-[112px] shrink-0 rounded-lg border border-ink-100 bg-surface px-1.5 text-[11.5px] text-ink-700"
+              className="h-8 max-w-[112px] shrink-0 rounded-control border border-ink-100 bg-surface px-1.5 text-caption text-ink-700"
             >
               <option value="">{t('book.info.top-level')}</option>
               {allTags.map((tag) => (
@@ -458,7 +458,7 @@ export function BookInfoDialog({ book, onClose }: BookInfoDialogProps): JSX.Elem
             disabled={newTagName.trim().length === 0}
             title={t('book.info.create-and-attach')}
             aria-label={t('book.info.create-and-attach')}
-            className="lp-pressable flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-accent text-accent-contrast transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
+            className="lp-pressable flex h-8 w-8 shrink-0 items-center justify-center rounded-control bg-accent text-accent-contrast transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
           >
             <PlusIcon size={13} />
           </button>
@@ -467,7 +467,7 @@ export function BookInfoDialog({ book, onClose }: BookInfoDialogProps): JSX.Elem
           <button
             type="button"
             onClick={() => setNewTagParent(null)}
-            className="mt-1.5 flex items-center gap-1 text-[11px] text-accent hover:opacity-70"
+            className="mt-1.5 flex items-center gap-1 text-caption text-accent hover:opacity-70"
           >
             <SubtreeIcon size={11} />
             {t('book.info.parent-hint', { get: tagPaths.get(newTagParent) ?? '' })}</button>
@@ -475,7 +475,7 @@ export function BookInfoDialog({ book, onClose }: BookInfoDialogProps): JSX.Elem
 
         {/* ── 早期版本的扁平标签（兼容区）─────────────────────────── */}
         <details className="mt-3 rounded-xl border border-ink-900/[0.06] bg-paper-50/70 px-3 py-2">
-          <summary className="cursor-pointer list-none text-[11.5px] font-medium text-ink-500">
+          <summary className="cursor-pointer list-none text-caption font-medium text-ink-500">
             <span className="inline-flex items-center gap-1.5">
               <CheckIcon size={11} className="text-ink-300" />
               {t('book.info.custom-tags', { count: tags.length })}</span>
@@ -486,7 +486,7 @@ export function BookInfoDialog({ book, onClose }: BookInfoDialogProps): JSX.Elem
                 {tags.map((tag) => (
                   <span
                     key={tag}
-                    className="flex h-7 items-center gap-1.5 rounded-full border border-ink-100 bg-surface pl-3 pr-2 text-[12px] text-ink-700"
+                    className="flex h-7 items-center gap-1.5 rounded-full border border-ink-100 bg-surface pl-3 pr-2 text-footnote text-ink-700"
                   >
                     {tag}
                     <button
@@ -520,7 +520,7 @@ export function BookInfoDialog({ book, onClose }: BookInfoDialogProps): JSX.Elem
               }}
               onBlur={commitDraft}
               placeholder={t('book.info.tag-input-hint')}
-              className="mt-2 h-9 w-full rounded-xl border border-ink-100 bg-surface px-3 text-[13px] text-ink-900 placeholder:text-ink-300 focus:border-accent/40 focus:ring-2 focus:ring-accent/40"
+              className="mt-2 h-9 w-full rounded-xl border border-ink-100 bg-surface px-3 text-callout text-ink-900 placeholder:text-ink-300 focus:border-accent/40 focus:ring-2 focus:ring-accent/40"
             />
             {suggestions.length > 0 ? (
               <div className="mt-2 flex flex-wrap gap-1.5">
@@ -535,7 +535,7 @@ export function BookInfoDialog({ book, onClose }: BookInfoDialogProps): JSX.Elem
                           : applyTagsResult(current, [tag])
                       )
                     }}
-                    className="h-6 rounded-full border border-ink-100/70 bg-surface px-2.5 text-[11px] text-ink-400 transition-colors hover:border-ink-100 hover:text-ink-700"
+                    className="h-6 rounded-full border border-ink-100/70 bg-surface px-2.5 text-caption text-ink-400 transition-colors hover:border-ink-100 hover:text-ink-700"
                   >
                     + {tag}
                   </button>
@@ -548,35 +548,35 @@ export function BookInfoDialog({ book, onClose }: BookInfoDialogProps): JSX.Elem
         {/* 作者 / 系列 */}
         <div className="mt-4 grid grid-cols-2 gap-3">
           <label className="block">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-300">
+            <span className="text-caption font-semibold  tracking-wider text-ink-300">
               {t('common.author')}</span>
             <input
               value={author}
               onChange={(event) => setAuthor(event.target.value)}
               placeholder={t('book.info.optional')}
-              className="mt-1.5 h-9 w-full rounded-xl border border-ink-100 bg-surface px-3 text-[13px] text-ink-900 placeholder:text-ink-300 focus:border-accent/40 focus:ring-2 focus:ring-accent/40"
+              className="mt-1.5 h-9 w-full rounded-xl border border-ink-100 bg-surface px-3 text-callout text-ink-900 placeholder:text-ink-300 focus:border-accent/40 focus:ring-2 focus:ring-accent/40"
             />
           </label>
           <label className="block">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-300">
+            <span className="text-caption font-semibold  tracking-wider text-ink-300">
               {t('book.info.series')}</span>
             <input
               value={series}
               onChange={(event) => setSeries(event.target.value)}
               placeholder={live.series ?? t('book.info.optional')}
-              className="mt-1.5 h-9 w-full rounded-xl border border-ink-100 bg-surface px-3 text-[13px] text-ink-900 placeholder:text-ink-300 focus:border-accent/40 focus:ring-2 focus:ring-accent/40"
+              className="mt-1.5 h-9 w-full rounded-xl border border-ink-100 bg-surface px-3 text-callout text-ink-900 placeholder:text-ink-300 focus:border-accent/40 focus:ring-2 focus:ring-accent/40"
             />
           </label>
         </div>
         <label className="mt-3 block">
-          <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-300">
+          <span className="text-caption font-semibold  tracking-wider text-ink-300">
             {t('book.info.volume')}</span>
           <input
             value={seriesIndex}
             onChange={(event) => setSeriesIndex(event.target.value.replace(/[^0-9]/g, ''))}
             placeholder={t('common.unknown')}
             inputMode="numeric"
-            className="mt-1.5 h-9 w-full rounded-xl border border-ink-100 bg-surface px-3 text-[13px] tabular-nums text-ink-900 placeholder:text-ink-300 focus:border-accent/40 focus:ring-2 focus:ring-accent/40"
+            className="mt-1.5 h-9 w-full rounded-xl border border-ink-100 bg-surface px-3 text-callout tabular-nums text-ink-900 placeholder:text-ink-300 focus:border-accent/40 focus:ring-2 focus:ring-accent/40"
           />
         </label>
 
@@ -584,7 +584,7 @@ export function BookInfoDialog({ book, onClose }: BookInfoDialogProps): JSX.Elem
           <button
             type="button"
             onClick={onClose}
-            className="flex h-9 items-center rounded-full border border-ink-100 px-4 text-[13px] text-ink-500 transition-colors hover:text-ink-900"
+            className="flex h-9 items-center rounded-full border border-ink-100 px-4 text-callout text-ink-500 transition-colors hover:text-ink-900"
           >
             {t('common.cancel')}</button>
           <button
@@ -593,7 +593,7 @@ export function BookInfoDialog({ book, onClose }: BookInfoDialogProps): JSX.Elem
             disabled={saving}
             data-testid="book-info-save"
             className={cn(
-              'flex h-9 items-center rounded-full bg-ink-900 px-5 text-[13px] font-medium text-accent-contrast transition-opacity',
+              'flex h-9 items-center rounded-full bg-ink-900 px-5 text-callout font-medium text-accent-contrast transition-opacity',
               saving ? 'cursor-wait opacity-60' : 'hover:opacity-85'
             )}
           >

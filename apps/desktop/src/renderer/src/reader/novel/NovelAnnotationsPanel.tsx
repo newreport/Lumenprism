@@ -78,7 +78,7 @@ export function NovelAnnotationsPanel({
       {!embedded ? (
       <header className="flex h-14 shrink-0 items-center justify-between border-b-2 border-ink-900 px-3">
         <div className="flex items-baseline gap-2">
-          <strong className="text-callout font-bold">{t('annotations.panel-title')}</strong>
+          <strong className="text-callout font-semibold">{t('annotations.panel-title')}</strong>
           <span className="text-caption tabular-nums text-ink-500">
             {visible.length === annotations.length ? annotations.length : `${visible.length}/${annotations.length}`}
           </span>
@@ -110,7 +110,7 @@ export function NovelAnnotationsPanel({
         ) : (
           groups.map(([chapterIndex, list]) => (
             <section key={chapterIndex} className="mb-4">
-              <h3 className="mb-1.5 truncate text-caption font-bold uppercase tracking-[0.06em] text-ink-500">
+              <h3 className="mb-1.5 truncate text-caption font-semibold text-ink-500">
                 {list[0]?.chapterTitle || t('annotations.untitled-chapter')}
               </h3>
               <div className="space-y-1.5">

@@ -138,15 +138,15 @@ function PagerPage({
   if (failed) {
     return (
       <div className="flex w-full max-w-[420px] flex-col items-center justify-center gap-2 rounded-2xl border border-white/10 bg-white/[0.04] px-6 py-10 text-center">
-        <p className="text-[13px] text-white/60">{t('image.page-load-failed', { count: (pages[0] ?? 0) + 1 })}</p>
-        <p className="max-w-[360px] truncate text-[11px] text-white/30">{failed}</p>
+        <p className="text-callout text-white/60">{t('image.page-load-failed', { count: (pages[0] ?? 0) + 1 })}</p>
+        <p className="max-w-[360px] truncate text-caption text-white/30">{failed}</p>
         <button
           type="button"
           onClick={() => {
             setEntries(pages.map(() => null))
             setAttempt((value) => value + 1)
           }}
-          className="mt-1 rounded-full border border-white/15 px-3 py-1 text-[12px] text-white/70 transition-colors hover:border-white/30 hover:text-white"
+          className="mt-1 rounded-full border border-white/15 px-3 py-1 text-footnote text-white/70 transition-colors hover:border-white/30 hover:text-white"
         >
           {t('common.retry')}</button>
       </div>
@@ -974,7 +974,7 @@ export const ComicPagerReader = forwardRef<ReaderHandle, ComicPagerReaderProps>(
             className="absolute left-0 top-0 flex items-center justify-center"
             style={style}
           >
-            <span className="whitespace-nowrap text-[10.5px] tracking-[0.18em] text-white/25">
+            <span className="whitespace-nowrap text-caption tracking-[0.18em] text-white/25">
               {isNext ? t('reader.continue-next') : t('reader.continue-prev')}
             </span>
           </div>
@@ -1031,7 +1031,7 @@ export const ComicPagerReader = forwardRef<ReaderHandle, ComicPagerReaderProps>(
           type="button"
           data-testid="comic-ocr-open"
           onClick={() => setOcrOpen(true)}
-          className="fixed bottom-5 right-5 z-40 h-9 rounded-full border border-white/20 bg-black/65 px-3 text-[11px] text-white/80 backdrop-blur hover:bg-black/80"
+          className="fixed bottom-5 right-5 z-40 h-9 rounded-full border border-white/20 bg-black/65 px-3 text-caption text-white/80 backdrop-blur hover:bg-black/80"
         >
           {t('comic-ocr.action')}
         </button>

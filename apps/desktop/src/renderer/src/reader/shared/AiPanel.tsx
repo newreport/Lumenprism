@@ -383,7 +383,7 @@ export function AiPanel({
 
           {hasQuote ? (
             <div className="mb-3 rounded-card border-2 border-ink-900/15 bg-cream/60 px-3 py-2">
-              <p className="mb-1 text-caption uppercase tracking-wider text-ink-400">
+              <p className="mb-1 text-caption  tracking-wider text-ink-400">
                 {t('ai.selected-text')}
               </p>
               <p className="max-h-24 overflow-y-auto whitespace-pre-wrap text-footnote leading-5 text-ink-700">
@@ -511,7 +511,7 @@ export function AiPanel({
           {phase === 'done' && result !== null && result.ok ? (
             <div className="mt-3 rounded-card border-2 border-ink-900/15 bg-cream/60 p-3">
               <div className="mb-1.5 flex items-center justify-between">
-                <p className="text-caption uppercase tracking-wider text-ink-400">
+                <p className="text-caption  tracking-wider text-ink-400">
                   {t('ai.result')}
                 </p>
                 <button

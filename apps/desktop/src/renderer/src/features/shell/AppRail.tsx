@@ -51,7 +51,7 @@ export function AppRail(): JSX.Element {
               pushRoute(railRouteFor(item.key, route, sources))
             }}
             className={cn(
-              'lp-pressable lp-rail-item flex h-[62px] w-[60px] flex-col items-center justify-center gap-1 rounded-item border-2 text-caption font-bold transition-[transform,box-shadow,background-color] duration-hover',
+              'lp-pressable lp-rail-item flex h-[62px] w-[60px] flex-col items-center justify-center gap-1 rounded-item border-2 text-caption font-semibold transition-[transform,box-shadow,background-color] duration-hover',
               active
                 ? 'border-ink-900 bg-accent text-accent-contrast shadow-hard'
                 : 'border-transparent text-ink-700 hover:border-ink-900 hover:bg-surface'

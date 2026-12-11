@@ -23,11 +23,11 @@ export function AppTitleBar(): JSX.Element {
       <div className="flex items-center gap-2.5">
         <span
           aria-hidden
-          className="grid h-7 w-7 place-items-center rounded-item border-2 border-ink-900 bg-c2 text-callout font-extrabold text-ink-900 shadow-hard-sm"
+          className="grid h-7 w-7 place-items-center rounded-item border-2 border-ink-900 bg-c2 text-callout font-semibold text-ink-900 shadow-hard-sm"
         >
           棱
         </span>
-        <span className="text-callout font-extrabold tracking-wide text-ink-900">{t('app.name')}</span>
+        <span className="text-callout font-semibold tracking-wide text-ink-900">{t('app.name')}</span>
         <span className="hidden text-caption font-semibold tracking-caption text-ink-400 sm:block">LUMENPRISM</span>
       </div>
 

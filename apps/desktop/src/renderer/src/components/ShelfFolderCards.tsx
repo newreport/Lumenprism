@@ -169,7 +169,7 @@ interface FolderStatProps {
  */
 function FolderStat({ entry, className }: FolderStatProps): JSX.Element {
   return (
-    <span className={cn('flex items-baseline gap-1 text-[11px] tabular-nums text-ink-400', className)}>
+    <span className={cn('flex items-baseline gap-1 text-caption tabular-nums text-ink-400', className)}>
       <span data-testid="folder-count">{entry.count}</span>
       <span>{t('shelf.folder.count-suffix')}</span>
       <span data-testid="folder-size">{formatBytes(entry.bytes)}</span>
@@ -323,7 +323,7 @@ function FolderCoverStack({
                  漫画与小说都会进来，`kind` 如实标注。 */
               data-lp-folder-cover={book.id}
               data-lp-folder-cover-kind={book.kind}
-              className="absolute bottom-0 rounded-[4px] border border-surface/90 object-cover shadow-sm"
+              className="absolute bottom-0 rounded-control border border-surface/90 object-cover shadow-sm"
               style={shellStyle}
             />
           )
@@ -338,7 +338,7 @@ function FolderCoverStack({
               data-lp-folder-cover={book.id}
               data-lp-folder-cover-kind={book.kind}
               data-lp-folder-cover-fallback="true"
-              className="absolute bottom-0 flex items-center justify-center overflow-hidden rounded-[4px] border border-surface/90 shadow-sm"
+              className="absolute bottom-0 flex items-center justify-center overflow-hidden rounded-control border border-surface/90 shadow-sm"
               style={
                 {
                   ...shellStyle,
@@ -402,12 +402,12 @@ export function ShelfFolderCards({
             data-bytes={folder.bytes}
             onClick={() => onOpenDir(folder.path)}
             title={folder.path === '' ? folder.name : folder.path}
-            className="lp-pressable flex w-full items-center gap-3 rounded-lg border border-ink-900/[0.04] bg-surface px-2.5 py-1.5 text-left transition-colors duration-200 hover:border-accent/30"
+            className="lp-pressable flex w-full items-center gap-3 rounded-control border border-ink-900/[0.04] bg-surface px-2.5 py-1.5 text-left transition-colors duration-200 hover:border-accent/30"
           >
-            <span className="flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-[5px] bg-paper-100 text-ink-500">
+            <span className="flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-control bg-paper-100 text-ink-500">
               <FolderIcon size={13} />
             </span>
-            <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-ink-700">
+            <span className="min-w-0 flex-1 truncate text-callout font-medium text-ink-700">
               {folder.name}
             </span>
             <FolderStat entry={folder} className="shrink-0" />
@@ -432,7 +432,7 @@ export function ShelfFolderCards({
           onClick={() => onOpenDir(folder.path)}
           title={folder.path === '' ? folder.name : folder.path}
           className={cn(
-            'lp-pressable group relative flex flex-col items-start rounded-card border border-ink-900/[0.05] bg-surface text-left shadow-l1 transition-colors',
+            'lp-pressable group relative flex flex-col items-start rounded-card border border-ink-900/[0.05] bg-surface text-left shadow-hard-sm transition-colors',
             'hover:border-accent/40',
             narrow ? 'gap-1 p-2.5' : 'gap-1.5 p-3.5'
           )}
@@ -448,7 +448,7 @@ export function ShelfFolderCards({
           ) : null}
           <span
             className={cn(
-              'flex items-center justify-center rounded-lg bg-paper-100 text-ink-500 transition-colors',
+              'flex items-center justify-center rounded-control bg-paper-100 text-ink-500 transition-colors',
               'group-hover:bg-accent-soft group-hover:text-accent-deep',
               narrow ? 'h-7 w-7' : 'h-8 w-8'
             )}
@@ -458,7 +458,7 @@ export function ShelfFolderCards({
           <span
             className={cn(
               'mt-0.5 line-clamp-2 w-full font-medium leading-snug text-ink-700',
-              narrow ? 'text-[12px]' : 'text-[13px]'
+              narrow ? 'text-footnote' : 'text-callout'
             )}
           >
             {folder.name}
@@ -506,7 +506,7 @@ export function ShelfBreadcrumb({
   return (
     <div
       data-testid="breadcrumb"
-      className="mb-3 flex flex-wrap items-center gap-1 text-[12px] text-ink-400"
+      className="mb-3 flex flex-wrap items-center gap-1 text-footnote text-ink-400"
     >
       <button
         type="button"

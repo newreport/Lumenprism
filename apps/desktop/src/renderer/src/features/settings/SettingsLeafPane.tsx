@@ -175,7 +175,7 @@ export function SettingsLeafSlot({
       className="mb-7 scroll-mt-4"
       style={style}
     >
-      <h3 className="mb-2 text-subhead font-extrabold tracking-tight text-ink-900">{t(leaf.labelKey)}</h3>
+      <h3 className="mb-2 text-subhead font-semibold tracking-tight text-ink-900">{t(leaf.labelKey)}</h3>
       {mounted ? (
         <SettingsLeafPane leaf={leaf.key} />
       ) : (

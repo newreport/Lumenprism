@@ -29,7 +29,7 @@ export function ReaderMoreMenu({ items }: { items: ReaderMoreItem[] }): JSX.Elem
           disabled={item.disabled}
           onClick={item.onSelect}
           className={cn(
-            'flex h-9 w-full items-center gap-2 rounded-pill px-2.5 text-left text-callout font-bold transition-colors',
+            'flex h-9 w-full items-center gap-2 rounded-pill px-2.5 text-left text-callout font-semibold transition-colors',
             item.checked === true
               ? 'bg-accent text-accent-contrast'
               : 'text-ink-700 hover:bg-cream hover:text-ink-900',

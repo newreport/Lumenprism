@@ -53,7 +53,7 @@ function SpineBook({
         onMenu(book, event.clientX, event.clientY)
       }}
       className={cn(
-        'group relative shrink-0 overflow-hidden rounded-t-md border border-ink-900/10 text-left shadow-l1 transition-transform duration-200 hover:-translate-y-1',
+        'group relative shrink-0 overflow-hidden rounded-t-control border border-ink-900/10 text-left shadow-hard-sm transition-transform duration-200 hover:-translate-y-1',
         selected && 'ring-2 ring-accent'
       )}
       style={{

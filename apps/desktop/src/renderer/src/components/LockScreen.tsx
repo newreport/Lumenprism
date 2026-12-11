@@ -71,16 +71,16 @@ export function LockScreen({ initialStatus, onUnlocked }: LockScreenProps): JSX.
       data-testid="app-lock-screen"
       className="grid h-full min-h-0 place-items-center bg-paper-50 px-6"
     >
-      <div className="w-full max-w-[380px] rounded-3xl border border-ink-900/[0.05] bg-surface/90 p-7 shadow-l1 ">
+      <div className="w-full max-w-[380px] rounded-3xl border border-ink-900/[0.05] bg-surface/90 p-7 shadow-hard-sm ">
         <div className="flex items-center gap-3">
           <PrismMark size={34} />
           <div>
-            <h1 className="text-[18px] font-bold tracking-tight text-ink-900">{t('lock.title')}</h1>
-            <p className="mt-0.5 text-[11.5px] text-ink-400">{t('lock.desc')}</p>
+            <h1 className="text-title-2 tracking-tight text-ink-900">{t('lock.title')}</h1>
+            <p className="mt-0.5 text-caption text-ink-400">{t('lock.desc')}</p>
           </div>
         </div>
 
-        <label className="mt-6 block text-[11.5px] font-medium text-ink-500">
+        <label className="mt-6 block text-caption font-medium text-ink-500">
           {t('lock.pin-label')}
           <div className="relative mt-1.5">
             <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-300">
@@ -102,22 +102,22 @@ export function LockScreen({ initialStatus, onUnlocked }: LockScreenProps): JSX.
                 if (event.key === 'Enter') void submit()
               }}
               placeholder={t('lock.pin-placeholder')}
-              className="mt-1 h-11 w-full rounded-xl border border-ink-100 bg-paper-50/60 px-3 text-center text-[20px] tracking-[0.4em] text-ink-900 outline-none transition-colors placeholder:text-[12px] placeholder:tracking-normal placeholder:text-ink-300 focus:border-ink-400"
+              className="mt-1 h-11 w-full rounded-xl border border-ink-100 bg-paper-50/60 px-3 text-center text-title-2 tracking-[0.4em] text-ink-900 outline-none transition-colors placeholder:text-footnote placeholder:tracking-normal placeholder:text-ink-300 focus:border-ink-400"
             />
           </div>
         </label>
 
         <div className="mt-2 min-h-[18px]" aria-live="polite">
           {retryMs > 0 ? (
-            <p data-testid="app-lock-error" className="text-[11.5px] text-amber-700">
+            <p data-testid="app-lock-error" className="text-caption text-amber-700">
               {t('lock.wait', { seconds: waitingSeconds })}
             </p>
           ) : error !== null ? (
-            <p data-testid="app-lock-error" className="text-[11.5px] text-rose-600">
+            <p data-testid="app-lock-error" className="text-caption text-rose-600">
               {error}
             </p>
           ) : status.remainingAttempts < 5 ? (
-            <p className="text-[11.5px] text-ink-400">
+            <p className="text-caption text-ink-400">
               {t('lock.attempts', { count: status.remainingAttempts })}
             </p>
           ) : null}
@@ -128,7 +128,7 @@ export function LockScreen({ initialStatus, onUnlocked }: LockScreenProps): JSX.
           data-testid="app-lock-submit"
           disabled={disabled}
           onClick={() => void submit()}
-          className="mt-3 h-10 w-full rounded-xl bg-ink-900 text-[13px] font-semibold text-accent-contrast transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-35"
+          className="mt-3 h-10 w-full rounded-xl bg-ink-900 text-callout font-semibold text-accent-contrast transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-35"
         >
           {busy ? t('lock.unlocking') : t('lock.unlock')}
         </button>
@@ -136,12 +136,12 @@ export function LockScreen({ initialStatus, onUnlocked }: LockScreenProps): JSX.
         <button
           type="button"
           onClick={() => window.reader.window.close()}
-          className="mt-3 w-full rounded-lg py-1.5 text-[11.5px] text-ink-400 transition-colors hover:text-ink-700"
+          className="mt-3 w-full rounded-control py-1.5 text-caption text-ink-400 transition-colors hover:text-ink-700"
         >
           {t('lock.quit')}
         </button>
 
-        <p className="mt-4 border-t border-ink-100/70 pt-3 text-[10.5px] leading-relaxed text-ink-300">
+        <p className="mt-4 border-t border-ink-100/70 pt-3 text-caption leading-relaxed text-ink-300">
           {t('lock.note')}
         </p>
       </div>

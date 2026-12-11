@@ -72,7 +72,7 @@ export function ReaderTopBar(props: ReaderTopBarProps): JSX.Element {
       ) : null}
 
       <div data-lp-reader-slot="title" className="min-w-0 flex-1 px-1">
-        <p className="truncate text-callout font-bold leading-tight" title={title}>
+        <p className="truncate text-callout font-semibold leading-tight" title={title}>
           {title}
         </p>
         <p className="truncate text-caption leading-tight tabular-nums text-ink-500">{subtitle}</p>

@@ -58,7 +58,7 @@ export function ReaderPanelHost<K extends string = string>({
       )}
     >
       <div className="flex h-10 shrink-0 items-center justify-between gap-1 border-b-2 border-ink-900 px-2">
-        <p className="truncate px-1 text-caption font-bold uppercase tracking-[0.12em] text-ink-500">{title}</p>
+        <p className="truncate px-1 text-caption font-semibold text-ink-500">{title}</p>
         <span className="flex shrink-0 items-center gap-0.5">
           {onTogglePin !== undefined ? (
             <IconButton
@@ -102,7 +102,7 @@ export function ReaderPanelHost<K extends string = string>({
                 data-panel-tab={tab.key}
                 onClick={() => onTabChange?.(tab.key)}
                 className={cn(
-                  'shrink-0 border-b-2 px-2 text-caption font-bold transition-colors',
+                  'shrink-0 border-b-2 px-2 text-caption font-semibold transition-colors',
                   selected
                     ? 'border-ink-900 bg-accent text-accent-contrast'
                     : 'border-transparent text-ink-500 hover:bg-cream hover:text-ink-900'
@@ -124,7 +124,7 @@ export function ReaderPanelHost<K extends string = string>({
         {children}
       </div>
       {footer !== undefined ? (
-        <div className="shrink-0 border-t-2 border-ink-900/15 px-3 py-2 text-caption font-bold tabular-nums text-ink-500">
+        <div className="shrink-0 border-t-2 border-ink-900/15 px-3 py-2 text-caption font-semibold tabular-nums text-ink-500">
           {footer}
         </div>
       ) : null}

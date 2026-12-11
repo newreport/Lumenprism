@@ -321,14 +321,14 @@ export function PdfWorkflowDialog({
             data-testid="pdf-workflow-close"
             onClick={onClose}
             disabled={busy}
-            className="flex h-8 items-center gap-1 rounded-full px-2 text-[12px] text-white/65 hover:bg-white/10 hover:text-white disabled:opacity-35"
+            className="flex h-8 items-center gap-1 rounded-full px-2 text-footnote text-white/65 hover:bg-white/10 hover:text-white disabled:opacity-35"
           >
             <ChevronLeftIcon size={13} />
             {t('common.close')}
           </button>
           <div className="min-w-0 flex-1">
-            <p className="text-[14px] font-medium">{t('pdf.workflow.title')}</p>
-            <p className="text-[11px] text-white/40">
+            <p className="text-body font-medium">{t('pdf.workflow.title')}</p>
+            <p className="text-caption text-white/40">
               {t('pdf.workflow.subtitle', { pages: pageCount })}
             </p>
           </div>
@@ -346,8 +346,8 @@ export function PdfWorkflowDialog({
               onClick={() => setTabSafely(item.key)}
               className={
                 tab === item.key
-                  ? 'shrink-0 rounded-full bg-white/90 px-3 py-1.5 text-[11.5px] font-medium text-ink-900'
-                  : 'shrink-0 rounded-full px-3 py-1.5 text-[11.5px] text-white/60 hover:bg-white/10 hover:text-white disabled:opacity-35'
+                  ? 'shrink-0 rounded-full bg-white/90 px-3 py-1.5 text-caption font-medium text-ink-900'
+                  : 'shrink-0 rounded-full px-3 py-1.5 text-caption text-white/60 hover:bg-white/10 hover:text-white disabled:opacity-35'
               }
             >
               {item.label}
@@ -358,7 +358,7 @@ export function PdfWorkflowDialog({
         {error !== null ? (
           <p
             data-testid="pdf-workflow-error"
-            className="shrink-0 bg-red-500/15 px-5 py-2 text-[11.5px] text-red-200"
+            className="shrink-0 bg-red-500/15 px-5 py-2 text-caption text-red-200"
           >
             {error}
           </p>
@@ -366,7 +366,7 @@ export function PdfWorkflowDialog({
         {result !== null ? (
           <p
             data-testid="pdf-workflow-result"
-            className="shrink-0 bg-emerald-500/15 px-5 py-2 text-[11.5px] break-all text-emerald-100"
+            className="shrink-0 bg-emerald-500/15 px-5 py-2 text-caption break-all text-emerald-100"
           >
             {result}
           </p>
@@ -392,8 +392,8 @@ export function PdfWorkflowDialog({
                     disabled={busy}
                     className={
                       rangeMode === mode
-                        ? 'rounded-full bg-white/85 px-3 py-1.5 text-[11px] font-medium text-ink-900'
-                        : 'rounded-full border border-white/10 px-3 py-1.5 text-[11px] text-white/65 hover:bg-white/10 disabled:opacity-35'
+                        ? 'rounded-full bg-white/85 px-3 py-1.5 text-caption font-medium text-ink-900'
+                        : 'rounded-full border border-white/10 px-3 py-1.5 text-caption text-white/65 hover:bg-white/10 disabled:opacity-35'
                     }
                   >
                     {label}
@@ -406,13 +406,13 @@ export function PdfWorkflowDialog({
                     disabled={busy}
                     onChange={(event) => setCustomRange(event.target.value)}
                     placeholder={t('pdf.workflow.range.placeholder')}
-                    className="h-7 min-w-[150px] flex-1 rounded-full border border-white/10 bg-white/[0.06] px-3 text-[11px] outline-none placeholder:text-white/30"
+                    className="h-7 min-w-[150px] flex-1 rounded-full border border-white/10 bg-white/[0.06] px-3 text-caption outline-none placeholder:text-white/30"
                   />
                 ) : null}
               </div>
               <p
                 data-testid="pdf-workflow-range-count"
-                className={rangeInvalid ? 'mt-2 text-[11px] text-amber-200/80' : 'mt-2 text-[11px] text-white/40'}
+                className={rangeInvalid ? 'mt-2 text-caption text-amber-200/80' : 'mt-2 text-caption text-white/40'}
               >
                 {parsed.error ?? t('pdf.workflow.range.selected', { count: parsed.pages.length })}
               </p>
@@ -421,13 +421,13 @@ export function PdfWorkflowDialog({
 
           {tab === 'print' ? (
             <section className="space-y-3">
-              <p className="text-[12px] leading-6 text-white/60">{t('pdf.workflow.print.hint')}</p>
+              <p className="text-footnote leading-6 text-white/60">{t('pdf.workflow.print.hint')}</p>
               <button
                 type="button"
                 data-testid="pdf-workflow-print"
                 disabled={!canAct}
                 onClick={() => void printPages()}
-                className="flex h-9 items-center rounded-full bg-white/90 px-4 text-[12px] font-medium text-ink-900 disabled:opacity-40"
+                className="flex h-9 items-center rounded-full bg-white/90 px-4 text-footnote font-medium text-ink-900 disabled:opacity-40"
               >
                 <ImportIcon size={13} className="mr-1.5" />
                 {busy ? progressText(progress, t) : t('pdf.workflow.print.action')}
@@ -437,9 +437,9 @@ export function PdfWorkflowDialog({
 
           {tab === 'image' ? (
             <section className="space-y-3">
-              <p className="text-[12px] leading-6 text-white/60">{t('pdf.workflow.image.hint')}</p>
+              <p className="text-footnote leading-6 text-white/60">{t('pdf.workflow.image.hint')}</p>
               <div className="flex flex-wrap items-center gap-2">
-                <span className="text-[11px] text-white/40">{t('pdf.workflow.image.format')}</span>
+                <span className="text-caption text-white/40">{t('pdf.workflow.image.format')}</span>
                 {(['png', 'jpg'] as const).map((value) => (
                   <button
                     key={value}
@@ -450,14 +450,14 @@ export function PdfWorkflowDialog({
                     onClick={() => setFormat(value)}
                     className={
                       format === value
-                        ? 'rounded-full bg-white/85 px-3 py-1 text-[11px] font-medium uppercase text-ink-900'
-                        : 'rounded-full border border-white/10 px-3 py-1 text-[11px] uppercase text-white/60 hover:bg-white/10 disabled:opacity-35'
+                        ? 'rounded-full bg-white/85 px-3 py-1 text-caption font-medium  text-ink-900'
+                        : 'rounded-full border border-white/10 px-3 py-1 text-caption  text-white/60 hover:bg-white/10 disabled:opacity-35'
                     }
                   >
                     {value}
                   </button>
                 ))}
-                <span className="ml-2 text-[11px] text-white/40">{t('pdf.workflow.image.scale')}</span>
+                <span className="ml-2 text-caption text-white/40">{t('pdf.workflow.image.scale')}</span>
                 {[1, 2, 3].map((value) => (
                   <button
                     key={value}
@@ -468,8 +468,8 @@ export function PdfWorkflowDialog({
                     onClick={() => setScale(value)}
                     className={
                       scale === value
-                        ? 'rounded-full bg-white/85 px-3 py-1 text-[11px] font-medium text-ink-900'
-                        : 'rounded-full border border-white/10 px-3 py-1 text-[11px] text-white/60 hover:bg-white/10 disabled:opacity-35'
+                        ? 'rounded-full bg-white/85 px-3 py-1 text-caption font-medium text-ink-900'
+                        : 'rounded-full border border-white/10 px-3 py-1 text-caption text-white/60 hover:bg-white/10 disabled:opacity-35'
                     }
                   >
                     {value}×
@@ -481,7 +481,7 @@ export function PdfWorkflowDialog({
                 data-testid="pdf-workflow-image-export"
                 disabled={!canAct}
                 onClick={() => void exportImages()}
-                className="flex h-9 items-center rounded-full bg-white/90 px-4 text-[12px] font-medium text-ink-900 disabled:opacity-40"
+                className="flex h-9 items-center rounded-full bg-white/90 px-4 text-footnote font-medium text-ink-900 disabled:opacity-40"
               >
                 <ImageIcon size={13} className="mr-1.5" />
                 {busy ? progressText(progress, t) : t('pdf.workflow.image.action')}
@@ -491,13 +491,13 @@ export function PdfWorkflowDialog({
 
           {tab === 'markdown' ? (
             <section className="space-y-3">
-              <p className="text-[12px] leading-6 text-white/60">{t('pdf.workflow.markdown.hint')}</p>
+              <p className="text-footnote leading-6 text-white/60">{t('pdf.workflow.markdown.hint')}</p>
               <button
                 type="button"
                 data-testid="pdf-workflow-markdown-export"
                 disabled={!canAct}
                 onClick={() => void exportMarkdown()}
-                className="flex h-9 items-center rounded-full bg-white/90 px-4 text-[12px] font-medium text-ink-900 disabled:opacity-40"
+                className="flex h-9 items-center rounded-full bg-white/90 px-4 text-footnote font-medium text-ink-900 disabled:opacity-40"
               >
                 {busy ? t('pdf.workflow.working') : t('pdf.workflow.markdown.action')}
               </button>
@@ -506,14 +506,14 @@ export function PdfWorkflowDialog({
 
           {tab === 'insert' ? (
             <section className="space-y-3">
-              <p className="text-[12px] leading-6 text-white/60">{t('pdf.workflow.insert.hint')}</p>
+              <p className="text-footnote leading-6 text-white/60">{t('pdf.workflow.insert.hint')}</p>
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
                   data-testid="pdf-workflow-insert-pick"
                   disabled={busy}
                   onClick={() => void chooseInsertFile()}
-                  className="flex h-9 items-center rounded-full border border-white/15 px-4 text-[12px] text-white/80 hover:bg-white/10 disabled:opacity-35"
+                  className="flex h-9 items-center rounded-full border border-white/15 px-4 text-footnote text-white/80 hover:bg-white/10 disabled:opacity-35"
                 >
                   <ImportIcon size={13} className="mr-1.5" />
                   {t('pdf.workflow.insert.pick')}
@@ -521,7 +521,7 @@ export function PdfWorkflowDialog({
                 {insertPick !== null ? (
                   <span
                     data-testid="pdf-workflow-insert-pick-name"
-                    className="max-w-full truncate rounded-full bg-white/[0.06] px-3 py-1.5 text-[11px] text-white/55"
+                    className="max-w-full truncate rounded-full bg-white/[0.06] px-3 py-1.5 text-caption text-white/55"
                   >
                     {insertPick.name}
                     {insertPick.kind === 'pdf'
@@ -530,7 +530,7 @@ export function PdfWorkflowDialog({
                   </span>
                 ) : null}
               </div>
-              <label className="flex flex-wrap items-center gap-2 text-[11.5px] text-white/55">
+              <label className="flex flex-wrap items-center gap-2 text-caption text-white/55">
                 {t('pdf.workflow.insert.after')}
                 <input
                   data-testid="pdf-workflow-insert-after"
@@ -540,7 +540,7 @@ export function PdfWorkflowDialog({
                   value={insertAfter}
                   disabled={busy}
                   onChange={(event) => setInsertAfter(Number(event.target.value))}
-                  className="h-8 w-20 rounded-lg border border-white/10 bg-white/[0.06] px-2 text-[12px] text-white outline-none disabled:opacity-40"
+                  className="h-8 w-20 rounded-control border border-white/10 bg-white/[0.06] px-2 text-footnote text-white outline-none disabled:opacity-40"
                 />
                 <span>/ {pageCount}</span>
               </label>
@@ -549,7 +549,7 @@ export function PdfWorkflowDialog({
                 data-testid="pdf-workflow-insert-apply"
                 disabled={busy || insertPick === null}
                 onClick={() => void applyInsert()}
-                className="flex h-9 items-center rounded-full bg-white/90 px-4 text-[12px] font-medium text-ink-900 disabled:opacity-40"
+                className="flex h-9 items-center rounded-full bg-white/90 px-4 text-footnote font-medium text-ink-900 disabled:opacity-40"
               >
                 {busy ? t('pdf.workflow.working') : t('pdf.workflow.insert.action')}
               </button>
@@ -558,8 +558,8 @@ export function PdfWorkflowDialog({
 
           {tab === 'optimize' ? (
             <section className="space-y-3">
-              <p className="text-[12px] leading-6 text-white/60">{t('pdf.workflow.optimize.hint')}</p>
-              <p className="rounded-lg border border-amber-300/20 bg-amber-300/10 px-3 py-2 text-[11px] leading-5 text-amber-100/80">
+              <p className="text-footnote leading-6 text-white/60">{t('pdf.workflow.optimize.hint')}</p>
+              <p className="rounded-control border border-amber-300/20 bg-amber-300/10 px-3 py-2 text-caption leading-5 text-amber-100/80">
                 {t('pdf.workflow.optimize.note')}
               </p>
               <button
@@ -567,7 +567,7 @@ export function PdfWorkflowDialog({
                 data-testid="pdf-workflow-optimize"
                 disabled={busy}
                 onClick={() => void optimize()}
-                className="flex h-9 items-center rounded-full bg-white/90 px-4 text-[12px] font-medium text-ink-900 disabled:opacity-40"
+                className="flex h-9 items-center rounded-full bg-white/90 px-4 text-footnote font-medium text-ink-900 disabled:opacity-40"
               >
                 {busy ? t('pdf.workflow.working') : t('pdf.workflow.optimize.action')}
               </button>
@@ -580,7 +580,7 @@ export function PdfWorkflowDialog({
             data-testid="pdf-workflow-progress"
             data-done={progress.done}
             data-total={progress.total}
-            className="shrink-0 border-t border-white/10 px-5 py-2 text-[11px] tabular-nums text-white/50"
+            className="shrink-0 border-t border-white/10 px-5 py-2 text-caption tabular-nums text-white/50"
           >
             {t('pdf.workflow.progress', { done: progress.done, total: progress.total })}
           </p>

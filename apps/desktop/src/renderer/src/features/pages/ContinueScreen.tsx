@@ -156,13 +156,13 @@ export function ContinueScreen(): JSX.Element {
         subtitle={t('p1.continue.queue-desc')}
         testid="continue-page"
         actions={
-          <span className="rounded-pill border-2 border-ink-900 bg-cream px-3 py-1 text-footnote font-bold text-ink-700">
+          <span className="rounded-pill border-2 border-ink-900 bg-cream px-3 py-1 text-footnote font-semibold text-ink-700">
             {t('p1.continue.queue-count', { count: queue.length })}
           </span>
         }
         toolbar={
           <div className="flex flex-wrap items-center gap-3 rounded-card border-2 border-ink-900 bg-surface p-3 shadow-hard-sm">
-            <span className="text-footnote font-bold text-ink-500">{t('p1.continue.queue-scope')}</span>
+            <span className="text-footnote font-semibold text-ink-500">{t('p1.continue.queue-scope')}</span>
             <SegmentedControl
               label={t('p1.continue.queue-scope')}
               value={continuousScope}
@@ -192,7 +192,7 @@ export function ContinueScreen(): JSX.Element {
                     onClick={() => void openBook(book)}
                     className="flex w-full items-center gap-3 rounded-card border-2 border-ink-900 bg-surface px-3 py-2 text-left shadow-hard-sm transition-transform hover:-translate-y-0.5"
                   >
-                    <span className="w-7 shrink-0 text-center text-subhead font-extrabold tabular-nums text-ink-400">
+                    <span className="w-7 shrink-0 text-center text-subhead font-semibold tabular-nums text-ink-400">
                       {index + 1}
                     </span>
                     <span className="h-11 w-8 shrink-0 overflow-hidden rounded-sub border-2 border-ink-900 bg-cream">
@@ -202,7 +202,7 @@ export function ContinueScreen(): JSX.Element {
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="flex items-baseline justify-between gap-3">
-                        <span className="truncate text-callout font-extrabold text-ink-900">{book.title}</span>
+                        <span className="truncate text-callout font-semibold text-ink-900">{book.title}</span>
                         <span className="shrink-0 text-footnote tabular-nums text-ink-500">{percent}%</span>
                       </span>
                       <span className="mt-0.5 block truncate text-caption text-ink-400">
@@ -231,7 +231,7 @@ export function ContinueScreen(): JSX.Element {
         subtitle={t('p1.continue.finished-desc')}
         testid="continue-page"
         actions={
-          <span className="rounded-pill border-2 border-ink-900 bg-cream px-3 py-1 text-footnote font-bold text-ink-700">
+          <span className="rounded-pill border-2 border-ink-900 bg-cream px-3 py-1 text-footnote font-semibold text-ink-700">
             {t('p1.continue.finished-count', { count: finished.length })}
           </span>
         }
@@ -309,7 +309,7 @@ export function ContinueScreen(): JSX.Element {
                     ) : null}
                   </button>
                   <div className="flex min-w-0 flex-1 flex-col">
-                    <p className="truncate text-body font-extrabold text-ink-900">{book.title}</p>
+                    <p className="truncate text-body font-semibold text-ink-900">{book.title}</p>
                     <p className="truncate text-footnote text-ink-500">{book.author ?? book.series ?? '—'}</p>
                     <p className="mt-1 text-footnote text-ink-400">
                       {t('p1.continue.card-meta', {

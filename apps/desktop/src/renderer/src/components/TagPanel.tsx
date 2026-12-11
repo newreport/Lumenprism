@@ -173,7 +173,7 @@ export function TagPanel({ onClose, mode = 'drawer' }: TagPanelProps): JSX.Eleme
       <div
         key={node.tag.id}
         className={cn(
-          'group flex items-center gap-1.5 rounded-lg border px-2 py-1.5 transition-colors',
+          'group flex items-center gap-1.5 rounded-control border px-2 py-1.5 transition-colors',
           picker && activeTag === node.tag.id
             ? 'border-accent bg-accent-soft/70'
             : 'border-transparent hover:bg-ink-900/[0.035]'
@@ -197,7 +197,7 @@ export function TagPanel({ onClose, mode = 'drawer' }: TagPanelProps): JSX.Eleme
               }
             }}
             aria-label={t('tags.rename')}
-            className="h-7 min-w-0 flex-1 rounded-md border border-accent/40 bg-surface px-1.5 text-[12px] text-ink-700 outline-none"
+            className="h-7 min-w-0 flex-1 rounded-control border border-accent/40 bg-surface px-1.5 text-footnote text-ink-700 outline-none"
           />
         ) : (
           /*
@@ -214,14 +214,14 @@ export function TagPanel({ onClose, mode = 'drawer' }: TagPanelProps): JSX.Eleme
             aria-pressed={picker ? activeTag === node.tag.id : undefined}
             title={t('tags.filter-hint', { name: node.tag.name })}
             className={cn(
-              'min-w-0 flex-1 truncate text-left text-[13px] hover:text-accent-deep',
+              'min-w-0 flex-1 truncate text-left text-callout hover:text-accent-deep',
               picker && activeTag === node.tag.id ? 'font-semibold text-accent-deep' : 'text-ink-700'
             )}
           >
             {node.tag.name}
           </button>
         )}
-        <span className="rounded-full bg-ink-900/[0.04] px-1.5 py-[1px] text-[10px] tabular-nums text-ink-400">
+        <span className="rounded-full bg-ink-900/[0.04] px-1.5 py-[1px] text-caption tabular-nums text-ink-400">
           {counts.get(node.tag.id) ?? 0}
         </span>
         <button
@@ -282,20 +282,20 @@ export function TagPanel({ onClose, mode = 'drawer' }: TagPanelProps): JSX.Eleme
       )}
     >
       <div className="flex items-center justify-between px-4 pb-2 pt-5">
-        <h2 className="text-[15px] font-semibold tracking-tight text-ink-700">{t('common.tag')}</h2>
+        <h2 className="text-title-3 font-semibold tracking-tight text-ink-700">{t('common.tag')}</h2>
         {!picker ? (
           <button
             type="button"
             onClick={onClose}
             aria-label={t('tags.close-panel')}
-            className="lp-pressable flex h-7 w-7 items-center justify-center rounded-lg text-ink-400 transition-colors hover:bg-ink-900/[0.04] hover:text-ink-700"
+            className="lp-pressable flex h-7 w-7 items-center justify-center rounded-control text-ink-400 transition-colors hover:bg-ink-900/[0.04] hover:text-ink-700"
           >
             <ChevronRightIcon size={14} />
           </button>
         ) : null}
       </div>
 
-      <p className="px-4 text-[11px] leading-relaxed text-ink-400">
+      <p className="px-4 text-caption leading-relaxed text-ink-400">
         {t('tags.subtitle')}</p>
 
       {/* 新建：输入框 + 父级指示 */}
@@ -308,14 +308,14 @@ export function TagPanel({ onClose, mode = 'drawer' }: TagPanelProps): JSX.Eleme
               if (event.key === 'Enter') void handleCreate()
             }}
             placeholder={parentOf === null ? t('tags.create') : t('tags.create-child')}
-            className="h-8 min-w-0 flex-1 rounded-md border border-ink-900/[0.08] bg-surface px-2 text-[12px] text-ink-700 placeholder:text-ink-300 focus:border-accent/50 focus:ring-2 focus:ring-accent/40"
+            className="h-8 min-w-0 flex-1 rounded-control border border-ink-900/[0.08] bg-surface px-2 text-footnote text-ink-700 placeholder:text-ink-300 focus:border-accent/50 focus:ring-2 focus:ring-accent/40"
           />
           <button
             type="button"
             onClick={() => void handleCreate()}
             title={t('tags.create-action')}
             aria-label={t('tags.create-action')}
-            className="lp-pressable flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-accent text-accent-contrast transition-opacity hover:opacity-90"
+            className="lp-pressable flex h-8 w-8 shrink-0 items-center justify-center rounded-control bg-accent text-accent-contrast transition-opacity hover:opacity-90"
           >
             <PlusIcon size={13} />
           </button>
@@ -324,7 +324,7 @@ export function TagPanel({ onClose, mode = 'drawer' }: TagPanelProps): JSX.Eleme
           <button
             type="button"
             onClick={() => setParentOf(null)}
-            className="mt-1.5 flex items-center gap-1 text-[11px] text-accent hover:opacity-70"
+            className="mt-1.5 flex items-center gap-1 text-caption text-accent hover:opacity-70"
           >
             <SubtreeIcon size={11} />
             {t('tags.adding-child', { find: tags.find((tag) => tag.id === parentOf)?.name ?? '' })}</button>
@@ -334,9 +334,9 @@ export function TagPanel({ onClose, mode = 'drawer' }: TagPanelProps): JSX.Eleme
       {mergeSource !== null ? (
         <div
           data-testid="tag-merge-bar"
-          className="mx-3 mt-2 rounded-lg border border-accent/20 bg-accent-soft/60 p-2"
+          className="mx-3 mt-2 rounded-control border border-accent/20 bg-accent-soft/60 p-2"
         >
-          <p className="text-[11px] text-ink-500">
+          <p className="text-caption text-ink-500">
             {t('tags.merge-hint', { name: mergeSource.name })}
           </p>
           <div className="mt-1.5 flex items-center gap-1.5">
@@ -344,7 +344,7 @@ export function TagPanel({ onClose, mode = 'drawer' }: TagPanelProps): JSX.Eleme
               value={mergeTarget}
               onChange={(event) => setMergeTarget(event.target.value)}
               aria-label={t('tags.merge-target')}
-              className="h-7 min-w-0 flex-1 rounded-md border border-ink-900/10 bg-surface px-1.5 text-[11.5px] outline-none"
+              className="h-7 min-w-0 flex-1 rounded-control border border-ink-900/10 bg-surface px-1.5 text-caption outline-none"
             >
               <option value="">{t('tags.merge-choose')}</option>
               {tags
@@ -359,7 +359,7 @@ export function TagPanel({ onClose, mode = 'drawer' }: TagPanelProps): JSX.Eleme
               type="button"
               disabled={mergeTarget === ''}
               onClick={() => void confirmMerge()}
-              className="h-7 shrink-0 rounded-md bg-accent px-2 text-[11.5px] font-medium text-accent-contrast disabled:opacity-40"
+              className="h-7 shrink-0 rounded-control bg-accent px-2 text-caption font-medium text-accent-contrast disabled:opacity-40"
             >
               {t('tags.merge-confirm')}
             </button>
@@ -369,7 +369,7 @@ export function TagPanel({ onClose, mode = 'drawer' }: TagPanelProps): JSX.Eleme
                 setMergeSource(null)
                 setMergeTarget('')
               }}
-              className="h-7 shrink-0 rounded-md px-2 text-[11.5px] text-ink-400 hover:text-ink-700"
+              className="h-7 shrink-0 rounded-control px-2 text-caption text-ink-400 hover:text-ink-700"
             >
               {t('common.cancel')}
             </button>
@@ -384,7 +384,7 @@ export function TagPanel({ onClose, mode = 'drawer' }: TagPanelProps): JSX.Eleme
         )}
       >
         {tags.length === 0 ? (
-          <p className="px-2 py-8 text-center text-[12px] text-ink-400">
+          <p className="px-2 py-8 text-center text-footnote text-ink-400">
             {t('tags.empty-title')}<br />
             {t('tags.empty-hint')}</p>
         ) : (
@@ -393,7 +393,7 @@ export function TagPanel({ onClose, mode = 'drawer' }: TagPanelProps): JSX.Eleme
       </div>
 
       <div className="border-t border-ink-900/[0.06] px-3 py-2.5">
-        <p className="text-center text-[10.5px] text-ink-400">
+        <p className="text-center text-caption text-ink-400">
           {t('tags.hint')}</p>
       </div>
 

@@ -63,7 +63,7 @@ export function NovelTocContent({
     cn(
       'flex w-full items-baseline gap-2.5 rounded-sub px-3 py-2.5 text-left text-callout leading-snug transition-colors',
       index === current
-        ? 'bg-c2 font-bold text-ink-900'
+        ? 'bg-c2 font-semibold text-ink-900'
         : 'text-ink-900 hover:bg-cream'
     )
 
@@ -185,7 +185,7 @@ export function NovelTocDrawer({
             aria-label={t('reader.panel.toc')}
           >
             <div className="flex h-14 shrink-0 items-center justify-between border-b-2 border-ink-900 px-4">
-              <p className="text-callout font-bold tracking-tight">{t('reader.panel.toc')}</p>
+              <p className="text-callout font-semibold tracking-tight">{t('reader.panel.toc')}</p>
               <span className="text-caption tabular-nums text-ink-500">
                 {t('novel.chapter-count', { count: chapters.length })}</span>
             </div>

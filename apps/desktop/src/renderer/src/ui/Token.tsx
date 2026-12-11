@@ -15,7 +15,7 @@ export function Token({ children, onRemove, removeLabel = t('filter.remove'), cl
   return (
     <span
       className={cn(
-        'inline-flex h-8 items-center gap-1.5 rounded-pill border-2 border-ink-900 bg-c5 pl-3 pr-1 text-footnote font-bold text-ink-900',
+        'inline-flex h-8 items-center gap-1.5 rounded-pill border-2 border-ink-900 bg-c5 pl-3 pr-1 text-footnote font-semibold text-ink-900',
         className
       )}
     >

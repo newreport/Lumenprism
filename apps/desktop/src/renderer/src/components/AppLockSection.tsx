@@ -13,7 +13,7 @@ import { ipcErrorMessage } from '@/lib/ipcError'
 import { cn } from '@/lib/cn'
 
 const INPUT_CLASS =
-  'h-9 w-full rounded-lg border border-ink-100 bg-surface/80 px-2.5 text-[12px] text-ink-800 outline-none transition-colors placeholder:text-ink-300 focus:border-ink-400'
+  'h-9 w-full rounded-control border border-ink-100 bg-surface/80 px-2.5 text-footnote text-ink-800 outline-none transition-colors placeholder:text-ink-300 focus:border-ink-400'
 
 export function AppLockSection(): JSX.Element {
   const [status, setStatus] = useState<AppLockStatus | null>(null)
@@ -128,13 +128,13 @@ export function AppLockSection(): JSX.Element {
   return (
     <section className="space-y-2">
       <div className="flex items-baseline justify-between px-1">
-        <h2 className="text-[11px] font-semibold uppercase tracking-[0.12em] text-ink-300">
+        <h2 className="text-caption font-semibold text-ink-300">
           {t('settings.section.app-lock')}
         </h2>
         <span
           data-testid="app-lock-status"
           data-enabled={enabled ? 'true' : 'false'}
-          className={cn('text-[11px]', enabled ? 'text-emerald-600' : 'text-ink-300')}
+          className={cn('text-caption', enabled ? 'text-emerald-600' : 'text-ink-300')}
         >
           {enabled ? t('settings.app-lock.on') : t('settings.app-lock.off')}
         </span>
@@ -142,31 +142,31 @@ export function AppLockSection(): JSX.Element {
 
       <div
         data-testid="app-lock-card"
-        className="rounded-card border border-surface/70 bg-surface/70 p-5 shadow-l1 "
+        className="rounded-card border border-surface/70 bg-surface/70 p-5 shadow-hard "
       >
         <div className="flex items-start gap-3">
           <span className="mt-0.5 text-ink-400">
             <LockIcon size={18} />
           </span>
           <div className="min-w-0">
-            <p className="text-[13.5px] font-semibold tracking-tight text-ink-900">
+            <p className="text-callout font-semibold tracking-tight text-ink-900">
               {t('settings.app-lock.title')}
             </p>
-            <p className="mt-1 text-[11.5px] leading-relaxed text-ink-500">
+            <p className="mt-1 text-caption leading-relaxed text-ink-500">
               {t('settings.app-lock.desc')}
             </p>
           </div>
         </div>
 
         {needsSetup ? (
-          <p className="mt-3 rounded-lg bg-amber-soft/60 px-3 py-2 text-[11.5px] leading-relaxed text-amber-800">
+          <p className="mt-3 rounded-control bg-amber-soft/60 px-3 py-2 text-caption leading-relaxed text-amber-800">
             {t('settings.app-lock.needs-setup')}
           </p>
         ) : null}
 
         {enabled ? (
           <div className="mt-4 space-y-3">
-            <label className="block text-[11.5px] text-ink-500">
+            <label className="block text-caption text-ink-500">
               {t('settings.app-lock.current')}
               <input
                 data-testid="app-lock-current"
@@ -183,7 +183,7 @@ export function AppLockSection(): JSX.Element {
               />
             </label>
             <div className="grid gap-3 sm:grid-cols-2">
-              <label className="block text-[11.5px] text-ink-500">
+              <label className="block text-caption text-ink-500">
                 {t('settings.app-lock.new')}
                 <input
                   data-testid="app-lock-pin"
@@ -199,7 +199,7 @@ export function AppLockSection(): JSX.Element {
                   className={`mt-1 ${INPUT_CLASS}`}
                 />
               </label>
-              <label className="block text-[11.5px] text-ink-500">
+              <label className="block text-caption text-ink-500">
                 {t('settings.app-lock.confirm')}
                 <input
                   data-testid="app-lock-confirm"
@@ -222,7 +222,7 @@ export function AppLockSection(): JSX.Element {
                 data-testid="app-lock-change"
                 disabled={busy}
                 onClick={() => void change()}
-                className="h-8 rounded-lg bg-ink-900 px-3 text-[11.5px] font-medium text-accent-contrast transition-opacity hover:opacity-90 disabled:opacity-40"
+                className="h-8 rounded-control bg-ink-900 px-3 text-caption font-medium text-accent-contrast transition-opacity hover:opacity-90 disabled:opacity-40"
               >
                 {t('settings.app-lock.change')}
               </button>
@@ -231,7 +231,7 @@ export function AppLockSection(): JSX.Element {
                 data-testid="app-lock-disable"
                 disabled={busy}
                 onClick={() => void disable()}
-                className="h-8 rounded-lg border border-rose-200 px-3 text-[11.5px] font-medium text-rose-600 transition-colors hover:bg-rose-soft disabled:opacity-40"
+                className="h-8 rounded-control border border-rose-200 px-3 text-caption font-medium text-rose-600 transition-colors hover:bg-rose-soft disabled:opacity-40"
               >
                 {t('settings.app-lock.disable')}
               </button>
@@ -240,7 +240,7 @@ export function AppLockSection(): JSX.Element {
                 data-testid="app-lock-lock-now"
                 disabled={busy}
                 onClick={() => void lockNow()}
-                className="ml-auto h-8 rounded-lg bg-paper-100 px-3 text-[11.5px] font-medium text-ink-700 transition-colors hover:bg-paper-200 disabled:opacity-40"
+                className="ml-auto h-8 rounded-control bg-paper-100 px-3 text-caption font-medium text-ink-700 transition-colors hover:bg-paper-200 disabled:opacity-40"
               >
                 {t('settings.app-lock.lock-now')}
               </button>
@@ -249,7 +249,7 @@ export function AppLockSection(): JSX.Element {
         ) : (
           <div className="mt-4 space-y-3">
             <div className="grid gap-3 sm:grid-cols-2">
-              <label className="block text-[11.5px] text-ink-500">
+              <label className="block text-caption text-ink-500">
                 {t('settings.app-lock.pin')}
                 <input
                   data-testid="app-lock-pin"
@@ -266,7 +266,7 @@ export function AppLockSection(): JSX.Element {
                   className={`mt-1 ${INPUT_CLASS}`}
                 />
               </label>
-              <label className="block text-[11.5px] text-ink-500">
+              <label className="block text-caption text-ink-500">
                 {t('settings.app-lock.confirm')}
                 <input
                   data-testid="app-lock-confirm"
@@ -290,11 +290,11 @@ export function AppLockSection(): JSX.Element {
                 data-testid="app-lock-enable"
                 disabled={busy}
                 onClick={() => void enable()}
-                className="h-8 rounded-lg bg-ink-900 px-3 text-[11.5px] font-medium text-accent-contrast transition-opacity hover:opacity-90 disabled:opacity-40"
+                className="h-8 rounded-control bg-ink-900 px-3 text-caption font-medium text-accent-contrast transition-opacity hover:opacity-90 disabled:opacity-40"
               >
                 {t('settings.app-lock.enable')}
               </button>
-              <span className="text-[10.5px] leading-relaxed text-ink-300">
+              <span className="text-caption leading-relaxed text-ink-300">
                 {t('settings.app-lock.hint')}
               </span>
             </div>
@@ -303,11 +303,11 @@ export function AppLockSection(): JSX.Element {
 
         <div className="mt-3 min-h-[18px]" aria-live="polite">
           {error !== null ? (
-            <p data-testid="app-lock-error" className="text-[11.5px] text-rose-600">
+            <p data-testid="app-lock-error" className="text-caption text-rose-600">
               {error}
             </p>
           ) : message !== null ? (
-            <p data-testid="app-lock-message" className="text-[11.5px] text-emerald-600">
+            <p data-testid="app-lock-message" className="text-caption text-emerald-600">
               {message}
             </p>
           ) : null}

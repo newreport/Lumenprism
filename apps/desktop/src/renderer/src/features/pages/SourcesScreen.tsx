@@ -97,12 +97,12 @@ export function SourcesScreen(): JSX.Element {
                   </span>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2">
-                      <p className="truncate text-body font-extrabold text-ink-900">{source.label}</p>
-                      <span className="shrink-0 rounded-pill border border-ink-900 bg-cream px-2 py-0.5 text-caption font-bold text-ink-600">
+                      <p className="truncate text-body font-semibold text-ink-900">{source.label}</p>
+                      <span className="shrink-0 rounded-pill border border-ink-900 bg-cream px-2 py-0.5 text-caption font-semibold text-ink-600">
                         {t(`p1.sources.kind.${source.kind}`)}
                       </span>
                       {paused ? (
-                        <span className="shrink-0 rounded-pill border border-ink-900 bg-c2 px-2 py-0.5 text-caption font-bold text-ink-900">
+                        <span className="shrink-0 rounded-pill border border-ink-900 bg-c2 px-2 py-0.5 text-caption font-semibold text-ink-900">
                           {t('p1.sources.paused')}
                         </span>
                       ) : null}
@@ -213,7 +213,7 @@ function Fact({ label, value }: { label: string; value: string }): JSX.Element {
   return (
     <div>
       <p className="text-caption text-ink-400">{label}</p>
-      <p className={cn('text-callout font-extrabold text-ink-900', value.length > 8 && 'truncate')} title={value}>
+      <p className={cn('text-callout font-semibold text-ink-900', value.length > 8 && 'truncate')} title={value}>
         {value}
       </p>
     </div>

@@ -508,14 +508,14 @@ export function CoverFlowCanvas({
 
         {hovered !== null ? (
           <div className="pointer-events-none absolute left-3 top-3 max-w-[min(420px,calc(100%-24px))] rounded-card border-2 border-ink-900 bg-surface px-3 py-2 shadow-hard-sm">
-            <p className="line-clamp-2 text-body font-bold text-ink-900">{hovered.title}</p>
+            <p className="line-clamp-2 text-body font-semibold text-ink-900">{hovered.title}</p>
             {hoverMeta !== '' ? (
               <p className="mt-0.5 line-clamp-1 text-caption text-ink-500">{hoverMeta}</p>
             ) : null}
           </div>
         ) : null}
 
-        <div className="pointer-events-none absolute bottom-2 right-3 rounded-pill border-2 border-ink-900 bg-surface px-2 py-0.5 text-caption font-bold text-ink-700 shadow-hard-sm">
+        <div className="pointer-events-none absolute bottom-2 right-3 rounded-pill border-2 border-ink-900 bg-surface px-2 py-0.5 text-caption font-semibold text-ink-700 shadow-hard-sm">
           {t('coverflow.focus', {
             index: books.length === 0 ? 0 : Math.min(books.length, focusIndex + 1),
             count: books.length
@@ -528,7 +528,7 @@ export function CoverFlowCanvas({
           {t('coverflow.hint')}
         </p>
         {focusedBook !== undefined ? (
-          <p className="line-clamp-1 max-w-[46%] text-caption font-bold text-ink-700">
+          <p className="line-clamp-1 max-w-[46%] text-caption font-semibold text-ink-700">
             {focusedBook.title}
           </p>
         ) : null}

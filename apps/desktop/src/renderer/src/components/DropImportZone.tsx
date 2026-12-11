@@ -159,12 +159,12 @@ export function DropImportZone(): JSX.Element {
               <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-accent-soft text-accent">
                 <ImportIcon size={26} />
               </span>
-              <p className="text-[17px] font-semibold tracking-tight text-ink-900">
+              <p className="text-title-2 font-semibold tracking-tight text-ink-900">
                 {itemCount > 0 ? t('import.drop-count', { count: itemCount }) : t('import.drop-title')}
               </p>
-              <p className="text-[12px] leading-relaxed text-ink-400">
+              <p className="text-footnote leading-relaxed text-ink-400">
                 {t('import.drop-desc')}</p>
-              <label className="flex w-full items-center gap-2 text-[12px] text-ink-500">
+              <label className="flex w-full items-center gap-2 text-footnote text-ink-500">
                 <span className="shrink-0">{t('import.target')}</span>
                 <select
                   data-testid="drop-import-target"
@@ -174,7 +174,7 @@ export function DropImportZone(): JSX.Element {
                     targetIdRef.current = event.target.value
                     setTargetId(event.target.value)
                   }}
-                  className="min-w-0 flex-1 rounded-lg border border-ink-900/[0.08] bg-paper-100/80 px-2.5 py-1.5 text-[12px] text-ink-900 disabled:opacity-70"
+                  className="min-w-0 flex-1 rounded-control border border-ink-900/[0.08] bg-paper-100/80 px-2.5 py-1.5 text-footnote text-ink-900 disabled:opacity-70"
                 >
                   {localSources.length === 0 ? <option value="">{t('import.no-library-suffix')}</option> : null}
                   {localSources.map((source) => (
@@ -185,10 +185,10 @@ export function DropImportZone(): JSX.Element {
                 </select>
               </label>
               {target === null ? (
-                <p className="text-[11.5px] leading-relaxed text-amber-600">
+                <p className="text-caption leading-relaxed text-amber-600">
                   {t('import.empty-hint')}</p>
               ) : (
-                <p className="max-w-full truncate font-mono text-[10.5px] text-ink-300" title={target.uri}>
+                <p className="max-w-full truncate font-mono text-caption text-ink-300" title={target.uri}>
                   {target.uri}
                 </p>
               )}
@@ -209,7 +209,7 @@ export function DropImportZone(): JSX.Element {
             transition={{ duration: 0.22, ease: EASE }}
             className="pointer-events-none fixed inset-x-0 bottom-8 z-[90] flex justify-center"
           >
-            <div className="flex items-center gap-2.5 rounded-full border border-surface/70 bg-surface/95 px-4 py-2 text-[12px] text-ink-700 shadow-l3 ">
+            <div className="flex items-center gap-2.5 rounded-full border border-surface/70 bg-surface/95 px-4 py-2 text-footnote text-ink-700 shadow-l3 ">
               <ImportIcon size={14} className="animate-pulse" />
               {t('import.importing')}</div>
           </motion.div>

@@ -19,7 +19,7 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 
 const BASE =
   'inline-flex select-none items-center justify-center gap-2 whitespace-nowrap rounded-pill border-2 border-ink-900 ' +
-  'font-bold transition-[transform,background-color,color,box-shadow] duration-hover ease-ios lp-pressable ' +
+  'font-semibold transition-[transform,background-color,color,box-shadow] duration-hover ease-ios lp-pressable ' +
   'hover:-translate-x-px hover:-translate-y-px hover:shadow-hard-sm active:translate-x-0 active:translate-y-0 active:shadow-none ' +
   'disabled:pointer-events-none disabled:opacity-40'
 

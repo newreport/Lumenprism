@@ -42,7 +42,7 @@ function BookRow({
   onToggle?(bookId: string): void
 }): JSX.Element {
   return (
-    <div className="flex w-full items-center gap-2 rounded-lg px-1 py-0.5 transition-colors hover:bg-ink-900/[0.04]">
+    <div className="flex w-full items-center gap-2 rounded-control px-1 py-0.5 transition-colors hover:bg-ink-900/[0.04]">
       {onToggle !== undefined ? (
         <button
           type="button"
@@ -51,7 +51,7 @@ function BookRow({
           data-testid={`health-duplicate-select-${book.id}`}
           onClick={() => onToggle(book.id)}
           className={cn(
-            'flex h-4 w-4 shrink-0 items-center justify-center rounded border text-[10px] transition-colors',
+            'flex h-4 w-4 shrink-0 items-center justify-center rounded border text-caption transition-colors',
             selected === true
               ? 'border-accent bg-accent text-accent-contrast'
               : 'border-ink-900/20 bg-surface text-transparent hover:border-accent/60'
@@ -63,22 +63,22 @@ function BookRow({
       <button
         type="button"
         onClick={() => onOpenBook(book.id)}
-        className="flex min-w-0 flex-1 items-center gap-3 rounded-lg px-1.5 py-1.5 text-left"
+        className="flex min-w-0 flex-1 items-center gap-3 rounded-control px-1.5 py-1.5 text-left"
         title={book.relPath}
       >
-        <span className="min-w-0 flex-1 truncate text-[12.5px] text-ink-800">{book.title}</span>
+        <span className="min-w-0 flex-1 truncate text-footnote text-ink-800">{book.title}</span>
         {book.fileHash !== undefined && book.fileHash !== null ? (
-          <span className="shrink-0 rounded bg-ink-900/[0.04] px-1.5 py-0.5 font-mono text-[9.5px] text-ink-400">
+          <span className="shrink-0 rounded bg-ink-900/[0.04] px-1.5 py-0.5 font-mono text-caption text-ink-400">
             {book.fileHash.slice(0, 8)}
           </span>
         ) : null}
         {suffix !== undefined ? (
-          <span className="shrink-0 text-[10.5px] text-ink-400">{suffix}</span>
+          <span className="shrink-0 text-caption text-ink-400">{suffix}</span>
         ) : null}
-        <span className="shrink-0 rounded bg-ink-900/[0.05] px-1.5 py-0.5 text-[10px] tabular-nums text-ink-400">
+        <span className="shrink-0 rounded bg-ink-900/[0.05] px-1.5 py-0.5 text-caption tabular-nums text-ink-400">
           {formatFormat(book.format)}
         </span>
-        <span className="w-14 shrink-0 text-right text-[10.5px] tabular-nums text-ink-400">
+        <span className="w-14 shrink-0 text-right text-caption tabular-nums text-ink-400">
           {formatBytes(book.sizeBytes)}
         </span>
       </button>
@@ -100,9 +100,9 @@ function Section({
   return (
     <section className="rounded-xl border border-ink-900/[0.06] bg-ink-900/[0.015] p-3">
       <div className="mb-1.5 flex items-baseline justify-between gap-3 px-0.5">
-        <h3 className="text-[12.5px] font-semibold text-ink-800">{title}</h3>
+        <h3 className="text-footnote font-semibold text-ink-800">{title}</h3>
         <div className="flex items-center gap-2">
-          {hint !== undefined ? <span className="text-[10.5px] text-ink-400">{hint}</span> : null}
+          {hint !== undefined ? <span className="text-caption text-ink-400">{hint}</span> : null}
           {action}
         </div>
       </div>
@@ -116,13 +116,13 @@ function StatTile({ label, value, tone = 'normal' }: { label: string; value: num
     <div className="rounded-xl border border-ink-900/[0.06] bg-surface/70 px-3 py-2.5">
       <div
         className={cn(
-          'text-[19px] font-semibold tabular-nums tracking-tight',
+          'text-title-2 font-semibold tabular-nums tracking-tight',
           tone === 'warn' && value > 0 ? 'text-amber-600' : 'text-ink-900',
         )}
       >
         {value}
       </div>
-      <div className="mt-0.5 text-[10.5px] text-ink-400">{label}</div>
+      <div className="mt-0.5 text-caption text-ink-400">{label}</div>
     </div>
   )
 }
@@ -237,14 +237,14 @@ export function LibraryHealthDialog({
     >
       <div className="flex items-center justify-between border-b border-ink-900/[0.06] px-5 py-4">
         <div>
-          <h2 className="text-[15px] font-semibold tracking-tight text-ink-900">{t('health.title')}</h2>
-          <p className="mt-0.5 text-[11.5px] text-ink-400">{t('health.subtitle')}</p>
+          <h2 className="text-title-3 font-semibold tracking-tight text-ink-900">{t('health.title')}</h2>
+          <p className="mt-0.5 text-caption text-ink-400">{t('health.subtitle')}</p>
         </div>
         {isPage ? null : (
           <button
             type="button"
             onClick={onClose}
-            className="lp-pressable h-8 rounded-lg px-3 text-[12.5px] text-ink-500 transition-colors hover:bg-ink-900/[0.05] hover:text-ink-900"
+            className="lp-pressable h-8 rounded-control px-3 text-footnote text-ink-500 transition-colors hover:bg-ink-900/[0.05] hover:text-ink-900"
           >
             {t('common.close')}
           </button>
@@ -253,9 +253,9 @@ export function LibraryHealthDialog({
 
       <div className={cn('min-h-0 flex-1 overflow-y-auto px-5 py-4', isPage && 'flex-none overflow-visible')}>
         {error !== null ? (
-          <p className="rounded-lg bg-red-500/[0.06] px-3 py-2 text-[12px] text-red-600">{error}</p>
+          <p className="rounded-control bg-red-500/[0.06] px-3 py-2 text-footnote text-red-600">{error}</p>
         ) : report === null || summary === undefined ? (
-          <p className="py-10 text-center text-[12.5px] text-ink-400">{t('common.loading')}</p>
+          <p className="py-10 text-center text-footnote text-ink-400">{t('common.loading')}</p>
         ) : (
           <div className="space-y-3">
             <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
@@ -268,7 +268,7 @@ export function LibraryHealthDialog({
             </div>
 
             {summary.remoteSkipped > 0 ? (
-              <p className="text-[10.5px] leading-relaxed text-ink-400">
+              <p className="text-caption leading-relaxed text-ink-400">
                 {t('health.remote-skipped', { count: summary.remoteSkipped })}
               </p>
             ) : null}
@@ -284,7 +284,7 @@ export function LibraryHealthDialog({
                       data-testid="health-delete-selected"
                       disabled={selectedIds.length === 0 || busy}
                       onClick={() => setPending({ ids: selectedIds, mode: 'selected' })}
-                      className="rounded-lg bg-rose px-2.5 py-1 text-[10.5px] font-medium text-accent-contrast disabled:cursor-not-allowed disabled:opacity-40"
+                      className="rounded-control bg-rose px-2.5 py-1 text-caption font-medium text-accent-contrast disabled:cursor-not-allowed disabled:opacity-40"
                     >
                       {t('health.duplicates.delete-selected', { count: selectedIds.length })}
                     </button>
@@ -293,7 +293,7 @@ export function LibraryHealthDialog({
                       data-testid="health-delete-long"
                       disabled={longerNameIds.length === 0 || busy}
                       onClick={() => setPending({ ids: longerNameIds, mode: 'long' })}
-                      className="rounded-lg border border-rose/30 px-2.5 py-1 text-[10.5px] font-medium text-rose disabled:cursor-not-allowed disabled:opacity-40"
+                      className="rounded-control border border-rose/30 px-2.5 py-1 text-caption font-medium text-rose disabled:cursor-not-allowed disabled:opacity-40"
                     >
                       {t('health.duplicates.delete-long')}
                     </button>
@@ -308,7 +308,7 @@ export function LibraryHealthDialog({
                       key={group.key}
                       data-testid="health-duplicate-group"
                       data-duplicate-reason={group.reason}
-                      className="rounded-lg border border-ink-900/[0.05] bg-surface/60 p-2"
+                      className="rounded-control border border-ink-900/[0.05] bg-surface/60 p-2"
                     >
                       <div className="mb-1 flex items-center gap-2 px-1">
                         <button
@@ -323,14 +323,14 @@ export function LibraryHealthDialog({
                               return next
                             })
                           }
-                          className="shrink-0 text-[10px] text-ink-400 underline-offset-2 hover:text-ink-700 hover:underline"
+                          className="shrink-0 text-caption text-ink-400 underline-offset-2 hover:text-ink-700 hover:underline"
                         >
                           {allSelected ? t('health.duplicates.none') : t('health.duplicates.all')}
                         </button>
-                        <span className="min-w-0 flex-1 truncate text-[11.5px] font-medium text-ink-600">
+                        <span className="min-w-0 flex-1 truncate text-caption font-medium text-ink-600">
                           {group.label}
                         </span>
-                        <span className="shrink-0 rounded-full bg-amber-500/10 px-2 py-0.5 text-[10px] text-amber-700">
+                        <span className="shrink-0 rounded-full bg-amber-500/10 px-2 py-0.5 text-caption text-amber-700">
                           {reasonLabel(group.reason)}
                         </span>
                       </div>
@@ -396,12 +396,12 @@ export function LibraryHealthDialog({
             report.metadataGaps.length === 0 &&
             report.unsupported.length === 0 &&
             report.emptyFiles.length === 0 ? (
-              <p className="rounded-xl bg-emerald-500/[0.06] px-3 py-4 text-center text-[12.5px] text-emerald-700">
+              <p className="rounded-xl bg-emerald-500/[0.06] px-3 py-4 text-center text-footnote text-emerald-700">
                 {t('health.empty')}
               </p>
             ) : null}
 
-            <p className="px-1 pt-0.5 text-[10.5px] leading-relaxed text-ink-400">{t('health.note')}</p>
+            <p className="px-1 pt-0.5 text-caption leading-relaxed text-ink-400">{t('health.note')}</p>
           </div>
         )}
       </div>

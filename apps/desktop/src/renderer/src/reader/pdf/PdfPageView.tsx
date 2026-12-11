@@ -406,7 +406,7 @@ export const PdfPageView = memo(function PdfPageView({
         onMouseUp={handleMouseUp}
       >
         {status === 'error' ? (
-          <div className="flex h-full w-full items-center justify-center rounded-md bg-white/[0.05] px-6 text-center text-[12px] text-white/50">
+          <div className="flex h-full w-full items-center justify-center rounded-control bg-white/[0.05] px-6 text-center text-footnote text-white/50">
             {message || t('pdf.render-failed')}
           </div>
         ) : null}
@@ -439,7 +439,7 @@ export const PdfPageView = memo(function PdfPageView({
                 event.stopPropagation()
                 onLink(link.target)
               }}
-              className="pointer-events-auto absolute rounded-[2px] border border-transparent transition-colors hover:border-sky-300/50 hover:bg-sky-300/10"
+              className="pointer-events-auto absolute rounded-control border border-transparent transition-colors hover:border-sky-300/50 hover:bg-sky-300/10"
               style={{
                 left: `${link.left * 100}%`,
                 top: `${link.top * 100}%`,

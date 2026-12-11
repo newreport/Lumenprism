@@ -142,20 +142,20 @@ export function ReadingStatsDialog({ onClose, variant = 'dialog' }: ReadingStats
       data-testid={isPage ? 'reading-stats-page' : 'reading-stats-dialog'}
       className={cn(
         'w-full overflow-hidden rounded-2xl border border-surface/80 bg-surface/95 shadow-l3 ',
-        isPage ? 'max-w-none shadow-l1' : 'max-w-[640px]'
+        isPage ? 'max-w-none shadow-hard-sm' : 'max-w-[640px]'
       )}
     >
         <div className="flex items-center justify-between border-b border-ink-900/[0.06] px-5 py-4">
           <div>
-            <h2 className="text-[15px] font-semibold tracking-tight text-ink-900">
+            <h2 className="text-title-3 font-semibold tracking-tight text-ink-900">
               {t('stats.title')}
             </h2>
-            <p className="mt-0.5 text-[11.5px] text-ink-400">{t('stats.subtitle')}</p>
+            <p className="mt-0.5 text-caption text-ink-400">{t('stats.subtitle')}</p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="lp-pressable h-8 rounded-lg px-3 text-[12.5px] text-ink-500 transition-colors hover:bg-ink-900/[0.05] hover:text-ink-900"
+            className="lp-pressable h-8 rounded-control px-3 text-footnote text-ink-500 transition-colors hover:bg-ink-900/[0.05] hover:text-ink-900"
           >
             {isPage ? t('common.back') : t('common.close')}
           </button>
@@ -164,9 +164,9 @@ export function ReadingStatsDialog({ onClose, variant = 'dialog' }: ReadingStats
         <div className={cn('overflow-y-auto px-5 py-4', isPage ? '' : 'max-h-[70vh]')}>
 
           {error !== null ? (
-            <p className="py-8 text-center text-[12.5px] text-rose">{error}</p>
+            <p className="py-8 text-center text-footnote text-rose">{error}</p>
           ) : stats === null ? (
-            <p className="py-8 text-center text-[12.5px] text-ink-400">{t('common.loading')}</p>
+            <p className="py-8 text-center text-footnote text-ink-400">{t('common.loading')}</p>
           ) : (
             <>
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
@@ -203,13 +203,13 @@ export function ReadingStatsDialog({ onClose, variant = 'dialog' }: ReadingStats
                       className="stroke-accent transition-[stroke-dashoffset] duration-500"
                     />
                   </svg>
-                  <span className="absolute inset-0 flex items-center justify-center text-[12px] font-semibold text-ink-900">
+                  <span className="absolute inset-0 flex items-center justify-center text-footnote font-semibold text-ink-900">
                     {goalMet ? t('stats.goal.done') : `${goalPercent}%`}
                   </span>
                 </div>
                 <div className="min-w-0 flex-1">
-                  <p className="text-[11px] font-medium text-ink-600">{t('stats.goal.title')}</p>
-                  <p className="mt-0.5 text-[11px] leading-relaxed text-ink-400">
+                  <p className="text-caption font-medium text-ink-600">{t('stats.goal.title')}</p>
+                  <p className="mt-0.5 text-caption leading-relaxed text-ink-400">
                     {goalMet
                       ? t('stats.goal.met', { minutes: goal?.dailyMinutes ?? 30 })
                       : t('stats.goal.remaining', {
@@ -217,7 +217,7 @@ export function ReadingStatsDialog({ onClose, variant = 'dialog' }: ReadingStats
                         })}
                   </p>
                 </div>
-                <label className="flex items-center gap-1 text-[10.5px] text-ink-400">
+                <label className="flex items-center gap-1 text-caption text-ink-400">
                   {t('stats.goal.daily')}
                   <input
                     type="number"
@@ -228,7 +228,7 @@ export function ReadingStatsDialog({ onClose, variant = 'dialog' }: ReadingStats
                     onKeyDown={(event) => {
                       if (event.key === 'Enter') void saveGoal()
                     }}
-                    className="h-7 w-16 rounded-md border border-ink-900/[0.10] bg-surface px-2 text-[11.5px] text-ink-800 outline-none focus:border-accent/60"
+                    className="h-7 w-16 rounded-control border border-ink-900/[0.10] bg-surface px-2 text-caption text-ink-800 outline-none focus:border-accent/60"
                   />
                   <span>{t('stats.goal.minutes')}</span>
                 </label>
@@ -236,7 +236,7 @@ export function ReadingStatsDialog({ onClose, variant = 'dialog' }: ReadingStats
                   type="button"
                   onClick={() => void saveGoal()}
                   disabled={savingGoal}
-                  className="rounded-lg bg-accent px-2.5 py-1.5 text-[11px] font-medium text-accent-contrast disabled:opacity-50"
+                  className="rounded-control bg-accent px-2.5 py-1.5 text-caption font-medium text-accent-contrast disabled:opacity-50"
                 >
                   {t('stats.goal.save')}
                 </button>
@@ -244,8 +244,8 @@ export function ReadingStatsDialog({ onClose, variant = 'dialog' }: ReadingStats
 
               <div className="mt-5">
                 <div className="flex items-baseline justify-between">
-                  <h3 className="text-[12.5px] font-semibold text-ink-700">{t('stats.achievements.title')}</h3>
-                  <span className="text-[10.5px] text-ink-300">
+                  <h3 className="text-footnote font-semibold text-ink-700">{t('stats.achievements.title')}</h3>
+                  <span className="text-caption text-ink-300">
                     {t('stats.achievements.count', {
                       unlocked: achievements.filter((item) => item.unlocked).length,
                       total: achievements.length
@@ -267,17 +267,17 @@ export function ReadingStatsDialog({ onClose, variant = 'dialog' }: ReadingStats
                     >
                       <span
                         className={cn(
-                          'flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[13px]',
+                          'flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-callout',
                           item.unlocked ? 'bg-accent text-accent-contrast' : 'bg-ink-900/[0.06] text-ink-300'
                         )}
                       >
                         {item.unlocked ? '✓' : '·'}
                       </span>
                       <div className="min-w-0 flex-1">
-                        <p className="text-[11.5px] font-medium text-ink-800">
+                        <p className="text-caption font-medium text-ink-800">
                           {t(`stats.achievement.${item.id}.title`)}
                         </p>
-                        <p className="mt-0.5 text-[10px] leading-relaxed text-ink-400">
+                        <p className="mt-0.5 text-caption leading-relaxed text-ink-400">
                           {t(`stats.achievement.${item.id}.desc`)}
                         </p>
                         <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-ink-900/[0.07]">
@@ -288,7 +288,7 @@ export function ReadingStatsDialog({ onClose, variant = 'dialog' }: ReadingStats
                         </div>
                       </div>
                       {item.unlockedAt !== null ? (
-                        <span className="shrink-0 text-[9.5px] text-ink-300">
+                        <span className="shrink-0 text-caption text-ink-300">
                           {new Date(item.unlockedAt).toLocaleDateString()}
                         </span>
                       ) : null}
@@ -299,10 +299,10 @@ export function ReadingStatsDialog({ onClose, variant = 'dialog' }: ReadingStats
 
               <div className="mt-5">
                 <div className="flex items-baseline justify-between">
-                  <h3 className="text-[12.5px] font-semibold text-ink-700">
+                  <h3 className="text-footnote font-semibold text-ink-700">
                     {t('stats.heatmap.title')}
                   </h3>
-                  <span className="text-[10.5px] text-ink-300">
+                  <span className="text-caption text-ink-300">
                     {t('stats.heatmap.hint', { weeks: 26 })}
                   </span>
                 </div>
@@ -317,19 +317,19 @@ export function ReadingStatsDialog({ onClose, variant = 'dialog' }: ReadingStats
                             : `${cell.date} · ${formatDuration(cell.seconds)}`
                         }
                         className={cn(
-                          'h-[11px] w-[11px] rounded-[3px]',
+                          'h-[11px] w-[11px] rounded-control',
                           cell === null ? 'bg-transparent' : LEVEL_CLASS[levelOf(cell.seconds)]
                         )}
                       />
                     ))}
                   </div>
                 </div>
-                <div className="mt-2 flex items-center gap-1.5 text-[10px] text-ink-300">
+                <div className="mt-2 flex items-center gap-1.5 text-caption text-ink-300">
                   <span>{t('stats.heatmap.less')}</span>
                   {[0, 1, 2, 3, 4].map((level) => (
                     <span
                       key={level}
-                      className={cn('h-[10px] w-[10px] rounded-[2px]', LEVEL_CLASS[level])}
+                      className={cn('h-[10px] w-[10px] rounded-control', LEVEL_CLASS[level])}
                     />
                   ))}
                   <span>{t('stats.heatmap.more')}</span>
@@ -338,20 +338,20 @@ export function ReadingStatsDialog({ onClose, variant = 'dialog' }: ReadingStats
 
               <div className="mt-5 grid gap-2 sm:grid-cols-2">
                 <div className="rounded-xl bg-paper-100/60 px-3.5 py-3">
-                  <p className="text-[10.5px] uppercase tracking-[0.08em] text-ink-300">
+                  <p className="text-caption text-ink-300">
                     {t('stats.best-day')}
                   </p>
-                  <p className="mt-1 text-[13px] font-medium text-ink-800">
+                  <p className="mt-1 text-callout font-medium text-ink-800">
                     {maxDay !== null && maxDay.seconds > 0
                       ? `${maxDay.date} · ${formatDuration(maxDay.seconds)}`
                       : t('stats.no-data')}
                   </p>
                 </div>
                 <div className="rounded-xl bg-paper-100/60 px-3.5 py-3">
-                  <p className="text-[10.5px] uppercase tracking-[0.08em] text-ink-300">
+                  <p className="text-caption text-ink-300">
                     {t('stats.sessions')}
                   </p>
-                  <p className="mt-1 text-[13px] font-medium text-ink-800">
+                  <p className="mt-1 text-callout font-medium text-ink-800">
                     {t('stats.sessions-value', {
                       sessions: stats.totalSessions,
                       books: stats.readingBooks
@@ -360,7 +360,7 @@ export function ReadingStatsDialog({ onClose, variant = 'dialog' }: ReadingStats
                 </div>
               </div>
 
-              <p className="mt-4 text-[10.5px] leading-relaxed text-ink-300">
+              <p className="mt-4 text-caption leading-relaxed text-ink-300">
                 {t('stats.note')}
               </p>
             </>
@@ -394,8 +394,8 @@ export function ReadingStatsDialog({ onClose, variant = 'dialog' }: ReadingStats
 function StatTile({ label, value }: { label: string; value: string }): JSX.Element {
   return (
     <div className="rounded-xl border border-ink-900/[0.05] bg-paper-100/50 px-3 py-2.5">
-      <p className="text-[10.5px] text-ink-400">{label}</p>
-      <p className="mt-0.5 text-[15px] font-semibold tracking-tight text-ink-900">{value}</p>
+      <p className="text-caption text-ink-400">{label}</p>
+      <p className="mt-0.5 text-title-3 font-semibold tracking-tight text-ink-900">{value}</p>
     </div>
   )
 }

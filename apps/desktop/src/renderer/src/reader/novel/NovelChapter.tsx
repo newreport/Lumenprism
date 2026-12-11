@@ -238,7 +238,7 @@ function NovelImage({
   if (failed) {
     return (
       <div
-        className="mx-auto flex max-w-full items-center justify-center rounded-md px-4 py-6 text-footnote"
+        className="mx-auto flex max-w-full items-center justify-center rounded-control px-4 py-6 text-footnote"
         style={{ background: tokens.quoteBg, color: tokens.sub }}
         role="note"
       >
@@ -255,7 +255,7 @@ function NovelImage({
   if (!url) {
     return (
       <div
-        className="mx-auto h-[140px] max-w-[60%] animate-pulse rounded-md"
+        className="mx-auto h-[140px] max-w-[60%] animate-pulse rounded-control"
         style={{ background: tokens.quoteBg }}
       />
     )
@@ -266,7 +266,7 @@ function NovelImage({
       src={url}
       alt={alt || t('novel.illustration')}
       draggable={false}
-      className="mx-auto block max-w-full select-none rounded-[6px]"
+      className="mx-auto block max-w-full select-none rounded-control"
       onError={() => setFailed(true)}
     />
   )

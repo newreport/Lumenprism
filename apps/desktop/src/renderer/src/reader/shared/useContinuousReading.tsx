@@ -168,7 +168,7 @@ export function EdgeHintBar({ hint, onContinue }: EdgeHintBarProps): JSX.Element
       <div
         data-testid="reader-edge-hint"
         data-edge={hint}
-        className="pointer-events-auto flex items-center gap-3 rounded-full bg-black/72 px-4 py-2 text-[12px] text-white/85 backdrop-blur-md"
+        className="pointer-events-auto flex items-center gap-3 rounded-full bg-black/72 px-4 py-2 text-footnote text-white/85 backdrop-blur-md"
       >
         <span>{text}</span>
         {hint === 'group-end' || hint === 'group-start' ? (
@@ -176,7 +176,7 @@ export function EdgeHintBar({ hint, onContinue }: EdgeHintBarProps): JSX.Element
             type="button"
             data-testid="reader-edge-continue"
             onClick={() => onContinue(direction)}
-            className="rounded-full bg-white/15 px-2.5 py-0.5 text-[11.5px] text-white/90 transition-colors hover:bg-white/25"
+            className="rounded-full bg-white/15 px-2.5 py-0.5 text-caption text-white/90 transition-colors hover:bg-white/25"
           >
             {t('continuous.switch-to-queue')}</button>
         ) : null}

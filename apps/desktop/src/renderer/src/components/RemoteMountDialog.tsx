@@ -84,14 +84,14 @@ function editFieldsOf(source: SourceRecord | undefined): EditFields {
 }
 
 const FIELD_CLASS =
-  'mt-1 h-9 w-full rounded-lg border border-ink-900/[0.10] bg-surface px-3 text-[13px] text-ink-900 outline-none transition-[border-color,box-shadow] placeholder:text-ink-300 focus:border-accent/60 focus:ring-4 focus:ring-accent/10 disabled:bg-ink-900/[0.04] disabled:text-ink-400'
+  'mt-1 h-9 w-full rounded-control border border-ink-900/[0.10] bg-surface px-3 text-callout text-ink-900 outline-none transition-[border-color,box-shadow] placeholder:text-ink-300 focus:border-accent/60 focus:ring-4 focus:ring-accent/10 disabled:bg-ink-900/[0.04] disabled:text-ink-400'
 
-const LABEL_CLASS = 'text-[12px] font-medium text-ink-500'
+const LABEL_CLASS = 'text-footnote font-medium text-ink-500'
 
-const HINT_CLASS = 'mt-1 block text-[11px] leading-relaxed text-ink-400'
+const HINT_CLASS = 'mt-1 block text-caption leading-relaxed text-ink-400'
 
 const SECTION_CLASS =
-  'text-[10.5px] font-semibold uppercase tracking-[0.08em] text-ink-300'
+  'text-caption font-semibold text-ink-300'
 
 export function RemoteMountDialog({ onClose, source }: RemoteMountDialogProps): JSX.Element {
   const mountRemote = useAppStore((state) => state.mountRemote)
@@ -272,16 +272,16 @@ export function RemoteMountDialog({ onClose, source }: RemoteMountDialogProps): 
           <div className="min-w-0">
             <h2
               id="remote-mount-title"
-              className="text-[17px] font-semibold tracking-tight text-ink-900"
+              className="text-title-2 font-semibold tracking-tight text-ink-900"
             >
               {editing ? t('remote.title.edit') : t('remote.title.mount')}
             </h2>
-            <p className="mt-1 text-[12px] leading-relaxed text-ink-400">
+            <p className="mt-1 text-footnote leading-relaxed text-ink-400">
               {editing ? t('remote.subtitle.edit') : t('remote.subtitle.mount')}
             </p>
           </div>
           <div className="flex shrink-0 items-center gap-2">
-            <span className="rounded-full border border-ink-900/[0.06] bg-ink-900/[0.03] px-2 py-1 text-[10.5px] text-ink-400">
+            <span className="rounded-full border border-ink-900/[0.06] bg-ink-900/[0.03] px-2 py-1 text-caption text-ink-400">
               {t('remote.badge')}
             </span>
             <button
@@ -319,13 +319,13 @@ export function RemoteMountDialog({ onClose, source }: RemoteMountDialogProps): 
                   className={cn(
                     'lp-pressable rounded-xl border px-3 py-2 text-left transition-all duration-200',
                     active
-                      ? 'border-accent/40 bg-accent/[0.07] text-ink-900 shadow-l1'
+                      ? 'border-accent/40 bg-accent/[0.07] text-ink-900 shadow-hard-sm'
                       : 'border-ink-900/[0.08] bg-ink-900/[0.02] text-ink-500 hover:border-ink-900/[0.14] hover:text-ink-700',
                     editing && !active && 'cursor-not-allowed opacity-40 hover:border-ink-900/[0.08]'
                   )}
                 >
-                  <span className="block text-[12.5px] font-semibold">{item.label}</span>
-                  <span className="mt-0.5 block text-[10.5px] font-normal text-ink-400">
+                  <span className="block text-footnote font-semibold">{item.label}</span>
+                  <span className="mt-0.5 block text-caption font-normal text-ink-400">
                     {t(item.descKey)}
                   </span>
                 </button>
@@ -333,14 +333,14 @@ export function RemoteMountDialog({ onClose, source }: RemoteMountDialogProps): 
             })}
           </div>
 
-          <div className="mt-3 flex items-center gap-2 rounded-lg border border-ink-900/[0.06] bg-ink-900/[0.02] px-3 py-1.5">
-            <span className="shrink-0 text-[10px] font-medium uppercase tracking-[0.08em] text-ink-300">
+          <div className="mt-3 flex items-center gap-2 rounded-control border border-ink-900/[0.06] bg-ink-900/[0.02] px-3 py-1.5">
+            <span className="shrink-0 text-caption font-medium text-ink-300">
               {t('remote.preview.label')}
             </span>
             <span
               data-testid="remote-preview"
               className={cn(
-                'min-w-0 truncate text-[11.5px] font-medium',
+                'min-w-0 truncate text-caption font-medium',
                 previewPending
                   ? 'text-ink-400'
                   : previewError === null
@@ -449,10 +449,10 @@ export function RemoteMountDialog({ onClose, source }: RemoteMountDialogProps): 
                   className="mt-0.5 h-4 w-4 shrink-0 accent-accent disabled:opacity-50"
                 />
                 <span className="min-w-0">
-                  <span className="block text-[12px] font-medium text-ink-700">
+                  <span className="block text-footnote font-medium text-ink-700">
                     {t('remote.windows.label')}
                   </span>
-                  <span className="mt-0.5 block text-[11px] leading-relaxed text-ink-400">
+                  <span className="mt-0.5 block text-caption leading-relaxed text-ink-400">
                     {canUseWindowsIdentity
                       ? t('remote.windows.hint.ok')
                       : t('remote.windows.hint.custom')}
@@ -517,7 +517,7 @@ export function RemoteMountDialog({ onClose, source }: RemoteMountDialogProps): 
           {protocol !== 'smb' ? (
             <div className="mt-5">
               <p className={SECTION_CLASS}>{t('remote.section.options')}</p>
-              <label className="mt-2 flex items-center gap-2 text-[12px] text-ink-500">
+              <label className="mt-2 flex items-center gap-2 text-footnote text-ink-500">
                 <input
                   type="checkbox"
                   checked={secure}
@@ -535,7 +535,7 @@ export function RemoteMountDialog({ onClose, source }: RemoteMountDialogProps): 
               data-status="ok"
               className="mt-3 rounded-xl border border-ink-900/[0.06] bg-ink-900/[0.02] px-3 py-2.5"
             >
-              <div className="flex items-center gap-2 text-[12px] text-ink-700">
+              <div className="flex items-center gap-2 text-footnote text-ink-700">
                 <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500" />
                 <span>
                   {serverOnlyTest
@@ -548,12 +548,12 @@ export function RemoteMountDialog({ onClose, source }: RemoteMountDialogProps): 
               </div>
               <div className="mt-1.5 flex flex-wrap gap-1 pl-3.5">
                 {testResult.sample.length === 0 ? (
-                  <span className="text-[11px] text-ink-400">{t('remote.test.empty')}</span>
+                  <span className="text-caption text-ink-400">{t('remote.test.empty')}</span>
                 ) : (
                   testResult.sample.map((name) => (
                     <span
                       key={name}
-                      className="max-w-full truncate rounded-md bg-ink-900/[0.04] px-1.5 py-0.5 text-[10.5px] text-ink-500"
+                      className="max-w-full truncate rounded-control bg-ink-900/[0.04] px-1.5 py-0.5 text-caption text-ink-500"
                     >
                       {name}
                     </span>
@@ -567,7 +567,7 @@ export function RemoteMountDialog({ onClose, source }: RemoteMountDialogProps): 
             <div
               data-testid="remote-test-result"
               data-status="error"
-              className="mt-3 rounded-xl border border-rose/20 bg-rose/[0.06] px-3 py-2.5 text-[12px] leading-relaxed text-rose"
+              className="mt-3 rounded-xl border border-rose/20 bg-rose/[0.06] px-3 py-2.5 text-footnote leading-relaxed text-rose"
             >
               {t('remote.test.failed', { message: testError })}
             </div>
@@ -576,7 +576,7 @@ export function RemoteMountDialog({ onClose, source }: RemoteMountDialogProps): 
           {formError !== null ? (
             <div
               data-testid="remote-form-error"
-              className="mt-3 rounded-xl border border-rose/20 bg-rose/[0.06] px-3 py-2.5 text-[12px] leading-relaxed text-rose"
+              className="mt-3 rounded-xl border border-rose/20 bg-rose/[0.06] px-3 py-2.5 text-footnote leading-relaxed text-rose"
             >
               {formError}
             </div>
@@ -585,14 +585,14 @@ export function RemoteMountDialog({ onClose, source }: RemoteMountDialogProps): 
 
         <div className="flex shrink-0 items-center justify-end gap-2 border-t border-ink-900/[0.06] bg-surface/95 px-5 py-3">
           {editing ? (
-            <span className="mr-auto text-[11px] text-ink-300">{t('remote.edit.note')}</span>
+            <span className="mr-auto text-caption text-ink-300">{t('remote.edit.note')}</span>
           ) : (
             <button
               type="button"
               onClick={() => void handleTest()}
               disabled={busy || testing || previewError !== null}
               data-testid="remote-test"
-              className="lp-pressable h-9 rounded-lg border border-ink-900/[0.10] bg-surface px-3.5 text-[12.5px] font-medium text-ink-600 transition-colors hover:bg-ink-900/[0.04] disabled:cursor-wait disabled:opacity-50"
+              className="lp-pressable h-9 rounded-control border border-ink-900/[0.10] bg-surface px-3.5 text-footnote font-medium text-ink-600 transition-colors hover:bg-ink-900/[0.04] disabled:cursor-wait disabled:opacity-50"
             >
               {testing ? t('remote.action.testing') : t('remote.action.test')}
             </button>
@@ -600,7 +600,7 @@ export function RemoteMountDialog({ onClose, source }: RemoteMountDialogProps): 
           <button
             type="button"
             onClick={onClose}
-            className="lp-pressable h-9 rounded-lg px-3.5 text-[12.5px] font-medium text-ink-500 transition-colors hover:bg-ink-900/[0.05] hover:text-ink-700"
+            className="lp-pressable h-9 rounded-control px-3.5 text-footnote font-medium text-ink-500 transition-colors hover:bg-ink-900/[0.05] hover:text-ink-700"
           >
             {t('remote.action.cancel')}
           </button>
@@ -609,7 +609,7 @@ export function RemoteMountDialog({ onClose, source }: RemoteMountDialogProps): 
             onClick={() => void handleSubmit()}
             disabled={busy || testing || previewError !== null}
             data-testid="remote-mount-submit"
-            className="lp-pressable h-9 rounded-lg bg-accent px-4 text-[12.5px] font-semibold text-accent-contrast shadow-l1 transition-opacity hover:opacity-90 disabled:cursor-wait disabled:opacity-60"
+            className="lp-pressable h-9 rounded-control bg-accent px-4 text-footnote font-semibold text-accent-contrast shadow-hard-sm transition-opacity hover:opacity-90 disabled:cursor-wait disabled:opacity-60"
           >
             {busy
               ? t('remote.action.busy')

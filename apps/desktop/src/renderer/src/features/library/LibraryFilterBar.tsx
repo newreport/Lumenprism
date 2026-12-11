@@ -178,7 +178,7 @@ export function LibraryFilterBar({
             })
           ) : (
             <>
-              <span className="lp-tnum font-bold text-ink-900">{formatNumber(shown)}</span> / {formatNumber(total)}
+              <span className="lp-tnum font-semibold text-ink-900">{formatNumber(shown)}</span> / {formatNumber(total)}
             </>
           )}
         </span>

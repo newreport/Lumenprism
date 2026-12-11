@@ -67,7 +67,7 @@ export function ComicThumbGrid({
               >
                 <img src={pageUrl(index)} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" />
               </button>
-              <span className={cn('mt-1 block text-center text-caption tabular-nums', active ? 'font-bold text-ink-900' : 'text-ink-400')}>
+              <span className={cn('mt-1 block text-center text-caption tabular-nums', active ? 'font-semibold text-ink-900' : 'text-ink-400')}>
                 {index + 1}
               </span>
             </div>

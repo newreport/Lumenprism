@@ -68,10 +68,10 @@ export function EmptyState({ onMount, mounting }: EmptyStateProps): JSX.Element 
         <ShelfIllustration />
       </BlurFade>
       <BlurFade delay={0.08} y={10}>
-        <h2 className="mt-2 text-[22px] font-semibold tracking-tight text-ink-900">{t('shelf.empty.title')}</h2>
+        <h2 className="mt-2 text-title-1 font-semibold tracking-tight text-ink-900">{t('shelf.empty.title')}</h2>
       </BlurFade>
       <BlurFade delay={0.14} y={10}>
-        <p className="mt-2 max-w-[300px] text-center text-[13px] leading-relaxed text-ink-500">
+        <p className="mt-2 max-w-[300px] text-center text-callout leading-relaxed text-ink-500">
           {t('shelf.empty.drop-hint')}</p>
       </BlurFade>
       <BlurFade delay={0.2} y={10}>
@@ -81,7 +81,7 @@ export function EmptyState({ onMount, mounting }: EmptyStateProps): JSX.Element 
         </ShimmerButton>
       </BlurFade>
       <BlurFade delay={0.26}>
-        <p className="mt-3 text-[11px] text-ink-300">{t('shelf.empty.supported')}</p>
+        <p className="mt-3 text-caption text-ink-300">{t('shelf.empty.supported')}</p>
       </BlurFade>
     </div>
   )

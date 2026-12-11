@@ -44,7 +44,7 @@ export function ShelfPager({
         disabled={page <= 0}
         onClick={() => onChange(page - 1)}
         aria-label={t('shelf.pager.prev')}
-        className="flex h-8 w-8 items-center justify-center rounded-lg text-ink-500 transition-colors hover:bg-paper-100 hover:text-ink-900 disabled:cursor-not-allowed disabled:opacity-30"
+        className="flex h-8 w-8 items-center justify-center rounded-control text-ink-500 transition-colors hover:bg-paper-100 hover:text-ink-900 disabled:cursor-not-allowed disabled:opacity-30"
       >
         <ChevronRightIcon size={13} className="rotate-180" />
       </button>
@@ -61,7 +61,7 @@ export function ShelfPager({
             aria-current={item === page ? 'page' : undefined}
             onClick={() => onChange(item)}
             className={cn(
-              'h-8 min-w-8 rounded-lg px-2 text-caption font-medium tabular-nums transition-colors',
+              'h-8 min-w-8 rounded-control px-2 text-caption font-medium tabular-nums transition-colors',
               item === page
                 ? 'bg-ink-900 text-paper-100'
                 : 'text-ink-500 hover:bg-paper-100 hover:text-ink-900'
@@ -77,7 +77,7 @@ export function ShelfPager({
         disabled={page >= pageCount - 1}
         onClick={() => onChange(page + 1)}
         aria-label={t('shelf.pager.next')}
-        className="flex h-8 w-8 items-center justify-center rounded-lg text-ink-500 transition-colors hover:bg-paper-100 hover:text-ink-900 disabled:cursor-not-allowed disabled:opacity-30"
+        className="flex h-8 w-8 items-center justify-center rounded-control text-ink-500 transition-colors hover:bg-paper-100 hover:text-ink-900 disabled:cursor-not-allowed disabled:opacity-30"
       >
         <ChevronRightIcon size={13} />
       </button>
@@ -96,7 +96,7 @@ export function ShelfPager({
             aria-label={t('shelf.pager.page-size-option', { count: size })}
             onClick={() => onPageSizeChange(size)}
             className={cn(
-              'h-7 min-w-8 rounded-lg px-2 text-caption font-medium tabular-nums transition-colors',
+              'h-7 min-w-8 rounded-control px-2 text-caption font-medium tabular-nums transition-colors',
               pageSize === size
                 ? 'bg-accent text-paper-100'
                 : 'text-ink-500 hover:bg-paper-100 hover:text-ink-900'

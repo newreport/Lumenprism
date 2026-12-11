@@ -3422,7 +3422,7 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
                 type="button"
                 disabled={annotationBusy}
                 onClick={() => void saveAnnotation('note', 'yellow', noteComposer.note)}
-                className="rounded-pill border-2 border-ink-900 bg-accent px-3 py-1.5 text-footnote font-bold text-accent-contrast disabled:opacity-45"
+                className="rounded-pill border-2 border-ink-900 bg-accent px-3 py-1.5 text-footnote font-semibold text-accent-contrast disabled:opacity-45"
               >
                 {annotationBusy ? t('common.saving') : t('common.save')}
               </button>

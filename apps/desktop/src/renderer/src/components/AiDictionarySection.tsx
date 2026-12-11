@@ -13,7 +13,7 @@ import { FolderIcon, RefreshIcon, SparkIcon } from '@/components/icons'
 import { t } from '@/lib/i18n'
 
 const INPUT_CLASS =
-  'h-9 w-full rounded-lg border border-ink-100 bg-surface/80 px-2.5 text-[12px] text-ink-800 outline-none transition-colors placeholder:text-ink-300 focus:border-ink-400'
+  'h-9 w-full rounded-control border border-ink-100 bg-surface/80 px-2.5 text-footnote text-ink-800 outline-none transition-colors placeholder:text-ink-300 focus:border-ink-400'
 
 export function AiDictionarySection({ showDictionary = true }: { showDictionary?: boolean } = {}): JSX.Element {
   const aiEnabled = useAppStore((state) => state.aiEnabled)
@@ -152,21 +152,21 @@ export function AiDictionarySection({ showDictionary = true }: { showDictionary?
   return (
     <section className="space-y-2">
       <div className="flex items-baseline justify-between px-1">
-        <h2 className="text-[11px] font-semibold uppercase tracking-[0.12em] text-ink-300">
+        <h2 className="text-caption font-semibold text-ink-300">
           {t('settings.section.ai-dictionary')}
         </h2>
         <span
           data-testid="settings-ai-status"
           data-configured={configured ? 'true' : 'false'}
-          className={cn('text-[11px]', configured ? 'text-emerald-600' : 'text-ink-300')}
+          className={cn('text-caption', configured ? 'text-emerald-600' : 'text-ink-300')}
         >
           {configured ? t('settings.ai.configured') : t('settings.ai.not-configured')}
         </span>
       </div>
 
-      <div className="rounded-card border border-surface/70 bg-surface/70 p-5 shadow-l1 ">
+      <div className="rounded-card border border-surface/70 bg-surface/70 p-5 shadow-hard ">
         <div className="flex items-center justify-between gap-4">
-          <p className="flex min-w-0 items-center gap-1.5 text-[13.5px] font-semibold tracking-tight text-ink-900">
+          <p className="flex min-w-0 items-center gap-1.5 text-callout font-semibold tracking-tight text-ink-900">
             <SparkIcon size={14} />
             {t('settings.ai.title')}
           </p>
@@ -189,12 +189,12 @@ export function AiDictionarySection({ showDictionary = true }: { showDictionary?
             />
           </button>
         </div>
-        <p className="mt-1 text-[11.5px] leading-relaxed text-ink-500">
+        <p className="mt-1 text-caption leading-relaxed text-ink-500">
           {t('settings.ai.desc')}
         </p>
 
         <div className="mt-4 grid gap-3 sm:grid-cols-2">
-          <label className="block text-[11.5px] text-ink-500">
+          <label className="block text-caption text-ink-500">
             {t('settings.ai.provider')}
             <select
               data-testid="settings-ai-provider"
@@ -209,7 +209,7 @@ export function AiDictionarySection({ showDictionary = true }: { showDictionary?
               <option value="anthropic">{t('settings.ai.provider.anthropic')}</option>
             </select>
           </label>
-          <label className="block text-[11.5px] text-ink-500">
+          <label className="block text-caption text-ink-500">
             {t('settings.ai.base-url')}
             <input
               data-testid="settings-ai-base-url"
@@ -220,7 +220,7 @@ export function AiDictionarySection({ showDictionary = true }: { showDictionary?
               className={`mt-1 ${INPUT_CLASS}`}
             />
           </label>
-          <label className="block text-[11.5px] text-ink-500">
+          <label className="block text-caption text-ink-500">
             {t('settings.ai.model')}
             <input
               data-testid="settings-ai-model"
@@ -231,7 +231,7 @@ export function AiDictionarySection({ showDictionary = true }: { showDictionary?
               className={`mt-1 ${INPUT_CLASS}`}
             />
           </label>
-          <label className="block text-[11.5px] text-ink-500">
+          <label className="block text-caption text-ink-500">
             {t('settings.ai.translation-budget')}
             <input
               data-testid="settings-ai-translation-budget"
@@ -247,14 +247,14 @@ export function AiDictionarySection({ showDictionary = true }: { showDictionary?
               }
               className={`mt-1 ${INPUT_CLASS}`}
             />
-            <span className="mt-1 block text-[10px] text-ink-300">
+            <span className="mt-1 block text-caption text-ink-300">
               {t('settings.ai.translation-budget-hint')}
             </span>
           </label>
         </div>
 
         {needsKey ? (
-          <label className="mt-3 block text-[11.5px] text-ink-500">
+          <label className="mt-3 block text-caption text-ink-500">
             {t('settings.ai.key')}
             <div className="mt-1 flex gap-2">
               <input
@@ -272,7 +272,7 @@ export function AiDictionarySection({ showDictionary = true }: { showDictionary?
                 data-testid="settings-ai-save"
                 disabled={busy}
                 onClick={() => void saveAi()}
-                className="h-9 shrink-0 rounded-lg bg-ink-900 px-3 text-[12px] font-medium text-paper-100 disabled:opacity-45"
+                className="h-9 shrink-0 rounded-control bg-ink-900 px-3 text-footnote font-medium text-paper-100 disabled:opacity-45"
               >
                 {t('common.save')}
               </button>
@@ -285,14 +285,14 @@ export function AiDictionarySection({ showDictionary = true }: { showDictionary?
               data-testid="settings-ai-save"
               disabled={busy}
               onClick={() => void saveAi()}
-              className="h-9 shrink-0 rounded-lg bg-ink-900 px-3 text-[12px] font-medium text-paper-100 disabled:opacity-45"
+              className="h-9 shrink-0 rounded-control bg-ink-900 px-3 text-footnote font-medium text-paper-100 disabled:opacity-45"
             >
               {t('common.save')}
             </button>
           </div>
         )}
 
-        <div className="mt-2 flex flex-wrap items-center gap-3 text-[11px] text-ink-400">
+        <div className="mt-2 flex flex-wrap items-center gap-3 text-caption text-ink-400">
           <span data-testid="settings-ai-key-state">{keyState}</span>
           {needsKey && status?.hasKey === true ? (
             <button
@@ -311,7 +311,7 @@ export function AiDictionarySection({ showDictionary = true }: { showDictionary?
         {showDictionary ? (
         <div className="mt-4 border-t border-ink-100/70 pt-4">
           <div className="flex items-center justify-between gap-4">
-            <p className="min-w-0 text-[13.5px] font-semibold tracking-tight text-ink-900">
+            <p className="min-w-0 text-callout font-semibold tracking-tight text-ink-900">
               {t('settings.dictionary.title')}
             </p>
             <div className="flex shrink-0 gap-2">
@@ -320,7 +320,7 @@ export function AiDictionarySection({ showDictionary = true }: { showDictionary?
                 data-testid="settings-dictionary-choose"
                 disabled={busy}
                 onClick={() => void chooseDictionaryDir()}
-                className="flex h-8 items-center gap-1 rounded-full border border-ink-100 px-2.5 text-[11px] text-ink-600 hover:border-ink-300 disabled:opacity-45"
+                className="flex h-8 items-center gap-1 rounded-full border border-ink-100 px-2.5 text-caption text-ink-600 hover:border-ink-300 disabled:opacity-45"
               >
                 <FolderIcon size={12} />
                 {t('settings.dictionary.choose')}
@@ -338,13 +338,13 @@ export function AiDictionarySection({ showDictionary = true }: { showDictionary?
               </button>
             </div>
           </div>
-          <p className="mt-1 text-[11.5px] leading-relaxed text-ink-500">
+          <p className="mt-1 text-caption leading-relaxed text-ink-500">
             {t('settings.dictionary.desc')}
           </p>
           <p
             data-testid="settings-dictionary-status"
             data-count={dictionary?.dictionaries.length ?? 0}
-            className="mt-2 truncate text-[11px] text-ink-400"
+            className="mt-2 truncate text-caption text-ink-400"
             title={dictionaryDir}
           >
             {dictionaryDir.trim().length === 0
@@ -357,7 +357,7 @@ export function AiDictionarySection({ showDictionary = true }: { showDictionary?
                   })}
           </p>
           {dictionary !== null && dictionary.errors.length > 0 ? (
-            <p className="mt-1 line-clamp-2 text-[10.5px] text-amber-600" title={dictionary.errors.map((item) => `${item.file}: ${item.message}`).join('\n')}>
+            <p className="mt-1 line-clamp-2 text-caption text-amber-600" title={dictionary.errors.map((item) => `${item.file}: ${item.message}`).join('\n')}>
               {t('settings.dictionary.errors', { count: dictionary.errors.length })}
             </p>
           ) : null}
@@ -365,7 +365,7 @@ export function AiDictionarySection({ showDictionary = true }: { showDictionary?
         ) : null}
 
         {message !== null ? (
-          <p className="mt-3 text-[11px] text-ink-500" data-testid="settings-ai-message">
+          <p className="mt-3 text-caption text-ink-500" data-testid="settings-ai-message">
             {message}
           </p>
         ) : null}
@@ -429,13 +429,13 @@ export function DictionarySettingsSection(): JSX.Element {
   return (
     <section className="space-y-2">
       <div className="flex items-baseline justify-between px-1">
-        <h2 className="text-[11px] font-semibold uppercase tracking-[0.12em] text-ink-300">
+        <h2 className="text-caption font-semibold text-ink-300">
           {t('settings.dictionary.title')}
         </h2>
       </div>
       <div className="rounded-card border-2 border-ink-900 bg-surface p-5 shadow-hard">
         <div className="flex items-center justify-between gap-4">
-          <p className="min-w-0 text-[13.5px] font-semibold tracking-tight text-ink-900">
+          <p className="min-w-0 text-callout font-semibold tracking-tight text-ink-900">
             {t('settings.dictionary.title')}
           </p>
           <div className="flex shrink-0 gap-2">
@@ -444,7 +444,7 @@ export function DictionarySettingsSection(): JSX.Element {
               data-testid="settings-dictionary-choose"
               disabled={busy}
               onClick={() => void chooseDictionaryDir()}
-              className="flex h-8 items-center gap-1 rounded-full border border-ink-100 px-2.5 text-[11px] text-ink-600 hover:border-ink-300 disabled:opacity-45"
+              className="flex h-8 items-center gap-1 rounded-full border border-ink-100 px-2.5 text-caption text-ink-600 hover:border-ink-300 disabled:opacity-45"
             >
               <FolderIcon size={12} />
               {t('settings.dictionary.choose')}
@@ -462,11 +462,11 @@ export function DictionarySettingsSection(): JSX.Element {
             </button>
           </div>
         </div>
-        <p className="mt-1 text-[11.5px] leading-relaxed text-ink-500">{t('settings.dictionary.desc')}</p>
+        <p className="mt-1 text-caption leading-relaxed text-ink-500">{t('settings.dictionary.desc')}</p>
         <p
           data-testid="settings-dictionary-status"
           data-count={dictionary?.dictionaries.length ?? 0}
-          className="mt-2 truncate text-[11px] text-ink-400"
+          className="mt-2 truncate text-caption text-ink-400"
           title={dictionaryDir}
         >
           {dictionaryDir.trim().length === 0
@@ -479,11 +479,11 @@ export function DictionarySettingsSection(): JSX.Element {
                 })}
         </p>
         {dictionary !== null && dictionary.errors.length > 0 ? (
-          <p className="mt-1 line-clamp-2 text-[10.5px] text-amber-600">
+          <p className="mt-1 line-clamp-2 text-caption text-amber-600">
             {t('settings.dictionary.errors', { count: dictionary.errors.length })}
           </p>
         ) : null}
-        {message !== null ? <p className="mt-3 text-[11px] text-ink-500">{message}</p> : null}
+        {message !== null ? <p className="mt-3 text-caption text-ink-500">{message}</p> : null}
       </div>
     </section>
   )

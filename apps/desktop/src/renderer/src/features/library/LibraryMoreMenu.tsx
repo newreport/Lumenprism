@@ -55,7 +55,7 @@ export function LibraryMoreMenu({
         {compact ? (
           <div className="mb-2 border-b-2 border-dashed border-dash pb-2">
             <div className="flex items-center gap-2">
-              <label className="min-w-0 flex-1 text-caption font-bold text-ink-500" htmlFor="more-sort">
+              <label className="min-w-0 flex-1 text-caption font-semibold text-ink-500" htmlFor="more-sort">
                 {t('shelf.sort.label')}
               </label>
               <Button
@@ -81,7 +81,7 @@ export function LibraryMoreMenu({
               ))}
             </select>
             <div className="mt-2 flex items-center justify-between gap-2">
-              <span className="text-caption font-bold text-ink-500">{t('shelf.view.format-label')}</span>
+              <span className="text-caption font-semibold text-ink-500">{t('shelf.view.format-label')}</span>
               <div data-testid="layout-toggle">
                 <SegmentedControl
                   value={format}

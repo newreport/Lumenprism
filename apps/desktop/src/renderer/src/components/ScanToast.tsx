@@ -70,15 +70,15 @@ export function ScanToast(): JSX.Element {
               )}
             </span>
             <div className="min-w-0 flex-1">
-              <p className="text-[13px] font-medium leading-tight text-ink-900">
+              <p className="text-callout font-medium leading-tight text-ink-900">
                 {paused && running ? t('scan.phase.paused') : PHASE_LABEL[phase]}
               </p>
-              <p className="mt-0.5 text-[11px] tabular-nums leading-tight text-ink-300">
+              <p className="mt-0.5 text-caption tabular-nums leading-tight text-ink-300">
                 {total > 0 ? t('scan.progress', { scanned: scanned, total: total }) : t('scan.progress-no-total', { count: scanned })}
                 {progress?.counts ? t('scan.pending-suffix', { pending: progress.counts.pending }) : ''}
               </p>
             </div>
-            <span className="text-[11px] font-medium tabular-nums text-ink-500">{percent}%</span>
+            <span className="text-caption font-medium tabular-nums text-ink-500">{percent}%</span>
           </div>
 
           <div className="mt-2.5 h-[3px] overflow-hidden rounded-full bg-ink-100">
@@ -91,7 +91,7 @@ export function ScanToast(): JSX.Element {
           </div>
 
           {progress?.currentPath ? (
-            <p className="mt-2 truncate text-[10px] leading-none text-ink-300" title={progress.currentPath}>
+            <p className="mt-2 truncate text-caption leading-none text-ink-300" title={progress.currentPath}>
               {truncateMiddle(progress.currentPath, 44)}
             </p>
           ) : null}
@@ -105,7 +105,7 @@ export function ScanToast(): JSX.Element {
                 void (paused ? resumeScan(progress.sourceId) : pauseScan(progress.sourceId))
               }
               className={cn(
-                'mt-2.5 w-full rounded-lg py-1.5 text-[11.5px] transition-colors',
+                'mt-2.5 w-full rounded-control py-1.5 text-caption transition-colors',
                 paused
                   ? 'bg-amber-50 text-amber-700 hover:bg-amber-100'
                   : 'bg-paper-100 text-ink-500 hover:bg-paper-200 hover:text-ink-900'

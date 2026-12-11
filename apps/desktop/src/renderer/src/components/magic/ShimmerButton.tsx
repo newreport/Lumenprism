@@ -9,12 +9,12 @@ interface ShimmerButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 
 const toneClass: Record<NonNullable<ShimmerButtonProps['tone']>, string> = {
   accent: 'bg-accent text-accent-contrast shadow-l2 hover:bg-accent-deep',
-  dark: 'bg-ink-900 text-paper-100 shadow-l1 hover:bg-ink-700',
+  dark: 'bg-ink-900 text-paper-100 shadow-hard-sm hover:bg-ink-700',
   ghost: 'bg-surface/80 text-ink-700 border border-ink-100 hover:bg-surface'
 }
 
 const sizeClass: Record<NonNullable<ShimmerButtonProps['size']>, string> = {
-  sm: 'h-9 px-4 text-[13px]',
+  sm: 'h-9 px-4 text-callout',
   md: 'h-11 px-5 text-sm'
 }
 

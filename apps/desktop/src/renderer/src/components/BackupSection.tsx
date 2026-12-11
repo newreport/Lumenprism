@@ -149,20 +149,20 @@ export function BackupSection(): JSX.Element {
   return (
     <section className="space-y-3" data-testid="backup-section">
       <div className="flex items-baseline justify-between px-1">
-        <h2 className="text-[11px] font-semibold uppercase tracking-[0.12em] text-ink-300">
+        <h2 className="text-caption font-semibold text-ink-300">
           {t('backup.title')}
         </h2>
-        <span className="text-[10.5px] text-ink-300">{t('backup.subtitle')}</span>
+        <span className="text-caption text-ink-300">{t('backup.subtitle')}</span>
       </div>
 
-      <div className="rounded-card border border-surface/70 bg-surface/70 p-4 shadow-l1 ">
+      <div className="rounded-card border border-surface/70 bg-surface/70 p-4 shadow-hard ">
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={() => void create()}
             disabled={busy !== null}
             data-testid="backup-create"
-            className="rounded-lg bg-accent px-3 py-1.5 text-[12px] font-medium text-accent-contrast transition-opacity disabled:opacity-50"
+            className="rounded-control bg-accent px-3 py-1.5 text-footnote font-medium text-accent-contrast transition-opacity disabled:opacity-50"
           >
             {busy === 'create' ? t('backup.creating') : t('backup.create')}
           </button>
@@ -170,24 +170,24 @@ export function BackupSection(): JSX.Element {
             type="button"
             onClick={() => void refresh()}
             disabled={loading || busy !== null}
-            className="flex items-center gap-1 rounded-lg px-2 py-1.5 text-[11.5px] text-ink-500 hover:bg-ink-900/[0.05] disabled:opacity-50"
+            className="flex items-center gap-1 rounded-control px-2 py-1.5 text-caption text-ink-500 hover:bg-ink-900/[0.05] disabled:opacity-50"
           >
             <RefreshIcon size={12} /> {t('common.refresh')}
           </button>
-          <span className="ml-auto text-[10.5px] text-ink-300">{t('backup.local-hint')}</span>
+          <span className="ml-auto text-caption text-ink-300">{t('backup.local-hint')}</span>
         </div>
 
         <div className="mt-3 divide-y divide-ink-900/[0.06]">
           {loading ? (
-            <p className="py-4 text-center text-[11.5px] text-ink-300">{t('common.loading')}</p>
+            <p className="py-4 text-center text-caption text-ink-300">{t('common.loading')}</p>
           ) : items.length === 0 ? (
-            <p className="py-4 text-center text-[11.5px] text-ink-300">{t('backup.empty')}</p>
+            <p className="py-4 text-center text-caption text-ink-300">{t('backup.empty')}</p>
           ) : (
             items.map((item) => (
               <div key={item.path} className="flex flex-wrap items-center gap-2 py-2.5" data-testid="backup-item">
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-[12px] text-ink-700">{formatWhen(item.createdAt)}</p>
-                  <p className="mt-0.5 text-[10.5px] text-ink-300">
+                  <p className="truncate text-footnote text-ink-700">{formatWhen(item.createdAt)}</p>
+                  <p className="mt-0.5 text-caption text-ink-300">
                     {t('backup.meta', {
                       size: formatBytes(item.bytes),
                       books: item.books,
@@ -203,7 +203,7 @@ export function BackupSection(): JSX.Element {
                       type="button"
                       onClick={() => void restore(item)}
                       data-testid="backup-restore-confirm"
-                      className="rounded-md bg-rose-500 px-2 py-1 text-[10.5px] text-accent-contrast"
+                      className="rounded-control bg-rose-500 px-2 py-1 text-caption text-accent-contrast"
                     >
                       {t('backup.confirm-restore')}
                     </button>
@@ -211,7 +211,7 @@ export function BackupSection(): JSX.Element {
                       type="button"
                       onClick={() => setConfirmRestore(null)}
                       data-testid="backup-restore-cancel"
-                      className="rounded-md px-2 py-1 text-[10.5px] text-ink-400"
+                      className="rounded-control px-2 py-1 text-caption text-ink-400"
                     >
                       {t('common.cancel')}
                     </button>
@@ -225,7 +225,7 @@ export function BackupSection(): JSX.Element {
                     }}
                     disabled={busy !== null}
                     data-testid="backup-restore"
-                    className="rounded-md px-2 py-1 text-[10.5px] text-accent hover:bg-accent-soft disabled:opacity-50"
+                    className="rounded-control px-2 py-1 text-caption text-accent hover:bg-accent-soft disabled:opacity-50"
                   >
                     {t('backup.restore')}
                   </button>
@@ -233,7 +233,7 @@ export function BackupSection(): JSX.Element {
                 <button
                   type="button"
                   onClick={() => void window.reader.data.backupReveal(item.path).catch(() => undefined)}
-                  className="rounded-md px-2 py-1 text-[10.5px] text-ink-400 hover:bg-ink-900/[0.05]"
+                  className="rounded-control px-2 py-1 text-caption text-ink-400 hover:bg-ink-900/[0.05]"
                 >
                   {t('common.open')}
                 </button>
@@ -243,7 +243,7 @@ export function BackupSection(): JSX.Element {
                       type="button"
                       onClick={() => void remove(item)}
                       data-testid="backup-delete-confirm"
-                      className="rounded-md bg-rose-500 px-2 py-1 text-[10.5px] text-accent-contrast"
+                      className="rounded-control bg-rose-500 px-2 py-1 text-caption text-accent-contrast"
                     >
                       {t('backup.confirm-delete')}
                     </button>
@@ -251,7 +251,7 @@ export function BackupSection(): JSX.Element {
                       type="button"
                       onClick={() => setConfirmDelete(null)}
                       data-testid="backup-delete-cancel"
-                      className="rounded-md px-2 py-1 text-[10.5px] text-ink-400"
+                      className="rounded-control px-2 py-1 text-caption text-ink-400"
                     >
                       {t('common.cancel')}
                     </button>
@@ -266,7 +266,7 @@ export function BackupSection(): JSX.Element {
                     disabled={busy !== null}
                     aria-label={t('common.delete')}
                     data-testid="backup-delete"
-                    className="rounded-md p-1 text-ink-300 hover:bg-rose-50 hover:text-rose-600 disabled:opacity-50"
+                    className="rounded-control p-1 text-ink-300 hover:bg-rose-50 hover:text-rose-600 disabled:opacity-50"
                   >
                     <TrashIcon size={12} />
                   </button>
@@ -277,18 +277,18 @@ export function BackupSection(): JSX.Element {
         </div>
       </div>
 
-      <div className="rounded-card border border-surface/70 bg-surface/70 p-4 shadow-l1 ">
+      <div className="rounded-card border border-surface/70 bg-surface/70 p-4 shadow-hard ">
         <div className="flex flex-wrap items-center gap-2">
           <div className="min-w-0 flex-1">
-            <p className="text-[12px] font-medium text-ink-700">{t('backup.remote.title')}</p>
-            <p className="mt-0.5 text-[10.5px] leading-relaxed text-ink-300">{t('backup.remote.hint')}</p>
+            <p className="text-footnote font-medium text-ink-700">{t('backup.remote.title')}</p>
+            <p className="mt-0.5 text-caption leading-relaxed text-ink-300">{t('backup.remote.hint')}</p>
           </div>
-          <label className="flex items-center gap-1 text-[10.5px] text-ink-400">
+          <label className="flex items-center gap-1 text-caption text-ink-400">
             {t('backup.remote.keep')}
             <select
               value={keep}
               onChange={(event) => setKeep(Number(event.target.value))}
-              className="rounded-md border border-ink-900/[0.10] bg-surface px-1.5 py-1 text-[11px] text-ink-700"
+              className="rounded-control border border-ink-900/[0.10] bg-surface px-1.5 py-1 text-caption text-ink-700"
             >
               {KEEP_OPTIONS.map((value) => (
                 <option key={value} value={value}>
@@ -301,7 +301,7 @@ export function BackupSection(): JSX.Element {
             type="button"
             onClick={() => void upload()}
             disabled={busy !== null}
-            className="rounded-lg bg-ink-900 px-2.5 py-1.5 text-[11px] text-accent-contrast disabled:opacity-50"
+            className="rounded-control bg-ink-900 px-2.5 py-1.5 text-caption text-accent-contrast disabled:opacity-50"
           >
             {busy === 'upload' ? t('backup.remote.uploading') : t('backup.remote.upload')}
           </button>
@@ -310,14 +310,14 @@ export function BackupSection(): JSX.Element {
             onClick={() => void loadRemote()}
             disabled={busy !== null}
             data-testid="snapshot-refresh"
-            className="rounded-lg px-2 py-1.5 text-[11px] text-ink-500 hover:bg-ink-900/[0.05] disabled:opacity-50"
+            className="rounded-control px-2 py-1.5 text-caption text-ink-500 hover:bg-ink-900/[0.05] disabled:opacity-50"
           >
             {t('common.refresh')}
           </button>
         </div>
 
         {remoteError !== null ? (
-          <p className="mt-2 flex items-start gap-1 text-[10.5px] leading-relaxed text-amber-700">
+          <p className="mt-2 flex items-start gap-1 text-caption leading-relaxed text-amber-700">
             <InfoIcon size={12} className="mt-0.5 shrink-0" /> {remoteError}
           </p>
         ) : null}
@@ -328,8 +328,8 @@ export function BackupSection(): JSX.Element {
               {remote.map((item) => (
                 <div key={item.fileName} className="flex items-center gap-2 py-2">
                   <div className="min-w-0 flex-1">
-                    <p className="truncate font-mono text-[11px] text-ink-700">{item.fileName}</p>
-                    <p className="mt-0.5 text-[10px] text-ink-300">
+                    <p className="truncate font-mono text-caption text-ink-700">{item.fileName}</p>
+                    <p className="mt-0.5 text-caption text-ink-300">
                       {formatWhen(item.modifiedAt ?? 0)} · {formatBytes(item.bytes)}
                     </p>
                   </div>
@@ -337,7 +337,7 @@ export function BackupSection(): JSX.Element {
                     type="button"
                     onClick={() => void download(item)}
                     disabled={busy !== null}
-                    className="rounded-md px-2 py-1 text-[10.5px] text-accent hover:bg-accent-soft disabled:opacity-50"
+                    className="rounded-control px-2 py-1 text-caption text-accent hover:bg-accent-soft disabled:opacity-50"
                   >
                     {busy === `download:${item.fileName}` ? t('backup.remote.downloading') : t('backup.remote.download')}
                   </button>
@@ -349,7 +349,7 @@ export function BackupSection(): JSX.Element {
               onClick={() => void prune()}
               disabled={busy !== null}
               className={cn(
-                'mt-2 rounded-md px-2 py-1 text-[10.5px] text-ink-400 hover:bg-ink-900/[0.05] disabled:opacity-50'
+                'mt-2 rounded-control px-2 py-1 text-caption text-ink-400 hover:bg-ink-900/[0.05] disabled:opacity-50'
               )}
             >
               {t('backup.remote.prune')}

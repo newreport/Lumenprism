@@ -942,7 +942,7 @@ export function ExplodedCanvas({
 
         {hoverTitle !== '' ? (
           <div className="pointer-events-none absolute left-3 top-3 max-w-[min(420px,calc(100%-24px))] rounded-card border-2 border-ink-900 bg-surface px-3 py-2 shadow-hard-sm">
-            <p className="line-clamp-2 text-body font-bold text-ink-900">{hoverTitle}</p>
+            <p className="line-clamp-2 text-body font-semibold text-ink-900">{hoverTitle}</p>
             {hoverMeta !== '' ? (
               <p className="mt-0.5 line-clamp-1 text-caption text-ink-500">{hoverMeta}</p>
             ) : null}
@@ -950,7 +950,7 @@ export function ExplodedCanvas({
         ) : null}
 
         <div className="absolute bottom-2 left-3 right-3 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5 rounded-pill border-2 border-ink-900 bg-surface px-2 py-0.5 text-caption font-bold text-ink-700 shadow-hard-sm">
+          <div className="flex items-center gap-1.5 rounded-pill border-2 border-ink-900 bg-surface px-2 py-0.5 text-caption font-semibold text-ink-700 shadow-hard-sm">
             <button
               type="button"
               onClick={() => {
@@ -970,7 +970,7 @@ export function ExplodedCanvas({
             ) : null}
           </div>
           {focused !== null && focused.books.length > MAX_EXPLODED_BOOKS ? (
-            <span className="rounded-pill border-2 border-ink-900 bg-surface px-2 py-0.5 text-caption font-bold text-ink-700 shadow-hard-sm">
+            <span className="rounded-pill border-2 border-ink-900 bg-surface px-2 py-0.5 text-caption font-semibold text-ink-700 shadow-hard-sm">
               {t('shelf.exploded.cap', { count: MAX_EXPLODED_BOOKS })}
             </span>
           ) : null}

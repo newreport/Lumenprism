@@ -368,7 +368,7 @@ export const BookCard = memo(function BookCard({
         <div
           data-lp-bookcard-cover="true"
           className={cn(
-            'relative overflow-hidden rounded-[14px] bg-paper-200',
+            'relative overflow-hidden rounded-card bg-paper-200',
             fixedBox ? 'shrink-0' : coverSizeMode === 'firstPage' ? null : 'aspect-[2/3]',
             'transition-transform duration-300 [transition-timing-function:cubic-bezier(0.32,0.72,0,1)]',
             'group-hover:scale-[1.02]'
@@ -412,7 +412,7 @@ export const BookCard = memo(function BookCard({
             <span
               data-testid="book-favorite-mark"
               title={t('book.badge.favorited')}
-              className="pointer-events-none absolute left-1.5 top-1.5 z-20 flex h-[22px] w-[22px] items-center justify-center rounded-full bg-amber-DEFAULT text-accent-contrast shadow-l1 ring-2 ring-surface/90"
+              className="pointer-events-none absolute left-1.5 top-1.5 z-20 flex h-[22px] w-[22px] items-center justify-center rounded-full bg-amber-DEFAULT text-accent-contrast shadow-hard-sm ring-2 ring-surface/90"
             >
               <svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true">
                 <path
@@ -427,7 +427,7 @@ export const BookCard = memo(function BookCard({
               <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-surface/70 text-ink-400">
                 <BrokenFileIcon size={17} />
               </span>
-              <span className="text-[11px] font-medium leading-tight text-ink-500">{t('book.badge.unrecognized')}</span>
+              <span className="text-caption font-medium leading-tight text-ink-500">{t('book.badge.unrecognized')}</span>
             </div>
           ) : showCover ? (
             <img
@@ -461,14 +461,14 @@ export const BookCard = memo(function BookCard({
               <span
                 className={cn(
                   'font-semibold leading-none text-accent-contrast/85 drop-shadow-sm',
-                  degraded ? 'text-[13px]' : 'text-[34px]'
+                  degraded ? 'text-callout' : 'text-large-title'
                 )}
               >
                 {coverInitial(book.title)}
               </span>
               {/* 降级卡上「ZIP / CBZ」这类小字挤不下，宁可不写 */}
               {degraded ? null : (
-                <span className="mt-1 line-clamp-2 text-center text-[10px] leading-tight text-accent-contrast/70">
+                <span className="mt-1 line-clamp-2 text-center text-caption leading-tight text-accent-contrast/70">
                   {formatFormat(book.format)}
                 </span>
               )}
@@ -501,15 +501,15 @@ export const BookCard = memo(function BookCard({
              * 与其显示一堆看不懂的残片，不如只保留「能认出是哪本书的那个字」。
              * 完整信息仍在 `aria-label` 与右键菜单里，没有丢。
              */
-            <p className="truncate text-center text-[11px] font-semibold leading-tight text-ink-500">
+            <p className="truncate text-center text-caption font-semibold leading-tight text-ink-500">
               {coverInitial(book.title)}
             </p>
           ) : (
             <>
-              <p className="line-clamp-2 min-h-[2.4em] text-[13px] font-semibold leading-snug tracking-tight text-ink-700">
+              <p className="line-clamp-2 min-h-[2.4em] text-callout font-semibold leading-snug tracking-tight text-ink-700">
                 {book.title}
               </p>
-              <p className="mt-1 flex items-center gap-1 text-[11px] leading-none text-ink-400">
+              <p className="mt-1 flex items-center gap-1 text-caption leading-none text-ink-400">
                 <span className="shrink-0">{unsupported ? t('book.badge.unrecognized') : formatKindLabel(book.kind)}</span>
                 {!unsupported && book.status !== null && book.status !== undefined ? (
                   <>
@@ -541,7 +541,7 @@ export const BookCard = memo(function BookCard({
               </p>
               {!unsupported && (book.author !== null || permille > 0) ? (
                 <p
-                  className="mt-1 truncate text-[10.5px] leading-none text-ink-400"
+                  className="mt-1 truncate text-caption leading-none text-ink-400"
                   title={book.author ?? undefined}
                 >
                   {book.author !== null ? book.author : null}
@@ -550,7 +550,7 @@ export const BookCard = memo(function BookCard({
                 </p>
               ) : null}
               {!unsupported && (book.rating != null || book.readingStatus !== undefined) ? (
-                <p className="mt-1 flex items-center gap-1.5 text-[10px] leading-none">
+                <p className="mt-1 flex items-center gap-1.5 text-caption leading-none">
                   {book.rating != null ? (
                     <span className="text-amber-DEFAULT" title={t('book.rating.value', { value: book.rating })}>
                       {'★'.repeat(book.rating)}
@@ -570,14 +570,14 @@ export const BookCard = memo(function BookCard({
                   {tagNames.slice(0, 2).map((name) => (
                     <span
                       key={name}
-                      className="max-w-[92px] truncate rounded-md bg-accent-soft px-1.5 py-[1px] text-[10px] font-medium leading-[14px] text-accent-deep"
+                      className="max-w-[92px] truncate rounded-control bg-accent-soft px-1.5 py-[1px] text-caption font-medium leading-[14px] text-accent-deep"
                       title={name}
                     >
                       {name}
                     </span>
                   ))}
                   {tagNames.length > 2 ? (
-                    <span className="shrink-0 text-[10px] leading-[14px] text-ink-400">
+                    <span className="shrink-0 text-caption leading-[14px] text-ink-400">
                       +{tagNames.length - 2}
                     </span>
                   ) : null}

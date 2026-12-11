@@ -91,10 +91,10 @@ export function StatsScreen(): JSX.Element {
         <PageCard className="mt-5 p-5" testid="stats-goal-editor">
           <div className="flex items-start justify-between gap-4">
             <div>
-              <p className="text-body font-extrabold text-ink-900">{t('stats.goal.title')}</p>
+              <p className="text-body font-semibold text-ink-900">{t('stats.goal.title')}</p>
               <p className="mt-1 text-callout text-ink-500">{t('p1.stats.goal-editor-desc')}</p>
             </div>
-            <span className="rounded-pill border-2 border-ink-900 bg-c2 px-3 py-1 text-subhead font-extrabold tabular-nums text-ink-900">
+            <span className="rounded-pill border-2 border-ink-900 bg-c2 px-3 py-1 text-subhead font-semibold tabular-nums text-ink-900">
               {draftMinutes} {t('stats.goal.minutes')}
             </span>
           </div>
@@ -148,7 +148,7 @@ export function StatsScreen(): JSX.Element {
               <PageCard key={item.id} className={cn('p-4', item.unlocked ? 'bg-c2' : 'bg-surface')} testid="achievement-card">
                 <div className="flex items-start justify-between gap-3">
                   <div>
-                    <p className="text-body font-extrabold text-ink-900">
+                    <p className="text-body font-semibold text-ink-900">
                       {t(`stats.achievement.${item.id}.title`)}
                     </p>
                     <p className="mt-1 text-footnote leading-relaxed text-ink-500">
@@ -187,7 +187,7 @@ export function StatsScreen(): JSX.Element {
           <EmptyPanel title={t('stats.no-data')} body={t('p1.stats.records-empty')} />
         ) : (
           <PageCard className="overflow-hidden p-0">
-            <div className="grid grid-cols-[minmax(0,1fr)_88px_72px_72px] gap-3 border-b-2 border-ink-900 bg-cream px-4 py-2 text-caption font-extrabold text-ink-500">
+            <div className="grid grid-cols-[minmax(0,1fr)_88px_72px_72px] gap-3 border-b-2 border-ink-900 bg-cream px-4 py-2 text-caption font-semibold text-ink-500">
               <span>{t('p1.stats.records.book')}</span>
               <span>{t('p1.stats.records.time')}</span>
               <span className="text-right">{t('p1.stats.records.duration')}</span>
@@ -197,7 +197,7 @@ export function StatsScreen(): JSX.Element {
               {sessions.map((session) => (
                 <li key={session.id} className="grid grid-cols-[minmax(0,1fr)_88px_72px_72px] items-center gap-3 px-4 py-2.5 text-callout">
                   <span className="min-w-0">
-                    <span className="block truncate font-bold text-ink-900">
+                    <span className="block truncate font-semibold text-ink-900">
                       {session.bookTitle ?? t('p1.stats.records.remote')}
                     </span>
                     <span className="text-caption text-ink-400">
@@ -246,7 +246,7 @@ export function StatsScreen(): JSX.Element {
             <div className="mt-2 flex items-center justify-end gap-1 text-caption text-ink-400">
               {t('stats.heatmap.less')}
               {HEAT.map((className) => (
-                <span key={className} className={cn('h-3 w-3 rounded-[3px] border border-ink-900/30', className)} />
+                <span key={className} className={cn('h-3 w-3 rounded-control border border-ink-900/30', className)} />
               ))}
               {t('stats.heatmap.more')}
             </div>
@@ -255,7 +255,7 @@ export function StatsScreen(): JSX.Element {
 
         <PageCard className="flex flex-col items-center p-4" testid="stats-goal-ring">
           <ProgressRing value={goalPercent / 100} size={148} strokeWidth={14} showValue label={t('stats.goal.title')} />
-          <p className="mt-3 text-body font-extrabold text-ink-900">{t('stats.goal.title')}</p>
+          <p className="mt-3 text-body font-semibold text-ink-900">{t('stats.goal.title')}</p>
           <p className="mt-1 text-center text-callout text-ink-500">
             {goalPercent >= 100
               ? t('stats.goal.met', { minutes: goal?.dailyMinutes ?? 30 })
@@ -302,7 +302,7 @@ export function StatsScreen(): JSX.Element {
             </div>
           </PageSection>
           <div className="mt-4 flex items-center justify-between gap-2 border-t-2 border-dashed border-dash pt-3">
-            <span className="text-callout font-bold text-ink-900">{t('stats.achievements.title')}</span>
+            <span className="text-callout font-semibold text-ink-900">{t('stats.achievements.title')}</span>
             <span className="text-caption text-ink-500">
               {t('stats.achievements.count', { unlocked: achievements.filter((item) => item.unlocked).length, total: achievements.length })}
             </span>
@@ -315,7 +315,7 @@ export function StatsScreen(): JSX.Element {
 
       <PageCard className="mt-5 p-0" testid="stats-recent">
         <div className="flex items-center justify-between border-b-2 border-ink-900 px-4 py-2.5">
-          <span className="text-subhead font-extrabold text-ink-900">{t('p1.stats.recent')}</span>
+          <span className="text-subhead font-semibold text-ink-900">{t('p1.stats.recent')}</span>
           <Button variant="quiet" size="sm" onClick={() => useAppStore.getState().pushRoute({ name: 'stats', view: 'records' })}>
             {t('stats.sub.records')}
           </Button>
@@ -327,7 +327,7 @@ export function StatsScreen(): JSX.Element {
             {sessions.slice(0, 6).map((session) => (
               <li key={session.id} className="flex items-center gap-3 px-4 py-2 text-callout">
                 <Icon name="clock" size={16} className="shrink-0 text-ink-400" />
-                <span className="min-w-0 flex-1 truncate font-bold text-ink-900">{session.bookTitle ?? t('p1.stats.records.remote')}</span>
+                <span className="min-w-0 flex-1 truncate font-semibold text-ink-900">{session.bookTitle ?? t('p1.stats.records.remote')}</span>
                 <span className="text-footnote text-ink-400">{formatRelative(session.startedAt)}</span>
                 <span className="tabular-nums text-ink-700">{formatDuration(session.seconds)}</span>
               </li>
@@ -351,7 +351,7 @@ function Heatmap({ stats }: { stats: ReadingStats }): JSX.Element {
         return (
           <span
             key={day.date}
-            className={cn('h-3.5 w-3.5 rounded-[3px] border border-ink-900/25', HEAT[level])}
+            className={cn('h-3.5 w-3.5 rounded-control border border-ink-900/25', HEAT[level])}
             title={`${day.date} · ${formatDuration(day.seconds)}`}
           />
         )
@@ -365,7 +365,7 @@ function KindLine({ label, value, total, tone }: { label: string; value: number;
   return (
     <div>
       <div className="flex items-center justify-between text-callout">
-        <span className="font-bold text-ink-700">{label}</span>
+        <span className="font-semibold text-ink-700">{label}</span>
         <span className="tabular-nums text-ink-500">
           {value} · {percent}%
         </span>
@@ -380,8 +380,8 @@ function KindLine({ label, value, total, tone }: { label: string; value: number;
 function HabitLine({ label, value }: { label: string; value: string }): JSX.Element {
   return (
     <div>
-      <p className="text-caption font-extrabold text-ink-400">{label}</p>
-      <p className="mt-0.5 text-subhead font-extrabold tabular-nums text-ink-900">{value}</p>
+      <p className="text-caption font-semibold text-ink-400">{label}</p>
+      <p className="mt-0.5 text-subhead font-semibold tabular-nums text-ink-900">{value}</p>
     </div>
   )
 }
@@ -390,7 +390,7 @@ function MiniFact({ label, value }: { label: string; value: string }): JSX.Eleme
   return (
     <div className="text-center">
       <p className="text-caption text-ink-400">{label}</p>
-      <p className="text-callout font-extrabold tabular-nums text-ink-900">{value}</p>
+      <p className="text-callout font-semibold tabular-nums text-ink-900">{value}</p>
     </div>
   )
 }

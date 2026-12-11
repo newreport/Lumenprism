@@ -152,7 +152,7 @@ export function NovelTopBar(props: NovelTopBarProps): JSX.Element {
         disabled={totalChapters === 0}
         className="min-w-0 flex-1 px-1 text-left transition-opacity hover:opacity-75 disabled:cursor-default disabled:hover:opacity-100"
       >
-        <p className="flex min-w-0 items-center gap-1 text-callout font-bold" title={bookTitle}>
+        <p className="flex min-w-0 items-center gap-1 text-callout font-semibold" title={bookTitle}>
           <BookIcon size={12} />
           <span className="truncate">{bookTitle}</span>
         </p>
@@ -187,7 +187,7 @@ export function NovelTopBar(props: NovelTopBarProps): JSX.Element {
             title={flowLocked ? t('novel.vertical-mode-locked') : undefined}
             onClick={() => onApplyFlow(item.key)}
             className={cn(
-              'h-full border-r-2 border-ink-900 px-2 text-caption font-bold transition-colors last:border-r-0',
+              'h-full border-r-2 border-ink-900 px-2 text-caption font-semibold transition-colors last:border-r-0',
               flow === item.key
                 ? 'bg-accent text-accent-contrast'
                 : 'bg-surface text-ink-700 hover:bg-cream hover:text-ink-900',
@@ -228,7 +228,7 @@ export function NovelTopBar(props: NovelTopBarProps): JSX.Element {
           onToggleSettings()
         }}
         className={cn(
-          'h-8 shrink-0 rounded-pill border-2 border-ink-900 px-2.5 text-callout font-bold transition-colors',
+          'h-8 shrink-0 rounded-pill border-2 border-ink-900 px-2.5 text-callout font-semibold transition-colors',
           settingsOpen ? 'bg-accent text-accent-contrast' : 'bg-surface text-ink-900 hover:bg-cream'
         )}
       >
@@ -254,7 +254,7 @@ export function NovelTopBar(props: NovelTopBarProps): JSX.Element {
                 setMoreOpen(false)
                 onOpenSearch()
               }}
-              className="flex h-9 w-full items-center gap-2 rounded-pill px-2.5 text-left text-callout font-bold text-ink-700 transition-colors hover:bg-cream hover:text-ink-900"
+              className="flex h-9 w-full items-center gap-2 rounded-pill px-2.5 text-left text-callout font-semibold text-ink-700 transition-colors hover:bg-cream hover:text-ink-900"
             >
               {t('novel.search')}
             </button>
@@ -266,7 +266,7 @@ export function NovelTopBar(props: NovelTopBarProps): JSX.Element {
                   setMoreOpen(false)
                   onOpenAi()
                 }}
-                className="flex h-9 w-full items-center gap-2 rounded-pill px-2.5 text-left text-callout font-bold text-ink-700 transition-colors hover:bg-cream hover:text-ink-900"
+                className="flex h-9 w-full items-center gap-2 rounded-pill px-2.5 text-left text-callout font-semibold text-ink-700 transition-colors hover:bg-cream hover:text-ink-900"
               >
                 {t('ai.title')}
               </button>
@@ -280,7 +280,7 @@ export function NovelTopBar(props: NovelTopBarProps): JSX.Element {
                   setMoreOpen(false)
                   onToggleAudio()
                 }}
-                className="flex h-9 w-full items-center gap-2 rounded-pill px-2.5 text-left text-callout font-bold text-ink-700 transition-colors hover:bg-cream hover:text-ink-900"
+                className="flex h-9 w-full items-center gap-2 rounded-pill px-2.5 text-left text-callout font-semibold text-ink-700 transition-colors hover:bg-cream hover:text-ink-900"
               >
                 {t('audio.title')}
                 {props.audioAvailable === true ? <span className="ml-auto h-2 w-2 rounded-pill bg-c3" /> : null}
@@ -295,7 +295,7 @@ export function NovelTopBar(props: NovelTopBarProps): JSX.Element {
                 onToggleAnnotations()
               }}
               className={cn(
-                'flex h-9 w-full items-center gap-2 rounded-pill px-2.5 text-left text-callout font-bold transition-colors',
+                'flex h-9 w-full items-center gap-2 rounded-pill px-2.5 text-left text-callout font-semibold transition-colors',
                 annotationsOpen
                   ? 'bg-accent text-accent-contrast'
                   : 'text-ink-700 hover:bg-cream hover:text-ink-900'
@@ -316,7 +316,7 @@ export function NovelTopBar(props: NovelTopBarProps): JSX.Element {
                   setMoreOpen(false)
                   props.onOpenMindMap?.()
                 }}
-                className="flex h-9 w-full items-center gap-2 rounded-pill px-2.5 text-left text-callout font-bold text-ink-700 transition-colors hover:bg-cream hover:text-ink-900"
+                className="flex h-9 w-full items-center gap-2 rounded-pill px-2.5 text-left text-callout font-semibold text-ink-700 transition-colors hover:bg-cream hover:text-ink-900"
               >
                 {t('mindmap.title')}
               </button>
@@ -329,7 +329,7 @@ export function NovelTopBar(props: NovelTopBarProps): JSX.Element {
                   setMoreOpen(false)
                   props.onOpenTranslate?.()
                 }}
-                className="flex h-9 w-full items-center gap-2 rounded-pill px-2.5 text-left text-callout font-bold text-ink-700 transition-colors hover:bg-cream hover:text-ink-900"
+                className="flex h-9 w-full items-center gap-2 rounded-pill px-2.5 text-left text-callout font-semibold text-ink-700 transition-colors hover:bg-cream hover:text-ink-900"
               >
                 {t('batch-translate.title')}
               </button>
@@ -372,7 +372,7 @@ export function NovelPagedBar(props: NovelPagedBarProps): JSX.Element {
           variant="solid"
           onClick={onPrev}
         />
-        <span className="min-w-[92px] text-center text-caption font-bold tabular-nums text-ink-700">
+        <span className="min-w-[92px] text-center text-caption font-semibold tabular-nums text-ink-700">
           {t('novel.progress-page-chapter', { page: page + 1, pages: pages, chapterIndex: chapterIndex + 1 })}</span>
         <IconButton
           icon="chevron-right"
@@ -426,7 +426,7 @@ export function NovelTtsMenu(props: NovelTtsMenuProps): JSX.Element {
           type="button"
           data-testid="novel-tts-start-here"
           onClick={onStartHere}
-          className="flex h-9 w-full items-center rounded-pill px-2.5 text-left text-callout font-bold transition-colors hover:bg-cream"
+          className="flex h-9 w-full items-center rounded-pill px-2.5 text-left text-callout font-semibold transition-colors hover:bg-cream"
         >
           {t('novel.tts.start-here')}</button>
         <p className="px-2.5 pt-1.5 text-caption text-ink-500">
@@ -524,10 +524,10 @@ export function NovelSettingsPanel(props: NovelSettingsPanelProps): JSX.Element 
   const body = (
     <>
             <div className="flex items-baseline justify-between">
-              <p className="text-caption font-bold uppercase tracking-[0.12em] text-ink-500">
+              <p className="text-caption font-semibold text-ink-500">
                 {t('novel.font-size')}</p>
               <span
-                className="text-caption font-bold tabular-nums text-ink-500"
+                className="text-caption font-semibold tabular-nums text-ink-500"
                 data-testid="novel-font-value"
                 data-font-size={fontSize}
               >
@@ -598,14 +598,14 @@ export function NovelSettingsPanel(props: NovelSettingsPanelProps): JSX.Element 
                     onNudgeFontSize(event.key === 'ArrowUp' ? step : -step)
                   }
                 }}
-                className="h-9 min-w-0 flex-1 rounded-pill border-2 border-ink-900 bg-cream px-2.5 text-center text-callout font-bold tabular-nums text-ink-900 outline-none transition-shadow focus-visible:shadow-hard-sm"
+                className="h-9 min-w-0 flex-1 rounded-pill border-2 border-ink-900 bg-cream px-2.5 text-center text-callout font-semibold tabular-nums text-ink-900 outline-none transition-shadow focus-visible:shadow-hard-sm"
               />
               <span className="shrink-0 text-caption tabular-nums text-ink-400">
                 {NOVEL_FONT_MIN}–{NOVEL_FONT_MAX}
               </span>
             </div>
 
-            <p className="mt-4 text-caption font-semibold uppercase tracking-[0.12em] text-ink-400">
+            <p className="mt-4 text-caption font-semibold text-ink-400">
               {t('novel.font')}</p>
             <div
               className="mt-2 grid grid-cols-5 gap-1"
@@ -655,9 +655,9 @@ export function NovelSettingsPanel(props: NovelSettingsPanelProps): JSX.Element 
             ) : null}
 
             <div className="mt-3 flex items-center justify-between">
-              <p className="text-caption font-bold uppercase tracking-[0.12em] text-ink-500">
+              <p className="text-caption font-semibold text-ink-500">
                 {t('novel.line-spacing')}</p>
-              <p className="text-caption font-bold uppercase tracking-[0.12em] text-ink-500">
+              <p className="text-caption font-semibold text-ink-500">
                 {t('novel.page-margin')}</p>
             </div>
             <div className="mt-2 flex items-center gap-1.5">
@@ -713,7 +713,7 @@ export function NovelSettingsPanel(props: NovelSettingsPanelProps): JSX.Element 
             </div>
 
             <div className="mt-3 flex items-center justify-between">
-              <p className="text-caption font-bold uppercase tracking-[0.12em] text-ink-500">
+              <p className="text-caption font-semibold text-ink-500">
                 {t('novel.pagination')}</p>
               <span className="text-caption text-ink-400">
                 {direction === 'vrtl' ? t('novel.pagination.vertical-hint') : doubleActive ? t('novel.pagination.double') : layout.spread === 'double' ? t('reader.comic.narrow-single') : t('novel.pagination.fit')}
@@ -754,7 +754,7 @@ export function NovelSettingsPanel(props: NovelSettingsPanelProps): JSX.Element 
               漫画那套是「翻页方向」（REQ-06.1），两个视图的字面量还有重合，
               名字取得一样会被误传参数，而且传错了两边都不报错（REQ-06.10）。
             */}
-            <p className="mt-4 text-caption font-semibold uppercase tracking-[0.12em] text-ink-400">
+            <p className="mt-4 text-caption font-semibold text-ink-400">
               {t('novel.direction')}</p>
             <div className="mt-2 flex items-center gap-1.5" role="radiogroup" aria-label={t('novel.direction')} data-testid="novel-direction">
               {NOVEL_DIRECTION_OPTIONS.map((option) => {
@@ -779,7 +779,7 @@ export function NovelSettingsPanel(props: NovelSettingsPanelProps): JSX.Element 
             </div>
 
             {/* 版式：用户要求「居中、垂直这些」都放进阅读菜单，而不是顶栏常驻 */}
-            <p className="mt-4 text-caption font-semibold uppercase tracking-[0.12em] text-ink-400">
+            <p className="mt-4 text-caption font-semibold text-ink-400">
               {t('novel.layout')}</p>
             <div className="mt-2 flex items-center gap-1.5" role="radiogroup" aria-label={t('novel.align')} data-testid="novel-text-align">
               {NOVEL_ALIGN_OPTIONS.map((option) => {
@@ -821,7 +821,7 @@ export function NovelSettingsPanel(props: NovelSettingsPanelProps): JSX.Element 
             </div>
 
             <div className="mt-4 border-t-2 border-ink-900/15 pt-3" data-testid="novel-reading-aids">
-              <p className="text-caption font-bold uppercase tracking-[0.12em] text-ink-500">
+              <p className="text-caption font-semibold text-ink-500">
                 {t('novel.aids')}</p>
               <div className="mt-2 grid grid-cols-3 gap-1">
                 {[
@@ -856,7 +856,7 @@ export function NovelSettingsPanel(props: NovelSettingsPanelProps): JSX.Element 
                     data-active={option.active ? 'true' : 'false'}
                     onClick={option.onClick}
                     className={cn(
-                      'flex h-9 items-center justify-center rounded-pill border-2 border-ink-900 px-1 text-caption font-bold transition-colors',
+                      'flex h-9 items-center justify-center rounded-pill border-2 border-ink-900 px-1 text-caption font-semibold transition-colors',
                       option.active ? 'bg-accent text-accent-contrast' : 'bg-surface text-ink-700 hover:bg-cream'
                     )}
                   >
@@ -868,7 +868,7 @@ export function NovelSettingsPanel(props: NovelSettingsPanelProps): JSX.Element 
                 {t('novel.aids.desc')}</p>
             </div>
 
-            <p className="mt-4 text-caption font-semibold uppercase tracking-[0.12em] text-ink-400">
+            <p className="mt-4 text-caption font-semibold text-ink-400">
               {t('novel.theme')}</p>
             <div className="mt-2 flex items-center gap-2">
               {THEME_OPTIONS.map((option) => {
@@ -881,7 +881,7 @@ export function NovelSettingsPanel(props: NovelSettingsPanelProps): JSX.Element 
                     aria-pressed={active}
                     onClick={() => onApplyTheme(option.key)}
                     className={cn(
-                      'flex flex-1 flex-col items-center gap-1 rounded-pill border-2 p-1.5 text-caption font-bold transition-colors',
+                      'flex flex-1 flex-col items-center gap-1 rounded-pill border-2 p-1.5 text-caption font-semibold transition-colors',
                       active ? 'border-ink-900 bg-accent text-accent-contrast' : 'border-transparent text-ink-500 hover:bg-cream'
                     )}
                   >
@@ -901,7 +901,7 @@ export function NovelSettingsPanel(props: NovelSettingsPanelProps): JSX.Element 
             </div>
 
             <div className="mt-4 border-t-2 border-ink-900/15 pt-3">
-              <p className="text-caption font-bold uppercase tracking-[0.12em] text-ink-500">
+              <p className="text-caption font-semibold text-ink-500">
                 {t('reader.animation.title')}</p>
               <div
                 className="mt-2 flex items-center gap-1.5"
@@ -942,7 +942,7 @@ export function NovelSettingsPanel(props: NovelSettingsPanelProps): JSX.Element 
                 data-tts-speaking={tts.speaking ? 'true' : 'false'}
               >
                 <div className="flex items-center justify-between">
-                  <p className="text-caption font-bold uppercase tracking-[0.12em] text-ink-500">
+                  <p className="text-caption font-semibold text-ink-500">
                     {t('novel.tts')}</p>
                   <span className="text-caption text-ink-400">
                     {tts.engineLabel}
@@ -969,7 +969,7 @@ export function NovelSettingsPanel(props: NovelSettingsPanelProps): JSX.Element 
                       )}
                     />
                   </button>
-                  <p className="text-footnote font-bold text-ink-900">
+                  <p className="text-footnote font-semibold text-ink-900">
                     {tts.speaking ? t('novel.tts.pause') : t('novel.tts.from-chapter')}
                   </p>
                 </div>
@@ -983,7 +983,7 @@ export function NovelSettingsPanel(props: NovelSettingsPanelProps): JSX.Element 
                     aria-pressed={tts.highlight}
                     onClick={() => tts.setHighlight(!tts.highlight)}
                     className={cn(
-                      'flex h-7 items-center rounded-pill border-2 border-ink-900 px-2.5 text-caption font-bold transition-colors',
+                      'flex h-7 items-center rounded-pill border-2 border-ink-900 px-2.5 text-caption font-semibold transition-colors',
                       tts.highlight ? 'bg-accent text-accent-contrast' : 'bg-surface text-ink-700 hover:bg-cream'
                     )}
                   >

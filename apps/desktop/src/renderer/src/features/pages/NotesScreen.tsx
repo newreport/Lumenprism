@@ -239,7 +239,7 @@ export function NotesScreen(): JSX.Element {
                 setChapter('')
               }}
               aria-label={t('annotations.all-books')}
-              className="h-9 rounded-pill border-2 border-ink-900 bg-surface px-3 text-callout font-bold text-ink-700"
+              className="h-9 rounded-pill border-2 border-ink-900 bg-surface px-3 text-callout font-semibold text-ink-700"
             >
               <option value="all">{t('annotations.all-books')}</option>
               {[...new Map(items.map((item) => [item.bookId, item.bookTitle])).entries()].map(([id, title]) => (
@@ -252,7 +252,7 @@ export function NotesScreen(): JSX.Element {
               value={chapter}
               onChange={(event) => setChapter(event.target.value)}
               aria-label={t('p1.notes.chapter')}
-              className="h-9 max-w-[220px] rounded-pill border-2 border-ink-900 bg-surface px-3 text-callout font-bold text-ink-700"
+              className="h-9 max-w-[220px] rounded-pill border-2 border-ink-900 bg-surface px-3 text-callout font-semibold text-ink-700"
             >
               <option value="">{t('p1.notes.all-chapters')}</option>
               {chapters.map((name) => (
@@ -293,7 +293,7 @@ export function NotesScreen(): JSX.Element {
       }
     >
       {error !== null ? (
-        <p className="rounded-card border-2 border-ink-900 bg-c1 px-4 py-3 text-callout font-bold text-ink-900">{error}</p>
+        <p className="rounded-card border-2 border-ink-900 bg-c1 px-4 py-3 text-callout font-semibold text-ink-900">{error}</p>
       ) : loading ? (
         <p className="py-16 text-center text-callout text-ink-400">{t('common.loading')}</p>
       ) : filtered.length === 0 ? (
@@ -311,13 +311,13 @@ export function NotesScreen(): JSX.Element {
                   <div className="flex flex-wrap items-center gap-2 text-footnote text-ink-500">
                     <span
                       className={cn(
-                        'rounded-pill border-2 border-ink-900 px-2 py-0.5 font-extrabold text-ink-900',
+                        'rounded-pill border-2 border-ink-900 px-2 py-0.5 font-semibold text-ink-900',
                         COLOR_CLASS[item.color]
                       )}
                     >
                       {t(`annotations.kind.${item.kind}`)}
                     </span>
-                    <span className="font-extrabold text-ink-900">{item.bookTitle}</span>
+                    <span className="font-semibold text-ink-900">{item.bookTitle}</span>
                     {page !== null ? <span>{t('annotations.page-number', { page })}</span> : null}
                     <span>{formatRelative(item.updatedAt)}</span>
                     {item.chapterTitle.trim() !== '' ? (
@@ -378,7 +378,7 @@ function FilterDot({
       aria-pressed={active}
       onClick={onClick}
       className={cn(
-        'flex h-8 min-w-8 items-center justify-center rounded-pill border-2 px-2 text-caption font-extrabold',
+        'flex h-8 min-w-8 items-center justify-center rounded-pill border-2 px-2 text-caption font-semibold',
         active ? 'border-ink-900 bg-ink-900 text-paper-100' : 'border-ink-900 bg-surface text-ink-600'
       )}
     >
@@ -390,7 +390,7 @@ function FilterDot({
 function ExportCard({ title, body, action }: { title: string; body: string; action: JSX.Element }): JSX.Element {
   return (
     <PageCard className="flex flex-col p-4">
-      <p className="text-body font-extrabold text-ink-900">{title}</p>
+      <p className="text-body font-semibold text-ink-900">{title}</p>
       <p className="mt-1 flex-1 text-callout leading-relaxed text-ink-500">{body}</p>
       <div className="mt-4">{action}</div>
     </PageCard>
@@ -414,9 +414,9 @@ function ExcerptTemplates(): JSX.Element {
         {templates.map((template) => (
           <div key={template.id} className="flex flex-col gap-3">
             <div className={cn('aspect-[3/4] rounded-card border-2 border-ink-900 p-5 shadow-hard', template.className)}>
-              <p className="text-caption font-extrabold tracking-caption text-ink-500">{template.book}</p>
-              <p className="mt-8 text-title-2 font-extrabold leading-snug text-ink-900">“{template.quote}”</p>
-              <p className="mt-auto pt-8 text-footnote font-bold text-ink-500">
+              <p className="text-caption font-semibold tracking-caption text-ink-500">{template.book}</p>
+              <p className="mt-8 text-title-2 leading-snug text-ink-900">“{template.quote}”</p>
+              <p className="mt-auto pt-8 text-footnote font-semibold text-ink-500">
                 {t('annotations.page-number', { page: template.page })} · {t('p1.notes.card-signature')}
               </p>
             </div>

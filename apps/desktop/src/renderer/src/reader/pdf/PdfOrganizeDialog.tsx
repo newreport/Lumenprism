@@ -55,17 +55,17 @@ function LazyThumb({
   return (
     <div
       ref={setNode}
-      className="flex h-[132px] w-[96px] items-center justify-center overflow-hidden rounded-md bg-white/[0.06]"
+      className="flex h-[132px] w-[96px] items-center justify-center overflow-hidden rounded-control bg-white/[0.06]"
     >
       {visible ? (
         <div
-          className="overflow-hidden rounded-md transition-transform"
+          className="overflow-hidden rounded-control transition-transform"
           style={{ transform: rotation === 0 ? undefined : `rotate(${rotation}deg)` }}
         >
           <PdfThumbnail doc={doc} index={index} maxWidth={96} maxHeight={132} current={false} onClick={() => undefined} />
         </div>
       ) : (
-        <span className="text-[10px] text-white/20">{t('pdf.organize.loading')}</span>
+        <span className="text-caption text-white/20">{t('pdf.organize.loading')}</span>
       )}
     </div>
   )
@@ -152,20 +152,20 @@ export function PdfOrganizeDialog({
             type="button"
             onClick={onClose}
             disabled={busy}
-            className="flex h-8 items-center gap-1 rounded-full px-2 text-[12px] text-white/65 hover:bg-white/10 hover:text-white"
+            className="flex h-8 items-center gap-1 rounded-full px-2 text-footnote text-white/65 hover:bg-white/10 hover:text-white"
           >
             <ChevronLeftIcon size={13} />
             {t('common.close')}
           </button>
           <div className="min-w-0 flex-1">
-            <p className="text-[14px] font-medium">{t('pdf.organize.title')}</p>
-            <p className="text-[11px] text-white/40">{t('pdf.organize.subtitle', { count: plan.items.length })}</p>
+            <p className="text-body font-medium">{t('pdf.organize.title')}</p>
+            <p className="text-caption text-white/40">{t('pdf.organize.subtitle', { count: plan.items.length })}</p>
           </div>
           <button
             type="button"
             data-testid="pdf-organize-add-blank"
             onClick={() => addBlank(plan.items.length - 1)}
-            className="flex h-8 items-center gap-1.5 rounded-full border border-white/15 px-3 text-[11.5px] text-white/75 hover:bg-white/10"
+            className="flex h-8 items-center gap-1.5 rounded-full border border-white/15 px-3 text-caption text-white/75 hover:bg-white/10"
           >
             <PlusIcon size={11} />
             {t('pdf.organize.add-blank')}
@@ -175,14 +175,14 @@ export function PdfOrganizeDialog({
             data-testid="pdf-organize-export"
             disabled={busy || problem !== null}
             onClick={() => void exportCopy()}
-            className="flex h-8 items-center rounded-full bg-white/90 px-4 text-[12px] font-medium text-ink-900 disabled:opacity-40"
+            className="flex h-8 items-center rounded-full bg-white/90 px-4 text-footnote font-medium text-ink-900 disabled:opacity-40"
           >
             {busy ? t('pdf.organize.exporting') : t('pdf.organize.export')}
           </button>
         </header>
 
         {error !== null ? (
-          <p data-testid="pdf-organize-error" className="shrink-0 bg-red-500/15 px-5 py-2 text-[11.5px] text-red-200">
+          <p data-testid="pdf-organize-error" className="shrink-0 bg-red-500/15 px-5 py-2 text-caption text-red-200">
             {error}
           </p>
         ) : null}
@@ -190,7 +190,7 @@ export function PdfOrganizeDialog({
           <div
             data-testid="pdf-organize-result"
             data-path={result.path}
-            className="flex shrink-0 items-center gap-2 bg-emerald-500/15 px-5 py-2 text-[11.5px] text-emerald-100"
+            className="flex shrink-0 items-center gap-2 bg-emerald-500/15 px-5 py-2 text-caption text-emerald-100"
           >
             <span className="min-w-0 flex-1 truncate">
               {t('pdf.export.done', { name: result.fileName, pages: result.pageCount })}
@@ -209,18 +209,18 @@ export function PdfOrganizeDialog({
                 data-rotation={item.rotation}
                 className="group relative flex flex-col items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.035] p-2"
               >
-                <span className="absolute left-2 top-2 z-10 rounded bg-black/55 px-1.5 text-[10px] tabular-nums text-white/80">
+                <span className="absolute left-2 top-2 z-10 rounded bg-black/55 px-1.5 text-caption tabular-nums text-white/80">
                   {index + 1}
                 </span>
                 {item.sourceIndex === null ? (
                   <div
-                    className="flex items-center justify-center rounded-md border border-dashed border-white/20 bg-white/[0.03]"
+                    className="flex items-center justify-center rounded-control border border-dashed border-white/20 bg-white/[0.03]"
                     style={{
                       width: 96,
                       height: Math.round(96 * pdfAspectOrFallback(item.width ?? 595.28, item.height ?? 841.89))
                     }}
                   >
-                    <span className="text-[10px] text-white/35">{t('pdf.organize.blank')}</span>
+                    <span className="text-caption text-white/35">{t('pdf.organize.blank')}</span>
                   </div>
                 ) : (
                   <LazyThumb doc={doc} index={item.sourceIndex} rotation={item.rotation} />
@@ -232,7 +232,7 @@ export function PdfOrganizeDialog({
                     data-testid={`pdf-organize-up-${index}`}
                     disabled={index === 0}
                     onClick={() => setPlan((previous) => movePdfPlanItem(previous, index, index - 1))}
-                    className="flex h-6 w-6 items-center justify-center rounded text-[12px] text-white/65 hover:bg-white/15 hover:text-white disabled:opacity-20"
+                    className="flex h-6 w-6 items-center justify-center rounded text-footnote text-white/65 hover:bg-white/15 hover:text-white disabled:opacity-20"
                   >
                     ↑
                   </button>
@@ -242,7 +242,7 @@ export function PdfOrganizeDialog({
                     data-testid={`pdf-organize-down-${index}`}
                     disabled={index === plan.items.length - 1}
                     onClick={() => setPlan((previous) => movePdfPlanItem(previous, index, index + 1))}
-                    className="flex h-6 w-6 items-center justify-center rounded text-[12px] text-white/65 hover:bg-white/15 hover:text-white disabled:opacity-20"
+                    className="flex h-6 w-6 items-center justify-center rounded text-footnote text-white/65 hover:bg-white/15 hover:text-white disabled:opacity-20"
                   >
                     ↓
                   </button>
@@ -283,12 +283,12 @@ export function PdfOrganizeDialog({
               className="flex min-h-[180px] flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-white/15 text-white/35 hover:border-white/30 hover:text-white/60"
             >
               <PlusIcon size={18} />
-              <span className="text-[11px]">{t('pdf.organize.add-blank')}</span>
+              <span className="text-caption">{t('pdf.organize.add-blank')}</span>
             </button>
           </div>
         </div>
 
-        <footer className="flex shrink-0 items-center gap-3 border-t border-white/10 px-5 py-2.5 text-[11px] text-white/40">
+        <footer className="flex shrink-0 items-center gap-3 border-t border-white/10 px-5 py-2.5 text-caption text-white/40">
           <span>{t('pdf.organize.hint')}</span>
           {problem !== null ? <span className="ml-auto text-amber-200/80">{problem}</span> : null}
         </footer>

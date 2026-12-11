@@ -108,10 +108,10 @@ export function FileOpsDialog({ book, mode, onClose }: FileOpsDialogProps): JSX.
             {mode === 'delete' ? <TrashIcon size={16} /> : null}
           </span>
           <div className="min-w-0 flex-1">
-            <h2 className="text-[15px] font-semibold tracking-tight text-ink-900">
+            <h2 className="text-title-3 font-semibold tracking-tight text-ink-900">
               {mode === 'rename' ? t('common.rename') : mode === 'move' ? t('move.title') : t('delete.title')}
             </h2>
-            <p className="mt-0.5 truncate text-[11.5px] text-ink-300" title={book.relPath}>
+            <p className="mt-0.5 truncate text-caption text-ink-300" title={book.relPath}>
               {formatFormat(book.format)} · {formatBytes(book.sizeBytes)} · {truncateMiddle(book.relPath, 46)}
             </p>
           </div>
@@ -120,7 +120,7 @@ export function FileOpsDialog({ book, mode, onClose }: FileOpsDialogProps): JSX.
         {mode === 'rename' ? (
           <>
             <label className="mt-4 block">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-300">{t('rename.new-name')}</span>
+              <span className="text-caption font-semibold  tracking-wider text-ink-300">{t('rename.new-name')}</span>
               <input
                 ref={nameRef}
                 value={name}
@@ -129,17 +129,17 @@ export function FileOpsDialog({ book, mode, onClose }: FileOpsDialogProps): JSX.
                   if (event.key === 'Enter' && confirmable) void run()
                 }}
                 placeholder={t('rename.hint')}
-                className="mt-1.5 h-9 w-full rounded-xl border border-ink-100 bg-surface px-3 text-[13px] text-ink-900 placeholder:text-ink-300 focus:border-accent/40 focus:ring-2 focus:ring-accent/40"
+                className="mt-1.5 h-9 w-full rounded-xl border border-ink-100 bg-surface px-3 text-callout text-ink-900 placeholder:text-ink-300 focus:border-accent/40 focus:ring-2 focus:ring-accent/40"
               />
             </label>
-            <p className="mt-1.5 text-[11px] leading-relaxed text-ink-400">
+            <p className="mt-1.5 text-caption leading-relaxed text-ink-400">
               {t('rename.desc')}</p>
           </>
         ) : null}
 
         {mode === 'move' ? (
           <>
-            <p className="mt-4 text-[11px] font-semibold uppercase tracking-wider text-ink-300">
+            <p className="mt-4 text-caption font-semibold  tracking-wider text-ink-300">
               {t('move.target-dir', { count: directories.length })}</p>
             <div className="lp-hide-scrollbar mt-1.5 max-h-[220px] min-h-0 overflow-y-auto rounded-xl border border-ink-900/[0.06] bg-surface/60 p-1">
               {directories.map((dir) => (
@@ -148,20 +148,20 @@ export function FileOpsDialog({ book, mode, onClose }: FileOpsDialogProps): JSX.
                   type="button"
                   onClick={() => setDest(dir)}
                   className={cn(
-                    'flex w-full items-center gap-2 rounded-lg px-2.5 py-[7px] text-left transition-colors',
+                    'flex w-full items-center gap-2 rounded-control px-2.5 py-[7px] text-left transition-colors',
                     dest === dir
                       ? 'bg-accent-soft font-medium text-accent-deep'
                       : 'text-ink-700 hover:bg-ink-900/[0.035]'
                   )}
                 >
                   <MoveIcon size={12} className="shrink-0 text-ink-300" />
-                  <span className="min-w-0 flex-1 truncate text-[12.5px]">
+                  <span className="min-w-0 flex-1 truncate text-footnote">
                     {dir === '' ? t('book.move.mount-root') : dir}
                   </span>
                 </button>
               ))}
             </div>
-            <p className="mt-1.5 text-[11px] leading-relaxed text-ink-400">
+            <p className="mt-1.5 text-caption leading-relaxed text-ink-400">
               {t('move.desc')}</p>
           </>
         ) : null}
@@ -169,14 +169,14 @@ export function FileOpsDialog({ book, mode, onClose }: FileOpsDialogProps): JSX.
         {mode === 'delete' ? (
           <>
             <div className="mt-4 rounded-xl border border-rose/25 bg-rose-soft px-3.5 py-3">
-              <p className="text-[12.5px] leading-relaxed text-rose-deep">
+              <p className="text-footnote leading-relaxed text-rose-deep">
                 {t('delete.lead')}<strong className="font-semibold">{t('delete.original-file')}</strong>{t('delete.tail')}</p>
-              <p className="mt-1.5 truncate text-[11px] text-rose-deep" title={book.relPath}>
+              <p className="mt-1.5 truncate text-caption text-rose-deep" title={book.relPath}>
                 {book.relPath}
               </p>
             </div>
             <label className="mt-3 block">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-300">
+              <span className="text-caption font-semibold  tracking-wider text-ink-300">
                 {t('delete.confirm-hint')}</span>
               <input
                 value={confirmText}
@@ -187,7 +187,7 @@ export function FileOpsDialog({ book, mode, onClose }: FileOpsDialogProps): JSX.
                 inputMode="numeric"
                 autoFocus
                 placeholder="1"
-                className="mt-1.5 h-9 w-full rounded-xl border border-ink-100 bg-surface px-3 text-[13px] text-ink-900 placeholder:text-ink-300 focus:border-accent/40 focus:ring-2 focus:ring-accent/40"
+                className="mt-1.5 h-9 w-full rounded-xl border border-ink-100 bg-surface px-3 text-callout text-ink-900 placeholder:text-ink-300 focus:border-accent/40 focus:ring-2 focus:ring-accent/40"
               />
             </label>
           </>
@@ -197,7 +197,7 @@ export function FileOpsDialog({ book, mode, onClose }: FileOpsDialogProps): JSX.
           <button
             type="button"
             onClick={onClose}
-            className="flex h-9 items-center rounded-full border border-ink-100 px-4 text-[13px] text-ink-500 transition-colors hover:text-ink-900"
+            className="flex h-9 items-center rounded-full border border-ink-100 px-4 text-callout text-ink-500 transition-colors hover:text-ink-900"
           >
             {t('common.cancel')}</button>
           <button
@@ -205,7 +205,7 @@ export function FileOpsDialog({ book, mode, onClose }: FileOpsDialogProps): JSX.
             onClick={() => void run()}
             disabled={busy || !confirmable}
             className={cn(
-              'flex h-9 items-center rounded-full px-5 text-[13px] font-medium text-accent-contrast transition-opacity',
+              'flex h-9 items-center rounded-full px-5 text-callout font-medium text-accent-contrast transition-opacity',
               busy ? 'cursor-wait opacity-60' : 'hover:opacity-85',
               mode === 'delete' ? 'bg-c1' : 'bg-ink-900'
             )}

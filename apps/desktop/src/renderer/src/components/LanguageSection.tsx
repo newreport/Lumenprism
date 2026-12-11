@@ -22,14 +22,14 @@ export function LanguageSection(): JSX.Element {
 
   return (
     <section className="space-y-2">
-      <h2 className="px-1 text-[11px] font-semibold uppercase tracking-[0.12em] text-ink-300">
+      <h2 className="px-1 text-caption font-semibold text-ink-300">
         {t('settings.language.title')}
       </h2>
-      <div className="rounded-card border border-surface/70 bg-surface/70 p-5 shadow-l1 ">
-        <p className="text-[13.5px] font-semibold tracking-tight text-ink-900">
+      <div className="rounded-card border border-surface/70 bg-surface/70 p-5 shadow-hard ">
+        <p className="text-callout font-semibold tracking-tight text-ink-900">
           {t('settings.language.title')}
         </p>
-        <p className="mt-1 text-[11.5px] leading-relaxed text-ink-500">{t('settings.language.hint')}</p>
+        <p className="mt-1 text-caption leading-relaxed text-ink-500">{t('settings.language.hint')}</p>
         <div
           role="radiogroup"
           aria-label={t('settings.language.aria-label')}
@@ -57,7 +57,7 @@ export function LanguageSection(): JSX.Element {
                   )
                 }}
                 className={cn(
-                  'rounded-full border px-3.5 py-1.5 text-[12.5px] font-medium transition-colors',
+                  'rounded-full border px-3.5 py-1.5 text-footnote font-medium transition-colors',
                   selected
                     ? 'border-ink-900 bg-ink-900 text-paper-100'
                     : 'border-ink-100 bg-surface/70 text-ink-500 hover:border-ink-300 hover:text-ink-700',
@@ -68,7 +68,7 @@ export function LanguageSection(): JSX.Element {
             )
           })}
         </div>
-        <p className="mt-2 text-[11px] leading-relaxed text-ink-300">
+        <p className="mt-2 text-caption leading-relaxed text-ink-300">
           {t('settings.language.current', { language: LOCALE_LABELS[locale] })}
         </p>
       </div>

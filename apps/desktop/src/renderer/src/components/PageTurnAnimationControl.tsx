@@ -64,14 +64,14 @@ export function PageTurnAnimationControl({
   return (
     <section data-testid={scope ?? 'page-turn-animation'} data-page-turn-animation={mode}>
       <div className="flex items-center justify-between gap-2">
-        <p className={cn('font-semibold', compact ? 'text-[12.5px]' : 'text-[13.5px]', dark && 'text-accent-contrast')}>
+        <p className={cn('font-semibold', compact ? 'text-footnote' : 'text-callout', dark && 'text-accent-contrast')}>
           {t('reader.animation.title')}</p>
-        <span className={cn('text-[10.5px]', dark && 'text-accent-contrast/45')}>
+        <span className={cn('text-caption', dark && 'text-accent-contrast/45')}>
           {horizontal ? t('reader.animation.horizontal-only') : t('reader.animation.ttb-none')}
         </span>
       </div>
       {!compact ? (
-        <p className={cn('mt-1 text-[11.5px] leading-relaxed', dark && 'text-accent-contrast/55')}>
+        <p className={cn('mt-1 text-caption leading-relaxed', dark && 'text-accent-contrast/55')}>
           {t('reader.animation.desc')}</p>
       ) : null}
       <div
@@ -89,7 +89,7 @@ export function PageTurnAnimationControl({
             title={HINTS[item]}
             onClick={() => setMode(item)}
             className={cn(
-              'rounded-full border px-3 py-1.5 text-[12px] font-medium transition-colors',
+              'rounded-full border px-3 py-1.5 text-footnote font-medium transition-colors',
               dark
                 ? mode === item
                   ? 'border-accent bg-accent text-accent-contrast'

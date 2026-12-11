@@ -4,11 +4,9 @@
  * 设计令牌 v2 的硬门槛：
  * 1. styles.css 里必须存在完整字号 / 4pt 间距 / 圆角 / 三档阴影 / 语义填充 / 材质 / 动效；
  * 2. tailwind.config.js 必须把这些令牌映射成同名工具类；
- * 3. 基础层（ui / features/shell / features/library / features/reader-shell / lib/motion）
- *    不允许出现令牌以外的颜色、字号、圆角字面量；
- * 4. 旧组件层（components / features/settings）同样不允许颜色字面量与旧视觉别名
- *    （backdrop-blur / shadow-lift / shadow-card / rounded-xl2 / rounded-xl3 / text-white），
- *    字号与任意圆角仍按逐屏迁移批次推进。
+ * 3. 渲染层基础组件（ui / features/shell / features/library / features/reader-shell / lib/motion）
+ *    与旧组件层（components / features/settings）统一规则：不允许令牌以外的颜色、字号、
+ *    圆角字面量，也不允许大写小标题、旧圆角 / 旧阴影别名与粗体类。
  *
  * 扫描范围写死在下面，扩大范围必须同时清干净。
  */
@@ -18,20 +16,15 @@ import { join, relative } from 'node:path'
 const ROOT = process.cwd()
 const CSS = join(ROOT, 'apps/desktop/src/renderer/src/styles.css')
 const TAILWIND = join(ROOT, 'apps/desktop/tailwind.config.js')
-const BASE_ROOTS = [
+const SCAN_ROOTS = [
   join(ROOT, 'apps/desktop/src/renderer/src/ui'),
   join(ROOT, 'apps/desktop/src/renderer/src/features/shell'),
   join(ROOT, 'apps/desktop/src/renderer/src/features/library'),
   join(ROOT, 'apps/desktop/src/renderer/src/features/reader-shell'),
+  join(ROOT, 'apps/desktop/src/renderer/src/features/settings'),
+  join(ROOT, 'apps/desktop/src/renderer/src/components'),
   join(ROOT, 'apps/desktop/src/renderer/src/lib/motion')
 ]
-// components / settings 是逐屏迁移中的旧层：先卡死颜色字面量与旧视觉别名，
-// 字号 / 任意圆角仍按原有批次迁移，避免把一次验收变成全渲染层返工。
-const LEGACY_ROOTS = [
-  join(ROOT, 'apps/desktop/src/renderer/src/features/settings'),
-  join(ROOT, 'apps/desktop/src/renderer/src/components')
-]
-const SCAN_ROOTS = [...BASE_ROOTS, ...LEGACY_ROOTS]
 
 let failures = 0
 function fail(message: string): void {
@@ -138,7 +131,9 @@ for (const [label, snippet] of [
   ['数字等宽', 'font-variant-numeric: tabular-nums;'],
   ['连续圆角', 'corner-shape: squircle;'],
   ['焦点环 2px 主题色', 'outline: 2px solid rgb(var(--accent));'],
-  ['减弱动效', '@media (prefers-reduced-motion: reduce)']
+  ['减弱动效', '@media (prefers-reduced-motion: reduce)'],
+  ['标题平衡换行', 'text-wrap: balance;'],
+  ['正文美化换行', 'text-wrap: pretty;']
 ] as Array<[string, string]>) {
   if (css.includes(normalize(snippet))) ok(label)
   else fail(`${label} 缺失`)
@@ -155,6 +150,9 @@ assertAbsent(css, '.lp-reader-canvas {', '空壳阅读画布类已删除')
 assertAbsent(css, '.lp-reader-surface {', '空壳阅读表面类已删除')
 assertAbsent(css, '.lp-coverflow-card', '旧封面流卡片类已删除')
 assertAbsent(css, '.lp-type-large-title', '死排版类 large-title 已删除')
+assertAbsent(css, '.lp-type-title-', '旧排版工具类已迁移到字号阶梯')
+assertAbsent(css, '.lp-shimmer-ring', '流光描边类已删除')
+assertAbsent(css, '@keyframes lp-shimmer', '流光关键帧已删除')
 console.log('design-tokens: tailwind.config.js')
 const tailwind = normalize(readFileSync(TAILWIND, 'utf8'))
 const tailwindChecks: Array<[string, string]> = [
@@ -200,15 +198,17 @@ for (const [label, snippet] of [
   else fail(`${label}：tailwind 仍存在 ${snippet}`)
 }
 
-console.log('design-tokens: 基础层与旧组件层无字面量')
+console.log('design-tokens: 渲染层基础组件与旧组件层无字面量')
 const COLOR_AND_LEGACY: Array<[RegExp, string]> = [
   [/#[0-9a-fA-F]{3,8}\b/g, '十六进制颜色'],
   [/\b(?:rgb|rgba|hsl|hsla)\s*\(/g, '颜色函数'],
   [/shadow-\[[^\]]*\]/g, '任意阴影'],
   [/\b(?:bg|text|border|ring|from|to|via)-(?:white|black)\b/g, '非令牌黑白'],
   [/\bbackdrop-blur(?:-\S+)?\b/g, '旧模糊别名'],
-  [/\bshadow-(?:lift|card|popover|hairline)\b/g, '旧阴影别名'],
-  [/\brounded-(?:xl2|xl3|xl4|sm2|sm3)\b/g, '旧圆角别名'],
+  [/\bshadow-(?:l1|l1-hover|lift|card|popover|hairline)\b/g, '旧阴影别名'],
+  [/\brounded-(?:xl2|xl3|xl4|sm2|sm3|md|lg)\b/g, '旧圆角别名'],
+  [/\buppercase\b/g, '大写小标题'],
+  [/\bfont-(?:bold|extrabold)\b/g, '粗体类'],
   [/\bstyle=\{\{[^}]*?(?:color|fontSize|borderRadius|boxShadow)\s*:/g, '内联颜色 / 字号 / 圆角 / 阴影']
 ]
 const BASE_ONLY: Array<[RegExp, string]> = [
@@ -230,7 +230,7 @@ const COLOR_LITERAL_EXEMPT = [
 ]
 
 function rulesFor(root: string, file: string): Array<[RegExp, string]> {
-  let rules = LEGACY_ROOTS.includes(root) ? [...COLOR_AND_LEGACY] : [...COLOR_AND_LEGACY, ...BASE_ONLY]
+  let rules = [...COLOR_AND_LEGACY, ...BASE_ONLY]
   if (COLOR_LITERAL_EXEMPT.some((suffix) => file.endsWith(suffix))) {
     rules = rules.filter(([, label]) => !['十六进制颜色', '颜色函数', '内联颜色 / 字号 / 圆角 / 阴影'].includes(label))
   }
@@ -269,8 +269,8 @@ for (const root of SCAN_ROOTS) {
     }
   }
 }
-if (scanned === 0) fail('基础层与旧组件层下没有可扫描的 tsx')
-else ok(`扫描 ${scanned} 个基础层 / 旧组件层文件`)
+if (scanned === 0) fail('渲染层基础组件与旧组件层下没有可扫描的 tsx')
+else ok(`扫描 ${scanned} 个渲染层基础组件 / 旧组件层文件`)
 
 if (failures > 0) {
   console.error(`\ndesign-tokens: ${failures} 项失败`)

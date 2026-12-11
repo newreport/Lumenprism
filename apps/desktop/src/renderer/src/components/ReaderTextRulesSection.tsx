@@ -155,10 +155,10 @@ export function ReaderTextRulesSection(): JSX.Element {
   return (
     <div className="space-y-4" data-testid="settings-reader-text-rules">
       <div>
-        <p className="text-[13.5px] font-semibold tracking-tight text-ink-900">
+        <p className="text-callout font-semibold tracking-tight text-ink-900">
           {t('settings.rules.toc.title')}
         </p>
-        <p className="mt-1 text-[11.5px] leading-relaxed text-ink-500">
+        <p className="mt-1 text-caption leading-relaxed text-ink-500">
           {t('settings.rules.toc.desc')}
         </p>
       </div>
@@ -173,7 +173,7 @@ export function ReaderTextRulesSection(): JSX.Element {
             data-testid={`settings-toc-preset-${preset.id}`}
             onClick={() => patch({ txtTocPreset: preset.id })}
             className={cn(
-              'rounded-full border px-3 py-1.5 text-[12px] font-medium transition-colors',
+              'rounded-full border px-3 py-1.5 text-footnote font-medium transition-colors',
               draft.txtTocPreset === preset.id
                 ? 'border-ink-900 bg-ink-900 text-paper-100'
                 : 'border-ink-100 bg-surface/70 text-ink-500 hover:border-ink-300 hover:text-ink-700'
@@ -186,7 +186,7 @@ export function ReaderTextRulesSection(): JSX.Element {
 
       {draft.txtTocPreset === 'custom' && (
         <div>
-          <label className="text-[11.5px] text-ink-500" htmlFor="toc-custom-pattern">
+          <label className="text-caption text-ink-500" htmlFor="toc-custom-pattern">
             {t('settings.rules.toc.custom')}
           </label>
           <input
@@ -195,10 +195,10 @@ export function ReaderTextRulesSection(): JSX.Element {
             value={draft.txtTocPattern}
             onChange={(event) => patch({ txtTocPattern: event.target.value })}
             placeholder={t('settings.rules.toc.custom-placeholder')}
-            className="mt-1 w-full rounded-lg border border-ink-100 bg-surface/70 px-3 py-2 font-mono text-[12px] text-ink-800 outline-none focus:border-ink-400"
+            className="mt-1 w-full rounded-control border border-ink-100 bg-surface/70 px-3 py-2 font-mono text-footnote text-ink-800 outline-none focus:border-ink-400"
           />
           {tocError !== null && (
-            <p className="mt-1 text-[11.5px] text-red-500" data-testid="settings-toc-error">
+            <p className="mt-1 text-caption text-red-500" data-testid="settings-toc-error">
               {tocError}
             </p>
           )}
@@ -207,7 +207,7 @@ export function ReaderTextRulesSection(): JSX.Element {
 
       <div className="grid gap-2 md:grid-cols-2">
         <div>
-          <label className="text-[11.5px] text-ink-500" htmlFor="toc-preview-sample">
+          <label className="text-caption text-ink-500" htmlFor="toc-preview-sample">
             {t('settings.rules.toc.preview-sample')}
           </label>
           <textarea
@@ -216,15 +216,15 @@ export function ReaderTextRulesSection(): JSX.Element {
             value={tocSample}
             onChange={(event) => setTocSample(event.target.value)}
             rows={5}
-            className="mt-1 w-full resize-y rounded-lg border border-ink-100 bg-surface/70 px-3 py-2 text-[12px] leading-relaxed text-ink-800 outline-none focus:border-ink-400"
+            className="mt-1 w-full resize-y rounded-control border border-ink-100 bg-surface/70 px-3 py-2 text-footnote leading-relaxed text-ink-800 outline-none focus:border-ink-400"
           />
         </div>
         <div>
-          <p className="text-[11.5px] text-ink-500">
+          <p className="text-caption text-ink-500">
             {t('settings.rules.toc.preview-result', { count: tocHits.length })}
           </p>
           <div
-            className="mt-1 min-h-[104px] rounded-lg border border-ink-100 bg-surface/50 px-3 py-2 text-[12px] leading-relaxed text-ink-700"
+            className="mt-1 min-h-[104px] rounded-control border border-ink-100 bg-surface/50 px-3 py-2 text-footnote leading-relaxed text-ink-700"
             data-testid="settings-toc-preview-result"
           >
             {tocHits.length === 0 ? (
@@ -243,10 +243,10 @@ export function ReaderTextRulesSection(): JSX.Element {
       <div className="border-t border-ink-100 pt-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <p className="text-[13.5px] font-semibold tracking-tight text-ink-900">
+            <p className="text-callout font-semibold tracking-tight text-ink-900">
               {t('settings.rules.replace.title')}
             </p>
-            <p className="mt-1 text-[11.5px] leading-relaxed text-ink-500">
+            <p className="mt-1 text-caption leading-relaxed text-ink-500">
               {t('settings.rules.replace.desc')}
             </p>
           </div>
@@ -254,23 +254,23 @@ export function ReaderTextRulesSection(): JSX.Element {
             type="button"
             data-testid="settings-replace-add"
             onClick={addRule}
-            className="rounded-full border border-ink-200 px-3 py-1.5 text-[12px] font-medium text-ink-700 hover:border-ink-400"
+            className="rounded-full border border-ink-200 px-3 py-1.5 text-footnote font-medium text-ink-700 hover:border-ink-400"
           >
             {t('settings.rules.replace.add')}
           </button>
         </div>
 
         {books.length > 80 ? (
-          <label className="mt-3 flex flex-wrap items-center gap-2 text-[11.5px] text-ink-500">
+          <label className="mt-3 flex flex-wrap items-center gap-2 text-caption text-ink-500">
             <span>{t('settings.rules.replace.book-search')}</span>
             <input
               value={bookQuery}
               onChange={(event) => setBookQuery(event.target.value)}
               data-testid="settings-replace-book-search"
               placeholder={t('settings.rules.replace.book-search-placeholder')}
-              className="h-7 min-w-[180px] flex-1 rounded-md border border-ink-100 bg-surface px-2 text-[11.5px] text-ink-700 outline-none focus:border-ink-400"
+              className="h-7 min-w-[180px] flex-1 rounded-control border border-ink-100 bg-surface px-2 text-caption text-ink-700 outline-none focus:border-ink-400"
             />
-            <span className="text-[10.5px] text-ink-400">
+            <span className="text-caption text-ink-400">
               {t('settings.rules.replace.book-search-hint', {
                 count: bookOptions.total,
                 shown: bookOptions.list.length
@@ -280,7 +280,7 @@ export function ReaderTextRulesSection(): JSX.Element {
         ) : null}
 
         {draft.replaceRules.length === 0 ? (
-          <p className="mt-3 rounded-lg border border-dashed border-ink-100 px-3 py-4 text-center text-[12px] text-ink-400">
+          <p className="mt-3 rounded-control border border-dashed border-ink-100 px-3 py-4 text-center text-footnote text-ink-400">
             {t('settings.rules.replace.empty')}
           </p>
         ) : (
@@ -303,12 +303,12 @@ export function ReaderTextRulesSection(): JSX.Element {
                     value={rule.name}
                     onChange={(event) => patchRule(rule.id, { name: event.target.value })}
                     placeholder={t('settings.rules.replace.name')}
-                    className="min-w-0 flex-1 rounded-md border border-ink-100 bg-surface px-2 py-1 text-[12px] text-ink-800 outline-none focus:border-ink-400"
+                    className="min-w-0 flex-1 rounded-control border border-ink-100 bg-surface px-2 py-1 text-footnote text-ink-800 outline-none focus:border-ink-400"
                   />
                   <button
                     type="button"
                     onClick={() => removeRule(rule.id)}
-                    className="rounded-full px-2 py-1 text-[11.5px] text-ink-400 hover:bg-ink-50 hover:text-red-500"
+                    className="rounded-full px-2 py-1 text-caption text-ink-400 hover:bg-ink-50 hover:text-red-500"
                     aria-label={t('settings.rules.replace.delete')}
                   >
                     {t('settings.rules.replace.delete')}
@@ -319,22 +319,22 @@ export function ReaderTextRulesSection(): JSX.Element {
                     value={rule.pattern}
                     onChange={(event) => patchRule(rule.id, { pattern: event.target.value })}
                     placeholder={t('settings.rules.replace.pattern')}
-                    className="w-full rounded-md border border-ink-100 bg-surface px-2 py-1.5 font-mono text-[12px] text-ink-800 outline-none focus:border-ink-400"
+                    className="w-full rounded-control border border-ink-100 bg-surface px-2 py-1.5 font-mono text-footnote text-ink-800 outline-none focus:border-ink-400"
                   />
                   <input
                     value={rule.replacement}
                     onChange={(event) => patchRule(rule.id, { replacement: event.target.value })}
                     placeholder={t('settings.rules.replace.replacement')}
-                    className="w-full rounded-md border border-ink-100 bg-surface px-2 py-1.5 font-mono text-[12px] text-ink-800 outline-none focus:border-ink-400"
+                    className="w-full rounded-control border border-ink-100 bg-surface px-2 py-1.5 font-mono text-footnote text-ink-800 outline-none focus:border-ink-400"
                   />
                 </div>
-                <div className="mt-2 flex flex-wrap items-center gap-2 text-[11.5px] text-ink-500">
+                <div className="mt-2 flex flex-wrap items-center gap-2 text-caption text-ink-500">
                   <label className="flex items-center gap-1">
                     {t('settings.rules.replace.flags')}
                     <input
                       value={rule.flags}
                       onChange={(event) => patchRule(rule.id, { flags: event.target.value })}
-                      className="w-14 rounded-md border border-ink-100 bg-surface px-2 py-1 font-mono text-[11.5px] text-ink-700 outline-none focus:border-ink-400"
+                      className="w-14 rounded-control border border-ink-100 bg-surface px-2 py-1 font-mono text-caption text-ink-700 outline-none focus:border-ink-400"
                     />
                   </label>
                   <label className="flex items-center gap-1">
@@ -351,7 +351,7 @@ export function ReaderTextRulesSection(): JSX.Element {
                               : null
                         })
                       }}
-                      className="rounded-md border border-ink-100 bg-surface px-2 py-1 text-[11.5px] text-ink-700 outline-none focus:border-ink-400"
+                      className="rounded-control border border-ink-100 bg-surface px-2 py-1 text-caption text-ink-700 outline-none focus:border-ink-400"
                     >
                       <option value="global">{t('settings.rules.replace.scope-global')}</option>
                       <option value="book">{t('settings.rules.replace.scope-book')}</option>
@@ -363,7 +363,7 @@ export function ReaderTextRulesSection(): JSX.Element {
                       onChange={(event) =>
                         patchRule(rule.id, { bookId: event.target.value || null })
                       }
-                      className="max-w-[240px] rounded-md border border-ink-100 bg-surface px-2 py-1 text-[11.5px] text-ink-700 outline-none focus:border-ink-400"
+                      className="max-w-[240px] rounded-control border border-ink-100 bg-surface px-2 py-1 text-caption text-ink-700 outline-none focus:border-ink-400"
                     >
                       {withSelectedBook(rule.bookId).map((book) => (
                         <option key={book.id} value={book.id}>
@@ -380,7 +380,7 @@ export function ReaderTextRulesSection(): JSX.Element {
 
         <div className="mt-4 grid gap-2 md:grid-cols-2">
           <div>
-            <label className="text-[11.5px] text-ink-500" htmlFor="replace-preview-sample">
+            <label className="text-caption text-ink-500" htmlFor="replace-preview-sample">
               {t('settings.rules.replace.preview-sample')}
             </label>
             <textarea
@@ -389,14 +389,14 @@ export function ReaderTextRulesSection(): JSX.Element {
               value={replaceSample}
               onChange={(event) => setReplaceSample(event.target.value)}
               rows={5}
-              className="mt-1 w-full resize-y rounded-lg border border-ink-100 bg-surface/70 px-3 py-2 text-[12px] leading-relaxed text-ink-800 outline-none focus:border-ink-400"
+              className="mt-1 w-full resize-y rounded-control border border-ink-100 bg-surface/70 px-3 py-2 text-footnote leading-relaxed text-ink-800 outline-none focus:border-ink-400"
             />
-            <label className="mt-2 flex items-center gap-2 text-[11.5px] text-ink-500">
+            <label className="mt-2 flex items-center gap-2 text-caption text-ink-500">
               {t('settings.rules.replace.preview-scope')}
               <select
                 value={previewBookId}
                 onChange={(event) => setPreviewBookId(event.target.value)}
-                className="max-w-[260px] rounded-md border border-ink-100 bg-surface px-2 py-1 text-[11.5px] text-ink-700 outline-none focus:border-ink-400"
+                className="max-w-[260px] rounded-control border border-ink-100 bg-surface px-2 py-1 text-caption text-ink-700 outline-none focus:border-ink-400"
               >
                 <option value="">{t('settings.rules.replace.preview-global-only')}</option>
                 {withSelectedBook(previewBookId || null).map((book) => (
@@ -408,11 +408,11 @@ export function ReaderTextRulesSection(): JSX.Element {
             </label>
           </div>
           <div>
-            <p className="text-[11.5px] text-ink-500">
+            <p className="text-caption text-ink-500">
               {t('settings.rules.replace.preview-result', { count: replacePreview.matchCount })}
             </p>
             <div
-              className="mt-1 min-h-[104px] rounded-lg border border-ink-100 bg-surface/50 px-3 py-2 text-[12px] leading-relaxed text-ink-700"
+              className="mt-1 min-h-[104px] rounded-control border border-ink-100 bg-surface/50 px-3 py-2 text-footnote leading-relaxed text-ink-700"
               data-testid="settings-replace-preview-result"
             >
               {replacePreview.matchCount === 0 ? (
@@ -437,20 +437,20 @@ export function ReaderTextRulesSection(): JSX.Element {
           data-testid="settings-reader-rules-save"
           disabled={saving || !dirty}
           onClick={() => void save()}
-          className="rounded-full bg-ink-900 px-4 py-1.5 text-[12.5px] font-medium text-paper-100 disabled:opacity-40"
+          className="rounded-full bg-ink-900 px-4 py-1.5 text-footnote font-medium text-paper-100 disabled:opacity-40"
         >
           {saving ? t('settings.rules.saving') : t('settings.rules.save')}
         </button>
         {saved && !dirty && (
-          <span className="text-[11.5px] text-emerald-600" data-testid="settings-reader-rules-saved">
+          <span className="text-caption text-emerald-600" data-testid="settings-reader-rules-saved">
             {t('settings.rules.saved')}
           </span>
         )}
         {dirty && !saving && (
-          <span className="text-[11.5px] text-ink-400">{t('settings.rules.unsaved')}</span>
+          <span className="text-caption text-ink-400">{t('settings.rules.unsaved')}</span>
         )}
         {saveError !== null && (
-          <span className="text-[11.5px] text-red-500">{saveError}</span>
+          <span className="text-caption text-red-500">{saveError}</span>
         )}
       </div>
     </div>

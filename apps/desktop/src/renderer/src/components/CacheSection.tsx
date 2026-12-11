@@ -100,11 +100,11 @@ export function CacheSection({ embedded = false }: { embedded?: boolean }): JSX.
   if (loading) {
     return (
       <div data-testid="cache-section" className={embedded ? 'mt-4 border-t border-ink-100/70 pt-4' : 'mt-8'}>
-        <h2 className="px-1 text-[11px] font-semibold uppercase tracking-[0.12em] text-ink-300">
+        <h2 className="px-1 text-caption font-semibold text-ink-300">
           {t('cache.title')}</h2>
-        <div className={embedded ? 'mt-2 animate-pulse' : 'mt-2 animate-pulse rounded-card border border-surface/70 bg-surface/70 p-5 shadow-l1'}>
+        <div className={embedded ? 'mt-2 animate-pulse' : 'mt-2 animate-pulse rounded-card border border-surface/70 bg-surface/70 p-5 shadow-hard'}>
           <div className="h-3 w-20 rounded-full bg-paper-200" />
-          <div className="mt-3 h-6 w-full rounded-lg bg-paper-100" />
+          <div className="mt-3 h-6 w-full rounded-control bg-paper-100" />
           <div className="mt-2 h-3 w-2/5 rounded-full bg-paper-100" />
         </div>
       </div>
@@ -117,15 +117,15 @@ export function CacheSection({ embedded = false }: { embedded?: boolean }): JSX.
       className={embedded ? 'mt-4 border-t border-ink-100/70 pt-4' : 'mt-8'}
     >
       <div className="flex items-baseline justify-between px-1">
-        <h2 className="text-[11px] font-semibold uppercase tracking-[0.12em] text-ink-300">{t('cache.title')}</h2>
-        <span className="text-[11px] text-ink-300">
+        <h2 className="text-caption font-semibold text-ink-300">{t('cache.title')}</h2>
+        <span className="text-caption text-ink-300">
           {info !== null ? t('cache.stat', { fileCount: info.fileCount, totalBytes: formatBytes(info.totalBytes) }) : ''}
         </span>
       </div>
 
-      <div className={embedded ? '' : 'mt-2 rounded-card border border-surface/70 bg-surface/70 p-5 shadow-l1 '}>
+      <div className={embedded ? '' : 'mt-2 rounded-card border border-surface/70 bg-surface/70 p-5 shadow-hard '}>
         {info === null ? (
-          <p className="text-[12.5px] text-ink-400">{t('cache.read-failed')}</p>
+          <p className="text-footnote text-ink-400">{t('cache.read-failed')}</p>
         ) : (
           <>
             <div className="flex items-start gap-3">
@@ -133,9 +133,9 @@ export function CacheSection({ embedded = false }: { embedded?: boolean }): JSX.
                 <FolderIcon size={16} />
               </span>
               <div className="min-w-0 flex-1">
-                <p className="flex items-center gap-2 text-[13.5px] font-medium text-ink-900">
+                <p className="flex items-center gap-2 text-callout font-medium text-ink-900">
                   <span className="truncate">{t('cache.dir')}</span>
-                  <span className="shrink-0 rounded-full bg-paper-100 px-1.5 py-[1px] text-[10px] font-normal text-ink-500">
+                  <span className="shrink-0 rounded-full bg-paper-100 px-1.5 py-[1px] text-caption font-normal text-ink-500">
                     {SOURCE_LABEL[info.source]}
                   </span>
                 </p>
@@ -143,13 +143,13 @@ export function CacheSection({ embedded = false }: { embedded?: boolean }): JSX.
                   type="button"
                   onClick={() => void window.reader.system.openFolder(info.cacheDir).catch(() => undefined)}
                   title={t('cache.open-in-explorer', { cacheDir: info.cacheDir })}
-                  className="mt-1 flex w-full items-center gap-2 break-all rounded-lg bg-paper-100/70 px-2.5 py-1.5 text-left font-mono text-[11px] leading-relaxed text-ink-700 transition-colors hover:bg-paper-100"
+                  className="mt-1 flex w-full items-center gap-2 break-all rounded-control bg-paper-100/70 px-2.5 py-1.5 text-left font-mono text-caption leading-relaxed text-ink-700 transition-colors hover:bg-paper-100"
                 >
                   <FolderIcon size={12} className="shrink-0 text-ink-400" />
                   <span className="min-w-0 flex-1">{truncateMiddle(info.cacheDir, 72)}</span>
-                  <span className="shrink-0 text-[10.5px] text-ink-300">{t('common.open')}</span>
+                  <span className="shrink-0 text-caption text-ink-300">{t('common.open')}</span>
                 </button>
-                <div className="mt-2 grid grid-cols-2 gap-2 text-[11px] text-ink-400">
+                <div className="mt-2 grid grid-cols-2 gap-2 text-caption text-ink-400">
                   <p className="truncate" title={info.coversDir}>
                     {t('cache.covers-dir', { coversDir: truncateMiddle(info.coversDir, 26) })}</p>
                   <p className="truncate" title={info.remoteDir}>
@@ -159,7 +159,7 @@ export function CacheSection({ embedded = false }: { embedded?: boolean }): JSX.
             </div>
 
             {info.warning !== null ? (
-              <p className="mt-3 flex items-start gap-1.5 rounded-lg bg-amber-soft px-3 py-2 text-[11.5px] leading-relaxed text-amber-DEFAULT">
+              <p className="mt-3 flex items-start gap-1.5 rounded-control bg-amber-soft px-3 py-2 text-caption leading-relaxed text-amber-DEFAULT">
                 <InfoIcon size={12} className="mt-0.5 shrink-0" />
                 {info.warning}
               </p>
@@ -170,7 +170,7 @@ export function CacheSection({ embedded = false }: { embedded?: boolean }): JSX.
                 type="button"
                 onClick={() => void handleChoose()}
                 disabled={busy !== null}
-                className="flex h-8 items-center gap-1.5 rounded-full border border-ink-900/[0.06] bg-surface/80 px-3 text-[12px] font-medium text-ink-700 transition-colors hover:bg-paper-100 disabled:cursor-not-allowed disabled:opacity-50"
+                className="flex h-8 items-center gap-1.5 rounded-full border border-ink-900/[0.06] bg-surface/80 px-3 text-footnote font-medium text-ink-700 transition-colors hover:bg-paper-100 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <FolderIcon size={13} />
                 {busy === 'move' ? t('cache.moving') : t('cache.change-location')}
@@ -180,7 +180,7 @@ export function CacheSection({ embedded = false }: { embedded?: boolean }): JSX.
                 type="button"
                 onClick={() => setConfirmClear(true)}
                 disabled={busy !== null}
-                className="flex h-8 items-center gap-1.5 rounded-full border border-ink-900/[0.06] bg-surface/80 px-3 text-[12px] font-medium text-ink-500 transition-colors hover:bg-rose-soft hover:text-rose-deep disabled:cursor-not-allowed disabled:opacity-50"
+                className="flex h-8 items-center gap-1.5 rounded-full border border-ink-900/[0.06] bg-surface/80 px-3 text-footnote font-medium text-ink-500 transition-colors hover:bg-rose-soft hover:text-rose-deep disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <TrashIcon size={13} />
                 {t('cache.clear')}</button>
@@ -197,7 +197,7 @@ export function CacheSection({ embedded = false }: { embedded?: boolean }): JSX.
               </button>
             </div>
 
-            <p className="mt-3 text-[11px] leading-relaxed text-ink-300">
+            <p className="mt-3 text-caption leading-relaxed text-ink-300">
               {t('cache.desc')}</p>
           </>
         )}
@@ -222,14 +222,14 @@ export function CacheSection({ embedded = false }: { embedded?: boolean }): JSX.
               onClick={(event) => event.stopPropagation()}
               className="w-full max-w-[360px] rounded-dialog border border-surface/70 bg-surface/95 p-5 shadow-l3 "
             >
-              <h3 className="text-[16px] font-semibold tracking-tight text-ink-900">{t('cache.clear-title')}</h3>
-              <p className="mt-2 text-[12.5px] leading-relaxed text-ink-500">
+              <h3 className="text-title-2 font-semibold tracking-tight text-ink-900">{t('cache.clear-title')}</h3>
+              <p className="mt-2 text-footnote leading-relaxed text-ink-500">
                 {t('cache.clear-desc', { totalBytes: info !== null ? formatBytes(info.totalBytes) : '0 B' })}</p>
               <div className="mt-5 flex justify-end gap-2">
                 <button
                   type="button"
                   onClick={() => setConfirmClear(false)}
-                  className="h-9 rounded-full px-4 text-[12.5px] font-medium text-ink-500 transition-colors hover:bg-paper-100 hover:text-ink-900"
+                  className="h-9 rounded-full px-4 text-footnote font-medium text-ink-500 transition-colors hover:bg-paper-100 hover:text-ink-900"
                 >
                   {t('common.cancel')}</button>
                 <ShimmerButton tone="dark" size="sm" onClick={() => void handleClear()} disabled={busy !== null}>
@@ -260,7 +260,7 @@ export function CacheSection({ embedded = false }: { embedded?: boolean }): JSX.
               onClick={(event) => event.stopPropagation()}
               className="w-full max-w-[380px] rounded-dialog border border-surface/70 bg-surface/95 p-5 shadow-l3 "
             >
-              <h3 className="flex items-center gap-2 text-[16px] font-semibold tracking-tight text-ink-900">
+              <h3 className="flex items-center gap-2 text-title-2 font-semibold tracking-tight text-ink-900">
                 {pendingMove.ok ? (
                   <CheckIcon size={16} className="text-emerald-500" />
                 ) : (
@@ -268,10 +268,10 @@ export function CacheSection({ embedded = false }: { embedded?: boolean }): JSX.
                 )}
                 {t('cache.moved-title-plain')}
               </h3>
-              <p className="mt-2 text-[12.5px] leading-relaxed text-ink-500">
+              <p className="mt-2 text-footnote leading-relaxed text-ink-500">
                 {t('cache.moved-desc', { copiedFiles: pendingMove.copiedFiles, copiedBytes: formatBytes(pendingMove.copiedBytes) })}</p>
               {pendingMove.warnings.length > 0 ? (
-                <ul className="mt-2 space-y-1 text-[11.5px] leading-relaxed text-amber-DEFAULT">
+                <ul className="mt-2 space-y-1 text-caption leading-relaxed text-amber-DEFAULT">
                   {pendingMove.warnings.map((warning, index) => (
                     <li key={index}>· {warning}</li>
                   ))}

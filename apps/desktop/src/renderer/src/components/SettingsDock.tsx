@@ -215,7 +215,7 @@ export function SettingsLeafNav({ group, active, onChange, narrow }: SettingsLea
             aria-current={selected ? 'page' : undefined}
             onClick={() => onChange(leaf.key)}
             className={cn(
-              'shrink-0 text-left text-[12.5px] transition-colors',
+              'shrink-0 text-left text-footnote transition-colors',
               narrow
                 ? cn(
                     'h-8 rounded-full border-2 px-3',
@@ -284,8 +284,8 @@ export function SettingsDock({ active, onChange, narrow }: SettingsDockProps): J
             className={cn(
               'flex items-center gap-2 font-medium transition-colors',
               narrow
-                ? 'h-8 shrink-0 rounded-full border-2 px-3 text-[12px]'
-                : 'h-9 w-full rounded-card border-2 px-2.5 text-[13px] text-left',
+                ? 'h-8 shrink-0 rounded-full border-2 px-3 text-footnote'
+                : 'h-9 w-full rounded-card border-2 px-2.5 text-callout text-left',
               selected
                 ? 'border-accent bg-accent-soft font-semibold text-accent-deep shadow-hard-sm'
                 : 'border-transparent text-ink-500 hover:bg-surface/50 hover:text-ink-900'

@@ -176,7 +176,7 @@ export function PdfTabsBar({
                 if (book !== undefined) void switchTo(book)
               }}
               className={cn(
-                'group flex h-8 max-w-[220px] min-w-[92px] shrink-0 cursor-default items-center gap-1.5 rounded-pill border-2 px-2.5 text-caption font-bold transition-colors',
+                'group flex h-8 max-w-[220px] min-w-[92px] shrink-0 cursor-default items-center gap-1.5 rounded-pill border-2 px-2.5 text-caption font-semibold transition-colors',
                 active
                   ? 'border-ink-900 bg-accent text-accent-contrast'
                   : 'border-transparent bg-cream text-ink-700 hover:border-ink-900 hover:text-ink-900'
@@ -193,7 +193,7 @@ export function PdfTabsBar({
                   void closeTab(id)
                 }}
                 className={cn(
-                  'flex h-4 w-4 shrink-0 items-center justify-center rounded-pill text-callout font-bold leading-none',
+                  'flex h-4 w-4 shrink-0 items-center justify-center rounded-pill text-callout font-semibold leading-none',
                   active ? 'text-accent-contrast hover:bg-ink-900/20' : 'text-ink-500 hover:bg-surface hover:text-ink-900'
                 )}
               >
@@ -245,7 +245,7 @@ export function PdfTabsBar({
                     disabled={busy}
                     onClick={() => void switchTo(book)}
                     className={cn(
-                      'flex w-full items-center gap-2 rounded-pill px-2.5 py-2 text-left text-callout font-bold transition-colors',
+                      'flex w-full items-center gap-2 rounded-pill px-2.5 py-2 text-left text-callout font-semibold transition-colors',
                       book.id === bookId
                         ? 'bg-accent text-accent-contrast'
                         : 'text-ink-700 hover:bg-cream hover:text-ink-900'

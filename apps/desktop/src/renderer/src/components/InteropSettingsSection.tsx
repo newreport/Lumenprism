@@ -7,7 +7,7 @@ import { cn } from '@/lib/cn'
 
 function Card({ children }: { children: ReactNode }): JSX.Element {
   return (
-    <div className="rounded-card border border-surface/70 bg-surface/70 p-5 shadow-l1 ">
+    <div className="rounded-card border border-surface/70 bg-surface/70 p-5 shadow-hard ">
       {children}
     </div>
   )
@@ -24,9 +24,9 @@ function Field({
 }): JSX.Element {
   return (
     <label className="mt-3 block">
-      <span className="text-[11.5px] font-medium text-ink-500">{label}</span>
+      <span className="text-caption font-medium text-ink-500">{label}</span>
       <div className="mt-1">{children}</div>
-      {hint !== undefined ? <span className="mt-1 block text-[10.5px] text-ink-300">{hint}</span> : null}
+      {hint !== undefined ? <span className="mt-1 block text-caption text-ink-300">{hint}</span> : null}
     </label>
   )
 }
@@ -36,7 +36,7 @@ function TextInput(props: InputHTMLAttributes<HTMLInputElement>): JSX.Element {
     <input
       {...props}
       className={cn(
-        'h-8 w-full rounded-lg border border-ink-100 bg-paper-50 px-2.5 text-[12px] text-ink-700 outline-none focus:border-accent',
+        'h-8 w-full rounded-control border border-ink-100 bg-paper-50 px-2.5 text-footnote text-ink-700 outline-none focus:border-accent',
         props.className
       )}
     />
@@ -53,7 +53,7 @@ function Check({
   label: string
 }): JSX.Element {
   return (
-    <label className="mt-2 flex items-center gap-2 text-[12px] text-ink-600">
+    <label className="mt-2 flex items-center gap-2 text-footnote text-ink-600">
       <input
         type="checkbox"
         checked={checked}
@@ -82,7 +82,7 @@ function Button({
       disabled={disabled}
       onClick={onClick}
       className={cn(
-        'flex h-7 items-center rounded-full px-3 text-[11.5px] font-medium transition-colors disabled:opacity-40',
+        'flex h-7 items-center rounded-full px-3 text-caption font-medium transition-colors disabled:opacity-40',
         tone === 'primary'
           ? 'bg-ink-900 text-paper-100 hover:bg-ink-700'
           : tone === 'danger'
@@ -166,7 +166,7 @@ export function TtsSettingsSection(): JSX.Element {
 
   return (
     <section className="space-y-2">
-      <h2 className="px-1 text-[11px] font-semibold uppercase tracking-[0.12em] text-ink-300">
+      <h2 className="px-1 text-caption font-semibold text-ink-300">
         {t('settings.tts.title')}
       </h2>
       <Card>
@@ -184,7 +184,7 @@ export function TtsSettingsSection(): JSX.Element {
               aria-pressed={settings.ttsEngine === value}
               onClick={() => void updateSettings({ ttsEngine: value })}
               className={cn(
-                'rounded-full border px-3 py-1 text-[12px] font-medium',
+                'rounded-full border px-3 py-1 text-footnote font-medium',
                 settings.ttsEngine === value
                   ? 'border-ink-900 bg-ink-900 text-paper-100'
                   : 'border-ink-100 text-ink-500 hover:border-ink-300'
@@ -194,7 +194,7 @@ export function TtsSettingsSection(): JSX.Element {
             </button>
           ))}
         </div>
-        <p className="mt-2 text-[11px] leading-relaxed text-ink-300">
+        <p className="mt-2 text-caption leading-relaxed text-ink-300">
           {t('settings.tts.engine-hint')}</p>
 
         {settings.ttsEngine === 'edge' ? (
@@ -256,11 +256,11 @@ export function TtsSettingsSection(): JSX.Element {
           <Button onClick={() => void preview()} disabled={busy}>
             {t('settings.tts.preview')}
           </Button>
-          <span className={cn('text-[10.5px]', status?.configured ? 'text-emerald-600' : 'text-ink-300')}>
+          <span className={cn('text-caption', status?.configured ? 'text-emerald-600' : 'text-ink-300')}>
             {status?.message ?? ''}
           </span>
         </div>
-        {message !== null ? <p className="mt-2 text-[10.5px] text-ink-400">{message}</p> : null}
+        {message !== null ? <p className="mt-2 text-caption text-ink-400">{message}</p> : null}
       </Card>
     </section>
   )
@@ -339,10 +339,10 @@ export function InteropSettingsSection(): JSX.Element {
   return (
     <>
       <section className="space-y-2">
-        <h2 className="px-1 text-[11px] font-semibold uppercase tracking-[0.12em] text-ink-300">
+        <h2 className="px-1 text-caption font-semibold text-ink-300">
           {t('settings.opds.title')}
         </h2>
-        <p className="px-1 text-[11px] leading-relaxed text-ink-400">{t('settings.opds.desc')}</p>
+        <p className="px-1 text-caption leading-relaxed text-ink-400">{t('settings.opds.desc')}</p>
         <Card>
           <Check
             checked={settings.opdsServerEnabled}
@@ -354,7 +354,7 @@ export function InteropSettingsSection(): JSX.Element {
               <select
                 value={settings.opdsBind}
                 onChange={(event) => void updateSettings({ opdsBind: event.target.value as '127.0.0.1' | '0.0.0.0' })}
-                className="h-8 w-full rounded-lg border border-ink-100 bg-paper-50 px-2 text-[12px] text-ink-700"
+                className="h-8 w-full rounded-control border border-ink-100 bg-paper-50 px-2 text-footnote text-ink-700"
               >
                 <option value="127.0.0.1">127.0.0.1</option>
                 <option value="0.0.0.0">0.0.0.0</option>
@@ -402,7 +402,7 @@ export function InteropSettingsSection(): JSX.Element {
               </Button>
             </div>
           </Field>
-          <p className="mt-2 text-[10.5px] leading-relaxed text-ink-300">{t('settings.opds.bind-hint')}</p>
+          <p className="mt-2 text-caption leading-relaxed text-ink-300">{t('settings.opds.bind-hint')}</p>
           <div className="mt-3 flex flex-wrap items-center gap-2">
             <Button onClick={() => void applyOpds(true)} disabled={opdsBusy} tone="primary">
               {t('settings.opds.start')}
@@ -410,16 +410,16 @@ export function InteropSettingsSection(): JSX.Element {
             <Button onClick={() => void applyOpds(false)} disabled={opdsBusy}>
               {t('settings.opds.stop')}
             </Button>
-            <span className={cn('text-[10.5px]', opds?.running ? 'text-emerald-600' : 'text-ink-300')}>
+            <span className={cn('text-caption', opds?.running ? 'text-emerald-600' : 'text-ink-300')}>
               {opds?.running ? t('settings.opds.running', { url: opds.url, count: opds.bookCount }) : t('settings.opds.stopped')}
             </span>
           </div>
-          {opds?.lastError != null ? <p className="mt-2 text-[10.5px] text-rose-deep">{opds.lastError}</p> : null}
+          {opds?.lastError != null ? <p className="mt-2 text-caption text-rose-deep">{opds.lastError}</p> : null}
         </Card>
       </section>
 
       <section className="space-y-2">
-        <h2 className="px-1 text-[11px] font-semibold uppercase tracking-[0.12em] text-ink-300">
+        <h2 className="px-1 text-caption font-semibold text-ink-300">
           {t('settings.notes.title')}
         </h2>
         <Card>

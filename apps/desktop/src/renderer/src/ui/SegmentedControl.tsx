@@ -93,7 +93,7 @@ export function SegmentedControl<T extends string = string>({
             {...itemData?.(option.value)}
             onClick={() => onChange(option.value)}
             className={cn(
-              'lp-pressable inline-flex items-center justify-center gap-1.5 border-r-2 border-ink-900 font-bold transition-colors duration-hover last:border-r-0',
+              'lp-pressable inline-flex items-center justify-center gap-1.5 border-r-2 border-ink-900 font-semibold transition-colors duration-hover last:border-r-0',
               size === 'sm' ? 'h-7 px-2.5 text-footnote' : 'h-8 px-3 text-callout',
               selected ? 'bg-accent text-accent-contrast' : 'bg-surface text-ink-900 hover:bg-cream',
               option.disabled && 'opacity-40'

@@ -92,7 +92,7 @@ export function PdfRightPanelContent({
   return (
     <div data-testid="pdf-display-panel" className="flex flex-col gap-4">
       <section>
-        <p className="text-caption font-bold uppercase tracking-[0.12em] text-ink-500">{t('reader.zoom')}</p>
+        <p className="text-caption font-semibold text-ink-500">{t('reader.zoom')}</p>
         <div className="mt-2 flex items-center gap-1.5">
           <IconButton
             icon="minus"
@@ -102,7 +102,7 @@ export function PdfRightPanelContent({
             data-testid="pdf-panel-zoom-out"
             onClick={() => onZoom(-10)}
           />
-          <span className="min-w-0 flex-1 text-center text-callout font-bold tabular-nums" data-testid="pdf-panel-zoom-value">
+          <span className="min-w-0 flex-1 text-center text-callout font-semibold tabular-nums" data-testid="pdf-panel-zoom-value">
             {zoomPercent}%
           </span>
           <IconButton
@@ -117,14 +117,14 @@ export function PdfRightPanelContent({
       </section>
 
       <section className="border-t-2 border-ink-900/15 pt-3">
-        <p className="text-caption font-bold uppercase tracking-[0.12em] text-ink-500">{t('pdf.tabs.aria')}</p>
+        <p className="text-caption font-semibold text-ink-500">{t('pdf.tabs.aria')}</p>
         <p data-testid="pdf-panel-tabs-hint" className="mt-1.5 rounded-sub border-2 border-dash px-2.5 py-2 text-footnote leading-relaxed text-ink-600">
           {t('pdf.right.tabs-enabled')}
         </p>
       </section>
 
       <section className="border-t-2 border-ink-900/15 pt-3">
-        <p className="text-caption font-bold uppercase tracking-[0.12em] text-ink-500">{t('annotations.colors')}</p>
+        <p className="text-caption font-semibold text-ink-500">{t('annotations.colors')}</p>
         <div className="mt-2 flex items-center gap-1.5">
           {ANNOTATION_COLORS.map((color) => (
             <button
@@ -145,7 +145,7 @@ export function PdfRightPanelContent({
       </section>
 
       <section className="border-t-2 border-ink-900/15 pt-3">
-        <p className="text-caption font-bold uppercase tracking-[0.12em] text-ink-500">{t('pdf.notes.tab')}</p>
+        <p className="text-caption font-semibold text-ink-500">{t('pdf.notes.tab')}</p>
         {annotations.length === 0 ? (
           <p data-testid="pdf-panel-note-empty" className="mt-2 text-footnote text-ink-500">{t('pdf.notes.empty-page')}</p>
         ) : (
@@ -157,7 +157,7 @@ export function PdfRightPanelContent({
                   onClick={() => goTo(note.pageIndex ?? 0)}
                   className="w-full rounded-sub px-2 py-1.5 text-left hover:bg-cream"
                 >
-                  <span className="text-caption font-bold tabular-nums text-ink-500">
+                  <span className="text-caption font-semibold tabular-nums text-ink-500">
                     {note.pageIndex === null ? '' : t('pdf.bookmark.page', { pageIndex: pageLabelOf(labels, note.pageIndex) })}
                   </span>
                   <span className="mt-0.5 line-clamp-2 block text-footnote leading-5 text-ink-700">

@@ -93,16 +93,16 @@ export function LibrarySub(): JSX.Element {
   return (
     <aside className="flex w-sidebar shrink-0 flex-col border-r-2 border-ink-900 bg-surface">
       <div className="flex h-12 shrink-0 items-center justify-between border-b-2 border-ink-900 px-3">
-        <span className="text-callout font-extrabold text-ink-900">{t('shell.library')}</span>
-        <span className="rounded-pill border-2 border-ink-900 bg-cream px-2 text-caption font-bold text-ink-700">
+        <span className="text-callout font-semibold text-ink-900">{t('shell.library')}</span>
+        <span className="rounded-pill border-2 border-ink-900 bg-cream px-2 text-caption font-semibold text-ink-700">
           {books.length}
         </span>
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-4 lp-scroll" data-testid="library-source-tree" role="tree">
         <div className="mt-3 flex items-center justify-between px-2 pb-1">
-          <h2 className="text-caption font-extrabold tracking-caption text-ink-400">{t('filter.source')}</h2>
-          <span className="lp-tnum text-caption font-bold text-ink-400">{sources.length}</span>
+          <h2 className="text-caption font-semibold tracking-caption text-ink-400">{t('filter.source')}</h2>
+          <span className="lp-tnum text-caption font-semibold text-ink-400">{sources.length}</span>
         </div>
 
         {sources.length === 0 ? (
@@ -110,13 +110,13 @@ export function LibrarySub(): JSX.Element {
             data-testid="source-tree-empty"
             className="mx-1 rounded-source border-2 border-ink-900 bg-cream p-3 shadow-hard-sm"
           >
-            <p className="text-callout font-bold text-ink-900">{t('p1.sources.empty')}</p>
+            <p className="text-callout font-semibold text-ink-900">{t('p1.sources.empty')}</p>
             <p className="mt-1 text-footnote leading-relaxed text-ink-500">{t('p1.sources.empty-body')}</p>
             <div className="mt-3 flex flex-col gap-2">
               <button
                 type="button"
                 onClick={() => void mountLocal()}
-                className="flex h-8 items-center justify-center gap-1.5 rounded-pill border-2 border-ink-900 bg-accent px-3 text-caption font-bold text-accent-contrast shadow-hard-sm"
+                className="flex h-8 items-center justify-center gap-1.5 rounded-pill border-2 border-ink-900 bg-accent px-3 text-caption font-semibold text-accent-contrast shadow-hard-sm"
               >
                 <Icon name="folder" size={16} />
                 {t('shell.add-folder')}
@@ -125,7 +125,7 @@ export function LibrarySub(): JSX.Element {
                 type="button"
                 data-testid="sidebar-mount-remote"
                 onClick={() => setRemoteOpen(true)}
-                className="flex h-8 items-center justify-center gap-1.5 rounded-pill border-2 border-ink-900 bg-surface px-3 text-caption font-bold text-ink-900"
+                className="flex h-8 items-center justify-center gap-1.5 rounded-pill border-2 border-ink-900 bg-surface px-3 text-caption font-semibold text-ink-900"
               >
                 <Icon name="cloud" size={16} />
                 {t('shell.add-remote')}
@@ -228,7 +228,7 @@ export function LibrarySub(): JSX.Element {
                   />
                 </span>
 
-                <span className="min-w-0 flex-1 truncate font-bold">{source.label}</span>
+                <span className="min-w-0 flex-1 truncate font-semibold">{source.label}</span>
                 <span
                   className={cn(
                     'lp-tnum shrink-0 text-caption font-semibold',
@@ -328,7 +328,7 @@ function sourceTint(kind: string): string {
 function Group({ title, children }: { title: string; children: ReactNode }): JSX.Element {
   return (
     <section className="mt-3 first:mt-2">
-      <h2 className="flex items-center justify-between px-2 pb-1 text-caption font-extrabold tracking-caption text-ink-400">
+      <h2 className="flex items-center justify-between px-2 pb-1 text-caption font-semibold tracking-caption text-ink-400">
         {title}
       </h2>
       <div className="flex flex-col gap-0.5">{children}</div>
@@ -358,7 +358,7 @@ function Row({
       className={cn(
         'flex h-9 w-full items-center gap-2 rounded-sub border-2 px-2 text-left text-callout transition-[background-color,border-color] duration-hover',
         active
-          ? 'border-ink-900 bg-accent font-bold text-accent-contrast shadow-hard-sm'
+          ? 'border-ink-900 bg-accent font-semibold text-accent-contrast shadow-hard-sm'
           : 'border-transparent text-ink-700 hover:border-ink-900 hover:bg-cream'
       )}
     >

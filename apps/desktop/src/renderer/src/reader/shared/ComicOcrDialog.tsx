@@ -228,7 +228,7 @@ function OcrBox(props: {
   const height = props.height > 0 ? (props.line.height / props.height) * 100 : 0
   return (
     <span
-      className="pointer-events-none absolute rounded-sm2 border-2 border-ink-900 bg-c2/20"
+      className="pointer-events-none absolute rounded-control border-2 border-ink-900 bg-c2/20"
       style={{ left: `${left}%`, top: `${top}%`, width: `${width}%`, height: `${height}%` }}
     >
       {props.translation !== undefined ? (

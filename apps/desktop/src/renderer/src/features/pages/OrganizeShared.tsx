@@ -107,7 +107,7 @@ export function AddBooksPanel({
       <PageCard className="min-w-0 p-card">
         <div className="flex items-start justify-between gap-4">
           <div className="min-w-0">
-            <h2 className="text-title-2 font-extrabold tracking-tight text-ink-900">
+            <h2 className="text-title-2 tracking-tight text-ink-900">
               {t('organize.add.title')}
             </h2>
             <p className="mt-1 text-callout text-ink-500">{t('organize.add.desc')}</p>
@@ -251,7 +251,7 @@ export function MembersGrid({
     <PageCard className="min-w-0 p-card">
       {books.length === 0 ? (
         <div className="rounded-card border-2 border-dashed border-dash px-6 py-14 text-center">
-          <p className="text-body font-extrabold text-ink-900">{t('organize.empty.title')}</p>
+          <p className="text-body font-semibold text-ink-900">{t('organize.empty.title')}</p>
           <p className="mt-1 text-callout text-ink-500">{t('organize.empty.desc')}</p>
           <Button variant="primary" className="mt-4" onClick={onAdd}>
             {t('organize.add.action')}

@@ -57,7 +57,7 @@ export function ReadComicLeaf(): JSX.Element {
         />
         <div className="mt-4 grid gap-5 lg:grid-cols-2">
           <div>
-            <p className="mb-2 text-caption font-extrabold uppercase tracking-caption text-ink-400">
+            <p className="mb-2 text-caption font-semibold  tracking-caption text-ink-400">
               {t('reader.comic.direction')}
             </p>
             <SegmentedControl
@@ -74,7 +74,7 @@ export function ReadComicLeaf(): JSX.Element {
             />
           </div>
           <div>
-            <p className="mb-2 text-caption font-extrabold uppercase tracking-caption text-ink-400">
+            <p className="mb-2 text-caption font-semibold  tracking-caption text-ink-400">
               {t('settings.reading.layout-label')}
             </p>
             <SegmentedControl

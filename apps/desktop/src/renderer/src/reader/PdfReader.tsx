@@ -795,13 +795,13 @@ export const PdfReader = forwardRef<ReaderHandle, PdfReaderProps>(function PdfRe
       >
         {error ? (
           <div className="flex h-full flex-col items-center justify-center gap-2 px-8 text-center">
-            <p className="text-[13px] text-white/70">{t('pdf.open-failed')}</p>
-            <p className="max-w-[420px] text-[11px] leading-relaxed text-white/35">{error}</p>
+            <p className="text-callout text-white/70">{t('pdf.open-failed')}</p>
+            <p className="max-w-[420px] text-caption leading-relaxed text-white/35">{error}</p>
           </div>
         ) : !doc ? (
           <div className="flex h-full flex-col items-center justify-center gap-3">
             <span className="h-6 w-6 animate-spin rounded-full border-2 border-white/20 border-t-white/70" />
-            <p className="text-[12px] text-white/40">{t('pdf.parsing')}</p>
+            <p className="text-footnote text-white/40">{t('pdf.parsing')}</p>
           </div>
         ) : horizontal ? (
           <div className="flex min-h-full min-w-full p-5" data-testid="pdf-horizontal">
@@ -901,14 +901,14 @@ export const PdfReader = forwardRef<ReaderHandle, PdfReaderProps>(function PdfRe
           <button
             type="button"
             onClick={() => void saveTextAnnotation('underline', 'blue', '')}
-            className="h-6 rounded-full px-2 text-[11px] underline"
+            className="h-6 rounded-full px-2 text-caption underline"
           >
             {t('annotations.underline')}
           </button>
           <button
             type="button"
             onClick={() => setNoteDraft('')}
-            className="h-6 rounded-full bg-white/10 px-2 text-[11px]"
+            className="h-6 rounded-full bg-white/10 px-2 text-caption"
           >
             {t('annotations.add-note')}
           </button>
@@ -921,7 +921,7 @@ export const PdfReader = forwardRef<ReaderHandle, PdfReaderProps>(function PdfRe
               setSelection(null)
               window.getSelection()?.removeAllRanges()
             }}
-            className="h-6 rounded-full bg-white/10 px-2 text-[11px]"
+            className="h-6 rounded-full bg-white/10 px-2 text-caption"
           >
             {t('dictionary.title')}
           </button>
@@ -935,7 +935,7 @@ export const PdfReader = forwardRef<ReaderHandle, PdfReaderProps>(function PdfRe
                   setSelection(null)
                   window.getSelection()?.removeAllRanges()
                 }}
-                className="h-6 rounded-full bg-white/10 px-2 text-[11px]"
+                className="h-6 rounded-full bg-white/10 px-2 text-caption"
               >
                 {t('ai.mode.translate')}
               </button>
@@ -947,7 +947,7 @@ export const PdfReader = forwardRef<ReaderHandle, PdfReaderProps>(function PdfRe
                   setSelection(null)
                   window.getSelection()?.removeAllRanges()
                 }}
-                className="h-6 rounded-full bg-white/10 px-2 text-[11px]"
+                className="h-6 rounded-full bg-white/10 px-2 text-caption"
               >
                 {t('ai.mode.summarize')}
               </button>
@@ -965,21 +965,21 @@ export const PdfReader = forwardRef<ReaderHandle, PdfReaderProps>(function PdfRe
           }}
         >
           <div className="w-[430px] max-w-full rounded-xl border border-white/15 bg-[#1b1b22] p-4 text-white shadow-2xl">
-            <p className="mb-1 text-[12px] font-medium">{t('annotations.add-note')}</p>
-            <p className="mb-2 line-clamp-2 text-[11px] text-white/45">{selection.quote}</p>
+            <p className="mb-1 text-footnote font-medium">{t('annotations.add-note')}</p>
+            <p className="mb-2 line-clamp-2 text-caption text-white/45">{selection.quote}</p>
             <textarea
               autoFocus
               rows={4}
               value={noteDraft}
               onChange={(event) => setNoteDraft(event.target.value)}
               placeholder={t('annotations.note-placeholder')}
-              className="w-full resize-none rounded-lg border border-white/10 bg-white/[0.06] p-2.5 text-[12px] leading-5 outline-none placeholder:text-white/30"
+              className="w-full resize-none rounded-control border border-white/10 bg-white/[0.06] p-2.5 text-footnote leading-5 outline-none placeholder:text-white/30"
             />
             <div className="mt-3 flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setNoteDraft(null)}
-                className="rounded-full px-3 py-1.5 text-[11.5px] text-white/60 hover:bg-white/10"
+                className="rounded-full px-3 py-1.5 text-caption text-white/60 hover:bg-white/10"
               >
                 {t('common.cancel')}
               </button>
@@ -987,7 +987,7 @@ export const PdfReader = forwardRef<ReaderHandle, PdfReaderProps>(function PdfRe
                 type="button"
                 disabled={annotationBusy}
                 onClick={() => void saveTextAnnotation('note', 'yellow', noteDraft)}
-                className="rounded-full bg-white/90 px-3 py-1.5 text-[11.5px] font-medium text-ink-900 disabled:opacity-45"
+                className="rounded-full bg-white/90 px-3 py-1.5 text-caption font-medium text-ink-900 disabled:opacity-45"
               >
                 {annotationBusy ? t('common.saving') : t('common.save')}
               </button>
@@ -1011,7 +1011,7 @@ export const PdfReader = forwardRef<ReaderHandle, PdfReaderProps>(function PdfRe
               })
             }}
             className={cn(
-              'flex h-8 items-center gap-1.5 rounded-full px-3 text-[11.5px] transition-colors',
+              'flex h-8 items-center gap-1.5 rounded-full px-3 text-caption transition-colors',
               annotOpen ? 'bg-white/90 text-ink-900' : 'text-white/70 hover:bg-white/10 hover:text-white'
             )}
           >
@@ -1020,7 +1020,7 @@ export const PdfReader = forwardRef<ReaderHandle, PdfReaderProps>(function PdfRe
               <span
                 data-testid="pdf-mark-count"
                 className={cn(
-                  'rounded-full px-1.5 text-[10px] tabular-nums leading-4',
+                  'rounded-full px-1.5 text-caption tabular-nums leading-4',
                   annotOpen ? 'bg-ink-900/10' : 'bg-white/15 text-white/70'
                 )}
               >
@@ -1038,7 +1038,7 @@ export const PdfReader = forwardRef<ReaderHandle, PdfReaderProps>(function PdfRe
               setRightTab('organize')
               setRightOpen(true)
             }}
-            className="flex h-8 items-center rounded-full px-3 text-[11.5px] text-white/70 transition-colors hover:bg-white/10 hover:text-white"
+            className="flex h-8 items-center rounded-full px-3 text-caption text-white/70 transition-colors hover:bg-white/10 hover:text-white"
           >
             {t('pdf.organize.entry')}
           </button>
@@ -1052,7 +1052,7 @@ export const PdfReader = forwardRef<ReaderHandle, PdfReaderProps>(function PdfRe
               setRightTab('workflow')
               setRightOpen(true)
             }}
-            className="flex h-8 items-center gap-1.5 rounded-full px-3 text-[11.5px] text-white/70 transition-colors hover:bg-white/10 hover:text-white"
+            className="flex h-8 items-center gap-1.5 rounded-full px-3 text-caption text-white/70 transition-colors hover:bg-white/10 hover:text-white"
           >
             <ImportIcon size={13} />
             {t('pdf.workflow.entry')}
@@ -1076,7 +1076,7 @@ export const PdfReader = forwardRef<ReaderHandle, PdfReaderProps>(function PdfRe
               data-active={markTool === option.key ? 'true' : 'false'}
               onClick={() => setMarkTool((current) => (current === option.key ? null : option.key))}
               className={cn(
-                'flex h-7 items-center rounded-full px-2.5 text-[11px] transition-colors',
+                'flex h-7 items-center rounded-full px-2.5 text-caption transition-colors',
                 markTool === option.key ? 'bg-white/90 text-ink-900' : 'bg-white/[0.06] text-white/70 hover:bg-white/15'
               )}
             >
@@ -1106,7 +1106,7 @@ export const PdfReader = forwardRef<ReaderHandle, PdfReaderProps>(function PdfRe
               maxLength={500}
               onChange={(event) => setMarkText(event.target.value)}
               placeholder={t('pdf.mark.text-placeholder')}
-              className="h-7 w-[180px] rounded-full border border-white/10 bg-white/[0.06] px-3 text-[11px] outline-none placeholder:text-white/30"
+              className="h-7 w-[180px] rounded-full border border-white/10 bg-white/[0.06] px-3 text-caption outline-none placeholder:text-white/30"
             />
           ) : null}
           <span className="mx-1 h-5 w-px bg-white/10" />
@@ -1115,7 +1115,7 @@ export const PdfReader = forwardRef<ReaderHandle, PdfReaderProps>(function PdfRe
             data-testid="pdf-mark-undo"
             disabled={marks.length === 0}
             onClick={undoMark}
-            className="flex h-7 items-center rounded-full px-2 text-[11px] text-white/65 hover:bg-white/10 hover:text-white disabled:opacity-30"
+            className="flex h-7 items-center rounded-full px-2 text-caption text-white/65 hover:bg-white/10 hover:text-white disabled:opacity-30"
           >
             {t('pdf.mark.undo')}
           </button>
@@ -1124,7 +1124,7 @@ export const PdfReader = forwardRef<ReaderHandle, PdfReaderProps>(function PdfRe
             data-testid="pdf-mark-clear"
             disabled={marks.length === 0}
             onClick={clearMarks}
-            className="flex h-7 items-center rounded-full px-2 text-[11px] text-white/65 hover:bg-red-500/20 hover:text-red-200 disabled:opacity-30"
+            className="flex h-7 items-center rounded-full px-2 text-caption text-white/65 hover:bg-red-500/20 hover:text-red-200 disabled:opacity-30"
           >
             {t('pdf.mark.clear')}
           </button>
@@ -1133,11 +1133,11 @@ export const PdfReader = forwardRef<ReaderHandle, PdfReaderProps>(function PdfRe
             data-testid="pdf-mark-export"
             disabled={exportBusy || marks.length === 0}
             onClick={() => void exportAnnotated()}
-            className="ml-1 flex h-7 items-center rounded-full bg-white/90 px-3 text-[11px] font-medium text-ink-900 disabled:opacity-35"
+            className="ml-1 flex h-7 items-center rounded-full bg-white/90 px-3 text-caption font-medium text-ink-900 disabled:opacity-35"
           >
             {exportBusy ? t('pdf.mark.exporting') : t('pdf.mark.export')}
           </button>
-          <p className="w-full px-1 pt-0.5 text-[10px] text-white/35">{t('pdf.mark.hint')}</p>
+          <p className="w-full px-1 pt-0.5 text-caption text-white/35">{t('pdf.mark.hint')}</p>
         </div>
       ) : null}
 

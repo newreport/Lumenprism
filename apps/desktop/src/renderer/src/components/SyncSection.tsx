@@ -163,14 +163,14 @@ export function SyncSection(): JSX.Element {
     <section className="mt-8">
       <div className="flex items-end justify-between gap-3">
         <div>
-          <h2 className="text-[15px] font-semibold tracking-tight text-ink-900">
+          <h2 className="text-title-3 font-semibold tracking-tight text-ink-900">
             {t('sync.section.title')}
           </h2>
-          <p className="mt-1 text-[11.5px] leading-relaxed text-ink-400">{t('sync.section.desc')}</p>
+          <p className="mt-1 text-caption leading-relaxed text-ink-400">{t('sync.section.desc')}</p>
         </div>
         <span
           className={cn(
-            'shrink-0 rounded-full px-2 py-0.5 text-[10.5px]',
+            'shrink-0 rounded-full px-2 py-0.5 text-caption',
             status?.configured
               ? 'bg-emerald-50 text-emerald-600'
               : 'bg-ink-900/[0.05] text-ink-400'
@@ -180,7 +180,7 @@ export function SyncSection(): JSX.Element {
         </span>
       </div>
 
-      <div className="mt-3 rounded-card border border-surface/70 bg-surface/70 p-5 shadow-l1 ">
+      <div className="mt-3 rounded-card border border-surface/70 bg-surface/70 p-5 shadow-hard ">
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label={t('sync.field.url')} hint={t('sync.field.url-hint')}>
             <input
@@ -188,7 +188,7 @@ export function SyncSection(): JSX.Element {
               onChange={(event) => setUrl(event.target.value)}
               placeholder="https://dav.example.com/remote.php/dav/files/me"
               spellCheck={false}
-              className="w-full rounded-lg border border-ink-900/[0.08] bg-paper-50 px-2.5 py-1.5 font-mono text-[11.5px] text-ink-800 outline-none transition-colors focus:border-accent/50"
+              className="w-full rounded-control border border-ink-900/[0.08] bg-paper-50 px-2.5 py-1.5 font-mono text-caption text-ink-800 outline-none transition-colors focus:border-accent/50"
             />
           </Field>
           <Field label={t('sync.field.dir')} hint={t('sync.field.dir-hint')}>
@@ -197,7 +197,7 @@ export function SyncSection(): JSX.Element {
               onChange={(event) => setDir(event.target.value)}
               placeholder="Lumenprism"
               spellCheck={false}
-              className="w-full rounded-lg border border-ink-900/[0.08] bg-paper-50 px-2.5 py-1.5 font-mono text-[11.5px] text-ink-800 outline-none transition-colors focus:border-accent/50"
+              className="w-full rounded-control border border-ink-900/[0.08] bg-paper-50 px-2.5 py-1.5 font-mono text-caption text-ink-800 outline-none transition-colors focus:border-accent/50"
             />
           </Field>
           <Field label={t('sync.field.user')}>
@@ -206,7 +206,7 @@ export function SyncSection(): JSX.Element {
               onChange={(event) => setUser(event.target.value)}
               autoComplete="off"
               spellCheck={false}
-              className="w-full rounded-lg border border-ink-900/[0.08] bg-paper-50 px-2.5 py-1.5 text-[12px] text-ink-800 outline-none transition-colors focus:border-accent/50"
+              className="w-full rounded-control border border-ink-900/[0.08] bg-paper-50 px-2.5 py-1.5 text-footnote text-ink-800 outline-none transition-colors focus:border-accent/50"
             />
           </Field>
           <Field
@@ -219,7 +219,7 @@ export function SyncSection(): JSX.Element {
               onChange={(event) => setPassword(event.target.value)}
               placeholder={status?.hasCredential ? '••••••••' : ''}
               autoComplete="new-password"
-              className="w-full rounded-lg border border-ink-900/[0.08] bg-paper-50 px-2.5 py-1.5 text-[12px] text-ink-800 outline-none transition-colors focus:border-accent/50"
+              className="w-full rounded-control border border-ink-900/[0.08] bg-paper-50 px-2.5 py-1.5 text-footnote text-ink-800 outline-none transition-colors focus:border-accent/50"
             />
           </Field>
           <Field label={t('sync.field.device')} hint={t('sync.field.device-hint')}>
@@ -227,14 +227,14 @@ export function SyncSection(): JSX.Element {
               value={deviceName}
               onChange={(event) => setDeviceName(event.target.value)}
               placeholder={status?.deviceName ?? ''}
-              className="w-full rounded-lg border border-ink-900/[0.08] bg-paper-50 px-2.5 py-1.5 text-[12px] text-ink-800 outline-none transition-colors focus:border-accent/50"
+              className="w-full rounded-control border border-ink-900/[0.08] bg-paper-50 px-2.5 py-1.5 text-footnote text-ink-800 outline-none transition-colors focus:border-accent/50"
             />
           </Field>
           <Field label={t('sync.field.interval')}>
             <select
               value={interval}
               onChange={(event) => setIntervalMinutes(Number(event.target.value))}
-              className="w-full rounded-lg border border-ink-900/[0.08] bg-paper-50 px-2.5 py-1.5 text-[12px] text-ink-800 outline-none transition-colors focus:border-accent/50"
+              className="w-full rounded-control border border-ink-900/[0.08] bg-paper-50 px-2.5 py-1.5 text-footnote text-ink-800 outline-none transition-colors focus:border-accent/50"
             >
               {INTERVALS.map((value) => (
                 <option key={value} value={value}>
@@ -265,7 +265,7 @@ export function SyncSection(): JSX.Element {
             type="button"
             onClick={() => void save()}
             disabled={busy !== null || !dirty}
-            className="h-8 rounded-lg bg-accent px-3.5 text-[12px] font-semibold text-accent-contrast shadow-l1 transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
+            className="h-8 rounded-control bg-accent px-3.5 text-footnote font-semibold text-accent-contrast shadow-hard-sm transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
           >
             {busy === 'save' ? t('sync.saving') : t('sync.save')}
           </button>
@@ -273,7 +273,7 @@ export function SyncSection(): JSX.Element {
             type="button"
             onClick={() => void test()}
             disabled={busy !== null}
-            className="h-8 rounded-lg border border-ink-900/[0.08] px-3.5 text-[12px] font-medium text-ink-700 transition-colors hover:bg-paper-100 disabled:opacity-50"
+            className="h-8 rounded-control border border-ink-900/[0.08] px-3.5 text-footnote font-medium text-ink-700 transition-colors hover:bg-paper-100 disabled:opacity-50"
           >
             {busy === 'test' ? t('sync.testing') : t('sync.test')}
           </button>
@@ -281,23 +281,23 @@ export function SyncSection(): JSX.Element {
             type="button"
             onClick={() => void run()}
             disabled={busy !== null}
-            className="h-8 rounded-lg border border-ink-900/[0.08] px-3.5 text-[12px] font-medium text-ink-700 transition-colors hover:bg-paper-100 disabled:opacity-50"
+            className="h-8 rounded-control border border-ink-900/[0.08] px-3.5 text-footnote font-medium text-ink-700 transition-colors hover:bg-paper-100 disabled:opacity-50"
           >
             {busy === 'run' ? t('sync.running') : t('sync.run')}
           </button>
-          <span className="ml-auto text-[10.5px] text-ink-300">
+          <span className="ml-auto text-caption text-ink-300">
             {t('sync.last', { time: formatSyncTime(status?.lastSyncAt ?? null) })}
           </span>
         </div>
 
         {message !== null ? (
-          <p className="mt-2 text-[11.5px] leading-relaxed text-emerald-600">{message}</p>
+          <p className="mt-2 text-caption leading-relaxed text-emerald-600">{message}</p>
         ) : null}
         {error !== null ? (
-          <p className="mt-2 break-words text-[11.5px] leading-relaxed text-rose">{error}</p>
+          <p className="mt-2 break-words text-caption leading-relaxed text-rose">{error}</p>
         ) : null}
         {status?.lastError ? (
-          <p className="mt-2 break-words text-[11.5px] leading-relaxed text-amber-600">
+          <p className="mt-2 break-words text-caption leading-relaxed text-amber-600">
             {t('sync.last-error', { message: status.lastError })}
           </p>
         ) : null}
@@ -312,7 +312,7 @@ export function SyncSection(): JSX.Element {
           </div>
         ) : null}
 
-        <p className="mt-3 text-[10.5px] leading-relaxed text-ink-300">{t('sync.note')}</p>
+        <p className="mt-3 text-caption leading-relaxed text-ink-300">{t('sync.note')}</p>
       </div>
     </section>
   )
@@ -326,9 +326,9 @@ function Field(props: {
   return (
     <label className="block">
       <span className="flex items-baseline gap-1.5">
-        <span className="text-[11px] font-medium text-ink-600">{props.label}</span>
+        <span className="text-caption font-medium text-ink-600">{props.label}</span>
         {props.hint !== undefined ? (
-          <span className="text-[10px] text-ink-300">{props.hint}</span>
+          <span className="text-caption text-ink-300">{props.hint}</span>
         ) : null}
       </span>
       <span className="mt-1 block">{props.children}</span>
@@ -351,8 +351,8 @@ function Toggle(props: {
         className="mt-0.5 h-3.5 w-3.5 accent-accent"
       />
       <span>
-        <span className="block text-[11.5px] font-medium text-ink-700">{props.label}</span>
-        <span className="block text-[10px] text-ink-300">{props.hint}</span>
+        <span className="block text-caption font-medium text-ink-700">{props.label}</span>
+        <span className="block text-caption text-ink-300">{props.hint}</span>
       </span>
     </label>
   )
@@ -361,8 +361,8 @@ function Toggle(props: {
 function Count({ label, value }: { label: string; value: number }): JSX.Element {
   return (
     <div>
-      <p className="text-[10px] text-ink-300">{label}</p>
-      <p className="text-[12.5px] font-medium tabular-nums text-ink-700">{value}</p>
+      <p className="text-caption text-ink-300">{label}</p>
+      <p className="text-footnote font-medium tabular-nums text-ink-700">{value}</p>
     </div>
   )
 }

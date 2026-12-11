@@ -181,7 +181,7 @@ function UnsupportedPanel({ onBack }: { onBack(): void }): JSX.Element {
         <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-pill bg-cream text-ink-700">
           <InfoIcon size={22} />
         </div>
-        <h2 className="mt-3 text-headline font-bold text-ink-900">{t('reader.error.title')}</h2>
+        <h2 className="mt-3 text-headline text-ink-900">{t('reader.error.title')}</h2>
         <p className="mt-1.5 text-footnote leading-relaxed text-ink-500">
           {t('reader.error.no-kernel')}</p>
         <Button variant="primary" size="md" icon="chevron-left" className="mt-4" onClick={onBack}>
@@ -1296,7 +1296,7 @@ export function ReaderShell({
       ) : (
         <>
           <div>
-            <p className="mb-1.5 text-footnote font-bold text-ink-700">{t('reader.comic.spread')}</p>
+            <p className="mb-1.5 text-footnote font-semibold text-ink-700">{t('reader.comic.spread')}</p>
             <SegmentedControl
               label={t('reader.comic.spread')}
               testId="comic-page-mode"
@@ -1406,7 +1406,7 @@ export function ReaderShell({
               <details key={group.start} open={active || group.start === 0} className="rounded-sub">
                 <summary
                   className={cn(
-                    'flex cursor-pointer list-none items-center justify-between rounded-sub border-2 px-2 py-1.5 text-caption font-bold',
+                    'flex cursor-pointer list-none items-center justify-between rounded-sub border-2 px-2 py-1.5 text-caption font-semibold',
                     active ? 'border-ink-900 bg-accent text-accent-contrast' : 'border-transparent bg-cream text-ink-700'
                   )}
                 >
@@ -1424,7 +1424,7 @@ export function ReaderShell({
                           data-page={index}
                           className={cn(
                             'flex w-full items-center justify-between rounded-sub px-2 py-1 text-left text-caption',
-                            index === pageIndex ? 'bg-accent/15 font-bold text-ink-900' : 'text-ink-600 hover:bg-cream'
+                            index === pageIndex ? 'bg-accent/15 font-semibold text-ink-900' : 'text-ink-600 hover:bg-cream'
                           )}
                         >
                           <span>{t('reader.panel.page-number', { PAGE: index + 1 })}</span>
@@ -1438,7 +1438,7 @@ export function ReaderShell({
                       <button
                         type="button"
                         onClick={() => setLeftTab('thumbs')}
-                        className="w-full rounded-sub px-2 py-1 text-left text-caption font-bold text-ink-500 hover:bg-cream"
+                        className="w-full rounded-sub px-2 py-1 text-left text-caption font-semibold text-ink-500 hover:bg-cream"
                       >
                         {t('reader.panel.view-all-thumbs')}
                       </button>
@@ -1473,7 +1473,7 @@ export function ReaderShell({
                     mark.pageIndex === pageIndex ? 'border-ink-900 bg-cream' : 'border-transparent hover:border-ink-900'
                   )}
                 >
-                  <span className="text-caption font-bold tabular-nums">
+                  <span className="text-caption font-semibold tabular-nums">
                     {t('pdf.bookmark.page', { pageIndex: mark.pageIndex + 1 })}
                   </span>
                   {mark.title.trim().length > 0 ? (
@@ -1510,7 +1510,7 @@ export function ReaderShell({
                     note.pageIndex === pageIndex ? 'border-ink-900 bg-cream' : 'border-transparent hover:border-ink-900'
                   )}
                 >
-                  <span className="text-caption font-bold tabular-nums">
+                  <span className="text-caption font-semibold tabular-nums">
                     {t('pdf.bookmark.page', { pageIndex: note.pageIndex + 1 })}
                   </span>
                   <span className="mt-0.5 line-clamp-2 block text-footnote leading-5 text-ink-700">
@@ -1545,7 +1545,7 @@ export function ReaderShell({
                 onClick={() => readerRef.current?.goTo(hit.pageIndex)}
                 className="w-full rounded-sub px-2 py-1.5 text-left hover:bg-cream"
               >
-                <span className="text-caption font-bold tabular-nums">
+                <span className="text-caption font-semibold tabular-nums">
                   {t('pdf.bookmark.page', { pageIndex: hit.pageIndex + 1 })}
                 </span>
                 <span className="mt-0.5 line-clamp-2 block text-footnote leading-5 text-ink-600">{hit.snippet}</span>
@@ -1827,12 +1827,12 @@ export function ReaderShell({
             className="flex shrink-0 flex-col items-center justify-center leading-none"
             title={t('reader.page-progress', { pageIndex: pageIndex + 1, pageCount: pageCount })}
           >
-            <span className="text-callout font-bold tabular-nums text-ink-900">
+            <span className="text-callout font-semibold tabular-nums text-ink-900">
               {pageIndex + 1}
             </span>
             <span className="mt-0.5 text-caption tabular-nums text-ink-400">/ {pageCount}</span>
           </div>
-          <span className="w-9 shrink-0 text-caption font-bold tabular-nums text-ink-500">
+          <span className="w-9 shrink-0 text-caption font-semibold tabular-nums text-ink-500">
             {percent}%
           </span>
 
@@ -1977,7 +1977,7 @@ export function ReaderShell({
                     setZoomEditing(false)
                   }
                 }}
-                className="w-[44px] rounded-pill border-2 border-ink-900 bg-cream px-1 text-center text-caption font-bold tabular-nums text-ink-900 outline-none"
+                className="w-[44px] rounded-pill border-2 border-ink-900 bg-cream px-1 text-center text-caption font-semibold tabular-nums text-ink-900 outline-none"
               />
             ) : (
               <span
@@ -1991,7 +1991,7 @@ export function ReaderShell({
                   persistZoomNow()
                 }}
                 className={cn(
-                  'min-w-[44px] cursor-ew-resize touch-none select-none text-center text-caption font-bold tabular-nums text-ink-700 transition-colors hover:text-ink-900',
+                  'min-w-[44px] cursor-ew-resize touch-none select-none text-center text-caption font-semibold tabular-nums text-ink-700 transition-colors hover:text-ink-900',
                   zoomDragging && 'text-ink-900'
                 )}
               >
@@ -2000,7 +2000,7 @@ export function ReaderShell({
             )}
 
             {zoomDragging ? (
-              <span className="pointer-events-none absolute -top-8 left-1/2 -translate-x-1/2 rounded-pill border-2 border-ink-900 bg-surface px-2 py-0.5 text-caption font-bold tabular-nums text-ink-900 shadow-hard-sm">
+              <span className="pointer-events-none absolute -top-8 left-1/2 -translate-x-1/2 rounded-pill border-2 border-ink-900 bg-surface px-2 py-0.5 text-caption font-semibold tabular-nums text-ink-900 shadow-hard-sm">
                 {zoomPercent}%
               </span>
             ) : null}
@@ -2031,7 +2031,7 @@ export function ReaderShell({
         )}
         aria-hidden={!hintVisible}
       >
-        <p className="rounded-pill border-2 border-ink-900 bg-surface px-3 py-1 text-caption font-bold leading-none text-ink-700 shadow-hard-sm">
+        <p className="rounded-pill border-2 border-ink-900 bg-surface px-3 py-1 text-caption font-semibold leading-none text-ink-700 shadow-hard-sm">
           {open.format === 'pdf'
             ? t('reader.hint.ttb')
             : semantics.reversed

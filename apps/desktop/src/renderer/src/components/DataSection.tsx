@@ -91,18 +91,18 @@ function PathRow({
         type="button"
         onClick={openFolder}
         title={t('data.open-in-explorer', { path: path })}
-        className="group flex min-w-0 flex-1 items-center gap-2 rounded-lg bg-paper-100/70 px-2.5 py-1.5 text-left transition-colors hover:bg-paper-100"
+        className="group flex min-w-0 flex-1 items-center gap-2 rounded-control bg-paper-100/70 px-2.5 py-1.5 text-left transition-colors hover:bg-paper-100"
       >
         <FolderIcon size={13} className="shrink-0 text-ink-400 group-hover:text-accent" />
-        <span className="min-w-0 flex-1 break-all font-mono text-[11px] leading-relaxed text-ink-700">
+        <span className="min-w-0 flex-1 break-all font-mono text-caption leading-relaxed text-ink-700">
           {truncateMiddle(path, 72)}
         </span>
-        <span className="shrink-0 text-[10.5px] text-ink-300 group-hover:text-ink-500">{t('common.open')}</span>
+        <span className="shrink-0 text-caption text-ink-300 group-hover:text-ink-500">{t('common.open')}</span>
       </button>
       <button
         type="button"
         onClick={() => onCopy(path)}
-        className="h-7 shrink-0 rounded-full px-2.5 text-[11px] text-ink-500 transition-colors hover:bg-paper-100 hover:text-ink-900"
+        className="h-7 shrink-0 rounded-full px-2.5 text-caption text-ink-500 transition-colors hover:bg-paper-100 hover:text-ink-900"
       >
         {t('data.copy-path')}</button>
     </div>
@@ -113,7 +113,7 @@ function InfoSkeleton(): JSX.Element {
   return (
     <div className="animate-pulse space-y-3">
       <div className="h-3 w-24 rounded-full bg-paper-200" />
-      <div className="h-7 w-full rounded-lg bg-paper-100" />
+      <div className="h-7 w-full rounded-control bg-paper-100" />
       <div className="h-3 w-3/4 rounded-full bg-paper-100" />
       <div className="h-3 w-2/5 rounded-full bg-paper-100" />
     </div>
@@ -273,24 +273,24 @@ export function DataSection({ part = 'all' }: { part?: DataSectionPart } = {}): 
     <>
       <section className="mt-8">
       <div className="flex items-baseline justify-between px-1">
-        <h2 className="text-[11px] font-semibold uppercase tracking-[0.12em] text-ink-300">
+        <h2 className="text-caption font-semibold text-ink-300">
           {t('data.section.local')}</h2>
         {pendingRestart ? (
-          <span className="rounded-full bg-amber-50 px-2 py-[2px] text-[10.5px] text-amber-600">
+          <span className="rounded-full bg-amber-50 px-2 py-[2px] text-caption text-amber-600">
             {t('data.restart-to-apply')}</span>
         ) : null}
       </div>
 
-      <div className="mt-2 rounded-card border border-surface/70 bg-surface/70 p-5 shadow-l1 ">
+      <div className="mt-2 rounded-card border border-surface/70 bg-surface/70 p-5 shadow-hard ">
         {loadingInfo ? (
           <InfoSkeleton />
         ) : infoError ? (
           <div className="flex items-center justify-between gap-3">
-            <p className="text-[12.5px] leading-relaxed text-ink-500">{infoError}</p>
+            <p className="text-footnote leading-relaxed text-ink-500">{infoError}</p>
             <button
               type="button"
               onClick={() => void loadInfo()}
-              className="flex h-8 shrink-0 items-center gap-1 rounded-full border border-ink-100 px-3 text-[12px] text-ink-500 transition-colors hover:text-ink-900"
+              className="flex h-8 shrink-0 items-center gap-1 rounded-full border border-ink-100 px-3 text-footnote text-ink-500 transition-colors hover:text-ink-900"
             >
               <RefreshIcon size={12} />
               {t('common.retry')}</button>
@@ -303,8 +303,8 @@ export function DataSection({ part = 'all' }: { part?: DataSectionPart } = {}): 
                   <FolderIcon size={15} />
                 </span>
                 <div className="min-w-0">
-                  <p className="flex items-center gap-1.5 text-[13px] font-medium text-ink-900">
-                    {t('data.location.title')}<span className="inline-flex items-center gap-1 rounded-full bg-paper-100 px-1.5 py-[1px] text-[10px] font-normal text-ink-500">
+                  <p className="flex items-center gap-1.5 text-callout font-medium text-ink-900">
+                    {t('data.location.title')}<span className="inline-flex items-center gap-1 rounded-full bg-paper-100 px-1.5 py-[1px] text-caption font-normal text-ink-500">
                       <InfoIcon size={10} />
                       {locationBadge(info)}
                     </span>
@@ -318,7 +318,7 @@ export function DataSection({ part = 'all' }: { part?: DataSectionPart } = {}): 
                     onClick={moveToPortable}
                     disabled={choosing}
                     title={info.portableDir ?? undefined}
-                    className="h-8 shrink-0 rounded-full border border-ink-100 px-3 text-[12px] text-ink-500 transition-colors hover:bg-paper-100 hover:text-ink-900 disabled:opacity-50"
+                    className="h-8 shrink-0 rounded-full border border-ink-100 px-3 text-footnote text-ink-500 transition-colors hover:bg-paper-100 hover:text-ink-900 disabled:opacity-50"
                   >
                     {t('data.location.move-to-program')}</button>
                 ) : null}
@@ -327,7 +327,7 @@ export function DataSection({ part = 'all' }: { part?: DataSectionPart } = {}): 
                     type="button"
                     onClick={() => void chooseLocation()}
                     disabled={choosing}
-                    className="h-8 shrink-0 rounded-full border border-ink-100 px-3 text-[12px] text-ink-500 transition-colors hover:text-ink-900 disabled:opacity-50"
+                    className="h-8 shrink-0 rounded-full border border-ink-100 px-3 text-footnote text-ink-500 transition-colors hover:text-ink-900 disabled:opacity-50"
                   >
                     {choosing ? t('data.location.choosing') : t('data.location.change')}
                   </button>
@@ -401,29 +401,29 @@ export function DataSection({ part = 'all' }: { part?: DataSectionPart } = {}): 
             </div>
 
             {info.warning ? (
-              <p className="mt-1 flex items-start gap-1 text-[11px] leading-relaxed text-amber-600">
+              <p className="mt-1 flex items-start gap-1 text-caption leading-relaxed text-amber-600">
                 <InfoIcon size={11} className="mt-[2px] shrink-0" />
                 <span className="min-w-0 break-words">{info.warning}</span>
               </p>
             ) : null}
 
             <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-ink-100/70 pt-3">
-              <span className="font-mono text-[11.5px] text-ink-700">
+              <span className="font-mono text-caption text-ink-700">
                 library.json · schema v{info.schemaVersion}
               </span>
-              <span className="inline-flex items-center gap-1 rounded-full bg-paper-100 px-2 py-[2px] text-[10.5px] text-ink-500">
+              <span className="inline-flex items-center gap-1 rounded-full bg-paper-100 px-2 py-[2px] text-caption text-ink-500">
                 <InfoIcon size={11} />
                 {t('data.json-snapshot')}</span>
             </div>
 
-            <p className="mt-2 flex items-baseline gap-1 text-[11px] leading-relaxed text-ink-400">
+            <p className="mt-2 flex items-baseline gap-1 text-caption leading-relaxed text-ink-400">
               <span className="shrink-0">{t('data.pointer-hint')}</span>
               <span className="min-w-0 flex-1 truncate font-mono text-ink-500" title={info.configPath}>
                 {info.configPath}
               </span>
             </p>
 
-            <p className="mt-2 text-[11px] leading-relaxed text-ink-400">
+            <p className="mt-2 text-caption leading-relaxed text-ink-400">
               {t('data.help.default-prefix')}
               <span className="font-mono text-ink-500">{info.portableDir ?? info.defaultDir}</span>
               {envLocked
@@ -433,7 +433,7 @@ export function DataSection({ part = 'all' }: { part?: DataSectionPart } = {}): 
               {t('data.help.restart-suffix')}
             </p>
             {envLocked ? (
-              <p className="mt-1 text-[11px] leading-relaxed text-amber-600">
+              <p className="mt-1 text-caption leading-relaxed text-amber-600">
                 {t('data.help.env-current-prefix')}
                 <span className="font-mono">LUMENPRISM_DATA_DIR</span>
                 {t('data.help.env-current-suffix')}
@@ -442,20 +442,20 @@ export function DataSection({ part = 'all' }: { part?: DataSectionPart } = {}): 
 
             {legacyDir ? (
               <div className="mt-3 rounded-xl bg-paper-100/60 px-3 py-2">
-                <p className="text-[11px] leading-relaxed text-ink-500">
+                <p className="text-caption leading-relaxed text-ink-500">
                   {t('data.help.old-prefix')}<span className="text-ink-700">{truncateMiddle(legacyDir, 60)}</span>
                   {t('data.help.old-suffix')}</p>
                 <div className="mt-1 flex items-center gap-3">
                   <button
                     type="button"
                     onClick={() => void window.reader.system.openFolder(legacyDir).catch(() => undefined)}
-                    className="text-[11px] text-accent transition-opacity hover:opacity-70"
+                    className="text-caption text-accent transition-opacity hover:opacity-70"
                   >
                     {t('data.open-folder')}</button>
                   <button
                     type="button"
                     onClick={() => void copyPath(legacyDir)}
-                    className="text-[11px] text-accent transition-opacity hover:opacity-70"
+                    className="text-caption text-accent transition-opacity hover:opacity-70"
                   >
                     {t('data.copy-path')}</button>
                 </div>
@@ -463,7 +463,7 @@ export function DataSection({ part = 'all' }: { part?: DataSectionPart } = {}): 
             ) : null}
 
             {pendingRestart ? (
-              <p className="mt-3 flex items-center gap-1.5 text-[11.5px] leading-relaxed text-amber-600">
+              <p className="mt-3 flex items-center gap-1.5 text-caption leading-relaxed text-amber-600">
                 <InfoIcon size={12} />
                 {t('data.migration.done-banner')}</p>
             ) : null}
@@ -497,26 +497,26 @@ export function DataSection({ part = 'all' }: { part?: DataSectionPart } = {}): 
             >
               {stage === 'confirm' ? (
                 <>
-                  <h3 className="text-[16px] font-semibold tracking-tight text-ink-900">
+                  <h3 className="text-title-2 font-semibold tracking-tight text-ink-900">
                     {t('data.location.change')}</h3>
-                  <p className="mt-2 text-[12.5px] leading-relaxed text-ink-500">
+                  <p className="mt-2 text-footnote leading-relaxed text-ink-500">
                     {t('data.migration.confirm-desc')}</p>
                   {target ? (
                     <div className="mt-3 rounded-xl bg-paper-100/70 px-3 py-2">
-                      <p className="text-[10.5px] uppercase tracking-[0.08em] text-ink-300">
+                      <p className="text-caption text-ink-300">
                         {t('data.migration.target')}</p>
-                      <p className="mt-1 break-all font-mono text-[11.5px] leading-relaxed text-ink-700">
+                      <p className="mt-1 break-all font-mono text-caption leading-relaxed text-ink-700">
                         {target}
                       </p>
                     </div>
                   ) : null}
-                  <p className="mt-2 text-[11.5px] text-ink-300">
+                  <p className="mt-2 text-caption text-ink-300">
                     {t('data.migration.estimate', { totalBytes: formatBytes(info?.totalBytes ?? 0) })}</p>
                   <div className="mt-5 flex justify-end gap-2">
                     <button
                       type="button"
                       onClick={closeDialog}
-                      className="h-9 rounded-full px-4 text-[12.5px] font-medium text-ink-500 transition-colors hover:bg-paper-100 hover:text-ink-900"
+                      className="h-9 rounded-full px-4 text-footnote font-medium text-ink-500 transition-colors hover:bg-paper-100 hover:text-ink-900"
                     >
                       {t('common.cancel')}</button>
                     <ShimmerButton tone="dark" size="sm" onClick={() => void startMigration()}>
@@ -527,14 +527,14 @@ export function DataSection({ part = 'all' }: { part?: DataSectionPart } = {}): 
 
               {stage === 'migrating' ? (
                 <>
-                  <h3 className="text-[16px] font-semibold tracking-tight text-ink-900">
+                  <h3 className="text-title-2 font-semibold tracking-tight text-ink-900">
                     {progress ? PHASE_LABEL[progress.phase] : t('data.migration.running-title')}
                   </h3>
-                  <p className="mt-2 text-[12.5px] leading-relaxed text-ink-500">
+                  <p className="mt-2 text-footnote leading-relaxed text-ink-500">
                     {t('data.migration.running-desc')}</p>
 
                   <div className="mt-4">
-                    <div className="flex items-center justify-between text-[11px] text-ink-300">
+                    <div className="flex items-center justify-between text-caption text-ink-300">
                       <span className="tabular-nums">
                         {progress
                           ? t('data.migration.progress-files', { copiedFiles: progress.copiedFiles, totalFiles: progress.totalFiles })
@@ -549,7 +549,7 @@ export function DataSection({ part = 'all' }: { part?: DataSectionPart } = {}): 
                       />
                     </div>
                     {progress?.currentFile ? (
-                      <p className="mt-1.5 truncate font-mono text-[10.5px] text-ink-300">
+                      <p className="mt-1.5 truncate font-mono text-caption text-ink-300">
                         {truncateMiddle(progress.currentFile, 56)}
                       </p>
                     ) : null}
@@ -559,7 +559,7 @@ export function DataSection({ part = 'all' }: { part?: DataSectionPart } = {}): 
                     <button
                       type="button"
                       disabled
-                      className="h-9 cursor-not-allowed rounded-full px-4 text-[12.5px] font-medium text-ink-300"
+                      className="h-9 cursor-not-allowed rounded-full px-4 text-footnote font-medium text-ink-300"
                     >
                       {t('data.migration.running')}</button>
                   </div>
@@ -572,20 +572,20 @@ export function DataSection({ part = 'all' }: { part?: DataSectionPart } = {}): 
                     <span className="flex h-8 w-8 items-center justify-center rounded-full bg-emerald-50 text-emerald-500">
                       <CheckIcon size={16} />
                     </span>
-                    <h3 className="text-[16px] font-semibold tracking-tight text-ink-900">
+                    <h3 className="text-title-2 font-semibold tracking-tight text-ink-900">
                       {t('data.migration.done-title')}</h3>
                   </div>
-                  <p className="mt-2 text-[12.5px] leading-relaxed text-ink-500">
+                  <p className="mt-2 text-footnote leading-relaxed text-ink-500">
                     {t('data.migration.done-desc')}</p>
                   <div className="mt-3 rounded-xl bg-paper-100/70 px-3 py-2">
-                    <p className="text-[10.5px] uppercase tracking-[0.08em] text-ink-300">
+                    <p className="text-caption text-ink-300">
                       {t('data.migration.new-location')}</p>
-                    <p className="mt-1 break-all font-mono text-[11.5px] leading-relaxed text-ink-700">
+                    <p className="mt-1 break-all font-mono text-caption leading-relaxed text-ink-700">
                       {result.dataDir}
                     </p>
                   </div>
                   {result.warnings.length > 0 ? (
-                    <p className="mt-2 text-[11px] leading-relaxed text-amber-600">
+                    <p className="mt-2 text-caption leading-relaxed text-amber-600">
                       {result.warnings[0]}
                     </p>
                   ) : null}
@@ -593,7 +593,7 @@ export function DataSection({ part = 'all' }: { part?: DataSectionPart } = {}): 
                     <button
                       type="button"
                       onClick={closeDialog}
-                      className="h-9 rounded-full px-4 text-[12.5px] font-medium text-ink-500 transition-colors hover:bg-paper-100 hover:text-ink-900"
+                      className="h-9 rounded-full px-4 text-footnote font-medium text-ink-500 transition-colors hover:bg-paper-100 hover:text-ink-900"
                     >
                       {t('data.migration.later')}</button>
                     <ShimmerButton tone="dark" size="sm" onClick={() => void relaunch()}>
@@ -604,25 +604,25 @@ export function DataSection({ part = 'all' }: { part?: DataSectionPart } = {}): 
 
               {stage === 'failed' ? (
                 <>
-                  <h3 className="text-[16px] font-semibold tracking-tight text-ink-900">
+                  <h3 className="text-title-2 font-semibold tracking-tight text-ink-900">
                     {t('data.migration.incomplete-title')}</h3>
-                  <p className="mt-2 break-words text-[12.5px] leading-relaxed text-ink-500">
+                  <p className="mt-2 break-words text-footnote leading-relaxed text-ink-500">
                     {migrationError ?? t('common.unknown-error')}
                   </p>
-                  <p className="mt-2 text-[11.5px] leading-relaxed text-ink-300">
+                  <p className="mt-2 text-caption leading-relaxed text-ink-300">
                     {t('data.migration.incomplete-desc')}</p>
                   <div className="mt-5 flex justify-end gap-2">
                     <button
                       type="button"
                       onClick={closeDialog}
-                      className="h-9 rounded-full px-4 text-[12.5px] font-medium text-ink-500 transition-colors hover:bg-paper-100 hover:text-ink-900"
+                      className="h-9 rounded-full px-4 text-footnote font-medium text-ink-500 transition-colors hover:bg-paper-100 hover:text-ink-900"
                     >
                       {t('common.close')}</button>
                     <button
                       type="button"
                       onClick={() => void chooseLocation()}
                       disabled={choosing}
-                      className="h-9 rounded-full border border-ink-100 px-4 text-[12.5px] font-medium text-ink-700 transition-colors hover:bg-paper-100 disabled:opacity-50"
+                      className="h-9 rounded-full border border-ink-100 px-4 text-footnote font-medium text-ink-700 transition-colors hover:bg-paper-100 disabled:opacity-50"
                     >
                       {t('data.migration.choose-another')}</button>
                     <ShimmerButton tone="dark" size="sm" onClick={() => void startMigration()}>
@@ -663,8 +663,8 @@ function StorageBar(props: {
   return (
     <div data-testid={props.testId} data-bytes={props.total} data-total={props.total}>
       <div className="flex items-baseline justify-between gap-3">
-        <p className="text-[11.5px] font-semibold text-ink-700">{props.title}</p>
-        <p className="font-mono text-[11px] tabular-nums text-ink-400">{props.meta}</p>
+        <p className="text-caption font-semibold text-ink-700">{props.title}</p>
+        <p className="font-mono text-caption tabular-nums text-ink-400">{props.meta}</p>
       </div>
       <div
         role="img"
@@ -685,7 +685,7 @@ function StorageBar(props: {
             )
           : null}
       </div>
-      <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px]">
+      <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-caption">
         {props.segments.map((segment) => (
           <span key={segment.key} className="inline-flex min-w-0 items-center gap-1.5">
             <span className={cn('h-2 w-2 shrink-0 rounded-full', segment.dotClass)} />

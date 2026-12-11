@@ -286,7 +286,7 @@ export function BatchTranslateDialog(props: BatchTranslateDialogProps): JSX.Elem
           ) : null}
 
           <div className="mt-3">
-            <p className="mb-1 text-caption uppercase tracking-[0.12em] text-ink-400">
+            <p className="mb-1 text-caption text-ink-400">
               {t('batch-translate.translated')}
             </p>
             {state === null || state.chapters.length === 0 ? (

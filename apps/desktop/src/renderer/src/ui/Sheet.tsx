@@ -76,7 +76,7 @@ export function Sheet({
         <div className="mx-auto mb-2 h-1 w-9 rounded-full bg-fill-strong" data-side={side} hidden={side === 'right'} />
         <div className="flex items-start gap-3">
           <div className="min-w-0 flex-1">
-            <h2 className="lp-type-title-2 text-ink-900">{title}</h2>
+            <h2 className="text-title-2 text-ink-900">{title}</h2>
             {description ? (
               <p id={`${title}-sheet-desc`} className="mt-1 text-callout text-ink-500">
                 {description}

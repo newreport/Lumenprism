@@ -204,7 +204,7 @@ export function SettingsView(): JSX.Element {
         >
           <div className="mx-auto flex w-full max-w-[1180px] flex-wrap items-end justify-between gap-3">
             <div className="min-w-[10rem] flex-1">
-              <h1 className="text-title-1 font-extrabold tracking-tight text-ink-900">
+              <h1 className="text-title-1 tracking-tight text-ink-900">
                 {narrow ? activeLeafLabel : groupLabel}
               </h1>
               <p className="mt-1 text-callout text-ink-500">{narrow ? groupLabel : activeLeafLabel}</p>
@@ -258,7 +258,7 @@ export function SettingsView(): JSX.Element {
                         className="h-0 scroll-mt-6"
                       />
                       <header className="mb-4 border-b-2 border-ink-900/10 pb-2">
-                        <h2 className="text-title-2 font-extrabold tracking-tight text-ink-900">{t(item.labelKey)}</h2>
+                        <h2 className="text-title-2 tracking-tight text-ink-900">{t(item.labelKey)}</h2>
                         <p className="mt-1 text-callout text-ink-500">
                           {t(SETTINGS_DOCK_ITEMS.find((dock) => dock.key === item.key)?.hintKey ?? 'settings.dock.reading-hint')}
                         </p>

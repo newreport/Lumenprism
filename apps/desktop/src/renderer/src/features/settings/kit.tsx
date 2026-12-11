@@ -34,7 +34,7 @@ export function SettingsCardTitle({
   return (
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div className="min-w-0">
-        <h2 className="text-headline font-extrabold tracking-tight text-ink-900">{title}</h2>
+        <h2 className="text-headline tracking-tight text-ink-900">{title}</h2>
         {description !== undefined ? (
           <p className="mt-1 text-callout leading-relaxed text-ink-500">{description}</p>
         ) : null}
@@ -57,7 +57,7 @@ export function SettingsSection({
   return (
     <section className="flex w-full flex-col gap-2">
       <div className="flex items-baseline justify-between gap-3 px-1">
-        <h3 className="text-caption font-extrabold uppercase tracking-caption text-ink-400">
+        <h3 className="text-caption font-semibold  tracking-caption text-ink-400">
           {title}
         </h3>
         {aside !== undefined ? <span className="text-footnote text-ink-400">{aside}</span> : null}

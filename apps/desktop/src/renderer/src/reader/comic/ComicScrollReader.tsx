@@ -110,15 +110,15 @@ function ComicPage({
   if (failed) {
     return (
       <div className="mx-auto flex w-full max-w-[900px] flex-col items-center justify-center gap-2 rounded-2xl border border-white/10 bg-white/[0.04] px-6 py-16 text-center">
-        <p className="text-[13px] text-white/60">{t('image.page-load-failed-index', { index: index + 1 })}</p>
-        <p className="max-w-[360px] truncate text-[11px] text-white/30">{failed}</p>
+        <p className="text-callout text-white/60">{t('image.page-load-failed-index', { index: index + 1 })}</p>
+        <p className="max-w-[360px] truncate text-caption text-white/30">{failed}</p>
         <button
           type="button"
           onClick={() => {
             setEntry(null)
             setAttempt((value) => value + 1)
           }}
-          className="mt-1 rounded-full border border-white/15 px-3 py-1 text-[12px] text-white/70 transition-colors hover:border-white/30 hover:text-white"
+          className="mt-1 rounded-full border border-white/15 px-3 py-1 text-footnote text-white/70 transition-colors hover:border-white/30 hover:text-white"
         >
           {t('common.retry')}</button>
       </div>
@@ -180,7 +180,7 @@ function ComicPage({
         {entry.animated ? (
           <span
             data-testid="comic-animated-badge"
-            className="pointer-events-none absolute right-3 top-20 rounded-full bg-black/60 px-2 py-0.5 text-[10px] text-white/70 backdrop-blur"
+            className="pointer-events-none absolute right-3 top-20 rounded-full bg-black/60 px-2 py-0.5 text-caption text-white/70 backdrop-blur"
           >
             {t('comic.animated')}
           </span>
@@ -221,7 +221,7 @@ function ComicPage({
       {entry.animated ? (
         <span
           data-testid="comic-animated-badge"
-          className="pointer-events-none absolute right-3 top-3 rounded-full bg-black/60 px-2 py-0.5 text-[10px] text-white/70 backdrop-blur"
+          className="pointer-events-none absolute right-3 top-3 rounded-full bg-black/60 px-2 py-0.5 text-caption text-white/70 backdrop-blur"
         >
           {t('comic.animated')}
         </span>
@@ -250,7 +250,7 @@ function Sentinel({
       className="flex w-full items-center justify-center"
       style={{ height }}
     >
-      <span className="text-[10.5px] tracking-[0.18em] text-white/25">
+      <span className="text-caption tracking-[0.18em] text-white/25">
         {kind === 'end' ? t('comic.continue-down') : t('comic.continue-up')}
       </span>
     </div>
@@ -1314,7 +1314,7 @@ export const ComicScrollReader = forwardRef<ReaderHandle, ComicScrollReaderProps
           type="button"
           data-testid="comic-ocr-open"
           onClick={() => setOcrOpen(true)}
-          className="fixed bottom-5 right-5 z-40 h-9 rounded-full border border-white/20 bg-black/65 px-3 text-[11px] text-white/80 backdrop-blur hover:bg-black/80"
+          className="fixed bottom-5 right-5 z-40 h-9 rounded-full border border-white/20 bg-black/65 px-3 text-caption text-white/80 backdrop-blur hover:bg-black/80"
         >
           {t('comic-ocr.action')}
         </button>

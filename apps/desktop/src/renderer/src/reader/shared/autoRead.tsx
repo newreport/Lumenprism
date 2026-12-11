@@ -639,7 +639,7 @@ export function AutoReadControl(props: AutoReadControlProps): JSX.Element {
     >
       <span
         className={cn(
-          'shrink-0 whitespace-nowrap text-caption font-bold',
+          'shrink-0 whitespace-nowrap text-caption font-semibold',
           pill || bar ? 'text-ink-700' : 'text-ink-500'
         )}
       >
@@ -694,7 +694,7 @@ export function AutoReadControl(props: AutoReadControlProps): JSX.Element {
           aria-label={t('auto-read.slower')}
           onClick={() => stepBy(-1)}
           disabled={seconds <= AUTO_READ_MIN_INTERVAL_MS / 1000}
-          className="flex h-6 w-6 items-center justify-center rounded-pill text-callout font-bold leading-none text-ink-700 transition-colors hover:bg-surface disabled:opacity-30"
+          className="flex h-6 w-6 items-center justify-center rounded-pill text-callout font-semibold leading-none text-ink-700 transition-colors hover:bg-surface disabled:opacity-30"
         >
           −
         </button>
@@ -721,7 +721,7 @@ export function AutoReadControl(props: AutoReadControlProps): JSX.Element {
                 setEditing(false)
               }
             }}
-            className="w-[42px] rounded-pill border-2 border-ink-900 bg-surface px-1 text-center text-caption font-bold tabular-nums text-ink-900 outline-none"
+            className="w-[42px] rounded-pill border-2 border-ink-900 bg-surface px-1 text-center text-caption font-semibold tabular-nums text-ink-900 outline-none"
           />
         ) : (
           <span
@@ -751,7 +751,7 @@ export function AutoReadControl(props: AutoReadControlProps): JSX.Element {
               }
             }}
             className={cn(
-              'min-w-[42px] cursor-ew-resize touch-none select-none text-center text-caption font-bold tabular-nums text-ink-700 transition-colors hover:text-ink-900',
+              'min-w-[42px] cursor-ew-resize touch-none select-none text-center text-caption font-semibold tabular-nums text-ink-700 transition-colors hover:text-ink-900',
               dragging && 'text-ink-900'
             )}
           >
@@ -765,7 +765,7 @@ export function AutoReadControl(props: AutoReadControlProps): JSX.Element {
           aria-label={t('auto-read.faster')}
           onClick={() => stepBy(1)}
           disabled={seconds >= AUTO_READ_MAX_INTERVAL_MS / 1000}
-          className="flex h-6 w-6 items-center justify-center rounded-pill text-callout font-bold leading-none text-ink-700 transition-colors hover:bg-surface disabled:opacity-30"
+          className="flex h-6 w-6 items-center justify-center rounded-pill text-callout font-semibold leading-none text-ink-700 transition-colors hover:bg-surface disabled:opacity-30"
         >
           +
         </button>

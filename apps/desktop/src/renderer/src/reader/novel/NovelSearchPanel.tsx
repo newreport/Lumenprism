@@ -126,7 +126,7 @@ export function NovelSearchPanel({
     >
       {!embedded ? (
       <header className="flex h-14 shrink-0 items-center justify-between border-b-2 border-ink-900 px-3">
-        <strong className="text-callout font-bold">{t('novel.search')}</strong>
+        <strong className="text-callout font-semibold">{t('novel.search')}</strong>
         <IconButton icon="close" label={t('common.close')} size="sm" onClick={close} />
       </header>
       ) : null}
@@ -192,7 +192,7 @@ export function NovelSearchPanel({
         ) : null}
         {groups.map(([chapterIndex, group]) => (
           <section key={chapterIndex} className="mb-2">
-            <h3 className="mb-1 truncate px-1 text-caption font-bold uppercase tracking-[0.06em] text-ink-500">
+            <h3 className="mb-1 truncate px-1 text-caption font-semibold text-ink-500">
               {group.title || t('annotations.untitled-chapter')}
             </h3>
             {group.hits.map(({ hit, index }) => (
@@ -214,7 +214,7 @@ export function NovelSearchPanel({
                 )}
               >
                 <span className="flex items-baseline justify-between gap-2">
-                  <strong className="truncate text-footnote font-bold">{hit.chapterTitle}</strong>
+                  <strong className="truncate text-footnote font-semibold">{hit.chapterTitle}</strong>
                   <span className="shrink-0 text-caption tabular-nums text-ink-500">
                     {hit.offset}
                   </span>

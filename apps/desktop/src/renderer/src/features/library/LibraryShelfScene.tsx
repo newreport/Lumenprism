@@ -39,7 +39,7 @@ function SceneWarmup(): JSX.Element {
     >
       <div>
         <div className="mx-auto mb-3 h-8 w-8 animate-spin rounded-full border-2 border-ink-900 border-t-transparent" />
-        <p className="text-body font-bold text-ink-700">{t('shelf.scene.loading')}</p>
+        <p className="text-body font-semibold text-ink-700">{t('shelf.scene.loading')}</p>
         <p className="mt-1 text-caption font-semibold text-ink-500">{t('shelf.scene.loading-hint')}</p>
       </div>
     </div>

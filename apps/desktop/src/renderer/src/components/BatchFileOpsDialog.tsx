@@ -171,10 +171,10 @@ export function BatchFileOpsDialog({
             {isDelete ? <TrashIcon size={16} /> : <MoveIcon size={16} />}
           </span>
           <div className="min-w-0 flex-1">
-            <h2 className="text-[15px] font-semibold tracking-tight text-ink-900">
+            <h2 className="text-title-3 font-semibold tracking-tight text-ink-900">
               {isDelete ? t('batch.delete-title', { count: books.length }) : t('batch.move-title', { count: books.length })}
             </h2>
-            <p className="mt-0.5 truncate text-[11.5px] text-ink-300">
+            <p className="mt-0.5 truncate text-caption text-ink-300">
               {t('batch.stat', {
                 bookCount: books.length,
                 totalBytes: formatBytes(totalBytes),
@@ -189,16 +189,16 @@ export function BatchFileOpsDialog({
         {isDelete ? (
           <>
             <div className="mt-4 rounded-xl border border-rose/25 bg-rose-soft px-3.5 py-3">
-              <p className="text-[12.5px] leading-relaxed text-rose-deep">
+              <p className="text-footnote leading-relaxed text-rose-deep">
                 {t('delete.lead')}<strong className="font-semibold">{t('delete.original-file')}</strong>
                 {t('batch.delete-tail')}
                 {sourceIds.length > 1 ? t('batch.delete-cross-source', { count: sourceIds.length }) : ''}</p>
-              <p className="mt-1.5 text-[11px] leading-relaxed text-rose-deep">
+              <p className="mt-1.5 text-caption leading-relaxed text-rose-deep">
                 {previewTitles(books)}
               </p>
             </div>
             <label className="mt-3 block">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-300">
+              <span className="text-caption font-semibold  tracking-wider text-ink-300">
                 {t('batch.delete-confirm-hint')}</span>
               <input
                 ref={confirmRef}
@@ -215,7 +215,7 @@ export function BatchFileOpsDialog({
                 }}
                 inputMode="numeric"
                 placeholder="2"
-                className="mt-1.5 h-9 w-full rounded-xl border border-ink-100 bg-surface px-3 text-[13px] text-ink-900 placeholder:text-ink-300 focus:border-accent/40 focus:ring-2 focus:ring-accent/40"
+                className="mt-1.5 h-9 w-full rounded-xl border border-ink-100 bg-surface px-3 text-callout text-ink-900 placeholder:text-ink-300 focus:border-accent/40 focus:ring-2 focus:ring-accent/40"
               />
             </label>
           </>
@@ -226,11 +226,11 @@ export function BatchFileOpsDialog({
             {!sameSource ? (
               <div
                 data-testid="batch-move-cross-source"
-                className="mt-4 rounded-xl border border-amber/35 bg-amber-soft px-3.5 py-3 text-[12px] leading-relaxed text-amber-deep"
+                className="mt-4 rounded-xl border border-amber/35 bg-amber-soft px-3.5 py-3 text-footnote leading-relaxed text-amber-deep"
               >
                 {t('batch.cross-source-warning', { count: sourceIds.length })}</div>
             ) : null}
-            <p className="mt-4 text-[11px] font-semibold uppercase tracking-wider text-ink-300">
+            <p className="mt-4 text-caption font-semibold  tracking-wider text-ink-300">
               {t('move.target-dir', { count: directories.length })}</p>
             <div className="lp-hide-scrollbar mt-1.5 max-h-[220px] min-h-0 overflow-y-auto rounded-xl border border-ink-900/[0.06] bg-surface/60 p-1">
               {directories.map((dir, index) => (
@@ -240,20 +240,20 @@ export function BatchFileOpsDialog({
                   data-testid={`batch-move-dest-${index}`}
                   onClick={() => setDest(dir)}
                   className={cn(
-                    'flex w-full items-center gap-2 rounded-lg px-2.5 py-[7px] text-left transition-colors',
+                    'flex w-full items-center gap-2 rounded-control px-2.5 py-[7px] text-left transition-colors',
                     dest === dir
                       ? 'bg-accent-soft font-medium text-accent-deep'
                       : 'text-ink-700 hover:bg-ink-900/[0.035]'
                   )}
                 >
                   <MoveIcon size={12} className="shrink-0 text-ink-300" />
-                  <span className="min-w-0 flex-1 truncate text-[12.5px]">
+                  <span className="min-w-0 flex-1 truncate text-footnote">
                     {dir === '' ? t('book.move.mount-root') : dir}
                   </span>
                 </button>
               ))}
             </div>
-            <p className="mt-1.5 text-[11px] leading-relaxed text-ink-400">
+            <p className="mt-1.5 text-caption leading-relaxed text-ink-400">
               {t('batch.move-hint-with-skipped', { already: alreadyThere > 0 ? t('batch.already-there', { alreadyThere: alreadyThere }) : '' })}</p>
           </>
         ) : null}
@@ -263,10 +263,10 @@ export function BatchFileOpsDialog({
             data-testid="batch-failures"
             className="mt-4 rounded-xl border border-rose/25 bg-rose-soft px-3.5 py-3"
           >
-            <p className="text-[12px] font-medium text-rose-deep">{summary}</p>
+            <p className="text-footnote font-medium text-rose-deep">{summary}</p>
             <div className="lp-hide-scrollbar mt-1.5 max-h-[120px] overflow-y-auto">
               {failures.map((item) => (
-                <p key={item.bookId} className="truncate text-[11px] leading-relaxed text-rose-deep">
+                <p key={item.bookId} className="truncate text-caption leading-relaxed text-rose-deep">
                   {item.title}：{item.message}
                 </p>
               ))}
@@ -280,7 +280,7 @@ export function BatchFileOpsDialog({
             data-testid="batch-close"
             onClick={onClose}
             disabled={busy}
-            className="flex h-9 items-center rounded-full border border-ink-100 px-4 text-[13px] text-ink-500 transition-colors hover:text-ink-900 disabled:opacity-50"
+            className="flex h-9 items-center rounded-full border border-ink-100 px-4 text-callout text-ink-500 transition-colors hover:text-ink-900 disabled:opacity-50"
           >
             {failures.length > 0 ? t('common.close') : t('common.cancel')}
           </button>
@@ -290,7 +290,7 @@ export function BatchFileOpsDialog({
             onClick={() => void (isDelete ? runDelete() : runMove())}
             disabled={isDelete ? !deleteReady : !moveReady}
             className={cn(
-              'flex h-9 items-center rounded-full px-5 text-[13px] font-medium text-accent-contrast transition-opacity',
+              'flex h-9 items-center rounded-full px-5 text-callout font-medium text-accent-contrast transition-opacity',
               busy ? 'cursor-wait opacity-60' : 'hover:opacity-85',
               isDelete ? 'bg-c1' : 'bg-ink-900'
             )}

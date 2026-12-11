@@ -309,20 +309,20 @@ export function CollectionPanel({ onClose, panelMode = 'drawer' }: CollectionPan
       )}
     >
       <div className="flex items-center justify-between px-4 pb-2 pt-5">
-        <h2 className="text-[15px] font-semibold tracking-tight text-ink-700">{t('common.collection')}</h2>
+        <h2 className="text-title-3 font-semibold tracking-tight text-ink-700">{t('common.collection')}</h2>
         {!picker ? (
           <button
             type="button"
             onClick={onClose}
             aria-label={t('collections.close-panel')}
-            className="lp-pressable flex h-7 w-7 items-center justify-center rounded-lg text-ink-400 transition-colors hover:bg-ink-900/[0.04] hover:text-ink-700"
+            className="lp-pressable flex h-7 w-7 items-center justify-center rounded-control text-ink-400 transition-colors hover:bg-ink-900/[0.04] hover:text-ink-700"
           >
             <ChevronRightIcon size={14} />
           </button>
         ) : null}
       </div>
 
-      <p className="px-4 text-[11px] leading-relaxed text-ink-400">
+      <p className="px-4 text-caption leading-relaxed text-ink-400">
         {t('collections.subtitle')}</p>
 
       <div className="mt-2 flex items-center gap-2 px-3">
@@ -330,19 +330,19 @@ export function CollectionPanel({ onClose, panelMode = 'drawer' }: CollectionPan
           type="button"
           onClick={() => setCreating((value) => !value)}
           aria-expanded={creating}
-          className="flex h-8 flex-1 items-center justify-center gap-1.5 rounded-lg border border-dashed border-ink-200 bg-surface/60 text-[11.5px] font-medium text-ink-500 transition-colors hover:border-accent/50 hover:text-accent"
+          className="flex h-8 flex-1 items-center justify-center gap-1.5 rounded-control border border-dashed border-ink-200 bg-surface/60 text-caption font-medium text-ink-500 transition-colors hover:border-accent/50 hover:text-accent"
         >
           <PlusIcon size={12} />
           {creating ? t('common.cancel') : t('collections.create')}
         </button>
-        <span className="rounded-full bg-ink-900/[0.04] px-2 py-1 text-[10.5px] tabular-nums text-ink-400">
+        <span className="rounded-full bg-ink-900/[0.04] px-2 py-1 text-caption tabular-nums text-ink-400">
           {collections.length}
         </span>
       </div>
 
       {/* ── 新建 ────────────────────────────────────────────────────── */}
       <div className={cn('mt-2 px-3', !creating && 'hidden')}>
-        <div className="flex rounded-lg bg-ink-900/[0.04] p-[2px]">
+        <div className="flex rounded-control bg-ink-900/[0.04] p-[2px]">
           {(
             [
               { key: 'manual' as const, label: t('collections.rule.manual') },
@@ -354,8 +354,8 @@ export function CollectionPanel({ onClose, panelMode = 'drawer' }: CollectionPan
               type="button"
               onClick={() => setMode(item.key)}
               className={cn(
-                'flex-1 rounded-md py-1.5 text-[12px] font-medium transition-all duration-200',
-                mode === item.key ? 'bg-surface text-ink-700 shadow-l1' : 'text-ink-500 hover:text-ink-700'
+                'flex-1 rounded-control py-1.5 text-footnote font-medium transition-all duration-200',
+                mode === item.key ? 'bg-surface text-ink-700 shadow-hard-sm' : 'text-ink-500 hover:text-ink-700'
               )}
             >
               {item.label}
@@ -367,16 +367,16 @@ export function CollectionPanel({ onClose, panelMode = 'drawer' }: CollectionPan
           value={name}
           onChange={(event) => setName(event.target.value)}
           placeholder={t('collections.name')}
-          className="mt-2.5 h-8 w-full rounded-md border border-ink-900/[0.08] bg-surface px-2 text-[12px] text-ink-700 placeholder:text-ink-300 focus:border-accent/50 focus:ring-2 focus:ring-accent/40"
+          className="mt-2.5 h-8 w-full rounded-control border border-ink-900/[0.08] bg-surface px-2 text-footnote text-ink-700 placeholder:text-ink-300 focus:border-accent/50 focus:ring-2 focus:ring-accent/40"
         />
 
         {/* 上级合集：默认顶层；选了就成为它的子合集（书架里在父合集下缩进一层） */}
         <label className="mt-2 block">
-          <span className="mb-1 block text-[10.5px] font-medium uppercase tracking-wider text-ink-300">{t('collections.parent')}</span>
+          <span className="mb-1 block text-caption font-medium  tracking-wider text-ink-300">{t('collections.parent')}</span>
           <select
             value={createParentId ?? ''}
             onChange={(event) => setCreateParentId(event.target.value === '' ? null : event.target.value)}
-            className="h-8 w-full rounded-md border border-ink-900/[0.08] bg-surface px-1.5 text-[12px] text-ink-700"
+            className="h-8 w-full rounded-control border border-ink-900/[0.08] bg-surface px-1.5 text-footnote text-ink-700"
           >
             <option value="">{t('collections.parent-none')}</option>
             {parentCandidates.map((item) => (
@@ -397,7 +397,7 @@ export function CollectionPanel({ onClose, panelMode = 'drawer' }: CollectionPan
                 const first = ruleOptionsFor(kind, books, sources, tags)
                 setRuleValue(first)
               }}
-              className="h-8 min-w-0 flex-1 rounded-md border border-ink-900/[0.08] bg-surface px-1.5 text-[12px] text-ink-700"
+              className="h-8 min-w-0 flex-1 rounded-control border border-ink-900/[0.08] bg-surface px-1.5 text-footnote text-ink-700"
             >
               {(Object.keys(RULE_LABELS) as RuleKind[]).map((kind) => (
                 <option key={kind} value={kind}>
@@ -408,7 +408,7 @@ export function CollectionPanel({ onClose, panelMode = 'drawer' }: CollectionPan
             <select
               value={ruleValue}
               onChange={(event) => setRuleValue(event.target.value)}
-              className="h-8 min-w-0 flex-1 rounded-md border border-ink-900/[0.08] bg-surface px-1.5 text-[12px] text-ink-700"
+              className="h-8 min-w-0 flex-1 rounded-control border border-ink-900/[0.08] bg-surface px-1.5 text-footnote text-ink-700"
             >
               {ruleOptions.map((option) => (
                 <option key={option.value} value={option.value}>
@@ -418,7 +418,7 @@ export function CollectionPanel({ onClose, panelMode = 'drawer' }: CollectionPan
             </select>
           </div>
         ) : (
-          <div className="mt-2 flex items-center justify-between text-[11px] text-ink-400">
+          <div className="mt-2 flex items-center justify-between text-caption text-ink-400">
             <span>{t('collections.selected-count', { count: selected.size })}</span>
             {selected.size > 0 ? (
               <button type="button" onClick={() => setSelected(new Set())} className="text-accent hover:opacity-70">
@@ -431,7 +431,7 @@ export function CollectionPanel({ onClose, panelMode = 'drawer' }: CollectionPan
           type="button"
           onClick={() => void handleCreate()}
           disabled={name.trim().length === 0 || (mode === 'manual' && selected.size === 0)}
-          className="lp-pressable mt-2 flex w-full items-center justify-center gap-1.5 rounded-lg bg-accent py-2 text-[12px] font-semibold text-accent-contrast shadow-l1 transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
+          className="lp-pressable mt-2 flex w-full items-center justify-center gap-1.5 rounded-control bg-accent py-2 text-footnote font-semibold text-accent-contrast shadow-hard-sm transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
         >
           <PlusIcon size={12} />
           {t('collections.create')}</button>
@@ -439,9 +439,9 @@ export function CollectionPanel({ onClose, panelMode = 'drawer' }: CollectionPan
 
       {/* 手动选书：可滚动的候选列表 */}
       {mode === 'manual' ? (
-        <div className="lp-hide-scrollbar mt-3 max-h-[240px] min-h-0 overflow-y-auto rounded-lg border border-ink-900/[0.06] bg-surface/60 px-1">
+        <div className="lp-hide-scrollbar mt-3 max-h-[240px] min-h-0 overflow-y-auto rounded-control border border-ink-900/[0.06] bg-surface/60 px-1">
           {candidates.length === 0 ? (
-            <p className="px-2 py-6 text-center text-[11px] text-ink-400">{t('collections.empty-library')}</p>
+            <p className="px-2 py-6 text-center text-caption text-ink-400">{t('collections.empty-library')}</p>
           ) : (
             candidates.map((book) => (
               <BookPickRow
@@ -463,7 +463,7 @@ export function CollectionPanel({ onClose, panelMode = 'drawer' }: CollectionPan
         )}
       >
         {collections.length === 0 ? (
-          <p className="px-2 py-8 text-center text-[12px] text-ink-400">
+          <p className="px-2 py-8 text-center text-footnote text-ink-400">
             {t('collections.empty-title')}<br />
             {t('collections.empty-hint')}</p>
         ) : (
@@ -471,7 +471,7 @@ export function CollectionPanel({ onClose, panelMode = 'drawer' }: CollectionPan
             <div key={collection.id} data-collection-id={collection.id} data-collection-depth={depth}>
               <div
                 className={cn(
-                  'group mb-1 flex items-center gap-1 rounded-lg border px-2 py-2 transition-colors',
+                  'group mb-1 flex items-center gap-1 rounded-control border px-2 py-2 transition-colors',
                   picker && activeCollection === collection.id
                     ? 'border-accent bg-accent-soft/70'
                     : 'border-transparent hover:bg-ink-900/[0.035]'
@@ -492,7 +492,7 @@ export function CollectionPanel({ onClose, panelMode = 'drawer' }: CollectionPan
                   aria-pressed={picker ? activeCollection === collection.id : undefined}
                   title={t('collections.browse-aria')}
                   className={cn(
-                    'min-w-0 flex-1 truncate text-left text-[13px] font-medium hover:text-accent-deep',
+                    'min-w-0 flex-1 truncate text-left text-callout font-medium hover:text-accent-deep',
                     picker && activeCollection === collection.id ? 'font-semibold text-accent-deep' : 'text-ink-700'
                   )}
                 >
@@ -518,7 +518,7 @@ export function CollectionPanel({ onClose, panelMode = 'drawer' }: CollectionPan
                   <TrashIcon size={12} />
                 </button>
               </div>
-              <p className="-mt-1 mb-1 flex items-center gap-1 text-[11px] text-ink-400" style={{ paddingLeft: 8 + depth * 16 }}>
+              <p className="-mt-1 mb-1 flex items-center gap-1 text-caption text-ink-400" style={{ paddingLeft: 8 + depth * 16 }}>
                 {collection.rule !== null ? <SparkIcon size={10} /> : null}
                 {t('collections.rule-summary', { rule: ruleLabelOf(collection.rule), bookIdCount: collection.bookIds.length })}</p>
 
@@ -526,14 +526,14 @@ export function CollectionPanel({ onClose, panelMode = 'drawer' }: CollectionPan
               {movingId === collection.id ? (
                 <div
                   data-testid="collection-move-targets"
-                  className="mb-1.5 flex flex-wrap gap-1 rounded-md border border-ink-900/[0.05] bg-paper-50 px-1.5 py-1.5"
+                  className="mb-1.5 flex flex-wrap gap-1 rounded-control border border-ink-900/[0.05] bg-paper-50 px-1.5 py-1.5"
                   style={{ marginLeft: 8 + depth * 16 }}
                 >
                   <button
                     type="button"
                     onClick={() => moveTo(collection, null)}
                     disabled={collection.parentId === null}
-                    className="rounded-full border border-ink-900/[0.06] bg-surface px-2 py-0.5 text-[11px] text-ink-700 transition-colors hover:bg-paper-100 disabled:opacity-40"
+                    className="rounded-full border border-ink-900/[0.06] bg-surface px-2 py-0.5 text-caption text-ink-700 transition-colors hover:bg-paper-100 disabled:opacity-40"
                   >
                     {t('collections.top-level')}</button>
                   {moveTargetsOf(collection).map((target) => (
@@ -542,7 +542,7 @@ export function CollectionPanel({ onClose, panelMode = 'drawer' }: CollectionPan
                       type="button"
                       onClick={() => moveTo(collection, target.id)}
                       disabled={collection.parentId === target.id}
-                      className="max-w-[150px] truncate rounded-full border border-ink-900/[0.06] bg-surface px-2 py-0.5 text-[11px] text-ink-700 transition-colors hover:bg-paper-100 disabled:opacity-40"
+                      className="max-w-[150px] truncate rounded-full border border-ink-900/[0.06] bg-surface px-2 py-0.5 text-caption text-ink-700 transition-colors hover:bg-paper-100 disabled:opacity-40"
                     >
                       {target.label}
                     </button>
@@ -555,7 +555,7 @@ export function CollectionPanel({ onClose, panelMode = 'drawer' }: CollectionPan
       </div>
 
       <div className="border-t border-ink-900/[0.06] px-3 py-2.5">
-        <p className="text-center text-[10.5px] text-ink-400">{t('collections.browse-aria')}</p>
+        <p className="text-center text-caption text-ink-400">{t('collections.browse-aria')}</p>
       </div>
 
       {pendingDelete !== null ? (
@@ -583,17 +583,17 @@ function BookPickRow({
   onToggle(): void
 }): JSX.Element {
   return (
-    <label className="flex cursor-pointer items-center gap-2 rounded-md px-1.5 py-1 transition-colors hover:bg-ink-900/[0.03]">
+    <label className="flex cursor-pointer items-center gap-2 rounded-control px-1.5 py-1 transition-colors hover:bg-ink-900/[0.03]">
       <input
         type="checkbox"
         checked={checked}
         onChange={onToggle}
         className="h-3.5 w-3.5 shrink-0 accent-accent"
       />
-      <span className="min-w-0 flex-1 truncate text-[12px] text-ink-700" title={book.title}>
+      <span className="min-w-0 flex-1 truncate text-footnote text-ink-700" title={book.title}>
         {book.title}
       </span>
-      <span className="shrink-0 text-[10px] text-ink-400">{book.kind === 'comic' ? t('collections.glyph-comic') : t('collections.glyph-novel')}</span>
+      <span className="shrink-0 text-caption text-ink-400">{book.kind === 'comic' ? t('collections.glyph-comic') : t('collections.glyph-novel')}</span>
     </label>
   )
 }

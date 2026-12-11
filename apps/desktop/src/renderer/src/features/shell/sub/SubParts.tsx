@@ -7,7 +7,7 @@ import type { IconName } from '@/ui'
 export function SubGroup({ title, children }: { title: string; children: ReactNode }): JSX.Element {
   return (
     <section className="mt-3 first:mt-2">
-      <h2 className="px-2 pb-1 text-caption font-extrabold tracking-caption text-ink-400">{title}</h2>
+      <h2 className="px-2 pb-1 text-caption font-semibold tracking-caption text-ink-400">{title}</h2>
       <div className="flex flex-col gap-0.5">{children}</div>
     </section>
   )
@@ -35,7 +35,7 @@ export function SubRow({
       className={cn(
         'flex h-9 w-full items-center gap-2 rounded-sub border-2 px-2 text-left text-callout transition-[background-color,border-color] duration-hover',
         active
-          ? 'border-accent bg-accent-soft font-bold text-accent-deep'
+          ? 'border-accent bg-accent-soft font-semibold text-accent-deep'
           : 'border-transparent text-ink-700 hover:border-ink-900 hover:bg-cream'
       )}
     >

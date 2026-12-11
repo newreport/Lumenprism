@@ -106,7 +106,7 @@ export function ShelfTreemap({
                 data-testid={isBack ? 'shelf-treemap-back' : undefined}
                 onClick={() => onNavigate(crumb.id)}
                 className={cn(
-                  'rounded-pill border-2 border-ink-900 px-3 py-1 text-footnote font-bold',
+                  'rounded-pill border-2 border-ink-900 px-3 py-1 text-footnote font-semibold',
                   'shadow-hard-sm outline-none focus-visible:shadow-hard',
                   isCurrent ? 'bg-ink-900 text-paper-50' : 'bg-surface text-ink-900 hover:bg-cream'
                 )}
@@ -154,7 +154,7 @@ export function ShelfTreemap({
               )}
             >
               {showLabel ? (
-                <span className="line-clamp-2 block text-caption font-bold leading-4 text-ink-900">
+                <span className="line-clamp-2 block text-caption font-semibold leading-4 text-ink-900">
                   {entry.label}
                 </span>
               ) : null}

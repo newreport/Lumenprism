@@ -599,7 +599,7 @@ export function PdfSidePanel({
             data-testid={option.testId}
             onClick={() => onTabChange(option.key)}
             className={cn(
-              'flex h-8 flex-1 items-center justify-center gap-1 rounded-pill border-2 font-bold transition-colors',
+              'flex h-8 flex-1 items-center justify-center gap-1 rounded-pill border-2 font-semibold transition-colors',
               tab === option.key
                 ? 'border-ink-900 bg-accent text-accent-contrast'
                 : 'border-transparent text-ink-700 hover:bg-cream hover:text-ink-900'
@@ -652,7 +652,7 @@ export function PdfSidePanel({
 
       <p
         data-testid="pdf-panel-footer"
-        className="shrink-0 border-t-2 border-ink-900/15 px-3 py-2 text-caption font-bold tabular-nums text-ink-500"
+        className="shrink-0 border-t-2 border-ink-900/15 px-3 py-2 text-caption font-semibold tabular-nums text-ink-500"
       >
         {t('reader.panel.progress', {
           PERCENT: doc.numPages > 1 ? Math.round((current / (doc.numPages - 1)) * 100) : 0,

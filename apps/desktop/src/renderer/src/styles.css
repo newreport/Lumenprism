@@ -311,6 +311,17 @@ body,
   }
 }
 
+h1,
+h2,
+h3,
+h4 {
+  text-wrap: balance;
+}
+
+p {
+  text-wrap: pretty;
+}
+
 body {
   margin: 0;
   overflow: hidden;
@@ -331,22 +342,6 @@ body {
 }
 
 /* ── 排版与材质工具类：组件只引用类名，不写字号 / 圆角 / 阴影字面量 ── */
-.lp-type-title-1 {
-  font-size: var(--lp-text-title-1);
-  line-height: var(--lp-leading-title-1);
-  font-weight: var(--lp-weight-title-1);
-  letter-spacing: -0.01em;
-}
-.lp-type-title-2 {
-  font-size: var(--lp-text-title-2);
-  line-height: var(--lp-leading-title-2);
-  font-weight: var(--lp-weight-title-2);
-}
-.lp-type-title-3 {
-  font-size: var(--lp-text-title-3);
-  line-height: var(--lp-leading-title-3);
-  font-weight: var(--lp-weight-title-3);
-}
 .lp-tnum {
   font-variant-numeric: tabular-nums;
 }
@@ -572,38 +567,6 @@ html[lang='ja'] body {
   transform: scale(0.96);
 }
 
-/* 主行动按钮的流光描边 */
-@keyframes lp-shimmer {
-  0% {
-    background-position: 0% 50%;
-  }
-  100% {
-    background-position: 200% 50%;
-  }
-}
-
-.lp-shimmer-ring::before {
-  content: '';
-  position: absolute;
-  inset: -1px;
-  border-radius: inherit;
-  padding: 1px;
-  background: linear-gradient(
-    110deg,
-    rgb(var(--accent) / 0.15),
-    rgb(var(--accent) / 0.9),
-    rgb(var(--accent) / 0.85),
-    rgb(var(--accent) / 0.15)
-  );
-  background-size: 200% 100%;
-  animation: lp-shimmer 3.2s linear infinite;
-  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-  -webkit-mask-composite: xor;
-  mask-composite: exclude;
-  pointer-events: none;
-}
-
-}
 
 
 /* 范围输入统一外观（缩放） */
@@ -812,6 +775,8 @@ html[lang='ja'] body {
   content-visibility: auto;
   contain-intrinsic-size: auto 188px;
 }
+
+
 
 
 

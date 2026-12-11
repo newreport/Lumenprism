@@ -377,7 +377,7 @@ export function AudioHub(props: Props): JSX.Element | null {
       {!embedded ? (
       <div className="flex items-center gap-2 border-b-2 border-ink-900 px-3 py-2">
         <div className="min-w-0 flex-1">
-          <p className="truncate text-callout font-bold">{t('audio.title')}</p>
+          <p className="truncate text-callout font-semibold">{t('audio.title')}</p>
           <p className="truncate text-caption text-ink-500">{bookTitle}</p>
         </div>
         <IconButton icon="close" label={t('audio.close')} size="sm" onClick={onClose} />
@@ -426,7 +426,7 @@ export function AudioHub(props: Props): JSX.Element | null {
                   onClick={() => playTrack(track, true)}
                   className="min-w-0 flex-1 text-left"
                 >
-                  <p className="truncate text-footnote font-bold">{track.name}</p>
+                  <p className="truncate text-footnote font-semibold">{track.name}</p>
                   <p className="text-caption text-ink-500">
                     {track.duration > 0 ? formatTime(track.duration) : t('audio.duration-unknown')}
                     {track.size > 0 ? ` · ${(track.size / 1024 / 1024).toFixed(1)} MB` : ''}
@@ -514,7 +514,7 @@ export function AudioHub(props: Props): JSX.Element | null {
               </>
             ) : (
               <div className="rounded-sub border-2 border-dash p-3">
-                <p className="text-footnote font-bold">{t('audio.no-overlay')}</p>
+                <p className="text-footnote font-semibold">{t('audio.no-overlay')}</p>
                 <p className="mt-1 text-caption leading-relaxed text-ink-500">
                   {t('audio.no-overlay-hint')}
                 </p>

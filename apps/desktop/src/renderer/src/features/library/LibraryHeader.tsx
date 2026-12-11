@@ -114,12 +114,12 @@ export function LibraryHeader({
           <div className="flex min-w-0 items-center gap-2">
             <h1
               data-testid="library-title"
-              className="min-w-0 truncate font-extrabold leading-tight text-ink-900"
+              className="min-w-0 truncate font-semibold leading-tight text-ink-900"
               style={{ fontSize: titleFontSize }}
             >
               {title}
             </h1>
-            <span className="shrink-0 rotate-[-3deg] rounded-pill border-2 border-ink-900 bg-c2 px-2 py-0.5 text-caption font-extrabold text-ink-900 shadow-hard-sm">
+            <span className="shrink-0 rotate-[-3deg] rounded-pill border-2 border-ink-900 bg-c2 px-2 py-0.5 text-caption font-semibold text-ink-900 shadow-hard-sm">
               {readableCount}
             </span>
           </div>
