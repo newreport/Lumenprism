@@ -63,7 +63,7 @@ export function BulkTagDialog({
         aria-modal="true"
         aria-label={t('bulk-tag.title')}
         data-testid="bulk-tag-dialog"
-        className="w-[min(420px,92vw)] rounded-2xl border border-ink-900/[0.08] bg-surface p-5 shadow-l3"
+        className="w-[min(420px,92vw)] rounded-card border-2 border-ink-900 bg-surface p-5 shadow-l3"
       >
         <header className="flex items-center gap-3">
           <div className="min-w-0 flex-1">
@@ -83,12 +83,12 @@ export function BulkTagDialog({
         </header>
 
         {tags.length === 0 ? (
-          <p className="mt-4 rounded-control bg-paper-100/70 px-3 py-4 text-center text-footnote text-ink-400">
+          <p className="mt-4 rounded-control bg-cream px-3 py-4 text-center text-footnote text-ink-400">
             {t('bulk-tag.no-tags')}
           </p>
         ) : (
           <div className="mt-4 space-y-3">
-            <div className="flex rounded-control bg-ink-900/[0.04] p-[2px]">
+            <div className="flex rounded-control bg-cream p-[2px]">
               {(['add', 'remove'] as const).map((value) => (
                 <button
                   key={value}
@@ -98,7 +98,7 @@ export function BulkTagDialog({
                   onClick={() => setMode(value)}
                   className={
                     mode === value
-                      ? 'flex-1 rounded-control bg-surface py-1.5 text-footnote font-medium text-accent shadow-hard-sm'
+                      ? 'flex-1 rounded-control border-2 border-ink-900 bg-surface py-1.5 text-footnote font-medium text-accent shadow-hard-sm'
                       : 'flex-1 rounded-control py-1.5 text-footnote text-ink-500'
                   }
                 >
@@ -111,7 +111,7 @@ export function BulkTagDialog({
               data-testid="bulk-tag-select"
               onChange={(event) => setTagId(event.target.value)}
               aria-label={t('bulk-tag.choose')}
-              className="h-9 w-full rounded-control border border-ink-900/10 bg-paper-50 px-2 text-footnote outline-none focus:border-accent/50"
+              className="h-9 w-full rounded-control border-2 border-ink-900 bg-surface px-2 text-footnote outline-none focus:border-accent"
             >
               <option value="">{t('bulk-tag.choose')}</option>
               {tags.map((tag) => (
@@ -125,7 +125,7 @@ export function BulkTagDialog({
               data-testid="bulk-tag-apply"
               disabled={tagId === '' || busy}
               onClick={() => void apply()}
-              className="h-9 w-full rounded-control bg-accent text-footnote font-medium text-accent-contrast disabled:opacity-40"
+              className="h-9 w-full rounded-control border-2 border-ink-900 bg-accent text-footnote font-medium text-accent-contrast shadow-hard-sm disabled:opacity-40"
             >
               {t('bulk-tag.apply')}
             </button>

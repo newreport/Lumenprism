@@ -170,13 +170,13 @@ function ToggleSwitch({
       disabled={disabled}
       onClick={onClick}
       className={cn(
-        'relative h-6 w-11 shrink-0 rounded-full border transition-colors disabled:cursor-not-allowed disabled:opacity-40',
-        checked ? 'border-ink-900 bg-ink-900' : 'border-ink-100 bg-paper-100 hover:border-accent'
+        'relative h-6 w-11 shrink-0 rounded-full border-2 transition-colors disabled:cursor-not-allowed disabled:opacity-40',
+        checked ? 'border-ink-900 bg-ink-900' : 'border-ink-900 bg-paper-100 hover:border-accent'
       )}
     >
       <span
         className={cn(
-          'absolute top-[3px] h-4 w-4 rounded-full bg-surface shadow-sm transition-all',
+          'absolute top-[3px] h-4 w-4 rounded-full bg-surface shadow-hard-sm transition-all',
           checked ? 'left-[25px]' : 'left-[3px]'
         )}
       />
@@ -696,7 +696,7 @@ export function PluginSettingsSection(): JSX.Element {
                   data-testid="plugin-item"
                   data-plugin-id={item.id}
                   data-plugin-status={item.status}
-                  className={cn(index > 0 && 'border-t border-ink-100/70')}
+                  className={cn(index > 0 && 'border-t-2 border-dashed border-dash')}
                 >
                   <div className="flex items-center gap-2 pr-4">
                     <button
@@ -759,15 +759,15 @@ export function PluginSettingsSection(): JSX.Element {
                       disabled={busy}
                       onClick={() => void handleToggle(item)}
                       className={cn(
-                        'relative h-6 w-11 shrink-0 rounded-full border transition-colors disabled:cursor-not-allowed disabled:opacity-40',
+                        'relative h-6 w-11 shrink-0 rounded-full border-2 transition-colors disabled:cursor-not-allowed disabled:opacity-40',
                         item.status === 'active'
                           ? 'border-ink-900 bg-ink-900'
-                          : 'border-ink-100 bg-paper-100 hover:border-accent'
+                          : 'border-ink-900 bg-paper-100 hover:border-accent'
                       )}
                     >
                       <span
                         className={cn(
-                          'absolute top-[3px] h-4 w-4 rounded-full bg-surface shadow-sm transition-all',
+                          'absolute top-[3px] h-4 w-4 rounded-full bg-surface shadow-hard-sm transition-all',
                           item.status === 'active' ? 'left-[25px]' : 'left-[3px]'
                         )}
                       />
@@ -779,7 +779,7 @@ export function PluginSettingsSection(): JSX.Element {
                   {trustId === item.id ? (
                     <div
                       data-testid="plugin-trust"
-                      className="mx-4 mb-3 rounded-card border-2 border-amber-200/80 bg-amber-soft px-3 py-2.5"
+                      className="mx-4 mb-3 rounded-card border-2 border-ink-900 bg-amber-soft px-3 py-2.5"
                     >
                       <p className="flex items-start gap-1.5 text-caption leading-relaxed text-amber-deep">
                         <span className="mt-[2px] shrink-0">
@@ -819,7 +819,7 @@ export function PluginSettingsSection(): JSX.Element {
                     <div
                       data-testid="plugin-detail"
                       data-plugin-id={item.id}
-                      className="border-t border-ink-100/70 bg-surface/40 px-4 py-4"
+                      className="border-t-2 border-dashed border-dash bg-cream px-4 py-4"
                     >
                       {detail === null ? (
                         <p className="text-footnote text-ink-500">{t('plugins.detail-loading')}</p>
@@ -934,7 +934,7 @@ function PluginDetailBody({
                 {pickText(group.description, locale, '')}
               </p>
             ) : null}
-            <div className="space-y-3 rounded-card border border-ink-900/10 bg-paper-50 px-3.5 py-3">
+            <div className="space-y-3 rounded-sub border-2 border-ink-900 bg-cream px-3.5 py-3">
               {group.items.map((item) => (
                 <SettingRow
                   key={item.schema.key}
@@ -956,7 +956,7 @@ function PluginDetailBody({
         {detail.permissions.length === 0 ? (
           <p className="text-footnote text-ink-500">{t('plugins.no-permissions')}</p>
         ) : (
-          <div className="overflow-hidden rounded-card border border-ink-900/10 bg-paper-50">
+          <div className="overflow-hidden rounded-sub border-2 border-ink-900 bg-cream">
             {detail.permissions.map((permission, index) => (
               <div
                 key={permission.name}
@@ -965,7 +965,7 @@ function PluginDetailBody({
                 data-granted={permission.granted ? 'true' : 'false'}
                 className={cn(
                   'flex items-center gap-2 px-3.5 py-2',
-                  index > 0 && 'border-t border-ink-100/70'
+                  index > 0 && 'border-t-2 border-dashed border-dash'
                 )}
               >
                 <div className="min-w-0 flex-1">
@@ -1014,7 +1014,7 @@ function PluginDetailBody({
           {t('plugins.recent-logs')}</p>
         <div
           data-testid="plugin-log"
-          className="max-h-[180px] overflow-y-auto rounded-card border border-ink-900/10 bg-paper-50 px-3.5 py-2.5"
+          className="max-h-[180px] overflow-y-auto rounded-sub border-2 border-ink-900 bg-cream px-3.5 py-2.5"
         >
           {logs.length === 0 ? (
             <p className="text-footnote text-ink-500">{t('plugins.no-logs')}</p>

@@ -390,17 +390,24 @@ export function ShelfGrid({
     }
     if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
       event.preventDefault()
-      const sameRow = (item: HTMLElement): boolean => Math.abs(item.offsetTop - card.offsetTop) < 4
-      const rows = cards.filter((item) => !sameRow(item))
-      const targetTop =
-        event.key === 'ArrowDown'
-          ? Math.min(...rows.filter((item) => item.offsetTop > card.offsetTop).map((item) => item.offsetTop))
-          : Math.max(...rows.filter((item) => item.offsetTop < card.offsetTop).map((item) => item.offsetTop))
-      if (!Number.isFinite(targetTop)) return
-      const candidates = rows.filter((item) => Math.abs(item.offsetTop - targetTop) < 4)
-      const nearest = candidates.reduce<HTMLElement | null>((best, item) => {
+      /*
+       * 必须用 getBoundingClientRect 而不是 offsetTop：虚拟网格的行是
+       * `position: absolute` + `transform` 定位的，卡片的 offsetParent 是所在行，
+       * 于是每一行的 offsetTop 都一样，上下键在 >300 本的库里直接失效。
+       */
+      const box = card.getBoundingClientRect()
+      const rows = cards
+        .map((item) => ({ item, rect: item.getBoundingClientRect() }))
+        .filter(({ rect }) => Math.abs(rect.top - box.top) >= 4)
+      const tops = rows
+        .map(({ rect }) => rect.top)
+        .filter((top) => (event.key === 'ArrowDown' ? top > box.top : top < box.top))
+      if (tops.length === 0) return
+      const targetTop = event.key === 'ArrowDown' ? Math.min(...tops) : Math.max(...tops)
+      const candidates = rows.filter(({ rect }) => Math.abs(rect.top - targetTop) < 4)
+      const nearest = candidates.reduce<HTMLElement | null>((best, { item, rect }) => {
         if (best === null) return item
-        return Math.abs(item.offsetLeft - card.offsetLeft) < Math.abs(best.offsetLeft - card.offsetLeft)
+        return Math.abs(rect.left - box.left) < Math.abs(best.getBoundingClientRect().left - box.left)
           ? item
           : best
       }, null)

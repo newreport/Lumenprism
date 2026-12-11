@@ -158,13 +158,13 @@ export function BatchFileOpsDialog({
     >
       <div
         data-testid={isDelete ? 'batch-delete-dialog' : 'batch-move-dialog'}
-        className="w-full max-w-[520px] rounded-dialog border border-surface/70 bg-surface/95 p-5 shadow-l3"
+        className="w-full max-w-[520px] rounded-card border-2 border-ink-900 bg-surface p-5 shadow-l3"
         onPointerDown={(event) => event.stopPropagation()}
       >
         <div className="flex items-start gap-3">
           <span
             className={cn(
-              'flex h-9 w-9 shrink-0 items-center justify-center rounded-xl',
+              'flex h-9 w-9 shrink-0 items-center justify-center rounded-sub',
               isDelete ? 'bg-rose-soft text-rose-deep' : 'bg-accent-soft text-accent'
             )}
           >
@@ -188,7 +188,7 @@ export function BatchFileOpsDialog({
 
         {isDelete ? (
           <>
-            <div className="mt-4 rounded-xl border border-rose/25 bg-rose-soft px-3.5 py-3">
+            <div className="mt-4 rounded-sub border-2 border-ink-900 bg-rose-soft px-3.5 py-3">
               <p className="text-footnote leading-relaxed text-rose-deep">
                 {t('delete.lead')}<strong className="font-semibold">{t('delete.original-file')}</strong>
                 {t('batch.delete-tail')}
@@ -215,7 +215,7 @@ export function BatchFileOpsDialog({
                 }}
                 inputMode="numeric"
                 placeholder="2"
-                className="mt-1.5 h-9 w-full rounded-xl border border-ink-100 bg-surface px-3 text-callout text-ink-900 placeholder:text-ink-300 focus:border-accent/40 focus:ring-2 focus:ring-accent/40"
+                className="mt-1.5 h-9 w-full rounded-control border-2 border-ink-900 bg-surface px-3 text-callout text-ink-900 placeholder:text-ink-300 focus:border-accent focus:ring-2 focus:ring-accent/40"
               />
             </label>
           </>
@@ -226,13 +226,13 @@ export function BatchFileOpsDialog({
             {!sameSource ? (
               <div
                 data-testid="batch-move-cross-source"
-                className="mt-4 rounded-xl border border-amber/35 bg-amber-soft px-3.5 py-3 text-footnote leading-relaxed text-amber-deep"
+                className="mt-4 rounded-sub border-2 border-ink-900 bg-amber-soft px-3.5 py-3 text-footnote leading-relaxed text-amber-deep"
               >
                 {t('batch.cross-source-warning', { count: sourceIds.length })}</div>
             ) : null}
             <p className="mt-4 text-caption font-semibold  tracking-wider text-ink-300">
               {t('move.target-dir', { count: directories.length })}</p>
-            <div className="lp-hide-scrollbar mt-1.5 max-h-[220px] min-h-0 overflow-y-auto rounded-xl border border-ink-900/[0.06] bg-surface/60 p-1">
+            <div className="lp-hide-scrollbar mt-1.5 max-h-[220px] min-h-0 overflow-y-auto rounded-sub border-2 border-ink-900 bg-cream p-1">
               {directories.map((dir, index) => (
                 <button
                   key={dir === '' ? '__root__' : dir}
@@ -261,7 +261,7 @@ export function BatchFileOpsDialog({
         {failures.length > 0 ? (
           <div
             data-testid="batch-failures"
-            className="mt-4 rounded-xl border border-rose/25 bg-rose-soft px-3.5 py-3"
+            className="mt-4 rounded-sub border-2 border-ink-900 bg-rose-soft px-3.5 py-3"
           >
             <p className="text-footnote font-medium text-rose-deep">{summary}</p>
             <div className="lp-hide-scrollbar mt-1.5 max-h-[120px] overflow-y-auto">
@@ -280,7 +280,7 @@ export function BatchFileOpsDialog({
             data-testid="batch-close"
             onClick={onClose}
             disabled={busy}
-            className="flex h-9 items-center rounded-full border border-ink-100 px-4 text-callout text-ink-500 transition-colors hover:text-ink-900 disabled:opacity-50"
+            className="flex h-9 items-center rounded-pill border-2 border-ink-900 px-4 text-callout text-ink-500 shadow-hard-sm transition-colors hover:text-ink-900 disabled:opacity-50"
           >
             {failures.length > 0 ? t('common.close') : t('common.cancel')}
           </button>
@@ -290,7 +290,7 @@ export function BatchFileOpsDialog({
             onClick={() => void (isDelete ? runDelete() : runMove())}
             disabled={isDelete ? !deleteReady : !moveReady}
             className={cn(
-              'flex h-9 items-center rounded-full px-5 text-callout font-medium text-accent-contrast transition-opacity',
+              'flex h-9 items-center rounded-pill border-2 border-ink-900 px-5 text-callout font-medium text-accent-contrast shadow-hard-sm transition-opacity',
               busy ? 'cursor-wait opacity-60' : 'hover:opacity-85',
               isDelete ? 'bg-c1' : 'bg-ink-900'
             )}

@@ -99,7 +99,7 @@ export function CacheSection({ embedded = false }: { embedded?: boolean }): JSX.
 
   if (loading) {
     return (
-      <div data-testid="cache-section" className={embedded ? 'mt-4 border-t border-ink-100/70 pt-4' : 'mt-8'}>
+      <div data-testid="cache-section" className={embedded ? 'mt-4 border-t-2 border-dashed border-dash pt-4' : 'mt-8'}>
         <h2 className="px-1 text-title-3 text-ink-900">
           {t('cache.title')}</h2>
         <div className={embedded ? 'mt-2 animate-pulse' : 'mt-2 animate-pulse rounded-card border-2 border-ink-900 bg-surface p-card shadow-hard '}>
@@ -114,7 +114,7 @@ export function CacheSection({ embedded = false }: { embedded?: boolean }): JSX.
   return (
     <div
       data-testid="cache-section"
-      className={embedded ? 'mt-4 border-t border-ink-100/70 pt-4' : 'mt-8'}
+      className={embedded ? 'mt-4 border-t-2 border-dashed border-dash pt-4' : 'mt-8'}
     >
       <div className="flex items-baseline justify-between px-1">
         <h2 className="text-title-3 text-ink-900">{t('cache.title')}</h2>
@@ -129,7 +129,7 @@ export function CacheSection({ embedded = false }: { embedded?: boolean }): JSX.
         ) : (
           <>
             <div className="flex items-start gap-3">
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-sub bg-accent-soft text-accent">
                 <FolderIcon size={16} />
               </span>
               <div className="min-w-0 flex-1">
@@ -143,7 +143,7 @@ export function CacheSection({ embedded = false }: { embedded?: boolean }): JSX.
                   type="button"
                   onClick={() => void window.reader.system.openFolder(info.cacheDir).catch(() => undefined)}
                   title={t('cache.open-in-explorer', { cacheDir: info.cacheDir })}
-                  className="mt-1 flex w-full items-center gap-2 break-all rounded-control bg-paper-100/70 px-2.5 py-1.5 text-left font-mono text-caption leading-relaxed text-ink-700 transition-colors hover:bg-paper-100"
+                  className="mt-1 flex w-full items-center gap-2 break-all rounded-control bg-cream px-2.5 py-1.5 text-left font-mono text-caption leading-relaxed text-ink-700 transition-colors hover:bg-paper-100"
                 >
                   <FolderIcon size={12} className="shrink-0 text-ink-400" />
                   <span className="min-w-0 flex-1">{truncateMiddle(info.cacheDir, 72)}</span>
@@ -170,7 +170,7 @@ export function CacheSection({ embedded = false }: { embedded?: boolean }): JSX.
                 type="button"
                 onClick={() => void handleChoose()}
                 disabled={busy !== null}
-                className="flex h-8 items-center gap-1.5 rounded-full border border-ink-900/[0.06] bg-surface px-3 text-footnote font-medium text-ink-700 transition-colors hover:bg-paper-100 disabled:cursor-not-allowed disabled:opacity-50"
+                className="flex h-8 items-center gap-1.5 rounded-full border-2 border-ink-900 bg-surface px-3 text-footnote font-medium text-ink-700 transition-colors hover:bg-paper-100 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <FolderIcon size={13} />
                 {busy === 'move' ? t('cache.moving') : t('cache.change-location')}
@@ -180,7 +180,7 @@ export function CacheSection({ embedded = false }: { embedded?: boolean }): JSX.
                 type="button"
                 onClick={() => setConfirmClear(true)}
                 disabled={busy !== null}
-                className="flex h-8 items-center gap-1.5 rounded-full border border-ink-900/[0.06] bg-surface px-3 text-footnote font-medium text-ink-500 transition-colors hover:bg-rose-soft hover:text-rose-deep disabled:cursor-not-allowed disabled:opacity-50"
+                className="flex h-8 items-center gap-1.5 rounded-full border-2 border-ink-900 bg-surface px-3 text-footnote font-medium text-ink-500 transition-colors hover:bg-rose-soft hover:text-rose-deep disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <TrashIcon size={13} />
                 {t('cache.clear')}</button>
@@ -191,7 +191,7 @@ export function CacheSection({ embedded = false }: { embedded?: boolean }): JSX.
                 disabled={busy !== null}
                 title={t('cache.refresh-usage')}
                 aria-label={t('cache.refresh-usage-aria')}
-                className="flex h-8 w-8 items-center justify-center rounded-full border border-ink-900/[0.06] bg-surface text-ink-400 transition-colors hover:bg-paper-100 hover:text-ink-700 disabled:opacity-50"
+                className="flex h-8 w-8 items-center justify-center rounded-full border-2 border-ink-900 bg-surface text-ink-400 transition-colors hover:bg-paper-100 hover:text-ink-700 disabled:opacity-50"
               >
                 <RefreshIcon size={13} />
               </button>

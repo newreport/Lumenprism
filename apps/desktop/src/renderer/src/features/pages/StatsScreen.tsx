@@ -245,7 +245,7 @@ export function StatsScreen(): JSX.Element {
             <div className="mt-2 flex items-center justify-end gap-1 text-caption text-ink-400">
               {t('stats.heatmap.less')}
               {HEAT.map((className) => (
-                <span key={className} className={cn('h-3 w-3 rounded-control border border-ink-900/30', className)} />
+                <span key={className} className={cn('h-3 w-3 rounded-control border-2 border-ink-900', className)} />
               ))}
               {t('stats.heatmap.more')}
             </div>
@@ -350,7 +350,7 @@ function Heatmap({ stats }: { stats: ReadingStats }): JSX.Element {
         return (
           <span
             key={day.date}
-            className={cn('h-3.5 w-3.5 rounded-control border border-ink-900/25', HEAT[level])}
+            className={cn('h-3.5 w-3.5 rounded-control border-2 border-ink-900', HEAT[level])}
             title={`${day.date} · ${formatDuration(day.seconds)}`}
           />
         )

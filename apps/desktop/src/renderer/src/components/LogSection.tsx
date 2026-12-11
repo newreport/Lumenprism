@@ -116,7 +116,7 @@ export function LogSection(): JSX.Element {
 
       <div className="mt-2 rounded-card border-2 border-ink-900 bg-surface p-card shadow-hard ">
         <div className="flex items-center gap-3">
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-sub bg-accent-soft text-accent">
             <LogIcon size={16} />
           </span>
           <div className="min-w-0 flex-1">
@@ -126,7 +126,7 @@ export function LogSection(): JSX.Element {
               data-testid="log-open-dir"
               onClick={() => void window.reader.system.openFolder(logDir).catch(() => undefined)}
               title={logDir === '' ? t('logs.dir') : t('logs.open-in-explorer', { logDir: logDir })}
-              className="mt-1 flex w-full items-center gap-2 break-all rounded-control bg-paper-100/70 px-2.5 py-1.5 text-left font-mono text-caption leading-relaxed text-ink-700 transition-colors hover:bg-paper-100"
+              className="mt-1 flex w-full items-center gap-2 break-all rounded-control bg-cream px-2.5 py-1.5 text-left font-mono text-caption leading-relaxed text-ink-700 transition-colors hover:bg-paper-100"
             >
               <FolderIcon size={12} className="shrink-0 text-ink-400" />
               <span className="min-w-0 flex-1 truncate">{logDir === '' ? t('logs.dir') : logDir}</span>
@@ -143,7 +143,7 @@ export function LogSection(): JSX.Element {
             stickToBottom.current = node.scrollHeight - node.scrollTop - node.clientHeight < 24
           }}
           data-testid="log-lines"
-          className="mt-3 h-[280px] overflow-auto rounded-control border border-ink-900/[0.06] bg-paper-100/50 p-3 font-mono text-caption leading-[1.65] text-ink-700"
+          className="mt-3 h-[280px] overflow-auto rounded-control border-2 border-ink-900 bg-cream p-3 font-mono text-caption leading-[1.65] text-ink-700"
         >
           {shown === null ? (
             <p className="animate-pulse text-ink-500">{t('logs.loading')}</p>
@@ -171,11 +171,11 @@ export function LogSection(): JSX.Element {
             data-testid="log-refresh"
             onClick={() => void refresh()}
             disabled={busy !== null}
-            className="flex h-8 items-center gap-1.5 rounded-full border border-ink-900/[0.06] bg-surface px-3 text-footnote font-medium text-ink-700 transition-colors hover:bg-paper-100 disabled:opacity-50"
+            className="flex h-8 items-center gap-1.5 rounded-full border-2 border-ink-900 bg-surface px-3 text-footnote font-medium text-ink-700 transition-colors hover:bg-paper-100 disabled:opacity-50"
           >
             <RefreshIcon size={13} />
             {t('common.refresh')}</button>
-          <label className="flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-ink-900/[0.06] bg-surface px-3 text-footnote text-ink-700">
+          <label className="flex h-8 cursor-pointer items-center gap-1.5 rounded-full border-2 border-ink-900 bg-surface px-3 text-footnote text-ink-700">
             <input
               type="checkbox"
               data-testid="log-auto-refresh"
@@ -184,7 +184,7 @@ export function LogSection(): JSX.Element {
               className="accent-accent"
             />
             {t('logs.auto-refresh')}</label>
-          <label className="flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-ink-900/[0.06] bg-surface px-3 text-footnote text-ink-700">
+          <label className="flex h-8 cursor-pointer items-center gap-1.5 rounded-full border-2 border-ink-900 bg-surface px-3 text-footnote text-ink-700">
             <input
               type="checkbox"
               data-testid="log-warnings-only"
@@ -198,7 +198,7 @@ export function LogSection(): JSX.Element {
             data-testid="log-export"
             onClick={() => void handleExport()}
             disabled={busy !== null}
-            className="flex h-8 items-center gap-1.5 rounded-full border border-ink-900/[0.06] bg-surface px-3 text-footnote font-medium text-ink-700 transition-colors hover:bg-paper-100 disabled:opacity-50"
+            className="flex h-8 items-center gap-1.5 rounded-full border-2 border-ink-900 bg-surface px-3 text-footnote font-medium text-ink-700 transition-colors hover:bg-paper-100 disabled:opacity-50"
           >
             {busy === 'export' ? t('logs.exporting') : t('logs.export')}
           </button>
@@ -207,7 +207,7 @@ export function LogSection(): JSX.Element {
             data-testid="log-clear"
             onClick={() => setConfirmClear(true)}
             disabled={busy !== null}
-            className="flex h-8 items-center gap-1.5 rounded-full border border-ink-900/[0.06] bg-surface px-3 text-footnote font-medium text-ink-500 transition-colors hover:bg-rose-soft hover:text-rose-deep disabled:opacity-50"
+            className="flex h-8 items-center gap-1.5 rounded-full border-2 border-ink-900 bg-surface px-3 text-footnote font-medium text-ink-500 transition-colors hover:bg-rose-soft hover:text-rose-deep disabled:opacity-50"
           >
             <TrashIcon size={13} />
             {t('common.clear')}</button>

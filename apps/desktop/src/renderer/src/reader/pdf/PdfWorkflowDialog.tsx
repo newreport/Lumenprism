@@ -314,7 +314,7 @@ export function PdfWorkflowDialog({
         if (event.target === event.currentTarget && !busy) onClose()
       }}
     >
-      <div className={embedded ? 'flex min-h-0 flex-1 flex-col overflow-hidden text-white' : 'flex max-h-[min(760px,92vh)] w-full max-w-[760px] flex-col overflow-hidden rounded-2xl border border-white/15 bg-reader-chrome text-white shadow-2xl'}>
+      <div className={embedded ? 'flex min-h-0 flex-1 flex-col overflow-hidden text-white' : 'flex max-h-[min(760px,92vh)] w-full max-w-[760px] flex-col overflow-hidden rounded-2xl border border-white/15 bg-reader-chrome text-white shadow-l3'}>
         <header className="flex shrink-0 items-center gap-3 border-b border-white/10 px-5 py-3">
           <button
             type="button"
@@ -374,7 +374,7 @@ export function PdfWorkflowDialog({
 
         <div className="min-h-0 flex-1 overflow-y-auto p-5">
           {showRange ? (
-            <section className="mb-4 rounded-xl border border-white/10 bg-white/[0.035] p-3">
+            <section className="mb-4 rounded-sub border border-white/10 bg-white/[0.035] p-3">
               <div className="flex flex-wrap items-center gap-1.5">
                 {(
                   [

@@ -29,6 +29,7 @@ import { LibraryOverlays, type MenuState } from './LibraryOverlays'
 import { LibraryMoreMenu } from './LibraryMoreMenu'
 import { LibraryShelfScene } from './LibraryShelfScene'
 import { paginateShelfBooks } from './shelfPaging'
+import { SkeletonCard } from './ShelfSkeleton'
 import { IconButton } from '@/ui'
 import type { AnchorPoint } from '@/ui'
 
@@ -504,7 +505,25 @@ export function LibraryWorkspace(): JSX.Element {
     !onlyFavorites &&
     formatFilter === null
 
-  if (!booted) return <div className="h-full bg-paper-50" />
+  // 书库还在首轮加载：给一份与真实书架同形状的骨架，而不是一块空白奶油底。
+  // 首帧到书真正出现之间不再有「白屏 → 内容顶上来」的跳变。
+  if (!booted) {
+    return (
+      <div className="flex h-full min-h-0 flex-col" aria-busy="true" data-testid="shelf-booting">
+        <div className="h-24 shrink-0 border-b-2 border-ink-900 bg-surface px-page pt-3">
+          <div className="h-7 w-44 animate-pulse rounded-pill bg-cream" />
+          <div className="mt-2 h-4 w-72 animate-pulse rounded-pill bg-cream/70" />
+        </div>
+        <div className="lp-scroll min-h-0 flex-1 overflow-y-auto px-page pb-12 pt-4">
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(152px,1fr))] gap-x-5 gap-y-6">
+            {Array.from({ length: 12 }, (_, index) => (
+              <SkeletonCard key={index} index={index} />
+            ))}
+          </div>
+        </div>
+      </div>
+    )
+  }
 
   return (
     <div className="flex h-full min-h-0">

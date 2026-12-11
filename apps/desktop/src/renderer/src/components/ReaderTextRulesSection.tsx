@@ -173,10 +173,10 @@ export function ReaderTextRulesSection(): JSX.Element {
             data-testid={`settings-toc-preset-${preset.id}`}
             onClick={() => patch({ txtTocPreset: preset.id })}
             className={cn(
-              'rounded-full border px-3 py-1.5 text-footnote font-medium transition-colors',
+              'rounded-full border-2 px-3 py-1.5 text-footnote font-medium transition-colors',
               draft.txtTocPreset === preset.id
                 ? 'border-ink-900 bg-ink-900 text-paper-100'
-                : 'border-ink-100 bg-surface text-ink-500 hover:border-accent hover:text-ink-700'
+                : 'border-ink-900 bg-surface text-ink-500 hover:border-accent hover:text-ink-700'
             )}
           >
             {t(preset.labelKey)}
@@ -240,7 +240,7 @@ export function ReaderTextRulesSection(): JSX.Element {
         </div>
       </div>
 
-      <div className="border-t border-ink-100 pt-4">
+      <div className="border-t-2 border-dashed border-dash pt-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <p className="text-callout font-semibold tracking-tight text-ink-900">
@@ -254,7 +254,7 @@ export function ReaderTextRulesSection(): JSX.Element {
             type="button"
             data-testid="settings-replace-add"
             onClick={addRule}
-            className="rounded-full border border-ink-200 px-3 py-1.5 text-footnote font-medium text-ink-700 hover:border-ink-400"
+            className="rounded-full border-2 border-ink-900 px-3 py-1.5 text-footnote font-medium text-ink-700 hover:border-accent"
           >
             {t('settings.rules.replace.add')}
           </button>
@@ -280,7 +280,7 @@ export function ReaderTextRulesSection(): JSX.Element {
         ) : null}
 
         {draft.replaceRules.length === 0 ? (
-          <p className="mt-3 rounded-control border border-dashed border-ink-100 px-3 py-4 text-center text-footnote text-ink-400">
+          <p className="mt-3 rounded-control border-2 border-dashed border-dash px-3 py-4 text-center text-footnote text-ink-400">
             {t('settings.rules.replace.empty')}
           </p>
         ) : (
@@ -289,7 +289,7 @@ export function ReaderTextRulesSection(): JSX.Element {
               <div
                 key={rule.id}
                 data-testid={`settings-replace-rule-${rule.id}`}
-                className="rounded-xl border-2 border-ink-900 bg-surface/60 p-3"
+                className="rounded-sub border-2 border-ink-900 bg-surface p-3"
               >
                 <div className="flex flex-wrap items-center gap-2">
                   <input
@@ -308,7 +308,7 @@ export function ReaderTextRulesSection(): JSX.Element {
                   <button
                     type="button"
                     onClick={() => removeRule(rule.id)}
-                    className="rounded-full px-2 py-1 text-footnote text-ink-500 hover:bg-ink-50 hover:text-red-500"
+                    className="rounded-control px-2 py-1 text-footnote text-ink-500 hover:bg-ink-50 hover:text-red-500"
                     aria-label={t('settings.rules.replace.delete')}
                   >
                     {t('settings.rules.replace.delete')}
@@ -431,7 +431,7 @@ export function ReaderTextRulesSection(): JSX.Element {
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center gap-3 border-t border-ink-100 pt-4">
+      <div className="flex flex-wrap items-center gap-3 border-t-2 border-dashed border-dash pt-4">
         <button
           type="button"
           data-testid="settings-reader-rules-save"

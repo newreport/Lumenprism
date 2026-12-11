@@ -884,7 +884,7 @@ export const PdfReader = forwardRef<ReaderHandle, PdfReaderProps>(function PdfRe
           data-testid="pdf-selection-toolbar"
           data-rects={selection.rects.length}
           onMouseDown={(event) => event.preventDefault()}
-          className="fixed z-50 flex items-center gap-1 rounded-full border border-white/15 bg-reader-chrome px-2 py-1.5 text-white shadow-2xl"
+          className="fixed z-50 flex items-center gap-1 rounded-full border border-white/15 bg-reader-chrome px-2 py-1.5 text-white shadow-l3"
           style={{ left: selection.x, top: selection.y }}
         >
           {ANNOTATION_COLORS.map((color) => (
@@ -964,7 +964,7 @@ export const PdfReader = forwardRef<ReaderHandle, PdfReaderProps>(function PdfRe
             if (event.target === event.currentTarget) setNoteDraft(null)
           }}
         >
-          <div className="w-[430px] max-w-full rounded-xl border border-white/15 bg-reader-chrome p-4 text-white shadow-2xl">
+          <div className="w-[430px] max-w-full rounded-sub border border-white/15 bg-reader-chrome p-4 text-white shadow-l3">
             <p className="mb-1 text-footnote font-medium">{t('annotations.add-note')}</p>
             <p className="mb-2 line-clamp-2 text-caption text-white/45">{selection.quote}</p>
             <textarea
@@ -1066,7 +1066,7 @@ export const PdfReader = forwardRef<ReaderHandle, PdfReaderProps>(function PdfRe
           data-active-tool={markTool ?? ''}
           data-active-color={markColor}
           data-pdf-overlay="true"
-          className="absolute bottom-16 left-4 z-30 flex max-w-[calc(100%-2rem)] flex-wrap items-center gap-1.5 rounded-xl border border-white/10 bg-reader-chrome p-2 text-white shadow-2xl"
+          className="absolute bottom-16 left-4 z-30 flex max-w-[calc(100%-2rem)] flex-wrap items-center gap-1.5 rounded-sub border border-white/10 bg-reader-chrome p-2 text-white shadow-l3"
         >
           {MARK_TOOL_OPTIONS.map((option) => (
             <button

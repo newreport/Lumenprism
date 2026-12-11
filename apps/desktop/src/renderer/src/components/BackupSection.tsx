@@ -177,7 +177,7 @@ export function BackupSection(): JSX.Element {
           <span className="ml-auto text-footnote text-ink-500">{t('backup.local-hint')}</span>
         </div>
 
-        <div className="mt-3 divide-y divide-ink-900/[0.06]">
+        <div className="mt-3 divide-y-2 divide-dashed divide-dash">
           {loading ? (
             <p className="py-4 text-center text-footnote text-ink-500">{t('common.loading')}</p>
           ) : items.length === 0 ? (
@@ -288,7 +288,7 @@ export function BackupSection(): JSX.Element {
             <select
               value={keep}
               onChange={(event) => setKeep(Number(event.target.value))}
-              className="rounded-control border border-ink-900/[0.10] bg-surface px-1.5 py-1 text-caption text-ink-700"
+              className="rounded-control border-2 border-ink-900 bg-surface px-1.5 py-1 text-caption text-ink-700"
             >
               {KEEP_OPTIONS.map((value) => (
                 <option key={value} value={value}>
@@ -324,7 +324,7 @@ export function BackupSection(): JSX.Element {
 
         {remote.length > 0 ? (
           <>
-            <div className="mt-3 divide-y divide-ink-900/[0.06]">
+            <div className="mt-3 divide-y-2 divide-dashed divide-dash">
               {remote.map((item) => (
                 <div key={item.fileName} className="flex items-center gap-2 py-2">
                   <div className="min-w-0 flex-1">

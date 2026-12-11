@@ -323,7 +323,7 @@ function FolderCoverStack({
                  漫画与小说都会进来，`kind` 如实标注。 */
               data-lp-folder-cover={book.id}
               data-lp-folder-cover-kind={book.kind}
-              className="absolute bottom-0 rounded-control border border-surface/90 object-cover shadow-sm"
+              className="absolute bottom-0 rounded-control border-2 border-ink-900 object-cover shadow-hard-sm"
               style={shellStyle}
             />
           )
@@ -338,7 +338,7 @@ function FolderCoverStack({
               data-lp-folder-cover={book.id}
               data-lp-folder-cover-kind={book.kind}
               data-lp-folder-cover-fallback="true"
-              className="absolute bottom-0 flex items-center justify-center overflow-hidden rounded-control border border-surface/90 shadow-sm"
+              className="absolute bottom-0 flex items-center justify-center overflow-hidden rounded-control border-2 border-ink-900 shadow-hard-sm"
               style={
                 {
                   ...shellStyle,
@@ -402,7 +402,7 @@ export function ShelfFolderCards({
             data-bytes={folder.bytes}
             onClick={() => onOpenDir(folder.path)}
             title={folder.path === '' ? folder.name : folder.path}
-            className="lp-pressable flex w-full items-center gap-3 rounded-control border border-ink-900/[0.04] bg-surface px-2.5 py-1.5 text-left transition-colors duration-200 hover:border-accent/30"
+            className="lp-pressable flex w-full items-center gap-3 rounded-control border-2 border-ink-900 bg-surface px-2.5 py-1.5 text-left shadow-hard-sm transition-[transform,box-shadow] duration-hover ease-ios hover:-translate-x-px hover:-translate-y-px hover:shadow-hard"
           >
             <span className="flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-control bg-paper-100 text-ink-500">
               <FolderIcon size={13} />
@@ -432,7 +432,7 @@ export function ShelfFolderCards({
           onClick={() => onOpenDir(folder.path)}
           title={folder.path === '' ? folder.name : folder.path}
           className={cn(
-            'lp-pressable group relative flex flex-col items-start rounded-card border border-ink-900/[0.05] bg-surface text-left shadow-hard-sm transition-colors',
+            'lp-pressable group relative flex flex-col items-start rounded-card border-2 border-ink-900 bg-surface text-left shadow-hard-sm transition-[transform,box-shadow] duration-hover ease-ios hover:-translate-x-px hover:-translate-y-px hover:shadow-hard',
             'hover:border-accent/40',
             narrow ? 'gap-1 p-2.5' : 'gap-1.5 p-3.5'
           )}

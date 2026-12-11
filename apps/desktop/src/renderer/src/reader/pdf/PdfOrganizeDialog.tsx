@@ -146,7 +146,7 @@ export function PdfOrganizeDialog({
         if (event.target === event.currentTarget && !busy) onClose()
       }}
     >
-      <div className={embedded ? 'flex min-h-0 flex-1 flex-col overflow-hidden text-white' : 'flex h-full max-h-[860px] w-full max-w-[1120px] flex-col overflow-hidden rounded-2xl border border-white/15 bg-reader-chrome text-white shadow-2xl'}>
+      <div className={embedded ? 'flex min-h-0 flex-1 flex-col overflow-hidden text-white' : 'flex h-full max-h-[860px] w-full max-w-[1120px] flex-col overflow-hidden rounded-2xl border border-white/15 bg-reader-chrome text-white shadow-l3'}>
         <header className="flex shrink-0 items-center gap-3 border-b border-white/10 px-5 py-3">
           <button
             type="button"
@@ -207,7 +207,7 @@ export function PdfOrganizeDialog({
                 data-testid={`pdf-organize-item-${index}`}
                 data-source={item.sourceIndex === null ? 'blank' : item.sourceIndex}
                 data-rotation={item.rotation}
-                className="group relative flex flex-col items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.035] p-2"
+                className="group relative flex flex-col items-center gap-1.5 rounded-sub border border-white/10 bg-white/[0.035] p-2"
               >
                 <span className="absolute left-2 top-2 z-10 rounded bg-black/55 px-1.5 text-caption tabular-nums text-white/80">
                   {index + 1}
@@ -280,7 +280,7 @@ export function PdfOrganizeDialog({
             <button
               type="button"
               onClick={() => addBlank(plan.items.length - 1)}
-              className="flex min-h-[180px] flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-white/15 text-white/35 hover:border-white/30 hover:text-white/60"
+              className="flex min-h-[180px] flex-col items-center justify-center gap-1 rounded-sub border border-dashed border-white/15 text-white/35 hover:border-white/30 hover:text-white/60"
             >
               <PlusIcon size={18} />
               <span className="text-caption">{t('pdf.organize.add-blank')}</span>

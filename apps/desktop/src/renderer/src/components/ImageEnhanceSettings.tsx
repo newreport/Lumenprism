@@ -329,15 +329,15 @@ export function ImageEnhanceSettings({
               disabled={controlsDisabled}
               onClick={() => void setEnhance({ enabled: !enhance.enabled })}
               className={cn(
-                'relative h-6 w-11 shrink-0 rounded-full border transition-colors disabled:opacity-40',
+                'relative h-6 w-11 shrink-0 rounded-full border-2 transition-colors disabled:opacity-40',
                 enhance.enabled
                   ? 'border-ink-900 bg-ink-900'
-                  : 'border-ink-100 bg-paper-100 hover:border-accent'
+                  : 'border-ink-900 bg-paper-100 hover:border-accent'
               )}
             >
               <span
                 className={cn(
-                  'absolute top-[3px] h-4 w-4 rounded-full bg-surface shadow-sm transition-all',
+                  'absolute top-[3px] h-4 w-4 rounded-full bg-surface shadow-hard-sm transition-all',
                   enhance.enabled ? 'left-[25px]' : 'left-[3px]'
                 )}
               />
@@ -367,10 +367,10 @@ export function ImageEnhanceSettings({
                   disabled={controlsDisabled}
                   onClick={() => void setEnhance({ scale: option.value })}
                   className={cn(
-                    'rounded-full border px-3.5 py-1.5 text-footnote font-medium transition-colors',
+                    'rounded-full border-2 px-3.5 py-1.5 text-footnote font-medium transition-colors',
                     enhance.scale === option.value
                       ? 'border-ink-900 bg-ink-900 text-paper-100'
-                      : 'border-ink-100 bg-surface text-ink-500 hover:border-accent hover:text-ink-700',
+                      : 'border-ink-900 bg-surface text-ink-500 hover:border-accent hover:text-ink-700',
                     'disabled:cursor-not-allowed disabled:opacity-40'
                   )}
                 >
@@ -412,10 +412,10 @@ export function ImageEnhanceSettings({
                   disabled={controlsDisabled}
                   onClick={() => void setEnhance({ denoise: option.value })}
                   className={cn(
-                    'rounded-full border px-3.5 py-1.5 text-footnote font-medium transition-colors',
+                    'rounded-full border-2 px-3.5 py-1.5 text-footnote font-medium transition-colors',
                     enhance.denoise === option.value
                       ? 'border-ink-900 bg-ink-900 text-paper-100'
-                      : 'border-ink-100 bg-surface text-ink-500 hover:border-accent hover:text-ink-700',
+                      : 'border-ink-900 bg-surface text-ink-500 hover:border-accent hover:text-ink-700',
                     'disabled:cursor-not-allowed disabled:opacity-40'
                   )}
                 >
@@ -426,7 +426,7 @@ export function ImageEnhanceSettings({
           </div>
 
           {/* 当前后端：算法增强 / AI 增强，取不到就如实说不可用 */}
-          <div className="flex items-start gap-2 border-t-2 border-ink-900/10 pt-3">
+          <div className="flex items-start gap-2 border-t-2 border-dashed border-dash pt-3">
             <span
               className={cn(
                 'mt-[5px] h-1.5 w-1.5 shrink-0 rounded-full',
@@ -454,7 +454,7 @@ export function ImageEnhanceSettings({
           </div>
 
           {/* 效果对照：有当前页用当前页，没有就用内置示例图。 */}
-          <div data-testid="enhance-compare" className="border-t-2 border-ink-900/10 pt-3">
+          <div data-testid="enhance-compare" className="border-t-2 border-dashed border-dash pt-3">
               <div className="flex items-center justify-between gap-2">
                 <p className="text-footnote font-medium text-ink-900">
                   {t('enhance.compare')}<span className="ml-1.5 text-caption font-normal text-ink-300">
@@ -531,7 +531,7 @@ export function ImageEnhanceSettings({
         </div>
       )}
 
-      <div className="mt-4 border-t border-ink-100 pt-4" data-testid="comic-ocr-settings">
+      <div className="mt-4 border-t-2 border-dashed border-dash pt-4" data-testid="comic-ocr-settings">
         <div className="flex items-center justify-between gap-3">
           <div className="min-w-0">
             <p className="text-footnote font-medium text-ink-900">{t('enhance.ocr.title')}</p>
@@ -546,15 +546,15 @@ export function ImageEnhanceSettings({
             data-testid="comic-ocr-enabled"
             onClick={() => void updateSettings({ comicOcrEnabled: !comicOcrEnabled })}
             className={cn(
-              'relative h-6 w-11 shrink-0 rounded-full border transition-colors',
+              'relative h-6 w-11 shrink-0 rounded-full border-2 transition-colors',
               comicOcrEnabled
                 ? 'border-ink-900 bg-ink-900'
-                : 'border-ink-100 bg-paper-100 hover:border-accent'
+                : 'border-ink-900 bg-paper-100 hover:border-accent'
             )}
           >
             <span
               className={cn(
-                'absolute top-[3px] h-4 w-4 rounded-full bg-surface shadow-sm transition-all',
+                'absolute top-[3px] h-4 w-4 rounded-full bg-surface shadow-hard-sm transition-all',
                 comicOcrEnabled ? 'left-[25px]' : 'left-[3px]'
               )}
             />

@@ -332,15 +332,16 @@ export const BookCard = memo(function BookCard({
             : t('shelf.card.open-title', { title: book.title })
       }
       className={cn(
-        // iOS 风格卡片：白底、圆角 18px、极轻阴影，hover 时只做 2px 上浮 + 阴影加深
+        // 孟菲斯纸白卡：2px 墨线 + 硬投影，hover 抬起一格、投影加深
         'lp-pressable group cursor-pointer rounded-card border-2 border-ink-900 bg-surface p-2 shadow-hard-sm',
         coverOnly && 'p-1.5',
         // 外层已定高时，卡片自己撑满外层并把多出来的文字裁掉；不能反过来让文字撑高
         fixedBox && 'flex h-full flex-col overflow-hidden',
-        'transition-[transform,box-shadow] duration-300 [transition-timing-function:cubic-bezier(0.32,0.72,0,1)]',
-        'hover:-translate-y-0.5 hover:shadow-hard focus-visible:-translate-y-0.5',
-        unsupported && 'bg-paper-200/60',
-        selected && 'border-ink-900 bg-c2/50 ring-2 ring-ink-900'
+        'transition-[transform,box-shadow] duration-hover ease-ios',
+        'hover:-translate-x-px hover:-translate-y-px hover:shadow-hard focus-visible:-translate-x-px focus-visible:-translate-y-px',
+        unsupported && 'bg-cream',
+        // 选中态归主题色：描边、底色与外环一起换，不再用墨黑 + 糖果色
+        selected && 'border-accent bg-accent-soft ring-2 ring-accent'
       )}
       style={fixedBox ? { height: cardHeightPx } : undefined}
       onPointerDown={handlePointerDown}
@@ -386,7 +387,7 @@ export const BookCard = memo(function BookCard({
             <span
               data-testid="book-select-mark"
               className={cn(
-                'absolute left-1.5 top-1.5 z-20 flex h-5 w-5 items-center justify-center rounded-full border text-accent-contrast shadow-sm',
+                'absolute left-1.5 top-1.5 z-20 flex h-5 w-5 items-center justify-center rounded-full border-2 border-ink-900 text-accent-contrast shadow-hard-sm',
                 selected ? 'border-accent bg-accent' : 'border-surface/80 bg-scrim/25'
               )}
             >
@@ -423,7 +424,7 @@ export const BookCard = memo(function BookCard({
           ) : null}
           {unsupported ? (
             <div className="flex h-full w-full flex-col items-center justify-center gap-2 bg-paper-200/70 px-3 text-center">
-              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-surface/70 text-ink-400">
+              <span className="flex h-9 w-9 items-center justify-center rounded-full border-2 border-ink-900 bg-surface text-ink-700">
                 <BrokenFileIcon size={17} />
               </span>
               <span className="text-caption font-medium leading-tight text-ink-500">{t('book.badge.unrecognized')}</span>

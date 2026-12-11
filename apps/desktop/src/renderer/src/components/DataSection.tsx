@@ -91,7 +91,7 @@ function PathRow({
         type="button"
         onClick={openFolder}
         title={t('data.open-in-explorer', { path: path })}
-        className="group flex min-w-0 flex-1 items-center gap-2 rounded-control bg-paper-100/70 px-2.5 py-1.5 text-left transition-colors hover:bg-paper-100"
+        className="group flex min-w-0 flex-1 items-center gap-2 rounded-control bg-cream px-2.5 py-1.5 text-left transition-colors hover:bg-paper-100"
       >
         <FolderIcon size={13} className="shrink-0 text-ink-400 group-hover:text-accent" />
         <span className="min-w-0 flex-1 break-all font-mono text-caption leading-relaxed text-ink-700">
@@ -299,7 +299,7 @@ export function DataSection({ part = 'all' }: { part?: DataSectionPart } = {}): 
           <>
             <div className="flex items-center justify-between gap-3">
               <div className="flex min-w-0 items-center gap-2">
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-sub bg-accent-soft text-accent">
                   <FolderIcon size={15} />
                 </span>
                 <div className="min-w-0">
@@ -407,7 +407,7 @@ export function DataSection({ part = 'all' }: { part?: DataSectionPart } = {}): 
               </p>
             ) : null}
 
-            <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-ink-100/70 pt-3">
+            <div className="mt-3 flex flex-wrap items-center gap-2 border-t-2 border-dashed border-dash pt-3">
               <span className="font-mono text-caption text-ink-700">
                 library.json · schema v{info.schemaVersion}
               </span>
@@ -441,7 +441,7 @@ export function DataSection({ part = 'all' }: { part?: DataSectionPart } = {}): 
             ) : null}
 
             {legacyDir ? (
-              <div className="mt-3 rounded-xl bg-paper-100/60 px-3 py-2">
+              <div className="mt-3 rounded-sub bg-cream px-3 py-2">
                 <p className="text-caption leading-relaxed text-ink-500">
                   {t('data.help.old-prefix')}<span className="text-ink-700">{truncateMiddle(legacyDir, 60)}</span>
                   {t('data.help.old-suffix')}</p>
@@ -502,7 +502,7 @@ export function DataSection({ part = 'all' }: { part?: DataSectionPart } = {}): 
                   <p className="mt-2 text-footnote leading-relaxed text-ink-500">
                     {t('data.migration.confirm-desc')}</p>
                   {target ? (
-                    <div className="mt-3 rounded-xl bg-paper-100/70 px-3 py-2">
+                    <div className="mt-3 rounded-sub bg-cream px-3 py-2">
                       <p className="text-footnote text-ink-500">
                         {t('data.migration.target')}</p>
                       <p className="mt-1 break-all font-mono text-caption leading-relaxed text-ink-700">
@@ -577,7 +577,7 @@ export function DataSection({ part = 'all' }: { part?: DataSectionPart } = {}): 
                   </div>
                   <p className="mt-2 text-footnote leading-relaxed text-ink-500">
                     {t('data.migration.done-desc')}</p>
-                  <div className="mt-3 rounded-xl bg-paper-100/70 px-3 py-2">
+                  <div className="mt-3 rounded-sub bg-cream px-3 py-2">
                     <p className="text-footnote text-ink-500">
                       {t('data.migration.new-location')}</p>
                     <p className="mt-1 break-all font-mono text-caption leading-relaxed text-ink-700">
