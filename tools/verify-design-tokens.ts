@@ -56,17 +56,34 @@ console.log('design-tokens: styles.css')
 const css = normalize(readFileSync(CSS, 'utf8'))
 
 const cssTokens: Array<[string, string]> = [
-  ['--lp-text-large-title', '34px'],
-  ['--lp-leading-large-title', '41px'],
-  ['--lp-text-title-1', '28px'],
-  ['--lp-text-title-2', '17px'],
+  ['--lp-text-large-title', '28px'],
+  ['--lp-leading-large-title', '34px'],
+  ['--lp-weight-large-title', '800'],
+  ['--lp-text-title-1', '22px'],
+  ['--lp-leading-title-1', '28px'],
+  ['--lp-weight-title-1', '700'],
+  ['--lp-text-title-2', '18px'],
+  ['--lp-leading-title-2', '24px'],
+  ['--lp-weight-title-2', '700'],
   ['--lp-text-title-3', '15px'],
+  ['--lp-leading-title-3', '21px'],
+  ['--lp-weight-title-3', '700'],
   ['--lp-text-headline', '15px'],
+  ['--lp-leading-headline', '21px'],
+  ['--lp-weight-headline', '600'],
   ['--lp-text-body', '14px'],
+  ['--lp-leading-body', '21px'],
+  ['--lp-weight-body', '400'],
   ['--lp-text-callout', '13px'],
-  ['--lp-text-footnote', '12px'],
-  ['--lp-text-caption', '11px'],
-  ['--lp-tracking-caption', '0.06em'],
+  ['--lp-leading-callout', '19px'],
+  ['--lp-weight-callout', '400'],
+  ['--lp-text-footnote', '13px'],
+  ['--lp-leading-footnote', '18px'],
+  ['--lp-weight-footnote', '500'],
+  ['--lp-text-caption', '12px'],
+  ['--lp-leading-caption', '16px'],
+  ['--lp-weight-caption', '600'],
+  ['--lp-tracking-caption', '0'],
   ['--lp-space-0-5', '2px'],
   ['--lp-space-1', '4px'],
   ['--lp-space-2', '8px'],
@@ -77,6 +94,8 @@ const cssTokens: Array<[string, string]> = [
   ['--lp-space-8', '32px'],
   ['--lp-space-10', '40px'],
   ['--lp-space-12', '48px'],
+  ['--lp-page-gutter', '24px'],
+  ['--lp-card-padding', '20px'],
   ['--lp-radius-control', '10px'],
   ['--lp-radius-card', '18px'],
   ['--lp-radius-panel', '18px'],
@@ -86,11 +105,12 @@ const cssTokens: Array<[string, string]> = [
   ['--lp-radius-sub', '12px'],
   ['--lp-radius-pill', '999px'],
   ['--lp-shadow-color', '0 0 0'],
-  ['--lp-dur-fast', '150ms'],
+  ['--lp-dur-fast', '120ms'],
   ['--lp-dur', '200ms'],
   ['--lp-dur-sheet', '280ms'],
-  ['--lp-dur-nav', '420ms'],
-  ['--lp-dur-page', '460ms']
+  ['--lp-dur-nav', '320ms'],
+  ['--lp-dur-page', '320ms'],
+  ['--lp-ease', 'cubic-bezier(0.2, 0.8, 0.2, 1)']
 ]
 for (const [token, value] of cssTokens) assertCss(css, token, value)
 
@@ -98,32 +118,43 @@ const semanticTokens: Array<[string, string]> = [
   ['--lp-separator', 'rgb(var(--ink-900) / 0.08)'],
   ['--lp-fill', 'rgb(118 118 128 / 0.12)'],
   ['--lp-fill-strong', 'rgb(118 118 128 / 0.2)'],
+  ['--lp-font-sans', '-apple-system'],
+  ['--lp-c5', '255 126 176'],
   ['--lp-material-thick', 'rgb(var(--paper-100) / 0.72)'],
-  ['--lp-material-thick-blur', 'blur(40px) saturate(1.6)'],
   ['--lp-reader-scrim', 'rgb(0 0 0 / 0.55)'],
   ['--lp-reader-scrim-blur', 'blur(24px)']
 ]
 for (const [token, value] of semanticTokens) assertCss(css, token, value)
 
+function assertAbsent(haystack: string, snippet: string, label: string): void {
+  if (!haystack.includes(normalize(snippet))) ok(label)
+  else fail(`${label}：仍存在 ${snippet}`)
+}
+
 for (const [label, snippet] of [
-  ['三档阴影 L1/L2/L3', '--lp-shadow-l1:'],
-  ['三档阴影 hover', '--lp-shadow-l1-hover:'],
-  ['三档阴影 L3', '--lp-shadow-l3:'],
-  ['menu 弹簧 200ms', '--lp-spring-menu:'],
-  ['sheet 弹簧 280ms', '--lp-spring-sheet:'],
-  ['导航弹簧 420ms', '--lp-spring-nav:'],
+  ['L2 浮层阴影', '--lp-shadow-l2:'],
+  ['L3 浮层阴影', '--lp-shadow-l3:'],
   ['厚材质工具类', '.lp-material-thick {'],
-  ['阅读蒙层工具类', '.lp-material-scrim {'],
-  ['滚动中工具栏 92% 底', '.lp-toolbar-scrolling {'],
   ['数字等宽', 'font-variant-numeric: tabular-nums;'],
   ['连续圆角', 'corner-shape: squircle;'],
-  ['焦点环 2px 墨线', 'outline: 2px solid rgb(var(--ink-900)) !important;'],
+  ['焦点环 2px 主题色', 'outline: 2px solid rgb(var(--accent));'],
   ['减弱动效', '@media (prefers-reduced-motion: reduce)']
 ] as Array<[string, string]>) {
   if (css.includes(normalize(snippet))) ok(label)
   else fail(`${label} 缺失`)
 }
-
+assertAbsent(css, '--lp-shadow-l1:', 'L1 卡片阴影已停用')
+assertAbsent(css, '--lp-shadow-l1-hover:', 'L1 hover 阴影已停用')
+assertAbsent(css, '--lp-spring-', 'linear() 弹簧缓动已删除')
+assertAbsent(css, '.lp-toolbar-scrolling {', '滚动中工具栏玻璃类已删除')
+assertAbsent(css, '.lp-material-scrim {', '材质遮罩类已删除')
+assertAbsent(css, '.lp-frosted', '毛玻璃类已删除')
+assertAbsent(css, '.lp-hairline-', '0.5px hairline 类已删除')
+assertAbsent(css, '.lp-shiny-text', '渐变文字类已删除')
+assertAbsent(css, '.lp-reader-canvas {', '空壳阅读画布类已删除')
+assertAbsent(css, '.lp-reader-surface {', '空壳阅读表面类已删除')
+assertAbsent(css, '.lp-coverflow-card', '旧封面流卡片类已删除')
+assertAbsent(css, '.lp-type-large-title', '死排版类 large-title 已删除')
 console.log('design-tokens: tailwind.config.js')
 const tailwind = normalize(readFileSync(TAILWIND, 'utf8'))
 const tailwindChecks: Array<[string, string]> = [
@@ -143,20 +174,30 @@ const tailwindChecks: Array<[string, string]> = [
   ['radius.panel', "panel: 'var(--lp-radius-panel)'"],
   ['radius.dialog', "dialog: 'var(--lp-radius-dialog)'"],
   ['radius.sheet', "sheet: 'var(--lp-radius-sheet)'"],
-  ['shadow.l1', "l1: 'var(--lp-shadow-l1)'"],
   ['shadow.l2', "l2: 'var(--lp-shadow-l2)'"],
   ['shadow.l3', "l3: 'var(--lp-shadow-l3)'"],
+  ['shadow.hard', "hard: '4px 4px 0"],
   ['color.separator', "separator: 'var(--lp-separator)'"],
   ['color.fill', "DEFAULT: 'var(--lp-fill)'"],
   ['color.fillStrong', "strong: 'var(--lp-fill-strong)'"],
+  ['font.sans', "sans: ['var(--lp-font-sans)']"],
   ['duration.menu', "menu: 'var(--lp-dur)'"],
-  ['easing.menu', "menu: 'var(--lp-spring-menu)'"],
-  ['easing.sheet', "sheet: 'var(--lp-spring-sheet)'"],
-  ['easing.nav', "nav: 'var(--lp-spring-nav)'"]
+  ['easing.menu', "menu: 'var(--lp-ease)'"],
+  ['easing.sheet', "sheet: 'var(--lp-ease)'"],
+  ['easing.nav', "nav: 'var(--lp-ease)'"]
 ]
 for (const [label, snippet] of tailwindChecks) {
   if (tailwind.includes(normalize(snippet))) ok(label)
   else fail(`tailwind 缺少 ${label}`)
+}
+for (const [label, snippet] of [
+  ['旧圆角别名已删除', 'xl2:'],
+  ['旧阴影 L1 已删除', 'l1:'],
+  ['旧阴影别名已删除', 'lift:'],
+  ['弹簧缓动已删除', '--lp-spring']
+] as Array<[string, string]>) {
+  if (!tailwind.includes(snippet)) ok(label)
+  else fail(`${label}：tailwind 仍存在 ${snippet}`)
 }
 
 console.log('design-tokens: 基础层与旧组件层无字面量')
@@ -236,5 +277,6 @@ if (failures > 0) {
   process.exit(1)
 }
 console.log('\ndesign-tokens: 全部通过')
+
 
 

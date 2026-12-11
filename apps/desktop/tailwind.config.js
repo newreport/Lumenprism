@@ -141,14 +141,6 @@ module.exports = {
         'sidebar-collapsed': 'var(--lp-sidebar-collapsed-width)'
       },
       borderRadius: {
-        // 旧别名保留（其他页面仍在用），新组件只允许引用语义名
-        sm2: '6px',
-        sm3: '8px',
-        md: '10px',
-        lg: '14px',
-        xl2: '18px',
-        xl3: '22px',
-        xl4: '28px',
         control: 'var(--lp-radius-control)',
         card: 'var(--lp-radius-card)',
         panel: 'var(--lp-radius-panel)',
@@ -162,31 +154,16 @@ module.exports = {
         pill: 'var(--lp-radius-pill)'
       },
       boxShadow: {
-        // 旧别名保留；L1/L2/L3 是 v2 唯一允许新使用的三档
-        hairline: '0 0 0 0.5px rgba(60,60,67,0.13)',
-        card: 'var(--lp-shadow-l1)',
-        lift: 'var(--lp-shadow-l2)',
-        popover: 'var(--lp-shadow-l2)',
-        l1: 'var(--lp-shadow-l1)',
-        'l1-hover': 'var(--lp-shadow-l1-hover)',
+        // 浮层两档软阴影；页面卡片只用 hard / hard-sm
         l2: 'var(--lp-shadow-l2)',
         l3: 'var(--lp-shadow-l3)',
         // 孟菲斯硬投影：只有两档，禁止模糊
         hard: '4px 4px 0 rgb(var(--lp-hard-shadow))',
-        'hard-sm': '2px 2px 0 rgb(var(--lp-hard-shadow))',
-        'hard-lg': '8px 8px 0 rgb(var(--lp-hard-shadow))'
+        'hard-sm': '2px 2px 0 rgb(var(--lp-hard-shadow))'
       },
       fontFamily: {
-        // 优先 SF Pro（macOS/iOS 原生），Windows 回落到 Segoe UI Variable
-        sans: [
-          'MiSans',
-          '"HarmonyOS Sans SC"',
-          '"PingFang SC"',
-          '"Microsoft YaHei UI"',
-          '"Segoe UI"',
-          'system-ui',
-          'sans-serif'
-        ],
+        // 唯一字体栈：与 styles.css 的 --lp-font-sans 同一份
+        sans: ['var(--lp-font-sans)'],
         mono: ['var(--lp-font-mono)']
       },
       letterSpacing: {
@@ -202,11 +179,10 @@ module.exports = {
         'toolbar-out': 'var(--lp-dur-toolbar-out)'
       },
       transitionTimingFunction: {
-        // iOS 的标准缓动：起步快、收尾稳
-        ios: 'cubic-bezier(0.32, 0.72, 0, 1)',
-        menu: 'var(--lp-spring-menu)',
-        sheet: 'var(--lp-spring-sheet)',
-        nav: 'var(--lp-spring-nav)'
+        ios: 'var(--lp-ease)',
+        menu: 'var(--lp-ease)',
+        sheet: 'var(--lp-ease)',
+        nav: 'var(--lp-ease)'
       },
       keyframes: {
         // 视图切换：轻推入，符合 iOS 的空间连续性

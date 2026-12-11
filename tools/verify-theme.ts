@@ -145,7 +145,7 @@ check('深色纸面与孟菲斯基座同步', /\[data-theme='dark'\] \{[\s\S]*?-
 check('页面图滤镜走 --comic-filter', styles.includes('.lp-page-image') && styles.includes('filter: var(--comic-filter)'))
 const tailwind = read('tailwind.config.js')
 check('Tailwind ink / paper / accent 全部走 CSS 变量', ['--ink-900', '--paper-50', '--accent', '--surface'].every((v) => tailwind.includes(`var(${v})`)))
-for (const pageFile of ['comic/ComicPagerReader.tsx', 'comic/ComicScrollReader.tsx', 'PdfReader.tsx']) {
+for (const pageFile of ['comic/ComicPagerReader.tsx', 'comic/ComicScrollReader.tsx', 'pdf/PdfPageView.tsx']) {
   check(`页面图挂滤镜类：${pageFile}`, read(`src/renderer/src/reader/${pageFile}`).includes('lp-page-image'))
 }
 // 书架 / 设置类名里不该再写死 bg-white（深色下会是白块）；阅读器与冻结的远程弹窗除外
