@@ -33,6 +33,8 @@
 | --- | --- |
 | ![续读页](docs/screenshots/continue.png) | ![设置页](docs/screenshots/settings.png) |
 
+> 截图为 1440×900 浅色主题；书库与阅读器内容来自测试数据。
+
 ## 平台范围
 
 本仓库只维护 **Windows 桌面端**：Electron 主进程、React 渲染层、纯 TS 内核、Windows 构建与发布链都在这里。
