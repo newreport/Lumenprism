@@ -76,8 +76,17 @@ rem Mirrors are set up front: the GitHub download is the flaky part, not
 rem a last-resort retry.
 set "ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/"
 set "ELECTRON_BUILDER_BINARIES_MIRROR=https://npmmirror.com/mirrors/electron-builder-binaries/"
+
+rem TEMP must point INSIDE the project. The NSIS and portable targets
+rem unpack a helper (elevate.exe) into %TEMP% and execute it; when the
+rem project directory is on the antivirus allow-list but %TEMP% is not,
+rem that helper gets quarantined and electron-builder dies with
+rem ERR_ELECTRON_BUILDER_CANNOT_EXECUTE - which looks exactly like
+rem "packaging triggers the antivirus". Verified: with TEMP inside the
+rem project both targets build; with the system TEMP they fail.
+rem tools/run-with-local-temp.mjs does this; call it instead of npm.
 echo [6/7] Packaging with electron-builder (x64: nsis + portable)...
-call npm run dist -w @lumenprism/desktop
+call node tools/run-with-local-temp.mjs npm run dist -w @lumenprism/desktop
 if errorlevel 1 goto :failed
 
 echo       Writing portable pointer...
