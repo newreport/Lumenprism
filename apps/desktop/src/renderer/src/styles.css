@@ -38,6 +38,13 @@
   --lp-c4: 77 150 255;
   --lp-c5: 255 126 176;
   --lp-c6: 255 159 28;
+  /* 品牌标记专用：SVG stop-color 需要完整颜色值 */
+  --lp-prism-a: rgb(77 150 255);
+  --lp-prism-b: rgb(var(--accent));
+  --lp-prism-c: rgb(255 159 28);
+  --lp-prism-d: rgb(255 126 176);
+  --lp-prism-e: rgb(59 206 172);
+  --lp-prism-hi: rgb(255 255 255);
   --lp-hard-shadow: 20 20 20;
   /* 语义色：与 iOS system colors 对齐；soft 是它们的淡底 */
   --rose: 255 59 48;
@@ -564,7 +571,8 @@ html[lang='ja'] body {
 }
 
 .lp-pressable:active {
-  transform: scale(0.96);
+  transform: translate(0, 0);
+  box-shadow: none;
 }
 
 

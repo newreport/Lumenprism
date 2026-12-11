@@ -4,7 +4,7 @@ import { cn } from '@/lib/cn'
 import { Icon } from './icons'
 import type { IconName } from './icons'
 
-export type ButtonVariant = 'primary' | 'secondary' | 'quiet' | 'danger' | 'y' | 'm' | 'b' | 'r'
+export type ButtonVariant = 'primary' | 'secondary' | 'quiet' | 'danger'
 export type ButtonSize = 'sm' | 'md' | 'lg'
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
@@ -27,15 +27,11 @@ const VARIANTS: Record<ButtonVariant, string> = {
   primary: 'bg-accent text-accent-contrast',
   secondary: 'bg-surface text-ink-900',
   quiet: 'border-transparent bg-transparent text-ink-700 hover:bg-cream',
-  danger: 'bg-c1 text-paper-100',
-  y: 'bg-c2 text-ink-900',
-  m: 'bg-c3 text-ink-900',
-  b: 'bg-c4 text-paper-100',
-  r: 'bg-c1 text-paper-100'
+  danger: 'bg-c1 text-paper-100'
 }
 
 const SIZES: Record<ButtonSize, string> = {
-  sm: 'h-7 px-3 text-footnote',
+  sm: 'h-8 px-3 text-footnote',
   md: 'h-9 px-4 text-callout',
   lg: 'h-11 px-5 text-body'
 }

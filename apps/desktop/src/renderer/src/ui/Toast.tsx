@@ -25,7 +25,7 @@ export function Toast({ toast, onDismiss }: ToastProps): JSX.Element {
       role={toast.tone === 'danger' ? 'alert' : 'status'}
       aria-live={toast.tone === 'danger' ? 'assertive' : 'polite'}
       className={cn(
-        'lp-toast-enter pointer-events-auto flex w-80 items-center gap-3 rounded-panel border border-separator',
+        'lp-toast-enter pointer-events-auto flex w-80 items-center gap-3 rounded-panel border-2 border-ink-900',
         'bg-surface px-3 py-2.5 shadow-l2'
       )}
     >

@@ -222,7 +222,6 @@ const COLOR_LITERAL_EXEMPT = [
   join('components', 'EmptyState.tsx'),
   join('components', 'icons.tsx'),
   join('components', 'ImageEnhanceSettings.tsx'),
-  join('components', 'magic', 'MagicCard.tsx'),
   join('features', 'settings', 'AppearanceLeaves.tsx'),
   join('features', 'library', 'shelf-scene', 'CoverFlowCanvas.tsx'),
   join('features', 'library', 'shelf-scene', 'coverTextures.ts'),
@@ -271,6 +270,12 @@ for (const root of SCAN_ROOTS) {
 }
 if (scanned === 0) fail('渲染层基础组件与旧组件层下没有可扫描的 tsx')
 else ok(`扫描 ${scanned} 个渲染层基础组件 / 旧组件层文件`)
+
+for (const dead of ['MagicCard', 'ShimmerButton', 'BlurFade']) {
+  const hits = walk(join(ROOT, 'apps/desktop/src/renderer/src')).filter((file) => readFileSync(file, 'utf8').includes(dead))
+  if (hits.length === 0) ok(`装饰组件 ${dead} 已删除`)
+  else fail(`装饰组件 ${dead} 仍被子引用：${relative(ROOT, hits[0] ?? '')}`)
+}
 
 if (failures > 0) {
   console.error(`\ndesign-tokens: ${failures} 项失败`)

@@ -73,7 +73,7 @@ export function LockScreen({ initialStatus, onUnlocked }: LockScreenProps): JSX.
     >
       <div className="w-full max-w-[380px] rounded-3xl border border-ink-900/[0.05] bg-surface/90 p-7 shadow-hard-sm ">
         <div className="flex items-center gap-3">
-          <PrismMark size={34} />
+          <PrismMark size={24} />
           <div>
             <h1 className="text-title-2 tracking-tight text-ink-900">{t('lock.title')}</h1>
             <p className="mt-0.5 text-caption text-ink-400">{t('lock.desc')}</p>

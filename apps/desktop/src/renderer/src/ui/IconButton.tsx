@@ -17,8 +17,8 @@ export interface IconButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonEle
 }
 
 const SIZES: Record<IconButtonSize, string> = {
-  sm: 'h-7 w-7',
-  md: 'h-8 w-8',
+  sm: 'h-8 w-8',
+  md: 'h-9 w-9',
   lg: 'h-10 w-10'
 }
 

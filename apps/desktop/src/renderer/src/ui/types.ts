@@ -47,6 +47,18 @@ export type IconName =
   | 'spark'
   | 'pause'
   | 'pin'
+  | 'copy'
+  | 'folder-move'
+  | 'grip'
+  | 'merge'
+  | 'folder-tree'
+  | 'image'
+  | 'log'
+  | 'trash'
+  | 'broken-file'
+  | 'hierarchy'
+  | 'subtree'
+  | 'lock'
 
 /** 浮层锚点：视口坐标，OverlayHost 与 Menu / Popover 共用。 */
 export interface AnchorPoint {

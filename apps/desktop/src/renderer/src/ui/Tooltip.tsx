@@ -59,7 +59,7 @@ export function Tooltip({ content, children, side = 'top', delay = 200, classNam
           id={id}
           className={cn(
             'lp-tooltip-enter pointer-events-none absolute left-1/2 z-50 -translate-x-1/2 whitespace-nowrap',
-            'rounded-control bg-ink-900 px-2 py-1 text-caption text-paper-100 shadow-l2',
+            'rounded-control border-2 border-ink-900 bg-ink-900 px-2 py-1 text-caption text-paper-100 shadow-l2',
             side === 'top' ? 'bottom-full mb-1.5' : 'top-full mt-1.5'
           )}
         >

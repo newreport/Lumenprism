@@ -42,7 +42,7 @@ export const SearchField = forwardRef<HTMLInputElement, SearchFieldProps>(functi
       role="search"
       className={cn(
         'group flex h-9 items-center gap-2 rounded-pill border-2 border-ink-900 bg-surface px-3',
-        'focus-within:shadow-hard-sm',
+        'focus-within:ring-2 focus-within:ring-accent',
         containerClassName
       )}
     >

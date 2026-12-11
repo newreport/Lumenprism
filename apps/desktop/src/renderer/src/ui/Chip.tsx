@@ -10,7 +10,7 @@ export interface ChipProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>,
   trailingIcon?: IconName
 }
 
-/** 筛选胶囊：34 高、2px 描边、可带前后图标；选中用 c3 填充。 */
+/** 筛选胶囊：36 高、2px 描边、可带前后图标；选中用主题色填充。 */
 export function Chip({
   children,
   active = false,
@@ -25,8 +25,8 @@ export function Chip({
       type={type}
       aria-pressed={active}
       className={cn(
-        'lp-pressable inline-flex h-9 shrink-0 items-center gap-1.5 rounded-pill border-2 border-ink-900 px-3 text-callout font-semibold transition-[background-color,box-shadow,transform] duration-hover',
-        active ? 'bg-c3 text-ink-900' : 'bg-surface text-ink-900 hover:bg-cream',
+        'inline-flex h-9 shrink-0 items-center gap-1.5 rounded-pill border-2 border-ink-900 px-3 text-callout font-semibold transition-[background-color,box-shadow,transform] duration-hover',
+        active ? 'bg-accent text-accent-contrast' : 'bg-surface text-ink-900 hover:bg-cream',
         className
       )}
       {...rest}

@@ -3,7 +3,7 @@ import { AnimatePresence, motion } from 'framer-motion'
 import type { CacheInfo, CacheMoveResult } from '../../../shared/ipc'
 import { useAppStore } from '@/store/appStore'
 import { formatBytes, truncateMiddle } from '@/lib/format'
-import { ShimmerButton } from './magic/ShimmerButton'
+import { Button } from '@/ui'
 import { CheckIcon, FolderIcon, InfoIcon, RefreshIcon, TrashIcon } from './icons'
 import { t } from '@/lib/i18n'
 
@@ -232,9 +232,9 @@ export function CacheSection({ embedded = false }: { embedded?: boolean }): JSX.
                   className="h-9 rounded-full px-4 text-footnote font-medium text-ink-500 transition-colors hover:bg-paper-100 hover:text-ink-900"
                 >
                   {t('common.cancel')}</button>
-                <ShimmerButton tone="dark" size="sm" onClick={() => void handleClear()} disabled={busy !== null}>
+                <Button variant="secondary" size="sm" onClick={() => void handleClear()} disabled={busy !== null}>
                   {busy === 'clear' ? t('cache.clearing') : t('cache.confirm-clear')}
-                </ShimmerButton>
+                </Button>
               </div>
             </motion.div>
           </motion.div>
@@ -278,8 +278,8 @@ export function CacheSection({ embedded = false }: { embedded?: boolean }): JSX.
                 </ul>
               ) : null}
               <div className="mt-5 flex justify-end">
-                <ShimmerButton tone="dark" size="sm" onClick={() => setPendingMove(null)}>
-                  {t('common.got-it')}</ShimmerButton>
+                <Button variant="secondary" size="sm" onClick={() => setPendingMove(null)}>
+                  {t('common.got-it')}</Button>
               </div>
             </motion.div>
           </motion.div>

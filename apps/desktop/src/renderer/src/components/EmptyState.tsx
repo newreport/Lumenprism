@@ -1,6 +1,4 @@
-import { BlurFade } from './magic/BlurFade'
-import { ShimmerButton } from './magic/ShimmerButton'
-import { PlusIcon } from './icons'
+import { Button, Icon } from '@/ui'
 import { t } from '@/lib/i18n'
 
 interface EmptyStateProps {
@@ -64,25 +62,16 @@ function ShelfIllustration(): JSX.Element {
 export function EmptyState({ onMount, mounting }: EmptyStateProps): JSX.Element {
   return (
     <div className="flex h-full flex-col items-center justify-center px-8 pb-16">
-      <BlurFade y={12} duration={0.5}>
-        <ShelfIllustration />
-      </BlurFade>
-      <BlurFade delay={0.08} y={10}>
-        <h2 className="mt-2 text-title-1 font-semibold tracking-tight text-ink-900">{t('shelf.empty.title')}</h2>
-      </BlurFade>
-      <BlurFade delay={0.14} y={10}>
-        <p className="mt-2 max-w-[300px] text-center text-callout leading-relaxed text-ink-500">
-          {t('shelf.empty.drop-hint')}</p>
-      </BlurFade>
-      <BlurFade delay={0.2} y={10}>
-        <ShimmerButton className="mt-6" onClick={onMount} disabled={mounting}>
-          <PlusIcon size={15} />
-          {mounting ? t('shelf.empty.mounting') : t('shelf.empty.choose-folder')}
-        </ShimmerButton>
-      </BlurFade>
-      <BlurFade delay={0.26}>
-        <p className="mt-3 text-caption text-ink-300">{t('shelf.empty.supported')}</p>
-      </BlurFade>
+      <ShelfIllustration />
+      <h2 className="mt-2 text-title-1 text-ink-900">{t('shelf.empty.title')}</h2>
+      <p className="mt-2 max-w-[300px] text-center text-callout leading-relaxed text-ink-500">
+        {t('shelf.empty.drop-hint')}
+      </p>
+      <Button variant="primary" className="mt-6" onClick={onMount} disabled={mounting}>
+        <Icon name="plus" size={16} />
+        {mounting ? t('shelf.empty.mounting') : t('shelf.empty.choose-folder')}
+      </Button>
+      <p className="mt-3 text-caption text-ink-500">{t('shelf.empty.supported')}</p>
     </div>
   )
 }

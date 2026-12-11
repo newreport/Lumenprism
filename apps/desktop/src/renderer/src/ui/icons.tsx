@@ -131,6 +131,102 @@ const PATHS: Record<IconName, JSX.Element> = {
   external: <path d="M14 4h6v6M20 4l-8 8M19 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h4" />,
   refresh: <path d="M20 11a8 8 0 1 0-2.3 5.7M20 5v6h-6" />,
   maximize: <rect x="5" y="5" width="14" height="14" rx="1.5" />,
+  'copy': (
+    <>
+    <rect width="14" height="14" x="8" y="8" rx="2" ry="2" />
+          <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />
+    </>
+  ),
+  'folder-move': (
+    <>
+    <path d="M2 13h8" />
+          <path d="M2 9V5a2 2 0 012-2h3.9a2 2 0 011.69.9l.81 1.2a2 2 0 001.67.9H20a2 2 0 012 2v10a2 2 0 01-2 2H4a2 2 0 01-2-2v-1" />
+          <path d="m7 16 3-3-3-3" />
+    </>
+  ),
+  'grip': (
+    <>
+    <path d="M9 5h.01" />
+          <path d="M9 12h.01" />
+          <path d="M9 19h.01" />
+          <path d="M15 5h.01" />
+          <path d="M15 12h.01" />
+          <path d="M15 19h.01" />
+    </>
+  ),
+  'merge': (
+    <>
+    <path d="M6 3v4a4 4 0 0 0 4 4h8" />
+          <path d="M6 21v-4a4 4 0 0 1 4-4h8" />
+          <path d="m15 8 3 3-3 3" />
+    </>
+  ),
+  'folder-tree': (
+    <>
+    <path d="M20 10a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1h-2.5a1 1 0 0 1-.8-.4l-.9-1.2A1 1 0 0 0 15 3h-2a1 1 0 0 0-1 1v5a1 1 0 0 0 1 1Z" />
+          <path d="M20 21a1 1 0 0 0 1-1v-3a1 1 0 0 0-1-1h-2.9a1 1 0 0 1-.88-.55l-.42-.85a1 1 0 0 0-.92-.6H13a1 1 0 0 0-1 1v5a1 1 0 0 0 1 1Z" />
+          <path d="M3 5a2 2 0 0 0 2 2h3" />
+          <path d="M3 3v13a2 2 0 0 0 2 2h3" />
+    </>
+  ),
+  'image': (
+    <>
+    <rect width="18" height="18" x="3" y="3" rx="2" ry="2" />
+          <circle cx="9" cy="9" r="2" />
+          <path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21" />
+    </>
+  ),
+  'log': (
+    <>
+    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+          <path d="M14 2v6h6" />
+          <path d="M8 13h8" />
+          <path d="M8 17h5" />
+    </>
+  ),
+  'trash': (
+    <>
+    <path d="M10 11v6" />
+          <path d="M14 11v6" />
+          <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" />
+          <path d="M3 6h18" />
+          <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+    </>
+  ),
+  'broken-file': (
+    <>
+    <path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z" />
+          <path d="M14 2v5a1 1 0 0 0 1 1h5" />
+          <path d="m14.5 12.5-5 5" />
+          <path d="m9.5 12.5 5 5" />
+    </>
+  ),
+  'hierarchy': (
+    <>
+    <rect x="9" y="3" width="6" height="5" rx="1.5" />
+          <rect x="3" y="16" width="6" height="5" rx="1.5" />
+          <rect x="15" y="16" width="6" height="5" rx="1.5" />
+          <path d="M12 8v3.5" />
+          <path d="M6 16v-2.5a1.5 1.5 0 0 1 1.5-1.5h9A1.5 1.5 0 0 1 18 13.5V16" />
+    </>
+  ),
+  'subtree': (
+    <>
+    <path d="M12 5v5.5" />
+          <path d="M12 10.5H6.5a1.5 1.5 0 0 0-1.5 1.5v2" />
+          <path d="M12 10.5h5.5a1.5 1.5 0 0 1 1.5 1.5v2" />
+          <path d="M9.5 4h5" />
+          <rect x="3" y="15" width="5" height="4.5" rx="1.4" />
+          <rect x="16" y="15" width="5" height="4.5" rx="1.4" />
+    </>
+  ),
+  lock: (
+    <>
+      <rect x="5" y="10.5" width="14" height="9.5" rx="2.2" />
+      <path d="M8.2 10.5V8a3.8 3.8 0 0 1 7.6 0v2.5" />
+      <circle cx="12" cy="15.2" r="1.15" fill="currentColor" stroke="none" />
+    </>
+  ),
   restore: (
     <>
       <rect x="4" y="8" width="12" height="12" rx="1.5" />
@@ -144,9 +240,11 @@ export interface IconProps extends Omit<SVGProps<SVGSVGElement>, 'name'> {
   size?: 16 | 20 | 24
   /** 视觉线宽；规格里统一 1.5，只有 16px 小图标允许 1.6 */
   strokeWidth?: number
+  /** 收藏星等需要实心时置 true。 */
+  filled?: boolean
 }
 
-export function Icon({ name, size = 20, strokeWidth = 1.5, className, ...rest }: IconProps): JSX.Element {
+export function Icon({ name, size = 20, strokeWidth = 1.5, filled = false, className, ...rest }: IconProps): JSX.Element {
   return (
     <svg
       aria-hidden="true"
@@ -154,7 +252,7 @@ export function Icon({ name, size = 20, strokeWidth = 1.5, className, ...rest }:
       width={size}
       height={size}
       viewBox="0 0 24 24"
-      fill="none"
+      fill={filled ? 'currentColor' : 'none'}
       stroke="currentColor"
       strokeWidth={strokeWidth}
       strokeLinecap="round"
@@ -163,6 +261,28 @@ export function Icon({ name, size = 20, strokeWidth = 1.5, className, ...rest }:
       {...rest}
     >
       {PATHS[name]}
+    </svg>
+  )
+}
+
+/** 品牌标记：棱镜分光，纯几何自绘。 */
+export function PrismMark({ size = 20 }: { size?: 16 | 20 | 24 }): JSX.Element {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
+      <defs>
+        <linearGradient id="lp-prism-a" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stopColor="var(--lp-prism-a)" />
+          <stop offset="100%" stopColor="var(--lp-prism-b)" />
+        </linearGradient>
+        <linearGradient id="lp-prism-b" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0%" stopColor="var(--lp-prism-c)" />
+          <stop offset="55%" stopColor="var(--lp-prism-d)" />
+          <stop offset="100%" stopColor="var(--lp-prism-e)" />
+        </linearGradient>
+      </defs>
+      <path d="M12 3.2 20 18.2H4L12 3.2Z" fill="url(#lp-prism-a)" opacity="0.92" />
+      <path d="M12 3.2v15" stroke="var(--lp-prism-hi)" strokeOpacity="0.5" strokeWidth="0.8" />
+      <path d="M20 18.2h3" stroke="url(#lp-prism-b)" strokeWidth="1.6" strokeLinecap="round" />
     </svg>
   )
 }

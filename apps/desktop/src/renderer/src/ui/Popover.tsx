@@ -79,7 +79,7 @@ export function Popover({
       tabIndex={-1}
       style={{ top: pos.top, left: pos.left }}
       className={cn(
-        'lp-menu-enter fixed z-50 w-72 rounded-panel border-2 border-ink-900 bg-surface p-3 shadow-hard',
+        'lp-menu-enter fixed z-50 w-72 rounded-panel border-2 border-ink-900 bg-surface p-3 shadow-l2',
         className
       )}
     >

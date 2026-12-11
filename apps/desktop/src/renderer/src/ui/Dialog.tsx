@@ -69,7 +69,7 @@ export function Dialog({
         aria-describedby={description ? `${title}-dialog-desc` : undefined}
         tabIndex={-1}
         className={cn(
-          'lp-dialog-enter relative w-[26rem] max-w-full rounded-dialog border border-separator bg-surface p-5 shadow-l3',
+          'lp-dialog-enter relative w-[26rem] max-w-full rounded-dialog border-2 border-ink-900 bg-surface p-5 shadow-l3',
           'focus-visible:outline-none'
         )}
       >

@@ -40,8 +40,8 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
         onChange={(event) => onChange(event.currentTarget.value)}
         className={cn(
           'h-9 w-full appearance-none rounded-pill border-2 border-ink-900 bg-surface',
-          'pl-3 pr-9 text-callout font-semibold text-ink-900 shadow-hard-sm',
-          'outline-none focus-visible:shadow-hard disabled:cursor-not-allowed disabled:opacity-40'
+          'pl-3 pr-9 text-callout font-semibold text-ink-900',
+          'outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-40'
         )}
         {...rest}
       >

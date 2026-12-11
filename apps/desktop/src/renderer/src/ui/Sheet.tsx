@@ -67,7 +67,7 @@ export function Sheet({
         tabIndex={-1}
         style={side === 'right' && width ? { width } : undefined}
         className={cn(
-          'lp-sheet-enter absolute flex flex-col border-2 border-ink-900 bg-surface shadow-hard-lg',
+          'lp-sheet-enter absolute flex flex-col border-2 border-ink-900 bg-surface shadow-l3',
           side === 'bottom'
             ? 'inset-x-0 bottom-0 max-h-[85vh] rounded-t-sheet border-t-2 px-page pb-4 pt-3'
             : 'inset-y-0 right-0 w-80 rounded-l-sheet border-l-2 px-4 py-5'

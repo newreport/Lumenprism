@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { useAppStore } from '@/store/appStore'
 import { cn } from '@/lib/cn'
-import { ShimmerButton } from './magic/ShimmerButton'
+import { Button } from '@/ui'
 import { LogIcon, RefreshIcon, TrashIcon, FolderIcon, XIcon } from './icons'
 import { t } from '@/lib/i18n'
 
@@ -248,9 +248,9 @@ export function LogSection(): JSX.Element {
                   className="h-9 rounded-full px-4 text-footnote font-medium text-ink-500 transition-colors hover:bg-paper-100 hover:text-ink-900"
                 >
                   {t('common.cancel')}</button>
-                <ShimmerButton tone="dark" size="sm" onClick={() => void handleClear()} disabled={busy !== null}>
+                <Button variant="secondary" size="sm" onClick={() => void handleClear()} disabled={busy !== null}>
                   {busy === 'clear' ? t('logs.clearing') : t('logs.confirm-clear')}
-                </ShimmerButton>
+                </Button>
               </div>
             </motion.div>
           </motion.div>

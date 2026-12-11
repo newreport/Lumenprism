@@ -75,7 +75,7 @@ export function Menu({
       tabIndex={-1}
       style={{ top, left }}
       className={cn(
-        'lp-menu-enter fixed z-50 min-w-56 overflow-hidden rounded-panel border-2 border-ink-900 bg-surface p-1 shadow-hard',
+        'lp-menu-enter fixed z-50 min-w-56 overflow-hidden rounded-panel border-2 border-ink-900 bg-surface p-1 shadow-l2',
         className
       )}
       onKeyDown={(event) => {

@@ -9,7 +9,7 @@ import { useAppStore } from '@/store/appStore'
 import { formatBytes, truncateMiddle } from '@/lib/format'
 import { cn } from '@/lib/cn'
 import { readableError } from '../reader/shared/hooks'
-import { ShimmerButton } from './magic/ShimmerButton'
+import { Button } from '@/ui'
 import { SyncSection } from './SyncSection'
 import { BackupSection } from './BackupSection'
 import { AppLockSection } from './AppLockSection'
@@ -519,8 +519,8 @@ export function DataSection({ part = 'all' }: { part?: DataSectionPart } = {}): 
                       className="h-9 rounded-full px-4 text-footnote font-medium text-ink-500 transition-colors hover:bg-paper-100 hover:text-ink-900"
                     >
                       {t('common.cancel')}</button>
-                    <ShimmerButton tone="dark" size="sm" onClick={() => void startMigration()}>
-                      {t('data.migration.start')}</ShimmerButton>
+                    <Button variant="primary" size="sm" onClick={() => void startMigration()}>
+                      {t('data.migration.start')}</Button>
                   </div>
                 </>
               ) : null}
@@ -596,8 +596,8 @@ export function DataSection({ part = 'all' }: { part?: DataSectionPart } = {}): 
                       className="h-9 rounded-full px-4 text-footnote font-medium text-ink-500 transition-colors hover:bg-paper-100 hover:text-ink-900"
                     >
                       {t('data.migration.later')}</button>
-                    <ShimmerButton tone="dark" size="sm" onClick={() => void relaunch()}>
-                      {t('data.migration.restart-now')}</ShimmerButton>
+                    <Button variant="primary" size="sm" onClick={() => void relaunch()}>
+                      {t('data.migration.restart-now')}</Button>
                   </div>
                 </>
               ) : null}
@@ -625,8 +625,8 @@ export function DataSection({ part = 'all' }: { part?: DataSectionPart } = {}): 
                       className="h-9 rounded-full border border-ink-100 px-4 text-footnote font-medium text-ink-700 transition-colors hover:bg-paper-100 disabled:opacity-50"
                     >
                       {t('data.migration.choose-another')}</button>
-                    <ShimmerButton tone="dark" size="sm" onClick={() => void startMigration()}>
-                      {t('common.retry')}</ShimmerButton>
+                    <Button variant="primary" size="sm" onClick={() => void startMigration()}>
+                      {t('common.retry')}</Button>
                   </div>
                 </>
               ) : null}

@@ -126,6 +126,23 @@ for (const variant of variants) {
 if (buttonCombos > 0) ok(`Button 变体 × size 共 ${buttonCombos} 组都同时保留字号、文字色、背景色`)
 else fail('没有从 Button.tsx 里解析出任何变体组合')
 
+console.log('ui-kit: D2 组件规格')
+for (const [label, okValue] of [
+  ['Button sm 32', buttonSource.includes("sm: 'h-8")],
+  ['Button md 36', buttonSource.includes("md: 'h-9")],
+  ['Button lg 44', buttonSource.includes("lg: 'h-11")],
+  ['Button 只有四种变体', /ButtonVariant = 'primary' \| 'secondary' \| 'quiet' \| 'danger'/.test(buttonSource)]
+] as Array<[string, boolean]>) {
+  if (okValue) ok(label)
+  else fail(label)
+}
+const chipSource = read('Chip.tsx')
+if (chipSource.includes('bg-accent') && !chipSource.includes('bg-c3')) ok('Chip 选中用主题色')
+else fail('Chip 选中态没有改成主题色')
+const iconSource = readFileSync(join(ROOT, 'apps/desktop/src/renderer/src/components/icons.tsx'), 'utf8')
+if (!iconSource.includes('<path')) ok('旧图标出口不再内联图形')
+else fail('components/icons.tsx 仍有内联 path')
+
 console.log('ui-kit: 图标规范')
 const icons = read('icons.tsx')
 if (icons.includes('viewBox="0 0 24 24"')) ok('24 网格')

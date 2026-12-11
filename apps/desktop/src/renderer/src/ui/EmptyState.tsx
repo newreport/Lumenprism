@@ -18,7 +18,7 @@ export function EmptyState({ icon = 'book', title, description, action, classNam
       <span className="flex h-12 w-12 items-center justify-center rounded-full bg-fill text-ink-400">
         <Icon name={icon} size={24} />
       </span>
-      <h3 className="mt-4 lp-type-title-3 text-ink-900">{title}</h3>
+      <h3 className="mt-4 text-title-3 text-ink-900">{title}</h3>
       {description ? <p className="mt-1 max-w-72 text-callout text-ink-500">{description}</p> : null}
       {action ? <div className="mt-4">{action}</div> : null}
     </div>

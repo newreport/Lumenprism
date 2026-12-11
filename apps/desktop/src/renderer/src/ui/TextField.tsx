@@ -35,8 +35,8 @@ export const TextField = forwardRef<HTMLInputElement, TextFieldProps>(function T
         onChange={(event) => onChange(event.currentTarget.value)}
         className={cn(
           'h-9 w-full rounded-pill border-2 border-ink-900 bg-surface px-3',
-          'text-callout text-ink-900 shadow-hard-sm outline-none',
-          'placeholder:text-ink-400 focus-visible:shadow-hard disabled:opacity-40',
+          'text-callout text-ink-900 outline-none',
+          'placeholder:text-ink-400 focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-40',
           error !== undefined && 'border-c1',
           className
         )}
