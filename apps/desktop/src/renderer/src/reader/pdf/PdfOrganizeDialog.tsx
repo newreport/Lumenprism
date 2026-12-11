@@ -146,7 +146,7 @@ export function PdfOrganizeDialog({
         if (event.target === event.currentTarget && !busy) onClose()
       }}
     >
-      <div className={embedded ? 'flex min-h-0 flex-1 flex-col overflow-hidden text-white' : 'flex h-full max-h-[860px] w-full max-w-[1120px] flex-col overflow-hidden rounded-2xl border border-white/15 bg-reader-chrome text-white shadow-l3'}>
+      <div className={embedded ? 'flex min-h-0 flex-1 flex-col overflow-hidden text-white' : 'flex h-full max-h-[860px] w-full max-w-[1120px] flex-col overflow-hidden rounded-card border border-white/15 bg-reader-chrome text-white shadow-l3'}>
         <header className="flex shrink-0 items-center gap-3 border-b border-white/10 px-5 py-3">
           <button
             type="button"

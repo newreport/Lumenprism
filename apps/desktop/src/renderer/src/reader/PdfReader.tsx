@@ -831,7 +831,7 @@ export const PdfReader = forwardRef<ReaderHandle, PdfReaderProps>(function PdfRe
               aria-label={t('reader.prev-page')}
               onClick={direction === 'rtl' ? goNext : goPrev}
               disabled={direction === 'rtl' ? current >= total - 1 : current <= 0}
-              className="absolute left-3 top-1/2 z-20 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-white/10 bg-reader-chrome text-white/70 shadow-xl transition-colors hover:text-white disabled:opacity-20"
+              className="absolute left-3 top-1/2 z-20 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-white/10 bg-reader-chrome text-white/70 shadow-l2 transition-colors hover:text-white disabled:opacity-20"
             >
               <ChevronLeftIcon size={18} />
             </button>
@@ -842,7 +842,7 @@ export const PdfReader = forwardRef<ReaderHandle, PdfReaderProps>(function PdfRe
               aria-label={t('reader.next-page')}
               onClick={direction === 'rtl' ? goPrev : goNext}
               disabled={direction === 'rtl' ? current <= 0 : current >= total - 1}
-              className="absolute right-3 top-1/2 z-20 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-white/10 bg-reader-chrome text-white/70 shadow-xl transition-colors hover:text-white disabled:opacity-20"
+              className="absolute right-3 top-1/2 z-20 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-white/10 bg-reader-chrome text-white/70 shadow-l2 transition-colors hover:text-white disabled:opacity-20"
             >
               <ChevronRightIcon size={18} />
             </button>
@@ -998,7 +998,7 @@ export const PdfReader = forwardRef<ReaderHandle, PdfReaderProps>(function PdfRe
 
       {/* T46 / T45 的入口：左下角浮层，不挤占已经排满的 PDF 顶栏 */}
       {doc !== null ? (
-        <div className="absolute bottom-4 left-4 z-30 flex items-center gap-1 rounded-full border border-white/10 bg-reader-chrome p-1 shadow-xl" data-pdf-overlay="true">
+        <div className="absolute bottom-4 left-4 z-30 flex items-center gap-1 rounded-full border border-white/10 bg-reader-chrome p-1 shadow-l2" data-pdf-overlay="true">
           <button
             type="button"
             data-testid="pdf-tools-toggle"

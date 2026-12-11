@@ -137,7 +137,7 @@ function PagerPage({
 
   if (failed) {
     return (
-      <div className="flex w-full max-w-[420px] flex-col items-center justify-center gap-2 rounded-2xl border border-white/10 bg-white/[0.04] px-6 py-10 text-center">
+      <div className="flex w-full max-w-[420px] flex-col items-center justify-center gap-2 rounded-card border border-white/10 bg-white/[0.04] px-6 py-10 text-center">
         <p className="text-callout text-white/60">{t('image.page-load-failed', { count: (pages[0] ?? 0) + 1 })}</p>
         <p className="max-w-[360px] truncate text-caption text-white/30">{failed}</p>
         <button

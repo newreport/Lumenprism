@@ -208,7 +208,7 @@ export function ExcerptCardDialog(props: ExcerptCardDialogProps): JSX.Element {
               src={url}
               alt={t('excerpt.preview-alt')}
               data-testid="excerpt-card-preview"
-              className="mx-auto max-h-[58vh] w-auto max-w-full rounded-control shadow-lg"
+              className="mx-auto max-h-[58vh] w-auto max-w-full rounded-control shadow-l2"
             />
           ) : (
             <p className="text-footnote text-ink-500">{t('excerpt.rendering')}</p>
