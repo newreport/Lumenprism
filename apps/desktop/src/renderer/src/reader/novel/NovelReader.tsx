@@ -249,9 +249,45 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
   const [layout, setLayout] = useState<NovelLayoutPrefs>(() => loadNovelLayout(book.id))
   /** B8：阅读标尺是全局开关；位置跟随鼠标，只在本次阅读会话内保存。 */
   const [rulerEnabled, setRulerEnabled] = useState<boolean>(() => loadNovelReadingRuler())
-  const [rulerY, setRulerY] = useState(0)
+  /**
+   * 标尺位置**不进 state**：鼠标在正文上每移动 1px 就 setState，会让整个
+   * NovelReader（含整窗章节正文）重渲染一次，另加一次 getBoundingClientRect 强制同步布局。
+   * 这里改成 ref 直写 DOM + rAF 合帧；位置只存在 `rulerElRef.current.style.top` 上。
+   */
+  const rulerElRef = useRef<HTMLDivElement | null>(null)
+  const rulerRafRef = useRef<number | null>(null)
+  const rulerPointerYRef = useRef<number | null>(null)
+  /** readerRoot 的 rect 缓存：resize / 任何 scroll 时失效，避免每帧强制同步布局。 */
+  const rulerRectRef = useRef<{ top: number; height: number } | null>(null)
   const [focusTarget, setFocusTarget] = useState<{ chapter: number; block: number } | null>(null)
+  /** focusTarget 的镜像：相同 {chapter, block} 不再排一次 setState。 */
+  const focusTargetRef = useRef<{ chapter: number; block: number } | null>(null)
   const readerRootRef = useRef<HTMLDivElement | null>(null)
+
+  /** rect 缓存失效：窗口尺寸变化 / 任何滚动都可能改变 root 的几何。 */
+  useEffect(() => {
+    const invalidate = (): void => {
+      rulerRectRef.current = null
+    }
+    window.addEventListener('resize', invalidate)
+    // capture：内层 scroller 的 scroll 也要冒到 window 上失效缓存
+    window.addEventListener('scroll', invalidate, true)
+    return () => {
+      window.removeEventListener('resize', invalidate)
+      window.removeEventListener('scroll', invalidate, true)
+    }
+  }, [])
+
+  /** 卸载时释放标尺的合帧 rAF。 */
+  useEffect(
+    () => () => {
+      if (rulerRafRef.current !== null) {
+        window.cancelAnimationFrame(rulerRafRef.current)
+        rulerRafRef.current = null
+      }
+    },
+    []
+  )
   /** 每本书的字号覆盖；未设置时沿用全局默认。 */
   const fontSize = layout.fontSize ?? storeFontSize
   /** 每本书的阅读方向覆盖；未设置时沿用全局默认。 */
@@ -1710,13 +1746,35 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
     [pagedXOf, stopPagedAnimation]
   )
 
+  /**
+   * 聚焦目标去重：同一个 {chapter, block} 不再排一次 setState，
+   * 避免鼠标在同一段内移动时整棵树重渲染。
+   */
+  const applyFocusTarget = useCallback(
+    (next: { chapter: number; block: number } | null): void => {
+      const previous = focusTargetRef.current
+      if (previous === null) {
+        if (next === null) return
+      } else if (
+        next !== null &&
+        previous.chapter === next.chapter &&
+        previous.block === next.block
+      ) {
+        return
+      }
+      focusTargetRef.current = next
+      setFocusTarget(next)
+    },
+    []
+  )
+
   /** B8：标尺跟随鼠标。翻页拖拽逻辑先走，标尺只读事件，不 preventDefault。 */
   const handleReaderPointerMove = useCallback(
     (event: ReactPointerEvent<HTMLDivElement>) => {
       handlePagedPointerMove(event)
 
       if (!layout.focusMode) {
-        setFocusTarget((previous) => (previous === null ? previous : null))
+        applyFocusTarget(null)
       } else {
         const target = event.target
         if (target instanceof Element) {
@@ -1726,23 +1784,33 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
             const chapterEl = blockEl.closest<HTMLElement>('[data-novel-chapter]')
             const chapter = Number(chapterEl?.dataset.novelChapter ?? currentIndexRef.current)
             if (Number.isFinite(block) && Number.isFinite(chapter)) {
-              setFocusTarget((previous) =>
-                previous?.chapter === chapter && previous.block === block
-                  ? previous
-                  : { chapter, block }
-              )
+              applyFocusTarget({ chapter, block })
             }
           }
         }
       }
 
       if (!rulerEnabled) return
-      const root = readerRootRef.current
-      if (root === null) return
-      const rect = root.getBoundingClientRect()
-      setRulerY(rulerTopForPointer(event.clientY - rect.top, rect.height))
+      // 标尺位置直写 DOM：同一帧内的多次 pointermove 只落一次 style.top。
+      rulerPointerYRef.current = event.clientY
+      if (rulerRafRef.current !== null) return
+      rulerRafRef.current = window.requestAnimationFrame(() => {
+        rulerRafRef.current = null
+        const element = rulerElRef.current
+        const pointerY = rulerPointerYRef.current
+        if (element === null || pointerY === null) return
+        let rect = rulerRectRef.current
+        if (rect === null) {
+          const root = readerRootRef.current
+          if (root === null) return
+          const measured = root.getBoundingClientRect()
+          rect = { top: measured.top, height: measured.height }
+          rulerRectRef.current = rect
+        }
+        element.style.top = `${rulerTopForPointer(pointerY - rect.top, rect.height)}px`
+      })
     },
-    [handlePagedPointerMove, layout.focusMode, rulerEnabled]
+    [applyFocusTarget, handlePagedPointerMove, layout.focusMode, rulerEnabled]
   )
 
   /** 把舞台从拖拽偏移弹回已落地页（取消翻页时用） */
@@ -2499,12 +2567,16 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
     })
   }, [])
 
-  useEffect(() => {
+  // 标尺的初始落位用 layout effect：位置不再由 React 托管（见 rulerElRef），
+  // 晚于首帧就会有一帧停在「没有 top 的静态位置」。
+  useLayoutEffect(() => {
     if (!rulerEnabled) return
     const root = readerRootRef.current
-    if (root === null) return
+    const element = rulerElRef.current
+    if (root === null || element === null) return
     const rect = root.getBoundingClientRect()
-    setRulerY(rulerTopForPointer(rect.height / 2, rect.height))
+    rulerRectRef.current = { top: rect.top, height: rect.height }
+    element.style.top = `${rulerTopForPointer(rect.height / 2, rect.height)}px`
   }, [rulerEnabled])
   const applyLineSpacing = useCallback(
     (next: NovelLineSpacing) => applyLayout({ lineSpacing: next }),
@@ -3109,7 +3181,7 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
         onPointerUp={handlePagedPointerUp}
         onPointerCancel={handlePagedPointerCancel}
         onPointerLeave={() => {
-          if (layout.focusMode) setFocusTarget(null)
+          if (layout.focusMode) applyFocusTarget(null)
         }}
         onClickCapture={(event) => {
           if (!suppressTapRef.current) return
@@ -3233,11 +3305,13 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
 
       {rulerEnabled ? (
         <div
+          ref={rulerElRef}
           data-testid="novel-reading-ruler"
           aria-hidden
           className="pointer-events-none absolute inset-x-0 z-10"
           style={{
-            top: `${rulerY}px`,
+            // top 由 pointermove 的 rAF 合帧直写（见 handleReaderPointerMove），
+            // 这里不能再由 React 托管，否则每次重渲染都会把直写的值覆盖掉。
             height: `${READING_RULER_HEIGHT}px`,
             background:
               theme === 'dark' ? 'rgba(255, 214, 102, 0.10)' : 'rgba(250, 204, 21, 0.16)',

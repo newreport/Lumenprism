@@ -519,38 +519,61 @@ export const PdfReader = forwardRef<ReaderHandle, PdfReaderProps>(function PdfRe
     onPageChange(current)
   }, [current, onPageChange])
 
+  /**
+   * 滚动判页的同帧合并：Chromium 一帧内可以派发多次 scroll 事件，
+   * 判页（nearestIndexAtOffset + 锚点稳定计数）只在一帧的最后一次落地。
+   * `trackAnchor` 仍同步执行 —— 缩放锚点要的是「事件发生那一刻」的比例。
+   */
+  const scrollRafRef = useRef<number | null>(null)
   const handleScroll = useCallback(() => {
     if (horizontal) return
     trackAnchor()
-    const node = scrollRef.current
-    if (!node || total <= 0) return
-    const anchor = anchorRef.current
-    if (anchor.armed) {
-      const targetTop = layout.offsets[anchor.index]
-      if (targetTop !== undefined) {
-        if (Math.abs(node.scrollTop - targetTop) <= 1) {
-          anchor.stable += 1
-          if (anchor.stable >= 3) {
-            anchor.armed = false
-            if (currentRef.current !== anchor.index) {
-              currentRef.current = anchor.index
-              setCurrent(anchor.index)
+    if (scrollRafRef.current !== null) return
+    scrollRafRef.current = window.requestAnimationFrame(() => {
+      scrollRafRef.current = null
+      const node = scrollRef.current
+      if (node === null || total <= 0) return
+      // 读最新的 layout：合帧期间几何可能已经变过（重钉 / 重新测量）
+      const currentLayout = layoutRef.current
+      const anchor = anchorRef.current
+      if (anchor.armed) {
+        const targetTop = currentLayout.offsets[anchor.index]
+        if (targetTop !== undefined) {
+          if (Math.abs(node.scrollTop - targetTop) <= 1) {
+            // 稳定计数按帧推进：一帧内多次 scroll 事件只算一次观察
+            anchor.stable += 1
+            if (anchor.stable >= 3) {
+              anchor.armed = false
+              if (currentRef.current !== anchor.index) {
+                currentRef.current = anchor.index
+                setCurrent(anchor.index)
+              }
             }
+          } else {
+            anchor.stable = 0
+            pinAnchor()
           }
-        } else {
-          anchor.stable = 0
-          pinAnchor()
+          return
         }
-        return
+      }
+      const midpoint = node.scrollTop + node.clientHeight / 2
+      const index = nearestIndexAtOffset(currentLayout, midpoint)
+      if (index >= 0 && index !== currentRef.current) {
+        currentRef.current = index
+        setCurrent(index)
+      }
+    })
+  }, [horizontal, total, pinAnchor, trackAnchor])
+
+  // 卸载时取消未执行的帧
+  useEffect(() => {
+    return () => {
+      if (scrollRafRef.current !== null) {
+        window.cancelAnimationFrame(scrollRafRef.current)
+        scrollRafRef.current = null
       }
     }
-    const midpoint = node.scrollTop + node.clientHeight / 2
-    const index = nearestIndexAtOffset(layout, midpoint)
-    if (index >= 0 && index !== currentRef.current) {
-      currentRef.current = index
-      setCurrent(index)
-    }
-  }, [horizontal, layout, total, pinAnchor, trackAnchor])
+  }, [])
 
   /**
    * 滚到某一页的页首。
