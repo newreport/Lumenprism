@@ -30,10 +30,10 @@ export function PageScaffold({
 }): JSX.Element {
   return (
     <div className="h-full overflow-y-auto bg-confetti lp-scroll" data-testid={testid}>
-      <div className="mx-auto w-full max-w-[1180px] px-page py-6">
+      <div className="mx-auto w-full max-w-[1180px] px-page pb-10 pt-6">
         <header className="flex flex-wrap items-end justify-between gap-3 border-b-2 border-ink-900 pb-4">
           <div className="min-w-[10rem] flex-1">
-            <h1 className="text-title-1 tracking-tight text-ink-900">{title}</h1>
+            <h1 className="text-large-title text-ink-900">{title}</h1>
             {subtitle !== undefined ? <p className="mt-1 text-callout text-ink-500">{subtitle}</p> : null}
           </div>
           {actions !== undefined ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
@@ -78,7 +78,7 @@ export function PageSection({
   return (
     <section className="mt-7 first:mt-0">
       <header className="mb-2 flex items-center justify-between gap-3">
-        <h2 className="flex items-center gap-2 text-subhead font-semibold text-ink-900">
+        <h2 className="flex items-center gap-2 text-title-3 text-ink-900">
           {icon !== undefined ? <Icon name={icon} size={20} /> : null}
           {title}
         </h2>
@@ -110,7 +110,7 @@ export function KpiTile({
   }
   return (
     <div className={cn('rounded-card border-2 border-ink-900 px-4 py-3 shadow-hard-sm', toneClass[tone])}>
-      <p className="text-caption font-semibold tracking-caption text-ink-500">{label}</p>
+      <p className="text-footnote text-ink-500">{label}</p>
       <p className="mt-1 text-title-2 tabular-nums text-ink-900">{value}</p>
       {hint !== undefined ? <p className="mt-1 text-footnote text-ink-500">{hint}</p> : null}
     </div>
@@ -127,7 +127,7 @@ export function EmptyPanel({
   action?: ReactNode
 }): JSX.Element {
   return (
-    <div className="rounded-card border-2 border-dashed border-dash bg-surface/70 px-6 py-10 text-center">
+    <div className="rounded-card border-2 border-dashed border-dash bg-surface px-6 py-10 text-center">
       <p className="text-body font-semibold text-ink-900">{title}</p>
       {body !== undefined ? <p className="mt-1 text-callout text-ink-500">{body}</p> : null}
       {action !== undefined ? <div className="mt-4 flex justify-center">{action}</div> : null}

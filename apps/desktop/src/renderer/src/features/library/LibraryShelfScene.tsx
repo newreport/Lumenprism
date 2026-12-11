@@ -304,7 +304,7 @@ export function LibraryShelfScene(props: LibraryShelfSceneProps): JSX.Element {
       data-scrolling={scrollActive ? 'true' : 'false'}
       onWheel={onWheel}
       onScroll={onScroll}
-      className={cn('lp-shelf-scroller min-h-0 flex-1 overflow-y-auto pt-4', narrow ? 'px-3 pb-8' : 'px-6 pb-12')}
+      className={cn('lp-shelf-scroller min-h-0 flex-1 overflow-y-auto pt-4', narrow ? 'px-page pb-10' : 'px-page pb-12')}
     >
       {shelfFormat === 'folder' && browsingDir !== null && browsingStat !== null ? (
         <ShelfBreadcrumb

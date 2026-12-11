@@ -39,7 +39,7 @@ export function OrganizeCollectionsPage(): JSX.Element {
       subtitle={t('organize.collections-desc')}
       testid="organize-page"
       actions={
-        <Button variant="primary" disabled={collection === null} onClick={openAdd}>
+        <Button variant="secondary" disabled={collection === null} onClick={openAdd}>
           {t('organize.add.action')}
         </Button>
       }
@@ -59,7 +59,7 @@ export function OrganizeCollectionsPage(): JSX.Element {
         </div>
       }
     >
-      <div className="grid min-h-[60vh] gap-4 lg:grid-cols-[minmax(300px,360px)_minmax(0,1fr)]">
+      <div className="grid min-h-[60vh] gap-4 xl:grid-cols-[minmax(300px,360px)_minmax(0,1fr)]">
         <PageCard className="min-w-0 p-0">
           <CollectionPanel panelMode="picker" />
         </PageCard>

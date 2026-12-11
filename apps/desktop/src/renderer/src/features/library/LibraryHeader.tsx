@@ -70,14 +70,8 @@ export function LibraryHeader({
 
   const progress = Math.max(0, Math.min(1, scrollTop / 56))
   const height = Math.round(96 - progress * 32)
-  const titleSize = 28 - progress * 8
-  const showSubtitle = progress < 0.6
-  /**
-   * 「书源名 › 分类名」比旧标题长一截。宽屏（1280 左右）右侧还要放搜索、排序、
-   * 五段格式，标题只能拿到约 230px；28px 会在「分类名」中间截成省略号。
-   * 窄屏（compact）已经收起排序和格式，反而有空间，所以只在宽屏降一档字号。
-   */
-  const titleFontSize = compact ? titleSize : title.length > 9 ? Math.max(18, titleSize - 8) : titleSize
+  const collapsed = progress >= 0.5
+  const showSubtitle = progress < 0.5
 
   const sortItems: MenuItem[] = useMemo(
     () => [
@@ -106,7 +100,7 @@ export function LibraryHeader({
   return (
     <header
       data-testid="library-header"
-      className="relative shrink-0 border-b-2 border-ink-900 bg-surface px-5"
+      className="relative shrink-0 border-b-2 border-ink-900 bg-surface px-page"
       style={{ height }}
     >
       <div className="flex min-w-0 items-start gap-3 pt-3">
@@ -114,8 +108,7 @@ export function LibraryHeader({
           <div className="flex min-w-0 items-center gap-2">
             <h1
               data-testid="library-title"
-              className="min-w-0 truncate font-semibold leading-tight text-ink-900"
-              style={{ fontSize: titleFontSize }}
+              className={collapsed ? 'min-w-0 truncate text-title-1 text-ink-900' : 'min-w-0 truncate text-large-title text-ink-900'}
             >
               {title}
             </h1>

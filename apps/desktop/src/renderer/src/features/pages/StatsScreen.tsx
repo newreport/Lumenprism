@@ -94,7 +94,7 @@ export function StatsScreen(): JSX.Element {
               <p className="text-body font-semibold text-ink-900">{t('stats.goal.title')}</p>
               <p className="mt-1 text-callout text-ink-500">{t('p1.stats.goal-editor-desc')}</p>
             </div>
-            <span className="rounded-pill border-2 border-ink-900 bg-c2 px-3 py-1 text-subhead font-semibold tabular-nums text-ink-900">
+            <span className="rounded-pill border-2 border-ink-900 bg-c2 px-3 py-1 text-footnote font-semibold tabular-nums text-ink-900">
               {draftMinutes} {t('stats.goal.minutes')}
             </span>
           </div>
@@ -228,12 +228,11 @@ export function StatsScreen(): JSX.Element {
         </Button>
       }
     >
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <KpiTile label={t('stats.total')} value={formatDuration(stats.totalSeconds)} hint={t('stats.sessions-value', { sessions: stats.totalSessions, books: stats.readingBooks })} tone="sun" />
         <KpiTile label={t('stats.today')} value={formatDuration(stats.todaySeconds)} hint={t('p1.stats.target-hint', { minutes: goal?.dailyMinutes ?? 30 })} tone="coral" />
         <KpiTile label={t('stats.streak')} value={t('stats.days', { count: stats.streakDays })} hint={t('p1.stats.streak-hint')} tone="mint" />
         <KpiTile label={t('stats.finished')} value={t('stats.books', { count: stats.finishedBooks })} hint={t('p1.stats.finished-hint')} tone="sky" />
-        <KpiTile label={t('stats.best-day')} value={formatDuration(bestDay?.seconds ?? 0)} hint={bestDay?.date ?? '—'} tone="lilac" />
       </div>
 
       <div className="mt-5 grid gap-4 xl:grid-cols-[minmax(0,1.55fr)_minmax(280px,0.9fr)]">
@@ -315,7 +314,7 @@ export function StatsScreen(): JSX.Element {
 
       <PageCard className="mt-5 p-0" testid="stats-recent">
         <div className="flex items-center justify-between border-b-2 border-ink-900 px-4 py-2.5">
-          <span className="text-subhead font-semibold text-ink-900">{t('p1.stats.recent')}</span>
+          <span className="text-title-3 text-ink-900">{t('p1.stats.recent')}</span>
           <Button variant="quiet" size="sm" onClick={() => useAppStore.getState().pushRoute({ name: 'stats', view: 'records' })}>
             {t('stats.sub.records')}
           </Button>
@@ -381,7 +380,7 @@ function HabitLine({ label, value }: { label: string; value: string }): JSX.Elem
   return (
     <div>
       <p className="text-caption font-semibold text-ink-400">{label}</p>
-      <p className="mt-0.5 text-subhead font-semibold tabular-nums text-ink-900">{value}</p>
+      <p className="mt-0.5 text-title-2 tabular-nums text-ink-900">{value}</p>
     </div>
   )
 }

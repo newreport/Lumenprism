@@ -192,7 +192,7 @@ export function ContinueScreen(): JSX.Element {
                     onClick={() => void openBook(book)}
                     className="flex w-full items-center gap-3 rounded-card border-2 border-ink-900 bg-surface px-3 py-2 text-left shadow-hard-sm transition-transform hover:-translate-y-0.5"
                   >
-                    <span className="w-7 shrink-0 text-center text-subhead font-semibold tabular-nums text-ink-400">
+                    <span className="w-7 shrink-0 text-center text-footnote font-semibold tabular-nums text-ink-500">
                       {index + 1}
                     </span>
                     <span className="h-11 w-8 shrink-0 overflow-hidden rounded-sub border-2 border-ink-900 bg-cream">

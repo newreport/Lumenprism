@@ -258,8 +258,6 @@ for (const root of SCAN_ROOTS) {
       // 注释里可以写说明；只扫实际代码行
       const line = (lines[index] ?? '').replace(/\/\/.*$/, '').replace(/\/\*.*?\*\//g, '')
       for (const [pattern, label] of rules) {
-        // 书库页头标题字号随 scrollTop 连续插值，是唯一的动态内联字形例外。
-        if (label === '内联颜色 / 字号 / 圆角 / 阴影' && file.endsWith('LibraryHeader.tsx')) continue
         pattern.lastIndex = 0
         if (pattern.test(line)) {
           fail(`${relative(ROOT, file)}:${index + 1} 出现${label}：${line.trim().slice(0, 90)}`)
@@ -270,6 +268,34 @@ for (const root of SCAN_ROOTS) {
 }
 if (scanned === 0) fail('渲染层基础组件与旧组件层下没有可扫描的 tsx')
 else ok(`扫描 ${scanned} 个渲染层基础组件 / 旧组件层文件`)
+
+const pageKit = readFileSync(join(ROOT, 'apps/desktop/src/renderer/src/features/pages/PageKit.tsx'), 'utf8')
+const libraryHeader = readFileSync(
+  join(ROOT, 'apps/desktop/src/renderer/src/features/library/LibraryHeader.tsx'),
+  'utf8'
+)
+for (const [label, snippet, source] of [
+  ['PageScaffold 用统一页边距 px-page', 'px-page pb-10 pt-6', pageKit],
+  ['PageScaffold 页头 h1 用 large-title', 'text-large-title', pageKit],
+  ['KpiTile 标签用 footnote', 'text-footnote text-ink-500">{label}', pageKit],
+  ['书库页头标题两档字号', 'text-title-1 text-ink-900', libraryHeader],
+  ['书库页头大字号档', 'text-large-title text-ink-900', libraryHeader]
+] as Array<[string, string, string]>) {
+  if (source.includes(normalize(snippet))) ok(label)
+  else fail(`${label}：缺少 ${snippet}`)
+}
+for (const [label, snippet, source] of [
+  ['书库页头不再连续插值字号', 'progress * 8', libraryHeader],
+  ['书库页头不再动态内联字号', 'fontSize:', libraryHeader]
+] as Array<[string, string, string]>) {
+  if (!source.includes(snippet)) ok(label)
+  else fail(`${label}：仍有 ${snippet}`)
+}
+const subheadHits = walk(join(ROOT, 'apps/desktop/src/renderer/src')).filter((file) =>
+  readFileSync(file, 'utf8').includes('text-subhead')
+)
+if (subheadHits.length === 0) ok('已失效的 text-subhead 类清零')
+else fail(`text-subhead 仍残留：${relative(ROOT, subheadHits[0] ?? '')}`)
 
 for (const dead of ['MagicCard', 'ShimmerButton', 'BlurFade']) {
   const hits = walk(join(ROOT, 'apps/desktop/src/renderer/src')).filter((file) => readFileSync(file, 'utf8').includes(dead))

@@ -125,7 +125,7 @@ export function LibraryFilterBar({
   }
 
   return (
-    <div className="shrink-0 border-b-2 border-ink-900 bg-surface px-5 py-2.5">
+    <div className="shrink-0 border-b-2 border-ink-900 bg-surface px-page py-2.5">
       <div className="flex flex-wrap items-center gap-2">
         <Chip
           data-filter="kind"
@@ -162,7 +162,7 @@ export function LibraryFilterBar({
         </Chip>
 
         <span
-          className="ml-auto text-footnote text-ink-500"
+          className="ml-auto shrink-0 text-footnote text-ink-500"
           data-testid="shelf-page-summary"
           data-page={paged ? page : undefined}
           data-pages={paged ? pageCount : undefined}

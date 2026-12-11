@@ -38,7 +38,7 @@ export function OrganizeTagsPage(): JSX.Element {
       subtitle={t('organize.tags-desc')}
       testid="organize-page"
       actions={
-        <Button variant="primary" disabled={tag === null} onClick={openAdd}>
+        <Button variant="secondary" disabled={tag === null} onClick={openAdd}>
           {t('organize.add.action')}
         </Button>
       }
@@ -58,7 +58,7 @@ export function OrganizeTagsPage(): JSX.Element {
         </div>
       }
     >
-      <div className="grid min-h-[60vh] gap-4 lg:grid-cols-[minmax(300px,360px)_minmax(0,1fr)]">
+      <div className="grid min-h-[60vh] gap-4 xl:grid-cols-[minmax(300px,360px)_minmax(0,1fr)]">
         <PageCard className="min-w-0 p-0">
           <TagPanel mode="picker" />
         </PageCard>
