@@ -136,12 +136,31 @@ Process '...\Lumenprism.exe' was blocked from loading the low-integrity binary .
 这不是病毒，也不是 Defender 的检出；Defender 服务甚至可能是关闭的。
 
 - 自检：`icacls dist\win-unpacked\Lumenprism.exe` 看最后一行是不是
-  `Mandatory Label\Low Mandatory Level`。
-- 修复：`node tools/fix-artifact-integrity.mjs dist/win-unpacked`（脚本内部就是
-  `icacls <dir> /setintegritylevel (OI)(CI)Medium /T`）。
+  `Mandatory Label\Low Mandatory Level`；或直接跑 `node tools/fix-artifact-integrity.mjs --check`
+  扫整条打包链路（`dist` / `dist-stock` / `out` / `node_modules/electron/dist` / `node_modules/@esbuild`）。
+- 修复：`node tools/fix-artifact-integrity.mjs dist`（脚本内部就是
+  `icacls <dir> /setintegritylevel (OI)(CI)Medium /T`，**改完会复查，仍有 Low 就以非零码退出**）。
 - `npm run dist` / `dist:dir` / `dist:stock` 已经内置这一步，放在打包与写指针之后。
-- 普通 Medium IL 的开发机上这一步是幂等的空操作；没有 SeRelabel 权限时会打
-  warn 但**不阻断打包**——那种机器通常本来就不需要改。
+- 普通 Medium IL 的开发机上这一步是幂等的空操作。
+
+**2026-12-12 实测补充（几个容易踩空的点）**：
+
+1. **同一个 Low IL 目录会连带影响开发模式**。`node_modules\electron\dist` 里只有 `electron.exe`
+   本身是 Medium，同目录的 `d3dcompiler_47.dll` / `vk_swiftshader.dll` / `dxcompiler.dll` /
+   `dxil.dll` 若也是 Low，`npm run dev` 会整个起不来（事件日志 Id 6 明确报「blocked from loading
+   the low-integrity binary」）。所以修复范围要带上 `node_modules/electron/dist` 与 `node_modules/@esbuild`，
+   `--check` 默认就扫这些。
+2. **修复必须在 Medium 完整性的终端里跑**。在 Low IL 的沙箱 / 远程会话里执行 `icacls /setintegritylevel`
+   会「返回成功但一个文件都没改」—— 早期版本的脚本用 `stdio: 'ignore'` 吞掉了输出，
+   于是打印「已修正」而实际仍是 Low。现在的脚本会复查并如实报错，不会再假绿。
+3. **显式 Low 标签改不动，继承来的才行**。icacls 回显里 `(I)` 表示继承；打包产物继承自 Low IL 的工作目录，
+   改父目录即可修复。人手用 `icacls /setintegritylevel Low` 造出来的**显式** Low 文件
+   （回显无 `(I)`）需要管理员的 SeRelabel 权限，普通账号改不了 —— 脚本会如实报警。
+4. `icacls` 的输出排版不能按行解析：`Mandatory Label\...` 那一行**自己不带路径**，
+   下一条路径常常直接接在它的行尾。脚本内部按「最近出现的前一个路径」归属，
+   并且**必须传绝对路径**（传相对路径时 icacls 回显的也是相对路径，会识别不到）。
+5. 这类「双击没反应也没有弹窗」的现象**不是杀毒软件报毒**，别去加白名单 —— 白名单对
+   Code Integrity Guard 的拦截无效。判断依据是事件日志里有没有 Id 6。
 
 ### 下载慢 / 下载失败
 
