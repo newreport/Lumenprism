@@ -93,6 +93,7 @@ import type {
   WebdavDownloadResult,
   WebdavSnapshotItem,
   WebdavSnapshotResult,
+  WebServerStatus,
 } from '../shared/ipc'
 import type {
   PluginCatalogSource,
@@ -702,6 +703,26 @@ const api: ReaderApi = {
     },
     clearPassword(): Promise<OpdsServerStatus> {
       return ipcRenderer.invoke(IPC.opdsServerClearPassword) as Promise<OpdsServerStatus>
+    },
+  },
+
+  /**
+   * 局域网 Web 访问。Electron 与 Web 共用同一份 preload，桥只是把 `invoke`
+   * 换成同源 HTTP：Web 侧 `status()` 拿到的 token 恒为 null，启停 / 重新生成令牌
+   * 由主进程显式拒绝（只归本机窗口，见 main/ipc/web.ts）。
+   */
+  webServer: {
+    status(): Promise<WebServerStatus> {
+      return ipcRenderer.invoke(IPC.webServerStatus) as Promise<WebServerStatus>
+    },
+    start(): Promise<WebServerStatus> {
+      return ipcRenderer.invoke(IPC.webServerStart) as Promise<WebServerStatus>
+    },
+    stop(): Promise<WebServerStatus> {
+      return ipcRenderer.invoke(IPC.webServerStop) as Promise<WebServerStatus>
+    },
+    regenerateToken(): Promise<WebServerStatus> {
+      return ipcRenderer.invoke(IPC.webServerRegenerateToken) as Promise<WebServerStatus>
     },
   },
 

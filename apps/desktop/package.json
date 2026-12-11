@@ -5,7 +5,9 @@
   "main": "./out/main/index.js",
   "scripts": {
     "dev": "electron-vite dev",
-    "build": "electron-vite build",
+    "build": "electron-vite build && npm run build:web-bridge",
+    "build:web-bridge": "vite build --config vite.web-bridge.config.ts",
+    "selfcheck:web-bridge": "esbuild src/preload/web/selfcheck.ts --bundle --platform=node --format=esm --outfile=../../.tmp/lp-web-selfcheck.mjs --alias:electron=./src/preload/web/electron.ts && node ../../.tmp/lp-web-selfcheck.mjs",
     "preview": "electron-vite preview",
     "dist": "electron-builder --config electron-builder.yml --win --x64",
     "dist:dir": "electron-builder --config electron-builder.yml --dir",
