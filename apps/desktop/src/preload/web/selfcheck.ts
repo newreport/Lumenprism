@@ -22,7 +22,7 @@ import {
 } from './selfcheck-env'
 import { base64ToBytes, bytesToBase64, decodeValue, encodeValue } from './codec'
 import { rewriteProtocolUrl, rewriteProtocolUrls } from './rewrite'
-import { ipcRenderer, webUtils } from './electron'
+import { ipcRenderer, webUtils, LP_WEB_ERROR_CODES, type LpWebError } from './electron'
 // 真实 preload：走 alias 把 electron 换成桥，验证「渲染层 / preload 一行不改」也能跑起来
 import '../index'
 
@@ -222,12 +222,19 @@ check('编解码：带 __lp* 键的普通对象转义后还原', () => {
   // D13c：__lpEsc 内层**只有直接那一层**不当标记，子属性照常递归当标记解码
   const b64 = bytesToBase64(new Uint8Array([1, 2, 3]))
   const innerObj = decodeValue({
-    __lpEsc: { __lpBin: 'not-really-binary', child: { __lpBin: b64 }, list: [{ __lpDate: '2026-01-01T00:00:00.000Z' }] }
-  }) as { __lpBin: string; child: { __lpBin: Uint8Array }; list: Array<{ __lpDate: Date }> }
+    __lpEsc: {
+      __lpBin: 'not-really-binary',
+      child: { __lpBin: b64 },
+      list: [{ __lpDate: '2026-01-01T00:00:00.000Z' }]
+    }
+  }) as { __lpBin: string; child: Uint8Array; list: Date[] }
+  // 直接内层：普通对象，`__lpBin` 保持字符串，不被解成二进制
   assert.equal(innerObj.__lpBin, 'not-really-binary')
-  assert.ok(innerObj.child.__lpBin instanceof Uint8Array)
-  assert.deepEqual(Array.from(innerObj.child.__lpBin), [1, 2, 3])
-  assert.ok(innerObj.list[0]?.__lpDate instanceof Date)
+  // 子属性：正常当标记解码
+  assert.ok(innerObj.child instanceof Uint8Array)
+  assert.deepEqual(Array.from(innerObj.child), [1, 2, 3])
+  assert.ok(innerObj.list[0] instanceof Date)
+  assert.equal(innerObj.list[0]?.toISOString(), '2026-01-01T00:00:00.000Z')
 
   // D13d：__lpEsc 内层是**数组**时，元素必须照常当标记解码（allowTagBox 不能传进数组）
   const innerArr = decodeValue({

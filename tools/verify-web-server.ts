@@ -392,7 +392,7 @@ function testCodec(): void {
   )
   check(
     'D13f 直接内层本身不当标记（孙子的父层是用户对象，不会被解成二进制）',
-    typeof grandchild.__lpBin === 'string' && !(grandchild.__lpBin instanceof Uint8Array),
+    typeof grandchild.__lpBin === 'string' && !((grandchild.__lpBin as unknown) instanceof Uint8Array),
     typeof grandchild.__lpBin
   )
 
