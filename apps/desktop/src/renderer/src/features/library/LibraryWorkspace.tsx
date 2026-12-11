@@ -338,18 +338,6 @@ export function LibraryWorkspace(): JSX.Element {
   )
 
   useEffect(() => {
-    const warm = (): void => {
-      void import('@/SettingsView').catch(() => undefined)
-    }
-    if (typeof window.requestIdleCallback === 'function') {
-      const handle = window.requestIdleCallback(warm, { timeout: 1200 })
-      return () => window.cancelIdleCallback(handle)
-    }
-    const timer = window.setTimeout(warm, 1500)
-    return () => window.clearTimeout(timer)
-  }, [])
-
-  useEffect(() => {
     setSelectMode(false)
     setSelectedIds(new Set<string>())
     setBatchOps(null)

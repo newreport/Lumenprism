@@ -12,35 +12,38 @@ import { setAppReducedMotion } from '@/lib/motion'
 import { AppTitleBar } from './AppTitleBar'
 import { AppRail } from './AppRail'
 import { AppSubSidebar } from './AppSubSidebar'
+import { RouteSkeleton } from './RouteSkeleton'
+import { preloadRouteChunksInIdle, routeChunkLoaders } from './routeChunks'
 import { RAIL_ORDER, railRouteFor } from './railRoutes'
 
 // 首帧只解析书架；其余一级页面按路由拆成独立 chunk，进入才加载。
+// 加载器与空闲 / 悬停预热共用同一张表（routeChunks.ts），预热过的页面切过去零等待。
 const HealthScreen = lazy(() =>
-  import('@/screens/HealthScreen').then((module) => ({ default: module.HealthScreen }))
+  routeChunkLoaders.health().then((module) => ({ default: module.HealthScreen }))
 )
 const ContinueScreen = lazy(() =>
-  import('@/features/pages/ContinueScreen').then((module) => ({ default: module.ContinueScreen }))
+  routeChunkLoaders.continue().then((module) => ({ default: module.ContinueScreen }))
 )
 const NotesScreen = lazy(() =>
-  import('@/features/pages/NotesScreen').then((module) => ({ default: module.NotesScreen }))
+  routeChunkLoaders.notes().then((module) => ({ default: module.NotesScreen }))
 )
 const StatsScreen = lazy(() =>
-  import('@/features/pages/StatsScreen').then((module) => ({ default: module.StatsScreen }))
+  routeChunkLoaders.stats().then((module) => ({ default: module.StatsScreen }))
 )
 const SourcesScreen = lazy(() =>
-  import('@/features/pages/SourcesScreen').then((module) => ({ default: module.SourcesScreen }))
+  routeChunkLoaders.sources().then((module) => ({ default: module.SourcesScreen }))
 )
 const OrganizeScreen = lazy(() =>
-  import('@/features/pages/OrganizeScreen').then((module) => ({ default: module.OrganizeScreen }))
+  routeChunkLoaders.organize().then((module) => ({ default: module.OrganizeScreen }))
 )
 const NetworkScreen = lazy(() =>
-  import('@/features/pages/NetworkScreen').then((module) => ({ default: module.NetworkScreen }))
+  routeChunkLoaders.network().then((module) => ({ default: module.NetworkScreen }))
 )
 const SettingsView = lazy(() =>
-  import('@/SettingsView').then((module) => ({ default: module.SettingsView }))
+  routeChunkLoaders.settings().then((module) => ({ default: module.SettingsView }))
 )
 const ReaderView = lazy(() =>
-  import('@/reader/ReaderView').then((module) => ({ default: module.ReaderView }))
+  routeChunkLoaders.reader().then((module) => ({ default: module.ReaderView }))
 )
 
 /**
@@ -161,6 +164,15 @@ export function AppShell(): JSX.Element {
     void hydrateEnhance()
   }, [load, hydrateEnhance])
 
+  // 首帧出完之后再逐个预热其余一级页：切页时 chunk 已在模块缓存里，不再有加载等待。
+  // 阅读器 chunk 最大，放到最后 —— 用户要先点开一本书才会用到它。
+  useEffect(() => {
+    return preloadRouteChunksInIdle(
+      ['continue', 'notes', 'organize', 'stats', 'settings', 'sources', 'health', 'network', 'reader'],
+      { startDelayMs: 700, stepMs: 200 }
+    )
+  }, [])
+
   /**
    * 路由进了 reader，但会话还是旧书 / 没有会话时，按 route.bookId 重开。
    * 典型场景：关书后点标题栏「前进」，历史里的 reader 路由指向一本已关闭的书。
@@ -258,13 +270,7 @@ export function AppShell(): JSX.Element {
                 <LibraryScreen />
               </div>
 
-              <Suspense
-                fallback={
-                  <div className="grid h-full place-items-center bg-bg text-callout text-ink-400">
-                    {t('common.loading')}
-                  </div>
-                }
-              >
+              <Suspense fallback={<RouteSkeleton />}>
                 {route.name === 'library' && route.scope.kind === 'health' ? (
                   <div className="relative h-full">
                     <HealthScreen onOpenBook={openBookFromHealthPage} />
@@ -310,13 +316,7 @@ export function AppShell(): JSX.Element {
 
               {route.name === 'settings' ? (
                 <div className="relative h-full bg-bg">
-                  <Suspense
-                    fallback={
-                      <div className="grid h-full place-items-center bg-bg text-callout text-ink-400">
-                        {t('common.loading')}
-                      </div>
-                    }
-                  >
+                  <Suspense fallback={<RouteSkeleton cards={4} />}>
                     <div className="lp-view-enter h-full">
                       <SettingsView />
                     </div>
@@ -333,17 +333,16 @@ export function AppShell(): JSX.Element {
         <div className="flex h-full flex-col bg-bg">
           <AppTitleBar />
           <div
-            className="grid min-h-0 flex-1 place-items-center text-callout text-ink-400"
+            className="min-h-0 flex-1 bg-reader-canvas"
             data-testid="reader-reopening"
-          >
-            {t('common.loading')}
-          </div>
+            aria-busy="true"
+          />
         </div>
       ) : null}
 
       {reading ? (
         <div className="h-full">
-          <Suspense fallback={<div className="grid h-full place-items-center bg-bg text-callout text-ink-400">{t('common.loading')}</div>}>
+          <Suspense fallback={<div className="h-full bg-reader-canvas" aria-busy="true" />}>
             <div className="lp-view-enter h-full">
               <ReaderView />
             </div>
