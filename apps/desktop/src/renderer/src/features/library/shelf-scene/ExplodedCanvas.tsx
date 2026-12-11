@@ -1,5 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import type { KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import type {
+  KeyboardEvent as ReactKeyboardEvent,
+  MutableRefObject,
+  PointerEvent as ReactPointerEvent
+} from 'react'
 import { Canvas, useFrame, useThree, type ThreeEvent } from '@react-three/fiber'
 import * as THREE from 'three'
 import type { BookItem, ShelfSceneQuality } from '@reader/core'
@@ -526,7 +530,8 @@ function SceneStage({
   quality,
   query,
   zoom,
-  pan,
+  panRef,
+  panApplyRef,
   viewport,
   onHoverCluster,
   onHoverBook,
@@ -545,7 +550,14 @@ function SceneStage({
   quality: ShelfSceneQuality
   query: string
   zoom: number
-  pan: { x: number; y: number }
+  /**
+   * 平移量走 ref + 命令式订阅，不走 props：
+   * 拖拽时每个 pointermove 都要改它，放进 state 会让 985 行的本组件
+   * 连同整棵 three.js 场景树每帧重渲染，与 frameloop="demand" 的初衷相反。
+   */
+  panRef: MutableRefObject<{ x: number; y: number }>
+  /** 拖拽侧在 rAF 里调用：把最新平移量落到 group 上并触发一次按需渲染。 */
+  panApplyRef: MutableRefObject<(() => void) | null>
   viewport: { width: number; height: number }
   onHoverCluster: (cluster: ShelfSceneCluster | null) => void
   onHoverBook: (book: BookItem | null) => void
@@ -612,19 +624,42 @@ function SceneStage({
   const centerY = focusedCluster === null ? (bounds.top + bounds.bottom) / 2 : 0
   const activeCluster = focusedCluster
 
+  /**
+   * 平移只落在这一个 group 的 position 上，命令式写。
+   * `position` 不再作为 prop 交给 R3F —— 否则 React 每次重渲染都可能把
+   * 拖拽期间直写的值覆盖回上一次 render 的旧值。
+   */
+  const groupRef = useRef<THREE.Group | null>(null)
+  const invalidate = useThree((state) => state.invalidate)
+  const applyPan = useCallback((): void => {
+    const node = groupRef.current
+    if (node === null) return
+    const current = panRef.current
+    node.position.set(-centerX * fit + current.x, -centerY * fit + current.y, 0)
+  }, [centerX, centerY, fit, panRef])
+  // zoom / focus / 视口变化会改 fit 与 center：重渲染后立刻按当前平移量重落位
+  useLayoutEffect(() => {
+    applyPan()
+    invalidate()
+  }, [applyPan, invalidate])
+  useEffect(() => {
+    panApplyRef.current = () => {
+      applyPan()
+      invalidate()
+    }
+    return () => {
+      panApplyRef.current = null
+    }
+  }, [applyPan, invalidate, panApplyRef])
+
   return (
     <>
       <ambientLight intensity={1.35} />
       <directionalLight position={[-2.5, 4, 8]} intensity={0.9} />
-      <InvalidateOn
-        token={`${zoom}:${pan.x}:${pan.y}:${focusId ?? ''}:${groups.length}:${quality}`}
-      />
+      <InvalidateOn token={`${zoom}:${focusId ?? ''}:${groups.length}:${quality}`} />
       <SceneProbe onFrame={onFrame} onReady={onReady} onStats={onStats} />
       <ContextBridge onContextLost={onContextLost} />
-      <group
-        position={[-centerX * fit + pan.x, -centerY * fit + pan.y, 0]}
-        scale={fit}
-      >
+      <group ref={groupRef} scale={fit}>
         {focusedGroup !== null && activeCluster !== null ? (
           <ExplodedBooks
             group={focusedGroup}
@@ -687,8 +722,24 @@ export function ExplodedCanvas({
   const [hoveredCluster, setHoveredCluster] = useState<SceneGroup | null>(null)
   const [hoveredBook, setHoveredBook] = useState<BookItem | null>(null)
   const [zoom, setZoom] = useState(1)
-  const [pan, setPan] = useState({ x: 0, y: 0 })
+  /**
+   * 平移量不进 state：拖拽时每个 pointermove 都产生新 `{x, y}` 引用，
+   * React 的 Object.is bailout 永远不生效，本组件与整棵场景树每帧重渲染。
+   * 这里累积到 ref，在 rAF 里命令式落到 group 的 position 上。
+   */
+  const panRef = useRef({ x: 0, y: 0 })
+  const panApplyRef = useRef<(() => void) | null>(null)
+  const panRafRef = useRef<number | null>(null)
   const drag = useRef<{ x: number; y: number; moved: boolean } | null>(null)
+  /** 归零平移（换维度 / 退出聚焦 / Esc / 「全部」按钮），并立刻落位一次。 */
+  const resetPan = useCallback((): void => {
+    panRef.current = { x: 0, y: 0 }
+    if (panRafRef.current !== null) {
+      window.cancelAnimationFrame(panRafRef.current)
+      panRafRef.current = null
+    }
+    panApplyRef.current?.()
+  }, [])
   const maxFrame = useRef(0)
   const [stats, setStats] = useState<SceneStats>({
     drawCalls: 0,
@@ -710,8 +761,8 @@ export function ExplodedCanvas({
     setFocusId(null)
     setSelectedId(null)
     setZoom(1)
-    setPan({ x: 0, y: 0 })
-  }, [dimension])
+    resetPan()
+  }, [dimension, resetPan])
 
   useEffect(() => {
     onFocusChange?.(focusId)
@@ -721,9 +772,9 @@ export function ExplodedCanvas({
     if (focusId !== null && !groups.some((group) => group.id === focusId)) {
       setFocusId(null)
       setZoom(1)
-      setPan({ x: 0, y: 0 })
+      resetPan()
     }
-  }, [focusId, groups])
+  }, [focusId, groups, resetPan])
 
   useEffect(() => {
     if (groups.length === 0) onReady()
@@ -761,12 +812,12 @@ export function ExplodedCanvas({
         setFocusId(null)
         setSelectedId(null)
         setZoom(1)
-        setPan({ x: 0, y: 0 })
+        resetPan()
       }
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [focusId, selectedId])
+  }, [focusId, selectedId, resetPan])
 
   useEffect(() => {
     const timer = window.setInterval(() => {
@@ -780,9 +831,10 @@ export function ExplodedCanvas({
 
   const handleFrame = (frameMs: number): void => {
     maxFrame.current = Math.max(maxFrame.current, frameMs)
-    const metrics = containerRef.current?.querySelector('[data-lp-frame-max]')
-    if (metrics !== null && metrics !== undefined) {
-      metrics.setAttribute('data-lp-frame-max', maxFrame.current.toFixed(2))
+    // 属性就挂在容器自身：querySelector 只查后代，永远拿不到，这里直写 dataset。
+    const node = containerRef.current
+    if (node !== null) {
+      node.dataset.lpFrameMax = maxFrame.current.toFixed(2)
     }
     onFrame(frameMs)
   }
@@ -810,14 +862,31 @@ export function ExplodedCanvas({
     const dy = event.clientY - current.y
     if (!current.moved && Math.hypot(dx, dy) <= 4) return
     current.moved = true
-    setPan((previous) => ({ x: previous.x + dx, y: previous.y + dy }))
     current.x = event.clientX
     current.y = event.clientY
+    panRef.current.x += dx
+    panRef.current.y += dy
+    // 同一帧内的多次 pointermove 只落一次 group.position + 一次 invalidate
+    if (panRafRef.current !== null) return
+    panRafRef.current = window.requestAnimationFrame(() => {
+      panRafRef.current = null
+      panApplyRef.current?.()
+    })
   }
 
   const onPointerUp = (): void => {
     drag.current = null
   }
+
+  useEffect(
+    () => () => {
+      if (panRafRef.current !== null) {
+        window.cancelAnimationFrame(panRafRef.current)
+        panRafRef.current = null
+      }
+    },
+    []
+  )
 
   const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>): void => {
     if (event.key === 'Escape') {
@@ -825,7 +894,7 @@ export function ExplodedCanvas({
       if (focusId !== null) {
         setFocusId(null)
         setZoom(1)
-        setPan({ x: 0, y: 0 })
+        resetPan()
       }
     }
   }
@@ -834,7 +903,7 @@ export function ExplodedCanvas({
     setSelectedId(null)
     setFocusId(group.id)
     setZoom(1)
-    setPan({ x: 0, y: 0 })
+    resetPan()
   }
 
   const hoverTitle = hoveredBook?.title ?? hoveredCluster?.label ?? ''
@@ -918,7 +987,8 @@ export function ExplodedCanvas({
               quality={quality}
               query={query}
               zoom={zoom}
-              pan={pan}
+              panRef={panRef}
+              panApplyRef={panApplyRef}
               viewport={viewport}
               onHoverCluster={(cluster) => {
                 setHoveredCluster(
@@ -956,7 +1026,7 @@ export function ExplodedCanvas({
               onClick={() => {
                 setFocusId(null)
                 setZoom(1)
-                setPan({ x: 0, y: 0 })
+                resetPan()
               }}
               className="rounded-pill px-1 hover:bg-cream"
             >
