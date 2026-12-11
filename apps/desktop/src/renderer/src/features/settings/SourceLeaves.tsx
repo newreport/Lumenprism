@@ -5,6 +5,7 @@ import { cn } from '@/lib/cn'
 import { Button } from '@/ui'
 import { CloudIcon, FolderIcon, NetworkIcon, PencilIcon, RefreshIcon, ServerIcon, TrashIcon } from '@/components/icons'
 import { InteropSettingsSection } from '@/components/InteropSettingsSection'
+import { WebAccessSettingsSection } from '@/components/WebAccessSettingsSection'
 import { useSettings } from './model'
 import { SettingsCard, SettingsCardTitle, SettingsDivider, SettingsSection } from './kit'
 
@@ -213,6 +214,7 @@ export function LibNetLeaf(): JSX.Element {
 export function LibShareLeaf(): JSX.Element {
   return (
     <SettingsSection title={t('settings.leaf.lib.share')}>
+      <WebAccessSettingsSection />
       <InteropSettingsSection />
     </SettingsSection>
   )

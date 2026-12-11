@@ -6,6 +6,7 @@ import type { ImportResult } from '../../../shared/ipc'
 import { useAppStore } from '@/store/appStore'
 import { ImportIcon } from './icons'
 import { t } from '@/lib/i18n'
+import { isWebMode } from '@/lib/webMode'
 
 const EASE = [0.22, 1, 0.36, 1] as const
 /** 上次选的导入目标：下次拖进来还是导到同一个书库 */
@@ -64,6 +65,8 @@ export function DropImportZone(): JSX.Element {
     const onDragEnter = (event: DragEvent): void => {
       if (!hasFiles(event)) return
       event.preventDefault()
+      // Web 模式不弹导入蒙层：浏览器里拿不到磁盘路径，弹了也只是骗用户松手。
+      if (isWebMode()) return
       setItemCount(event.dataTransfer?.items.length ?? 0)
       begin()
     }
@@ -85,6 +88,11 @@ export function DropImportZone(): JSX.Element {
       depthRef.current = 0
       setDepth(0)
       if (files.length === 0) return
+      if (isWebMode()) {
+        // 浏览器里没有 webUtils，pathForFile 会抛错；给一句可读提示，不让异常冒到控制台。
+        pushToast(t('import.toast.web-unsupported'), 'info')
+        return
+      }
       const paths = files
         .map((file) => {
           try {

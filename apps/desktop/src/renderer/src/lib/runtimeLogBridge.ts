@@ -31,7 +31,8 @@ function render(value: unknown): string {
 
 export function installRuntimeLogBridge(): () => void {
   const api = window.reader
-  if (api === undefined || api.logs === undefined) return () => undefined
+  // 桥里没有 logs / logs.write（Web 模式）就整条不装：否则 console.error 会被自己包成新的异常。
+  if (api === undefined || api.logs === undefined || typeof api.logs.write !== 'function') return () => undefined
 
   let windowStart = Date.now()
   let sent = 0

@@ -16,6 +16,7 @@ import {
   type ResolvedTheme
 } from '@reader/core'
 import { useAppStore } from '@/store/appStore'
+import { isWebMode } from '@/lib/webMode'
 
 const DARK_QUERY = '(prefers-color-scheme: dark)'
 
@@ -67,6 +68,9 @@ export function useThemeApplier(): void {
       root.style.setProperty(`--${name}`, value)
     }
     root.style.setProperty('--comic-filter', pageFilter)
-    window.reader.window.setThemeSource(appTheme === 'system' ? 'system' : themeModeOf(resolved))
+    // Web 模式没有 Electron 窗口，nativeTheme 同步没有意义（桥里也没有这个方法）。
+    if (!isWebMode()) {
+      window.reader.window.setThemeSource(appTheme === 'system' ? 'system' : themeModeOf(resolved))
+    }
   }, [appTheme, cssVars, pageFilter, resolved])
 }

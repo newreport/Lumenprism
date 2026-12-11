@@ -1,22 +1,28 @@
 import { useEffect, useState } from 'react'
 import { cn } from '@/lib/cn'
 import { t } from '@/lib/i18n'
+import { isWebMode } from '@/lib/webMode'
 import { Icon } from '@/ui'
 
 /**
  * 应用标题栏：48px，只负责品牌、拖拽和窗口按钮。
  * 搜索 / 前进后退 / 统计 / 体检等入口已经下沉到一级栏、二级栏与页头，这里不再重复。
  * 阅读器不渲染它（阅读器自带悬浮工具栏）。
+ *
+ * Web 模式（浏览器里）没有窗口可管：最小化 / 最大化 / 关闭由浏览器自带控件负责，
+ * 这里整组隐藏，也不订阅最大化事件。
  */
 export function AppTitleBar(): JSX.Element {
   const [maximized, setMaximized] = useState(false)
+  const web = isWebMode()
 
   useEffect(() => {
+    if (web) return undefined
     const api = window.reader.window as unknown as {
       onMaximizedChange?: (listener: (maximized: boolean) => void) => () => void
     }
     return api.onMaximizedChange?.(setMaximized)
-  }, [])
+  }, [web])
 
   return (
     <header className="lp-drag flex h-toolbar-h shrink-0 items-center border-b-2 border-ink-900 bg-surface pl-3">
@@ -33,15 +39,17 @@ export function AppTitleBar(): JSX.Element {
 
       <div className="h-full min-w-0 flex-1" />
 
-      <div className="lp-no-drag flex h-full items-center">
-        <WindowButton icon="minus" label={t('window.minimize')} onClick={() => window.reader.window.minimize()} />
-        <WindowButton
-          icon={maximized ? 'restore' : 'maximize'}
-          label={maximized ? t('window.restore') : t('window.maximize')}
-          onClick={() => window.reader.window.toggleMaximize()}
-        />
-        <WindowButton icon="close" label={t('common.close')} danger onClick={() => window.reader.window.close()} />
-      </div>
+      {web ? null : (
+        <div className="lp-no-drag flex h-full items-center">
+          <WindowButton icon="minus" label={t('window.minimize')} onClick={() => window.reader.window.minimize()} />
+          <WindowButton
+            icon={maximized ? 'restore' : 'maximize'}
+            label={maximized ? t('window.restore') : t('window.maximize')}
+            onClick={() => window.reader.window.toggleMaximize()}
+          />
+          <WindowButton icon="close" label={t('common.close')} danger onClick={() => window.reader.window.close()} />
+        </div>
+      )}
     </header>
   )
 }

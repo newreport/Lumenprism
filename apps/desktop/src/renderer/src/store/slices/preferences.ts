@@ -159,6 +159,14 @@ export interface PreferencesSlice {
   notesNotionEnabled: boolean
   notesNotionParentId: string
 
+  // ── 局域网 Web 访问（与 AppSettingsPayload 逐字段一致） ──
+  /** 局域网访问总开关；默认关 */
+  webServerEnabled: boolean
+  /** 监听端口（1–65535） */
+  webPort: number
+  /** 监听地址：127.0.0.1 仅本机；0.0.0.0 局域网 */
+  webBind: '127.0.0.1' | '0.0.0.0'
+
   /** 切换书架显示格式（持久化到 settings.json） */
   setShelfFormat(format: ShelfFormat): void
   /** 切换书库每页数量（持久化；当前页码不落盘） */
@@ -268,7 +276,10 @@ export const PREFERENCE_KEYS = [
   'opdsUser',
   'notesObsidianDir',
   'notesNotionEnabled',
-  'notesNotionParentId'
+  'notesNotionParentId',
+  'webServerEnabled',
+  'webPort',
+  'webBind'
 ] as const satisfies readonly (keyof AppSettingsPayload)[]
 
 export type PreferenceKey = (typeof PREFERENCE_KEYS)[number]
@@ -337,7 +348,10 @@ export const PREFERENCE_DEFAULTS: StoredPreferences = {
   opdsUser: 'lumenprism',
   notesObsidianDir: '',
   notesNotionEnabled: false,
-  notesNotionParentId: ''
+  notesNotionParentId: '',
+  webServerEnabled: false,
+  webPort: 8790,
+  webBind: '127.0.0.1'
 }
 
 /**
@@ -403,7 +417,10 @@ export function settingsIntoStore(settings: AppSettingsPayload): StoredPreferenc
     opdsUser: settings.opdsUser,
     notesObsidianDir: settings.notesObsidianDir,
     notesNotionEnabled: settings.notesNotionEnabled,
-    notesNotionParentId: settings.notesNotionParentId
+    notesNotionParentId: settings.notesNotionParentId,
+    webServerEnabled: settings.webServerEnabled,
+    webPort: settings.webPort,
+    webBind: settings.webBind
   }
 }
 

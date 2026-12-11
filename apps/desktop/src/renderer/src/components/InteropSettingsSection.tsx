@@ -4,6 +4,7 @@ import type { OpdsServerStatus, TtsStatus } from '../../../shared/ipc'
 import { useAppStore } from '@/store/appStore'
 import { t } from '@/lib/i18n'
 import { cn } from '@/lib/cn'
+import { isWebMode } from '@/lib/webMode'
 
 function Card({ children }: { children: ReactNode }): JSX.Element {
   return (
@@ -428,9 +429,19 @@ export function InteropSettingsSection(): JSX.Element {
               <TextInput readOnly value={settings.notesObsidianDir} placeholder={t('settings.notes.not-set')} />
               <Button
                 onClick={() => {
-                  void window.reader.notes.chooseObsidianDir().then((dir) => {
+                  const request = window.reader.notes.chooseObsidianDir()
+                  const apply = (dir: string | null): void => {
                     if (dir !== null) void updateSettings({ notesObsidianDir: dir })
-                  })
+                  }
+                  // Web 模式下这条通道会显式失败（主进程返回「Web 访问下不支持该操作」），
+                  // 不能当 no-op：给一句可读提示。桌面端保持原样，不额外挂 catch。
+                  if (isWebMode()) {
+                    void request.then(apply).catch((cause: unknown) => {
+                      pushToast(cause instanceof Error ? cause.message : String(cause), 'error')
+                    })
+                    return
+                  }
+                  void request.then(apply)
                 }}
               >
                 {t('settings.notes.choose')}

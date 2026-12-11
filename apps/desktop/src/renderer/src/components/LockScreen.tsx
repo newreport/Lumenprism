@@ -9,6 +9,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { AppLockStatus } from '../../../shared/ipc'
 import { LockIcon, PrismMark } from './icons'
 import { t } from '@/lib/i18n'
+import { isWebMode } from '@/lib/webMode'
 import { ipcErrorMessage } from '@/lib/ipcError'
 
 interface LockScreenProps {
@@ -133,13 +134,16 @@ export function LockScreen({ initialStatus, onUnlocked }: LockScreenProps): JSX.
           {busy ? t('lock.unlocking') : t('lock.unlock')}
         </button>
 
-        <button
-          type="button"
-          onClick={() => window.reader.window.close()}
-          className="mt-3 w-full rounded-control py-1.5 text-caption text-ink-400 transition-colors hover:text-ink-700"
-        >
-          {t('lock.quit')}
-        </button>
+        {/* Web 模式没有窗口可关（关标签页由浏览器负责），入口整条不渲染。 */}
+        {isWebMode() ? null : (
+          <button
+            type="button"
+            onClick={() => window.reader.window.close()}
+            className="mt-3 w-full rounded-control py-1.5 text-caption text-ink-400 transition-colors hover:text-ink-700"
+          >
+            {t('lock.quit')}
+          </button>
+        )}
 
         <p className="mt-4 border-t-2 border-dashed border-dash pt-3 text-caption leading-relaxed text-ink-300">
           {t('lock.note')}

@@ -18,6 +18,7 @@ import {
 import type { Annotation } from '@reader/core'
 import { useAppStore, type ReadingSession } from '@/store/appStore'
 import { cn } from '@/lib/cn'
+import { isWebMode } from '@/lib/webMode'
 import {
   BookmarkIcon,
   ChevronLeftIcon,
@@ -768,6 +769,13 @@ export function ReaderShell({
   }, [comicLayoutOpen])
 
   useEffect(() => {
+    // Web 模式没有 Electron 窗口：全屏走浏览器 Fullscreen API，状态跟 fullscreenchange。
+    if (isWebMode()) {
+      const onChange = (): void => setFullScreen(document.fullscreenElement !== null)
+      onChange()
+      document.addEventListener('fullscreenchange', onChange)
+      return () => document.removeEventListener('fullscreenchange', onChange)
+    }
     const api = window.reader.window as typeof window.reader.window & {
       onFullScreenChange?: (listener: (next: boolean) => void) => () => void
     }
@@ -775,6 +783,12 @@ export function ReaderShell({
     return api.onFullScreenChange(setFullScreen)
   }, [])
   const toggleFullScreen = useCallback(() => {
+    if (isWebMode()) {
+      if (document.fullscreenElement !== null) void document.exitFullscreen().catch(() => undefined)
+      else void document.documentElement.requestFullscreen().catch(() => undefined)
+      bumpChrome()
+      return
+    }
     void window.reader.window
       .toggleFullScreen()
       .then(setFullScreen)
@@ -972,7 +986,10 @@ export function ReaderShell({
         // 全屏下 Esc 只退全屏：读者想先回到窗口，而不是被直接踢回书架。
         // macOS 自己就把 Esc 绑成了退全屏，这里再切一次反而会重新进全屏。
         if (fullScreenRef.current) {
-          if (window.reader.platform !== 'darwin') {
+          if (isWebMode()) {
+            // 浏览器里 Esc 退全屏由 fullscreenchange 推回来；这里只发退出指令。
+            if (document.fullscreenElement !== null) void document.exitFullscreen().catch(() => undefined)
+          } else if (window.reader.platform !== 'darwin') {
             void window.reader.window.toggleFullScreen().then(setFullScreen).catch(() => undefined)
           }
           return
