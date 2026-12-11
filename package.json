@@ -32,6 +32,7 @@
     "verify:reading": "esbuild tools/verify-reading.ts --bundle --platform=node --format=esm --outfile=.tmp/verify-reading.mjs --external:electron --external:better-sqlite3 && node .tmp/verify-reading.mjs",
     "verify:store": "esbuild tools/verify-store.ts --bundle --platform=node --format=esm --outfile=.tmp/verify-store.mjs --external:electron --external:better-sqlite3 && node .tmp/verify-store.mjs",
     "verify:schema": "esbuild tools/verify-schema.ts --bundle --platform=node --format=esm --outfile=.tmp/verify-schema.mjs --external:electron --external:better-sqlite3 && node .tmp/verify-schema.mjs",
+    "verify:web-server": "esbuild tools/verify-web-server.ts --bundle --platform=node --format=esm --outfile=.tmp/verify-web-server.mjs --external:electron --external:better-sqlite3 && node .tmp/verify-web-server.mjs",
     "verify:sync": "esbuild tools/verify-sync.ts --bundle --platform=node --format=esm --outfile=.tmp/verify-sync.mjs --external:electron --external:better-sqlite3 && node .tmp/verify-sync.mjs",
     "verify:features": "esbuild tools/verify-features.ts --bundle --platform=node --format=esm --outfile=.tmp/verify-features.mjs --external:electron --external:better-sqlite3 && node .tmp/verify-features.mjs",
     "verify:annotations": "esbuild tools/verify-annotations.ts --bundle --platform=node --format=esm --outfile=.tmp/verify-annotations.mjs --external:electron --external:better-sqlite3 && node .tmp/verify-annotations.mjs",
