@@ -286,16 +286,33 @@ export const LP_WEB_ERROR_CODES = {
   /** 401 或被重定向到 /login：会话失效，桥同时停事件流并跳登录页（终态） */
   unauthorized: 'LP_WEB_UNAUTHORIZED',
   /** 主进程降级通道（弹窗 / 重启 / 搬库 / 窗口控制 / 服务启停）回 403 */
-  unsupported: 'LP_WEB_UNSUPPORTED'
+  unsupported: 'LP_WEB_UNSUPPORTED',
+  /** 请求根本没到主进程（fetch 抛错 / 读 body 时断线）：手机断网、Wi-Fi 掉了 */
+  offline: 'LP_WEB_OFFLINE'
 } as const
 
 export interface LpWebError extends Error {
   code?: string
+  /** 原始异常（仅 `LP_WEB_OFFLINE` 带）：浏览器给的 `TypeError: Failed to fetch` 之类 */
+  cause?: unknown
 }
 
 function webError(message: string, code?: string): LpWebError {
   const error = new Error(message) as LpWebError
   if (code !== undefined) error.code = code
+  return error
+}
+
+/**
+ * 网络层面的失败：请求没到主进程（`fetch` 抛错，或读 body 时断线）。
+ *
+ * `message` 保留浏览器原始文案（`Failed to fetch` 之类，英文技术文案），
+ * 渲染层要展示人话请按 `code === 'LP_WEB_OFFLINE'` 走自己的文案。
+ */
+function offlineError(cause: unknown): LpWebError {
+  const message = cause instanceof Error && cause.message.length > 0 ? cause.message : '网络不可用'
+  const error = webError(message, LP_WEB_ERROR_CODES.offline)
+  error.cause = cause
   return error
 }
 
@@ -324,19 +341,32 @@ export const ipcRenderer: LpIpcRenderer = {
     if (unauthorized) throw webError(UNAUTHORIZED_MESSAGE, LP_WEB_ERROR_CODES.unauthorized)
 
     const body = JSON.stringify({ channel, args: encodeValue(args) })
-    const response = await getGlobals().fetch('/__ipc/invoke', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', accept: 'application/json' },
-      body,
-      credentials: 'same-origin'
-    })
+    let response: LpResponse
+    try {
+      response = await getGlobals().fetch('/__ipc/invoke', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', accept: 'application/json' },
+        body,
+        credentials: 'same-origin'
+      })
+    } catch (error) {
+      // 请求根本没发出去 / 连接断了：抬成 LP_WEB_OFFLINE，渲染层好按 code 换文案
+      throw offlineError(error)
+    }
 
     if (isUnauthorizedResponse(response)) {
       enterUnauthorized()
       throw await unauthorizedError(response)
     }
 
-    const text = await response.text()
+    let text: string
+    try {
+      text = await response.text()
+    } catch (error) {
+      // 响应头到了但 body 没读完（中途断线）
+      throw offlineError(error)
+    }
+
     let parsed: unknown
     try {
       parsed = JSON.parse(text)

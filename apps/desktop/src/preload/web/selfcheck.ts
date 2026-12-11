@@ -417,6 +417,39 @@ await checkAsync('invoke：降级通道 403 → reject(message) 且 code = LP_WE
   net.handler = async () => jsonResponse({ ok: true, value: null })
 })
 
+await checkAsync('invoke：网络失败 → code = LP_WEB_OFFLINE，保留原始 message 与 cause', async () => {
+  // 请求根本没发出去 / 连接断了：浏览器给的是 TypeError: Failed to fetch（英文技术文案）
+  const original = new TypeError('Failed to fetch')
+  net.handler = async () => {
+    throw original
+  }
+  const error = (await ipcRenderer
+    .invoke('library:list')
+    .catch((e: LpWebError) => e)) as LpWebError
+  assert.equal(error.code, LP_WEB_ERROR_CODES.offline)
+  assert.equal(error.message, 'Failed to fetch')
+  assert.equal(error.cause, original)
+
+  // 响应头到了但 body 没读完（中途断线）同样算掉线
+  net.handler = async () => ({
+    ok: true,
+    status: 200,
+    url: 'http://192.168.1.10:8080/__ipc/invoke',
+    redirected: false,
+    text: () => Promise.reject(new TypeError('network error'))
+  })
+  const mid = (await ipcRenderer
+    .invoke('library:list')
+    .catch((e: LpWebError) => e)) as LpWebError
+  assert.equal(mid.code, LP_WEB_ERROR_CODES.offline)
+  assert.equal(mid.message, 'network error')
+
+  // 掉线不是终态：网络恢复后照常可用（与 401 终态相反）
+  net.handler = async () => jsonResponse({ ok: true, value: 42 })
+  assert.equal(await ipcRenderer.invoke('library:list'), 42)
+  net.handler = async () => jsonResponse({ ok: true, value: null })
+})
+
 /* ── 4. send / 窗口控制 ─────────────────────────────────────────────────── */
 
 check('send：窗口控制通道静默吞掉，其余走 /__ipc/send', () => {
@@ -500,7 +533,11 @@ await checkAsync('全屏：invoke 走 Fullscreen API，fullscreenchange 驱动�
 check('exposeInMainWorld：window.reader 存在、__LP_WEB__ 置位、coverUrl 改写', () => {
   const reader = fakeWindow.reader as Record<string, unknown>
   assert.ok(reader !== undefined && reader !== null)
-  assert.equal(fakeWindow.__LP_WEB__, true)
+  // 硬约束（渲染层 isWebMode() 用 `=== true` 判定）：必须是布尔 true，不能是对象 / 其它 truthy 值
+  assert.strictEqual(fakeWindow.__LP_WEB__, true)
+  assert.equal(typeof fakeWindow.__LP_WEB__, 'boolean')
+  // 登录失效走独立键，不污染 __LP_WEB__
+  assert.equal(fakeWindow.__LP_WEB_ERROR_CODES__, undefined)
   const coverUrl = reader.coverUrl as (bookId: string) => string
   assert.equal(coverUrl('book 1'), '/__lp/lpcover/cover/book%201')
   assert.equal(typeof reader.platform, 'string')
@@ -575,16 +612,19 @@ check('setAttribute 补丁：只对 URL 型属性名介入，data-* / class / ar
 
 /* ── 9. 登录失效（放最后：会置位全局停止态）────────────────────────────── */
 
-await checkAsync('401：reject(code = LP_WEB_UNAUTHORIZED) + 停事件流 + 只跳一次 /login', async () => {
-  net.handler = async () => makeResponse(401, 'http://192.168.1.10:8080/__ipc/invoke', '')
-  await assert.rejects(() => ipcRenderer.invoke('library:list'), /登录已失效/)
-
-  // 渲染层按 code 分支，不靠匹配中文文案
+await checkAsync('401：透出主进程 message + code = LP_WEB_UNAUTHORIZED + 停事件流 + 只跳一次 /login', async () => {
+  // 主进程 401 的 body 约定是 {ok:false,message:'未登录'}：优先透出，渲染层 try/catch 直接展示
+  net.handler = async () =>
+    makeResponse(
+      401,
+      'http://192.168.1.10:8080/__ipc/invoke',
+      JSON.stringify({ ok: false, message: '未登录' })
+    )
   const error = (await ipcRenderer
     .invoke('library:list')
     .catch((e: LpWebError) => e)) as LpWebError
   assert.equal(error.code, LP_WEB_ERROR_CODES.unauthorized)
-  assert.equal(error.message, '登录已失效，请重新登录')
+  assert.equal(error.message, '未登录')
 
   const source = FakeEventSource.instances.at(-1)
   source?.emitError()
@@ -594,9 +634,13 @@ await checkAsync('401：reject(code = LP_WEB_UNAUTHORIZED) + 停事件流 + 只�
   assert.deepEqual(navigations, ['/login'])
   assert.equal(fakeWindow.__LP_WEB_UNAUTHORIZED__, true)
 
-  // 失效后不再重试、不再发请求
+  // 失效后不再重试、不再发请求；此时没有响应体可读，回落到兜底文案
   net.calls.length = 0
-  await assert.rejects(() => ipcRenderer.invoke('library:list'), /登录已失效/)
+  const later = (await ipcRenderer
+    .invoke('library:list')
+    .catch((e: LpWebError) => e)) as LpWebError
+  assert.equal(later.code, LP_WEB_ERROR_CODES.unauthorized)
+  assert.equal(later.message, '登录已失效，请重新登录')
   ipcRenderer.send('logs:write', 'info', 'x')
   assert.equal(net.calls.length, 0)
   assert.deepEqual(navigations, ['/login'])
