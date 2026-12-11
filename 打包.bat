@@ -8,7 +8,21 @@ rem    1. install deps
 rem    2. stop running instances (they lock dist\win-unpacked)
 rem    3. clean previous output (cmd rmdir, not node fs.rm)
 rem    4. build renderer/main bundles
-rem    5. electron-builder (nsis + portable) + verify the result
+rem    5. switch better-sqlite3 to the Electron ABI
+rem    6. electron-builder (nsis + portable) + portable pointer + integrity
+rem    7. verify the result by REALLY launching the exe
+rem
+rem  Why steps 5-7 exist (all three were real "app won't start" bugs):
+rem    - better-sqlite3 ships one .node per runtime ABI. npm install leaves
+rem      the Node ABI in place; if it is packaged as-is the app dies on
+rem      startup with NODE_MODULE_VERSION mismatch and exits 0 with no
+rem      window. Step 5 swaps in the Electron ABI and loads it in Electron
+rem      to prove it works before packaging.
+rem    - a build run in a low-integrity shell leaves the output marked
+rem      "Low Mandatory Level"; Windows then silently refuses to launch it.
+rem      Step 6 raises it to Medium and re-checks.
+rem    - "packaging succeeded" does not mean "the app starts". Step 7
+rem      launches the exe and requires a real window.
 rem ============================================================
 setlocal
 cd /d "%~dp0"
@@ -17,18 +31,18 @@ set "ELECTRON_RUN_AS_NODE="
 set "NODE_OPTIONS="
 
 if not exist "node_modules" goto :install
-echo [1/5] Dependencies already installed.
+echo [1/7] Dependencies already installed.
 goto :stop
 
 :install
-echo [1/5] Installing dependencies, this may take a few minutes...
+echo [1/7] Installing dependencies, this may take a few minutes...
 call npm install
 if errorlevel 1 goto :failed
 
 :stop
 rem electron-builder overwrites dist\win-unpacked file by file. A running
 rem instance keeps icudtl.dat (and friends) open -> EBUSY -> build dies.
-echo [2/5] Stopping running Lumenprism instances...
+echo [2/7] Stopping running Lumenprism instances...
 taskkill /F /IM Lumenprism.exe >nul 2>&1
 if errorlevel 1 echo        (none running)
 rem give the OS a moment to release the file handles.
@@ -39,23 +53,40 @@ ping -n 3 127.0.0.1 >nul 2>&1
 rem rmdir is a cmd builtin. Tooling that patches node's fs.rm cannot
 rem intercept it, so a stale staging dir always gets removed - even
 rem when a previous run died half way through.
-echo [3/5] Cleaning previous output...
+echo [3/7] Cleaning previous output...
 if exist "dist" rmdir /s /q "dist"
 
-echo [4/5] Building application bundles...
+echo [4/7] Building application bundles...
 call npm run build
 if errorlevel 1 goto :failed
 
-echo [5/5] Packaging with electron-builder (x64: nsis + portable)...
+rem ---- step 5: native module ABI -----------------------------------
+rem MUST run before electron-builder. Without it the packaged app contains
+rem the Node-ABI better_sqlite3.node and dies on startup with
+rem "NODE_MODULE_VERSION mismatch", exit code 0, no window, no error dialog.
+rem The script asks Electron itself which ABI it needs, falls back to the
+rem npmmirror prebuild when GitHub times out, and refuses to continue
+rem unless Electron really loads the module.
+echo [5/7] Switching better-sqlite3 to the Electron ABI...
+call npm run sqlite:electron
+if errorlevel 1 goto :failed
+
+rem ---- step 6: package ---------------------------------------------
+rem Mirrors are set up front: the GitHub download is the flaky part, not
+rem a last-resort retry.
+set "ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/"
+set "ELECTRON_BUILDER_BINARIES_MIRROR=https://npmmirror.com/mirrors/electron-builder-binaries/"
+echo [6/7] Packaging with electron-builder (x64: nsis + portable)...
 call npm run dist -w @lumenprism/desktop
-if errorlevel 1 (
-  echo.
-  echo Packaging failed. If the failure is about downloading electron binaries,
-  echo retry with mirrors:
-  echo   set ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/
-  echo   set ELECTRON_BUILDER_BINARIES_MIRROR=https://npmmirror.com/mirrors/electron-builder-binaries/
-  goto :failed
-)
+if errorlevel 1 goto :failed
+
+echo       Writing portable pointer...
+call node tools/write-portable-pointer.mjs
+if errorlevel 1 goto :failed
+
+echo       Fixing artifact integrity level...
+call node tools/fix-artifact-integrity.mjs dist
+if errorlevel 1 goto :badintegrity
 
 rem ---- verify the produced build is complete ------------------------
 rem electron-builder can report success and still leave a half-copied
@@ -66,6 +97,12 @@ if not exist "dist\win-unpacked\chrome_100_percent.pak" goto :badpackage
 if not exist "dist\win-unpacked\snapshot_blob.bin" goto :badpackage
 if not exist "dist\win-unpacked\locales" goto :badpackage
 if not exist "dist\win-unpacked\resources\app.asar" goto :badpackage
+
+rem ---- step 7: actually launch it -----------------------------------
+rem The only check that catches "packaged fine, will not start".
+echo [7/7] Launching the packaged exe to verify it really starts...
+call npm run qa:exe
+if errorlevel 1 goto :badlaunch
 
 echo.
 echo Packaging finished. Outputs are in the "dist" folder:
@@ -82,6 +119,28 @@ exit /b 0
 echo.
 echo [ERROR] Packaging reported success but the output is incomplete.
 echo         Check the "dist\win-unpacked" folder, then run this script again.
+call :pause
+endlocal
+exit /b 1
+
+:badintegrity
+echo.
+echo [ERROR] The packaged files are still marked Low Mandatory Level.
+echo         Windows silently refuses to launch such binaries, so the build
+echo         is NOT usable yet. Run this from a normal (Medium integrity)
+echo         console - a shell started by a sandboxed tool is Low IL and
+echo         cannot raise the label itself.
+call :pause
+endlocal
+exit /b 1
+
+:badlaunch
+echo.
+echo [ERROR] The package was produced but the app does NOT start.
+echo         Read the [exe] FAIL lines above - they name the actual cause.
+echo         The most common one is a better-sqlite3 ABI mismatch, which
+echo         step 5 is supposed to prevent; re-run this script and watch
+echo         step 5's output.
 call :pause
 endlocal
 exit /b 1

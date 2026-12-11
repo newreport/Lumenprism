@@ -162,6 +162,46 @@ Process '...\Lumenprism.exe' was blocked from loading the low-integrity binary .
 5. 这类「双击没反应也没有弹窗」的现象**不是杀毒软件报毒**，别去加白名单 —— 白名单对
    Code Integrity Guard 的拦截无效。判断依据是事件日志里有没有 Id 6。
 
+### 「打包成功但应用起不来」—— better-sqlite3 的 ABI 不匹配（最常见）
+
+这是比低完整性更常见、也更隐蔽的一类：**exe 存在、文件齐全、双击有反应**（能看到
+`[data] source=...` 启动日志），但主进程在加载数据库时立刻退出，**退出码 0、没有窗口、
+没有错误弹窗**。控制台里是：
+
+```
+[main] 启动失败：Error: The module '...\app.asar.unpacked\node_modules\better-sqlite3\
+build\Release\better_sqlite3.node' was compiled against a different Node.js version
+using NODE_MODULE_VERSION 130. This version of Node.js requires NODE_MODULE_VERSION 140.
+```
+
+**根因**：`.node` 文件按运行时 ABI 编译，一份只能给一种运行时用。`npm install` 装下来的是
+**Node** 版；Electron 39.8.10 要的是 **ABI 140**（不是早期文档里写的 130）。打包前不切换，
+打进 asar 的就是 Node 版。
+
+**为什么脚本原来会装错**：`tools/sqlite-binaries.mjs` 早期把 ABI 数字写死在注释里，
+手工从镜像取包时照着注释选了 `electron-v130`，装上去运行时 dlopen 直接失败。
+
+**现在的处理**（脚本已改，不要再手工落位）：
+
+- `npm run sqlite:electron` 会**向 Electron 本体查询**它真实的 `process.versions.modules`，
+  不再写死数字；
+- GitHub 预编译下载失败（socket hang up / 超时）时自动回退到 npmmirror 的同版本同 ABI 包；
+- 装完**用 Electron 真的加载一次模块并跑一条 SQL**，加载不了就以非零码退出、打包中止。
+
+**`打包.bat` 必须走完整链路**。它原来直接调 `npm run dist -w @lumenprism/desktop`，
+**绕过了** ABI 切换、便携指针和完整性修复 —— 这就是「打包也不对」的原因。现在七步是：
+装依赖 → 杀进程 → 清产物 → 构建 → **切 ABI** → 打包 + 写指针 + 修完整性 → **真启动验证**。
+
+**验证产物真的能起来**：`npm run qa:exe`。它启动 `dist\win-unpacked\Lumenprism.exe`，
+要求进程存活、bootstrap 跑完、**窗口真的画出来**（通过 CDP 查到渲染页、标题为「棱光 · 阅读」）、
+没有模块加载错误、数据根落在临时目录。「打包成功」不等于「能启动」，只有这一步能证明。
+
+`启动.bat` 现在也带两道闸门：产物里缺 `better_sqlite3.node`、或 exe 带 Low Mandatory Level
+标签时，它不会闷头 `start`，而是提示重新打包并回退到开发模式。
+注意完整性闸门**不能用 `findstr` 判断** —— `icacls` 输出是 UTF-16，`findstr` 会报
+「采用 Unicode 格式」并一律返回 errorlevel 1，闸门等于没有；现在改用 PowerShell 的
+`Select-String`，两条路径都实测过。
+
 ### 下载慢 / 下载失败
 
 Electron 二进制与 NSIS 工具链都在 GitHub 上，国内经常拉不动，用镜像：

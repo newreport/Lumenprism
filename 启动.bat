@@ -41,16 +41,38 @@ if not exist "%PACKAGED_DIR%\chrome_100_percent.pak" set "PACKAGE_BROKEN=1"
 if not exist "%PACKAGED_DIR%\snapshot_blob.bin" set "PACKAGE_BROKEN=1"
 if not exist "%PACKAGED_DIR%\locales" set "PACKAGE_BROKEN=1"
 if not exist "%PACKAGED_DIR%\resources\app.asar" set "PACKAGE_BROKEN=1"
+
+rem ---- native module ABI gate ---------------------------------------
+rem A packaged build can be file-complete and still fail to start when the
+rem better-sqlite3 .node inside it was built for a different ABI. The app
+rem then exits immediately with code 0 and no window, which looks exactly
+rem like "nothing happened". Cheap to detect here, impossible to see later.
+if not exist "%PACKAGED_DIR%\resources\app.asar.unpacked\node_modules\better-sqlite3\build\Release\better_sqlite3.node" set "PACKAGE_BROKEN=1"
+
+rem ---- integrity level gate -----------------------------------------
+rem Files written by a low-integrity shell are marked Low Mandatory Level
+rem and Windows silently refuses to load them. Detect it before launching,
+rem otherwise the user just sees nothing happen.
+rem Ask the shell host, not findstr: icacls writes UTF-16, and findstr
+rem reads that as "Unicode format" and returns errorlevel 1 regardless of
+rem the content - the gate would silently never fire. Verified both ways.
+rem Exit code 1 means Low Mandatory Level was found.
+powershell -NoProfile -NonInteractive -Command "if (icacls '%PACKAGED_EXE%' | Select-String -SimpleMatch 'Low Mandatory') { exit 1 } else { exit 0 }" >nul 2>&1
+if errorlevel 1 set "PACKAGE_BROKEN=1"
+
 if defined PACKAGE_BROKEN goto :brokenpack
 echo [1/1] Starting packaged build: %PACKAGED_EXE%
 start "" "%PACKAGED_EXE%"
 goto :end
 
 :brokenpack
-echo [WARN] Packaged build is incomplete - a previous packaging run
-echo        was interrupted before the Electron runtime was fully copied.
-echo        Missing runtime files under: %PACKAGED_DIR%
-echo        Run the packaging script in this folder to rebuild it.
+echo [WARN] The packaged build in "%PACKAGED_DIR%" cannot be trusted:
+echo        - runtime files are missing (an interrupted packaging run), or
+echo        - the native module is absent, or
+echo        - the exe is marked Low Mandatory Level and Windows will
+echo          silently refuse to launch it.
+echo.
+echo        Fix: run the packaging script in this folder to rebuild it.
 echo        Falling back to dev mode so the project still starts.
 echo.
 
