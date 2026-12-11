@@ -12,6 +12,22 @@ import { BookPoster, EmptyPanel, MiniBar, PageCard, PageScaffold, PageSection } 
 const PAGE_SIZE = 60
 const REVEAL_STEP = 12
 
+/** 阅读时长聚合的最小重取间隔；时长统计本来就是秒级延迟，30 秒窗口对展示无感。 */
+const TOTALS_STALE_MS = 30_000
+
+/** 浅比较两份按书聚合的时长；相同则复用旧引用，不触发整页重渲染。 */
+function sameTotals(left: ReadingBookTotals, right: ReadingBookTotals): boolean {
+  const keys = Object.keys(left)
+  if (keys.length !== Object.keys(right).length) return false
+  for (const key of keys) {
+    const a = left[key]
+    const b = right[key]
+    if (a === undefined || b === undefined) return false
+    if (a.seconds !== b.seconds || a.lastAt !== b.lastAt) return false
+  }
+  return true
+}
+
 /**
  * 一页 60 张卡如果同步挂进 DOM，单次 React 提交会占 80ms 以上。
  * 先挂 24 张让首帧可见，再按帧追加到 60；DOM 最终仍是完整一页，滚动手感不变。
@@ -72,6 +88,7 @@ export function ContinueScreen(): JSX.Element {
   const openBook = useAppStore((state) => state.openBook)
   const [query, setQuery] = useState('')
   const [bookTotals, setBookTotals] = useState<ReadingBookTotals>({})
+  const totalsFetchedAtRef = useRef(0)
   const view = route.name === 'continue' ? route.view : 'reading'
 
   /**
@@ -98,11 +115,17 @@ export function ContinueScreen(): JSX.Element {
   }, [books])
 
   useEffect(() => {
+    // 阅读时长本来就是秒级延迟：30 秒窗口内不再往主进程跑第二趟。
+    const now = Date.now()
+    if (now - totalsFetchedAtRef.current < TOTALS_STALE_MS) return
+    totalsFetchedAtRef.current = now
     let cancelled = false
     void window.reader.reading
       .bookTotals()
       .then((totals) => {
-        if (!cancelled) setBookTotals(totals)
+        if (cancelled) return
+        // 内容没变就保持旧引用，避免整页（含全部 PageCard）无意义重渲染。
+        setBookTotals((current) => (sameTotals(current, totals) ? current : totals))
       })
       .catch(() => undefined)
     return () => {
@@ -124,20 +147,35 @@ export function ContinueScreen(): JSX.Element {
     )
   }, [query, readingAll])
 
-  const queue = useMemo(() => {
-    if (session === null) {
-      return readingSequence.slice(0, 30)
-    }
-    // 只给队列里的几十个 id 建索引，不复制全库 Map。
-    const byId = new Map<string, BookItem | null>()
-    for (const id of session.queue) byId.set(id, null)
+  /**
+   * 队列顺序在打开书那一刻冻结，这里只按冻结顺序查表，不排序、不补末尾。
+   *
+   * 索引只覆盖队列里的几十个 id：全库扫一遍做 `Set.has`，不分配全库 Map
+   * —— `books` 每次进度回写都会换引用，全库 Map 每次都重建反而更贵。
+   * `readingSequence` 不进依赖：有会话时它根本用不到，不该触发重扫。
+   */
+  const queueIds = session === null ? null : session.queue
+  const queueLookup = useMemo(
+    () => (queueIds === null ? null : new Set(queueIds)),
+    [queueIds]
+  )
+
+  const queueFromSession = useMemo(() => {
+    if (queueIds === null || queueLookup === null) return null
+    const byId = new Map<string, BookItem>()
     for (const book of books) {
-      if (byId.has(book.id)) byId.set(book.id, book)
+      if (queueLookup.has(book.id)) byId.set(book.id, book)
     }
-    return session.queue
-      .map((id) => byId.get(id))
-      .filter((book): book is BookItem => book !== null && book !== undefined)
-  }, [books, readingSequence, session])
+    // 查不到（书已不在库里）就丢弃；重复 id 保留重复项。
+    const out: BookItem[] = []
+    for (const id of queueIds) {
+      const book = byId.get(id)
+      if (book !== undefined) out.push(book)
+    }
+    return out
+  }, [books, queueIds, queueLookup])
+
+  const queue = queueFromSession ?? readingSequence.slice(0, 30)
 
   const [readingLimit, readingSentinelRef] = usePageLimit(reading.length, `reading:${query}`)
   const [finishedLimit, finishedSentinelRef] = usePageLimit(finished.length, 'finished')

@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import type { AnnotationColor, AnnotationKind } from '@reader/core'
 import type { AnnotationWithBook } from '../../../../shared/ipc'
 import { ANNOTATION_COLORS, ANNOTATION_KINDS } from '@reader/core'
 import { useAppStore } from '@/store/appStore'
-import { t } from '@/lib/i18n'
+import { t, useT } from '@/lib/i18n'
 import { cn } from '@/lib/cn'
 import { formatDate, formatRelative } from '@/lib/format'
 import { Button, SearchField, SegmentedControl } from '@/ui'
@@ -18,6 +18,36 @@ const COLOR_CLASS: Record<AnnotationColor, string> = {
 }
 
 type KindFilter = 'all' | AnnotationKind
+
+/** 与 ContinueScreen 同形的分页：首屏只挂一页，滚到底再追加一页。 */
+const PAGE_SIZE = 60
+
+function usePageLimit(total: number, resetKey: string) {
+  const [limit, setLimit] = useState(PAGE_SIZE)
+  const sentinelRef = useRef<HTMLDivElement | null>(null)
+
+  useEffect(() => {
+    setLimit(PAGE_SIZE)
+  }, [resetKey])
+
+  useEffect(() => {
+    if (limit >= total) return
+    const sentinel = sentinelRef.current
+    if (sentinel === null) return
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setLimit((current) => Math.min(total, current + PAGE_SIZE))
+        }
+      },
+      { rootMargin: '400px 0px' }
+    )
+    observer.observe(sentinel)
+    return () => observer.disconnect()
+  }, [limit, total])
+
+  return [Math.min(limit, total), sentinelRef] as const
+}
 
 /** 笔记一级页：全部标注 / 摘录卡 / 导出到。 */
 export function NotesScreen(): JSX.Element {
@@ -49,6 +79,11 @@ export function NotesScreen(): JSX.Element {
   useEffect(reload, [])
 
   const bookMap = useMemo(() => new Map(books.map((book) => [book.id, book])), [books])
+  /** 下拉框的书名表只随 items 变化重建；敲搜索词不会重算整张表。 */
+  const bookOptions = useMemo(
+    () => [...new Map(items.map((item) => [item.bookId, item.bookTitle])).entries()],
+    [items]
+  )
   const chapters = useMemo(() => {
     const names = new Set<string>()
     for (const item of items) {
@@ -59,8 +94,11 @@ export function NotesScreen(): JSX.Element {
     return [...names].slice(0, 80)
   }, [bookId, items])
 
+  /** 搜索词降级为低优先级：输入框立刻回显，整库筛选可以晚一帧。 */
+  const deferredQuery = useDeferredValue(query)
+
   const filtered = useMemo(() => {
-    const keyword = query.trim().toLowerCase()
+    const keyword = deferredQuery.trim().toLowerCase()
     const chapterKey = chapter.trim().toLowerCase()
     return items.filter((item) => {
       if (kind !== 'all' && item.kind !== kind) return false
@@ -70,16 +108,42 @@ export function NotesScreen(): JSX.Element {
       if (keyword === '') return true
       return `${item.bookTitle} ${item.quote} ${item.note} ${item.chapterTitle}`.toLowerCase().includes(keyword)
     })
-  }, [bookId, chapter, color, items, kind, query])
+  }, [bookId, chapter, color, items, kind, deferredQuery])
 
-  const jump = (item: AnnotationWithBook): void => {
-    const book = bookMap.get(item.bookId)
-    if (!book) {
-      pushToast(t('annotations.book-missing'), 'error')
-      return
-    }
-    void openBook(book)
-  }
+  /** 导出仍然拿「全部命中」，只有 DOM 挂载走分页。 */
+  const [limit, sentinelRef] = usePageLimit(
+    filtered.length,
+    `${bookId}\u0000${kind}\u0000${color}\u0000${chapter}\u0000${deferredQuery}`
+  )
+  const visible = filtered.slice(0, limit)
+
+  /** 行组件包了 memo，bookMap 用 ref 喂进去，回调引用才能保持稳定。 */
+  const bookMapRef = useRef(bookMap)
+  useEffect(() => {
+    bookMapRef.current = bookMap
+  }, [bookMap])
+
+  const handleJump = useCallback(
+    (item: AnnotationWithBook): void => {
+      const book = bookMapRef.current.get(item.bookId)
+      if (!book) {
+        pushToast(t('annotations.book-missing'), 'error')
+        return
+      }
+      void openBook(book)
+    },
+    [openBook, pushToast]
+  )
+
+  const handleMakeCard = useCallback(
+    (item: AnnotationWithBook): void => {
+      const title = bookMapRef.current.get(item.bookId)?.title ?? item.bookTitle
+      void makeExcerpt(item, title).then((ok) => {
+        pushToast(ok ? t('p1.notes.card-saved') : t('p1.notes.card-failed'), ok ? 'success' : 'error')
+      })
+    },
+    [pushToast]
+  )
 
   const runAnnotationExport = async (format: 'html' | 'pdf' | 'markdown' | 'json' | 'csv'): Promise<void> => {
     setExporting(format)
@@ -242,7 +306,7 @@ export function NotesScreen(): JSX.Element {
               className="h-9 rounded-pill border-2 border-ink-900 bg-surface px-3 text-callout font-semibold text-ink-700"
             >
               <option value="all">{t('annotations.all-books')}</option>
-              {[...new Map(items.map((item) => [item.bookId, item.bookTitle])).entries()].map(([id, title]) => (
+              {bookOptions.map(([id, title]) => (
                 <option key={id} value={id}>
                   {title}
                 </option>
@@ -303,62 +367,78 @@ export function NotesScreen(): JSX.Element {
         />
       ) : (
         <div className="flex flex-col gap-2.5" data-testid="notes-list">
-          {filtered.map((item) => {
-            const page = item.pageIndex === null ? null : item.pageIndex + 1
-            return (
-              <PageCard key={item.id} className="p-4" testid="annotation-row">
-                <article data-annotation-id={item.id}>
-                  <div className="flex flex-wrap items-center gap-2 text-footnote text-ink-500">
-                    <span
-                      className={cn(
-                        'rounded-pill border-2 border-ink-900 px-2 py-0.5 font-semibold text-ink-900',
-                        COLOR_CLASS[item.color]
-                      )}
-                    >
-                      {t(`annotations.kind.${item.kind}`)}
-                    </span>
-                    <span className="font-semibold text-ink-900">{item.bookTitle}</span>
-                    {page !== null ? <span>{t('annotations.page-number', { page })}</span> : null}
-                    <span>{formatRelative(item.updatedAt)}</span>
-                    {item.chapterTitle.trim() !== '' ? (
-                      <span className="truncate text-ink-400">{item.chapterTitle}</span>
-                    ) : null}
-                  </div>
-                  {item.quote.trim() !== '' ? (
-                    <blockquote className={cn('mt-3 rounded-sub border-l-4 border-ink-900 px-3 py-2 text-body leading-relaxed text-ink-900', COLOR_CLASS[item.color])}>
-                      {item.quote}
-                    </blockquote>
-                  ) : null}
-                  {item.note.trim() !== '' ? (
-                    <p className="mt-2 whitespace-pre-wrap text-callout leading-relaxed text-ink-700">{item.note}</p>
-                  ) : null}
-                  <div className="mt-3 flex flex-wrap items-center gap-2">
-                    <Button variant="secondary" size="sm" onClick={() => jump(item)}>
-                      {t('annotations.jump')}
-                    </Button>
-                    <Button
-                      variant="quiet"
-                      size="sm"
-                      icon="download"
-                      onClick={() =>
-                        void makeExcerpt(item, bookMap.get(item.bookId)?.title ?? item.bookTitle).then((ok) => {
-                          pushToast(ok ? t('p1.notes.card-saved') : t('p1.notes.card-failed'), ok ? 'success' : 'error')
-                        })
-                      }
-                    >
-                      {t('p1.notes.make-card')}
-                    </Button>
-                    <span className="ml-auto text-caption text-ink-400">{formatDate(item.createdAt)}</span>
-                  </div>
-                </article>
-              </PageCard>
-            )
-          })}
+          {visible.map((item) => (
+            <AnnotationRow key={item.id} item={item} onJump={handleJump} onMakeCard={handleMakeCard} />
+          ))}
+          {visible.length < filtered.length ? (
+            <div ref={sentinelRef} className="h-1" aria-hidden="true" />
+          ) : null}
         </div>
       )}
     </PageScaffold>
   )
 }
+
+/**
+ * 单条标注行。memo + `useT()`：筛选结果里有几千条时，只有真正变的那几行重渲染；
+ * 切语言时由 `useT()` 自己订阅，不会停在旧文案上。
+ */
+const AnnotationRow = memo(function AnnotationRow({
+  item,
+  onJump,
+  onMakeCard
+}: {
+  item: AnnotationWithBook
+  onJump: (item: AnnotationWithBook) => void
+  onMakeCard: (item: AnnotationWithBook) => void
+}): JSX.Element {
+  const t = useT()
+  const page = item.pageIndex === null ? null : item.pageIndex + 1
+  return (
+    <PageCard className="p-4" testid="annotation-row">
+      <article data-annotation-id={item.id}>
+        <div className="flex flex-wrap items-center gap-2 text-footnote text-ink-500">
+          <span
+            className={cn(
+              'rounded-pill border-2 border-ink-900 px-2 py-0.5 font-semibold text-ink-900',
+              COLOR_CLASS[item.color]
+            )}
+          >
+            {t(`annotations.kind.${item.kind}`)}
+          </span>
+          <span className="font-semibold text-ink-900">{item.bookTitle}</span>
+          {page !== null ? <span>{t('annotations.page-number', { page })}</span> : null}
+          <span>{formatRelative(item.updatedAt)}</span>
+          {item.chapterTitle.trim() !== '' ? (
+            <span className="truncate text-ink-400">{item.chapterTitle}</span>
+          ) : null}
+        </div>
+        {item.quote.trim() !== '' ? (
+          <blockquote className={cn('mt-3 rounded-sub border-l-4 border-ink-900 px-3 py-2 text-body leading-relaxed text-ink-900', COLOR_CLASS[item.color])}>
+            {item.quote}
+          </blockquote>
+        ) : null}
+        {item.note.trim() !== '' ? (
+          <p className="mt-2 whitespace-pre-wrap text-callout leading-relaxed text-ink-700">{item.note}</p>
+        ) : null}
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <Button variant="secondary" size="sm" onClick={() => onJump(item)}>
+            {t('annotations.jump')}
+          </Button>
+          <Button
+            variant="quiet"
+            size="sm"
+            icon="download"
+            onClick={() => onMakeCard(item)}
+          >
+            {t('p1.notes.make-card')}
+          </Button>
+          <span className="ml-auto text-caption text-ink-400">{formatDate(item.createdAt)}</span>
+        </div>
+      </article>
+    </PageCard>
+  )
+})
 
 function FilterDot({
   active,

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import type { RefObject } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import type { BookItem, BookKind } from '@reader/core'
@@ -16,6 +16,53 @@ export function hasTag(book: BookItem, tagId: string): boolean {
 type KindFilter = 'all' | BookKind
 
 const CANDIDATE_ROW_HEIGHT = 58
+
+/** 与 ContinueScreen 同形的分页：首屏只挂一页，滚到底再追加一页。 */
+const PAGE_SIZE = 60
+
+function usePageLimit(total: number, resetKey: string) {
+  const [limit, setLimit] = useState(PAGE_SIZE)
+  const sentinelRef = useRef<HTMLDivElement | null>(null)
+
+  useEffect(() => {
+    setLimit(PAGE_SIZE)
+  }, [resetKey])
+
+  useEffect(() => {
+    if (limit >= total) return
+    const sentinel = sentinelRef.current
+    if (sentinel === null) return
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setLimit((current) => Math.min(total, current + PAGE_SIZE))
+        }
+      },
+      { rootMargin: '400px 0px' }
+    )
+    observer.observe(sentinel)
+    return () => observer.disconnect()
+  }, [limit, total])
+
+  return [Math.min(limit, total), sentinelRef] as const
+}
+
+/**
+ * 候选书搜索串的归一化缓存（与 `libraryView.searchTextOf` 同形）。
+ * 4k 本书每敲一键只做 includes，不再对整库重复 toLocaleLowerCase；
+ * 书对象被替换后 WeakMap 自动释放旧值。
+ */
+const candidateTextCache = new WeakMap<BookItem, { title: string; author: string | null; text: string }>()
+
+function candidateTextOf(book: BookItem): string {
+  const cached = candidateTextCache.get(book)
+  if (cached !== undefined && cached.title === book.title && cached.author === book.author) {
+    return cached.text
+  }
+  const text = `${book.title} ${book.author ?? ''}`.toLocaleLowerCase()
+  candidateTextCache.set(book, { title: book.title, author: book.author, text })
+  return text
+}
 
 /**
  * 整理页右栏的新增书籍模块。
@@ -45,6 +92,7 @@ export function AddBooksPanel({
   const [sourceId, setSourceId] = useState('all')
   const [kind, setKind] = useState<KindFilter>('all')
   const [query, setQuery] = useState('')
+  const deferredQuery = useDeferredValue(query)
   const [picked, setPicked] = useState<Set<string>>(() => new Set())
   const scrollRef = useRef<HTMLDivElement | null>(null)
 
@@ -57,15 +105,15 @@ export function AddBooksPanel({
   )
 
   const visible = useMemo(() => {
-    const needle = query.trim().toLocaleLowerCase()
+    const needle = deferredQuery.trim().toLocaleLowerCase()
     return books.filter((book) => {
       if (memberIds.has(book.id)) return false
       if (sourceId !== 'all' && book.sourceId !== sourceId) return false
       if (kind !== 'all' && book.kind !== kind) return false
       if (needle.length === 0) return true
-      return `${book.title} ${book.author ?? ''}`.toLocaleLowerCase().includes(needle)
+      return candidateTextOf(book).includes(needle)
     })
-  }, [books, memberIds, sourceId, kind, query])
+  }, [books, memberIds, sourceId, kind, deferredQuery])
 
   const virtualizer = useVirtualizer({
     count: visible.length,
@@ -247,6 +295,11 @@ export function MembersGrid({
   mode: 'tag' | 'collection'
   onAdd: () => void
 }): JSX.Element {
+  /** 成员集合变了才回到第一页；只是进度回写导致 books 换引用时不折叠列表。 */
+  const memberKey = useMemo(() => books.map((book) => book.id).join(','), [books])
+  const [limit, sentinelRef] = usePageLimit(books.length, memberKey)
+  const visible = books.slice(0, limit)
+
   return (
     <PageCard className="min-w-0 p-card">
       {books.length === 0 ? (
@@ -270,10 +323,18 @@ export function MembersGrid({
             </Button>
           </div>
           <div className="grid gap-4 sm:grid-cols-3 xl:grid-cols-5">
-            {books.map((book) => (
+            {visible.map((book) => (
               <BookPoster key={book.id} book={book} />
             ))}
           </div>
+          {visible.length < books.length ? (
+            <p className="mt-4 text-center text-footnote text-ink-500">
+              {t('p1.continue.shown', { shown: visible.length, total: books.length })}
+            </p>
+          ) : null}
+          {visible.length < books.length ? (
+            <div ref={sentinelRef} className="h-1" aria-hidden="true" />
+          ) : null}
         </>
       )}
     </PageCard>

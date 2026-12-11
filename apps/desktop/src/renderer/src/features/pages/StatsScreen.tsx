@@ -216,7 +216,6 @@ export function StatsScreen(): JSX.Element {
     )
   }
 
-  const bestDay = [...stats.days].sort((left, right) => right.seconds - left.seconds)[0]
   return (
     <PageScaffold
       title={t('stats.title')}
