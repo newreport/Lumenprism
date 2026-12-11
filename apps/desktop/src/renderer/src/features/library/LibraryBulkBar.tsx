@@ -1,4 +1,5 @@
 import { t } from '@/lib/i18n'
+import { Button } from '@/ui'
 
 interface LibraryBulkBarProps {
   selectedCount: number
@@ -14,7 +15,12 @@ interface LibraryBulkBarProps {
   clear(): void
 }
 
-/** 选择操作条：底部浮出的厚材质条（圆角 14）。 */
+/**
+ * 选择操作条：底部浮出的浮层条。
+ *
+ * 浮层用软阴影（L3），但**按钮全部是同一种次按钮** —— 一屏只有一个主按钮的规则
+ * 在这里体现为「批量条里没有主按钮」：九个动作平权，危险动作单独用 danger 变体。
+ */
 export function LibraryBulkBar({
   selectedCount,
   visibleCount,
@@ -28,51 +34,45 @@ export function LibraryBulkBar({
   openDelete,
   clear
 }: LibraryBulkBarProps): JSX.Element {
-  const action =
-    'rounded-full bg-surface px-2.5 py-1 text-caption font-medium text-accent transition-colors hover:bg-paper-100'
-  const neutral =
-    'rounded-full bg-surface px-2.5 py-1 text-caption font-medium text-ink-700 transition-colors hover:bg-paper-100'
   return (
     <div
       data-testid="bulk-bar"
-      className="bg-surface fixed bottom-6 left-1/2 z-40 flex max-w-[calc(100vw-2rem)] -translate-x-1/2 flex-wrap items-center gap-2 rounded-panel border-2 border-ink-900 px-4 py-2 shadow-l3"
+      className="fixed bottom-6 left-1/2 z-40 flex max-w-[calc(100vw-2rem)] -translate-x-1/2 flex-wrap items-center gap-2 rounded-panel border-2 border-ink-900 bg-surface px-4 py-2 shadow-l3"
     >
-      <span className="text-footnote font-medium tabular-nums text-ink-700">
+      <span className="text-footnote font-semibold tabular-nums text-ink-700">
         {t('collections.selected-count', { count: selectedCount })}
       </span>
-      <button type="button" data-testid="bulk-select-all" onClick={selectAll} className="rounded-full bg-surface px-2.5 py-1 text-caption text-ink-500 transition-colors hover:text-ink-900">
+      <Button variant="secondary" size="sm" data-testid="bulk-select-all" onClick={selectAll}>
         {t('shelf.bulk.select-all', { count: visibleCount })}
-      </button>
-      <button type="button" data-testid="bulk-kind-comic" onClick={() => setKind('comic')} className={action}>
+      </Button>
+      <Button variant="secondary" size="sm" data-testid="bulk-kind-comic" onClick={() => setKind('comic')}>
         {t('shelf.bulk.set-comic')}
-      </button>
-      <button type="button" data-testid="bulk-kind-novel" onClick={() => setKind('novel')} className={action}>
+      </Button>
+      <Button variant="secondary" size="sm" data-testid="bulk-kind-novel" onClick={() => setKind('novel')}>
         {t('shelf.bulk.set-novel')}
-      </button>
-      <button type="button" data-testid="bulk-favorite" onClick={() => setFavorite(true)} className={action}>
+      </Button>
+      <Button variant="secondary" size="sm" data-testid="bulk-favorite" onClick={() => setFavorite(true)}>
         {t('book.favorite')}
-      </button>
-      <button type="button" data-testid="bulk-unfavorite" onClick={() => setFavorite(false)} className={action}>
+      </Button>
+      <Button variant="secondary" size="sm" data-testid="bulk-unfavorite" onClick={() => setFavorite(false)}>
         {t('book.unfavorite')}
-      </button>
-      <button type="button" data-testid="bulk-archive" onClick={setArchived} className={neutral}>
+      </Button>
+      <Button variant="secondary" size="sm" data-testid="bulk-archive" onClick={setArchived}>
         {showArchived ? t('book.unarchive') : t('book.archive')}
-      </button>
-      <button type="button" data-testid="bulk-tag" onClick={openTag} className={neutral}>
+      </Button>
+      <Button variant="secondary" size="sm" data-testid="bulk-tag" onClick={openTag}>
         {t('shelf.bulk.tag')}
-      </button>
-      <button type="button" data-testid="bulk-move" onClick={openMove} className={neutral}>
+      </Button>
+      <Button variant="secondary" size="sm" data-testid="bulk-move" onClick={openMove}>
         {t('shelf.bulk.move')}
-      </button>
-      <button type="button" data-testid="bulk-delete" onClick={openDelete} className="rounded-full bg-surface px-2.5 py-1 text-caption font-medium text-rose-deep transition-colors hover:bg-rose-soft">
+      </Button>
+      <Button variant="danger" size="sm" data-testid="bulk-delete" onClick={openDelete}>
         {t('shelf.bulk.delete')}
-      </button>
-      <button type="button" onClick={clear} className="ml-auto rounded-full px-2.5 py-1 text-caption text-ink-400 transition-colors hover:text-ink-700">
+      </Button>
+      <Button variant="quiet" size="sm" className="ml-auto" onClick={clear}>
         {t('shelf.bulk.clear')}
-      </button>
-      <span className="text-caption text-ink-300">{t('shelf.bulk.hint')}</span>
+      </Button>
+      <span className="text-caption text-ink-400">{t('shelf.bulk.hint')}</span>
     </div>
   )
 }
-
-

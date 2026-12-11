@@ -195,7 +195,7 @@ export function ShelfGrid({
     <div
       data-testid="shelf-scan-strip"
       data-paused={pausedHere ? 'true' : 'false'}
-      className="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-xl border border-ink-100 bg-paper-50/80 px-3 py-2"
+      className="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-card border-2 border-ink-900 bg-surface px-3 py-2 shadow-hard-sm"
       style={layout === 'list' ? { width: '100%' } : { gridColumn: '1 / -1' }}
     >
       <span
@@ -222,7 +222,7 @@ export function ShelfGrid({
         type="button"
         onClick={() => void (pausedHere ? resumeScan(currentSourceId!) : pauseScan(currentSourceId!))}
         className={cn(
-          'ml-auto shrink-0 rounded-full px-2.5 py-1 text-caption transition-colors',
+          'lp-pressable ml-auto shrink-0 rounded-pill border-2 border-ink-900 bg-surface px-3 py-1 text-caption font-semibold transition-[transform,box-shadow] duration-hover hover:-translate-x-px hover:-translate-y-px hover:shadow-hard-sm',
           pausedHere
             ? 'bg-amber-50 text-amber-700 hover:bg-amber-100'
             : 'text-ink-500 hover:bg-paper-100 hover:text-ink-900'

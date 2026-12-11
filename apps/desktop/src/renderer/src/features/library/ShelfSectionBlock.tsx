@@ -312,7 +312,7 @@ export function SectionBlock({
                       event.dataTransfer.effectAllowed = 'move'
                       event.dataTransfer.setData('text/plain', book.id)
                     }}
-                    className="absolute right-2 top-2 z-20 flex h-7 w-7 cursor-grab items-center justify-center rounded-full border border-ink-900/10 bg-surface/90 text-ink-400 shadow-sm active:cursor-grabbing"
+                    className="absolute right-2 top-2 z-20 flex h-8 w-8 cursor-grab items-center justify-center rounded-full border-2 border-ink-900 bg-surface text-ink-700 shadow-hard-sm active:cursor-grabbing"
                   >
                     <GripIcon size={13} />
                   </button>

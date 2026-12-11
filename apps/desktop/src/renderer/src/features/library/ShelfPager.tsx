@@ -36,7 +36,7 @@ export function ShelfPager({
       data-pages={pageCount}
       data-page-size={pageSize}
       aria-label={t('shelf.pager.aria')}
-      className="col-span-full mt-6 flex w-full flex-wrap items-center justify-center gap-1.5 border-t border-ink-100/70 pt-4"
+      className="col-span-full mt-6 flex w-full flex-wrap items-center justify-center gap-1.5 border-t-2 border-dashed border-dash pt-4"
     >
       <button
         type="button"
@@ -44,7 +44,7 @@ export function ShelfPager({
         disabled={page <= 0}
         onClick={() => onChange(page - 1)}
         aria-label={t('shelf.pager.prev')}
-        className="flex h-8 w-8 items-center justify-center rounded-control text-ink-500 transition-colors hover:bg-paper-100 hover:text-ink-900 disabled:cursor-not-allowed disabled:opacity-30"
+        className="lp-pressable flex h-9 w-9 items-center justify-center rounded-control border-2 border-ink-900 bg-surface text-ink-700 transition-[transform,box-shadow] duration-hover ease-ios hover:-translate-x-px hover:-translate-y-px hover:shadow-hard-sm disabled:pointer-events-none disabled:opacity-40"
       >
         <ChevronRightIcon size={13} className="rotate-180" />
       </button>
@@ -61,10 +61,10 @@ export function ShelfPager({
             aria-current={item === page ? 'page' : undefined}
             onClick={() => onChange(item)}
             className={cn(
-              'h-8 min-w-8 rounded-control px-2 text-caption font-medium tabular-nums transition-colors',
+              'lp-pressable h-9 min-w-9 rounded-control border-2 px-2 text-caption font-semibold tabular-nums transition-[transform,box-shadow,background-color] duration-hover ease-ios',
               item === page
-                ? 'bg-ink-900 text-paper-100'
-                : 'text-ink-500 hover:bg-paper-100 hover:text-ink-900'
+                ? 'border-ink-900 bg-accent text-accent-contrast shadow-hard-sm'
+                : 'border-ink-900 bg-surface text-ink-700 hover:-translate-x-px hover:-translate-y-px hover:shadow-hard-sm'
             )}
           >
             {formatNumber(item + 1)}
@@ -77,7 +77,7 @@ export function ShelfPager({
         disabled={page >= pageCount - 1}
         onClick={() => onChange(page + 1)}
         aria-label={t('shelf.pager.next')}
-        className="flex h-8 w-8 items-center justify-center rounded-control text-ink-500 transition-colors hover:bg-paper-100 hover:text-ink-900 disabled:cursor-not-allowed disabled:opacity-30"
+        className="lp-pressable flex h-9 w-9 items-center justify-center rounded-control border-2 border-ink-900 bg-surface text-ink-700 transition-[transform,box-shadow] duration-hover ease-ios hover:-translate-x-px hover:-translate-y-px hover:shadow-hard-sm disabled:pointer-events-none disabled:opacity-40"
       >
         <ChevronRightIcon size={13} />
       </button>
@@ -96,10 +96,10 @@ export function ShelfPager({
             aria-label={t('shelf.pager.page-size-option', { count: size })}
             onClick={() => onPageSizeChange(size)}
             className={cn(
-              'h-7 min-w-8 rounded-control px-2 text-caption font-medium tabular-nums transition-colors',
+              'lp-pressable h-8 min-w-9 rounded-control border-2 px-2 text-caption font-semibold tabular-nums transition-[transform,box-shadow,background-color] duration-hover ease-ios',
               pageSize === size
-                ? 'bg-accent text-paper-100'
-                : 'text-ink-500 hover:bg-paper-100 hover:text-ink-900'
+                ? 'border-ink-900 bg-accent text-accent-contrast shadow-hard-sm'
+                : 'border-ink-900 bg-surface text-ink-700 hover:-translate-x-px hover:-translate-y-px hover:shadow-hard-sm'
             )}
           >
             {formatNumber(size)}

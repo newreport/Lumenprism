@@ -157,18 +157,18 @@ export function ShelfListRow({
         onMenu(book, event.clientX, event.clientY)
       }}
       className={cn(
-        'lp-pressable flex h-14 w-full cursor-pointer items-center gap-3 rounded-control border border-ink-900/[0.04] bg-surface',
-        'px-3 py-0 text-left transition-colors duration-200 hover:border-accent/30 hover:bg-surface',
-        book.kind === 'unsupported' && 'bg-paper-200/50',
-        selected && 'border-accent/60 bg-accent-soft/30'
+        'lp-pressable flex h-14 w-full cursor-pointer items-center gap-3 rounded-control border-2 border-ink-900 bg-surface shadow-hard-sm',
+        'px-3 py-0 text-left transition-[transform,box-shadow,background-color] duration-hover ease-ios hover:-translate-x-px hover:-translate-y-px hover:shadow-hard',
+        book.kind === 'unsupported' && 'bg-cream',
+        selected && 'border-accent bg-accent-soft'
       )}
     >
       {selectMode ? (
         <span
           data-testid="book-select-mark"
           className={cn(
-            'flex h-4 w-4 shrink-0 items-center justify-center rounded-full border text-paper-50',
-            selected ? 'border-accent bg-accent' : 'border-ink-900/15 bg-surface'
+            'flex h-4 w-4 shrink-0 items-center justify-center rounded-full border-2 text-paper-50',
+            selected ? 'border-accent bg-accent' : 'border-ink-900 bg-surface'
           )}
         >
           {selected ? (

@@ -53,7 +53,7 @@ function SpineBook({
         onMenu(book, event.clientX, event.clientY)
       }}
       className={cn(
-        'group relative shrink-0 overflow-hidden rounded-t-control border border-ink-900/10 text-left shadow-hard-sm transition-transform duration-200 hover:-translate-y-1',
+        'group relative shrink-0 overflow-hidden rounded-t-control border-2 border-ink-900 text-left shadow-hard-sm transition-transform duration-200 hover:-translate-y-1',
         selected && 'ring-2 ring-accent'
       )}
       style={{
@@ -160,7 +160,7 @@ export function SpineShelf({
     <div
       data-testid="spine-shelf"
       style={{ perspective: '1200px' }}
-      className="flex flex-wrap items-end gap-1.5 rounded-xl border border-ink-900/[0.05] bg-paper-50/60 px-3 pb-3 pt-4"
+      className="flex flex-wrap items-end gap-1.5 rounded-card border-2 border-ink-900 bg-cream px-3 pb-3 pt-4"
     >
       {books.map((book, bookIndex) => {
         const hasCover =

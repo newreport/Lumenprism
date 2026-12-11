@@ -80,7 +80,7 @@ export function SectionHeader({
         aria-expanded={!collapsed}
         onClick={onToggle}
         title={collapsed ? t('shelf.group.expand') : t('shelf.group.collapse')}
-        className="lp-pressable flex items-baseline gap-2 rounded px-1 py-0.5 text-left transition-colors hover:bg-ink-900/[0.03]"
+        className="lp-pressable flex items-baseline gap-2 rounded-control px-1 py-0.5 text-left transition-colors hover:bg-cream"
       >
         <ChevronRightIcon
           size={11}
@@ -93,7 +93,7 @@ export function SectionHeader({
         {part !== undefined && parts !== undefined && parts > 1 ? (
           <span
             data-testid="group-part"
-            className="shrink-0 rounded-full border border-ink-900/10 bg-paper-50 px-1.5 py-0.5 text-caption tabular-nums text-ink-500"
+            className="shrink-0 rounded-pill border-2 border-ink-900 bg-cream px-2 py-0.5 text-caption tabular-nums text-ink-700"
           >
             {part > 1
               ? t('shelf.group.part-continued', { part: part, parts: parts })
@@ -121,7 +121,7 @@ export function SectionHeader({
         onClick={onToggleFull}
         title={full ? t('shelf.group.collapse-default') : t('shelf.group.expand-all')}
         aria-label={full ? t('shelf.group.collapse-title', { title: title }) : t('shelf.group.expand-title', { title: title })}
-        className="lp-pressable flex h-5 w-5 shrink-0 items-center justify-center rounded text-ink-300 transition-colors hover:bg-ink-900/[0.04] hover:text-ink-700"
+        className="lp-pressable flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-2 border-ink-900 bg-surface text-ink-700 transition-[transform,box-shadow] duration-hover ease-ios hover:-translate-x-px hover:-translate-y-px hover:shadow-hard-sm"
       >
         {full ? <MinusIcon size={11} /> : <PlusIcon size={11} />}
       </button>
@@ -141,7 +141,7 @@ export function SectionHeader({
           onClick={onDrill}
           title={t('shelf.group.enter', { title: title })}
           aria-label={t('shelf.group.enter-dir', { title: title })}
-          className="lp-pressable flex h-5 w-5 shrink-0 items-center justify-center rounded text-ink-300 transition-colors hover:bg-ink-900/[0.04] hover:text-ink-700"
+          className="lp-pressable flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-2 border-ink-900 bg-surface text-ink-700 transition-[transform,box-shadow] duration-hover ease-ios hover:-translate-x-px hover:-translate-y-px hover:shadow-hard-sm"
         >
           <ChevronRightIcon size={12} />
         </button>

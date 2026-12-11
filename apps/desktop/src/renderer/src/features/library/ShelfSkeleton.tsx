@@ -1,7 +1,7 @@
 export function SkeletonCard({ index }: { index: number }): JSX.Element {
   return (
     <div
-      className="rounded-card border border-ink-900/[0.03] bg-surface p-2 shadow-hard-sm"
+      className="rounded-card border-2 border-ink-900 bg-surface p-2 shadow-hard-sm"
       style={{ animationDelay: `${index * 90}ms` }}
     >
       <div className="aspect-[2/3] animate-pulse rounded-panel bg-paper-200/80" />
