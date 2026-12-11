@@ -102,7 +102,7 @@ export function LibScanLeaf(): JSX.Element {
                           />
                         </div>
                         {progress?.currentPath ? (
-                          <p className="truncate text-caption text-ink-400" title={progress.currentPath}>
+                          <p className="truncate text-footnote text-ink-500" title={progress.currentPath}>
                             {truncateMiddle(progress.currentPath, 52)}
                           </p>
                         ) : null}

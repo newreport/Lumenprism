@@ -171,7 +171,7 @@ function ToggleSwitch({
       onClick={onClick}
       className={cn(
         'relative h-6 w-11 shrink-0 rounded-full border transition-colors disabled:cursor-not-allowed disabled:opacity-40',
-        checked ? 'border-ink-900 bg-ink-900' : 'border-ink-100 bg-paper-100 hover:border-ink-300'
+        checked ? 'border-ink-900 bg-ink-900' : 'border-ink-100 bg-paper-100 hover:border-accent'
       )}
     >
       <span
@@ -306,7 +306,7 @@ function StringSetting({
           event.currentTarget.blur()
         }
       }}
-      className="h-8 w-full rounded-control border border-ink-100 bg-surface/80 px-2.5 text-footnote text-ink-900 outline-none transition-colors placeholder:text-ink-300 focus:border-ink-300 disabled:cursor-not-allowed disabled:opacity-40"
+      className="h-8 w-full rounded-control border-2 border-ink-900 bg-surface px-2.5 text-footnote text-ink-900 outline-none transition-colors placeholder:text-ink-500 focus:border-accent disabled:cursor-not-allowed disabled:opacity-40"
     />
   )
 }
@@ -362,7 +362,7 @@ function SettingRow({
         ) : null}
       </div>
       {description.length > 0 ? (
-        <p className="text-caption leading-relaxed text-ink-300">{description}</p>
+        <p className="text-footnote leading-relaxed text-ink-500">{description}</p>
       ) : null}
 
       {renderAsRange ? (
@@ -384,7 +384,7 @@ function SettingRow({
             // 带 options 的情况很少见，仍按选项字符串原样提交，由插件自己转数字。
             onCommit(schema.key, event.target.value)
           }}
-          className="h-8 w-full rounded-control border border-ink-100 bg-surface/80 px-2 text-footnote text-ink-900 outline-none transition-colors focus:border-ink-300 disabled:cursor-not-allowed disabled:opacity-40"
+          className="h-8 w-full rounded-control border-2 border-ink-900 bg-surface px-2 text-footnote text-ink-900 outline-none transition-colors focus:border-accent disabled:cursor-not-allowed disabled:opacity-40"
         >
           {(schema.options ?? []).map((option) => (
             <option key={option.value} value={option.value}>
@@ -670,20 +670,20 @@ export function PluginSettingsSection(): JSX.Element {
         className="min-w-0 space-y-2"
       >
         <div className="flex items-baseline justify-between px-1">
-          <h2 className="text-caption font-semibold text-ink-300">
+          <h2 className="text-title-3 text-ink-900">
             {typeText[type].section}
           </h2>
-          <span className="text-caption text-ink-300">{t('plugins.count', { count: groupItems.length })}</span>
+          <span className="text-footnote text-ink-500">{t('plugins.count', { count: groupItems.length })}</span>
         </div>
 
         {groupItems.length === 0 ? (
-          <div className="rounded-card border border-surface/70 bg-surface/70 px-4 py-5 shadow-hard ">
-            <p data-testid="plugin-empty" className="text-center text-footnote text-ink-300">
+          <div className="rounded-card border-2 border-ink-900 bg-surface p-4 shadow-hard ">
+            <p data-testid="plugin-empty" className="text-center text-footnote text-ink-500">
               {emptyText}
             </p>
           </div>
         ) : (
-          <div className="overflow-hidden rounded-card border border-surface/70 bg-surface/70 shadow-hard ">
+          <div className="overflow-hidden rounded-card border-2 border-ink-900 bg-surface shadow-hard ">
             {groupItems.map((item, index) => {
               const detail = details[item.id] ?? null
               const open = openId === item.id
@@ -733,7 +733,7 @@ export function PluginSettingsSection(): JSX.Element {
                             {status.label}
                           </span>
                         </p>
-                        <p className="mt-0.5 text-caption text-ink-300">v{item.version}</p>
+                        <p className="mt-0.5 text-footnote text-ink-500">v{item.version}</p>
                         {item.status === 'failed' && item.error !== null ? (
                           // 加载失败的具体原因：这是用户唯一能看到原因的地方，不截断
                           <p className="mt-1 break-words text-caption leading-relaxed text-rose-deep">
@@ -744,7 +744,7 @@ export function PluginSettingsSection(): JSX.Element {
                       <ChevronDownIcon
                         size={14}
                         className={cn(
-                          'shrink-0 text-ink-300 transition-transform',
+                          'shrink-0 text-ink-500 transition-transform',
                           open && 'rotate-180'
                         )}
                       />
@@ -762,7 +762,7 @@ export function PluginSettingsSection(): JSX.Element {
                         'relative h-6 w-11 shrink-0 rounded-full border transition-colors disabled:cursor-not-allowed disabled:opacity-40',
                         item.status === 'active'
                           ? 'border-ink-900 bg-ink-900'
-                          : 'border-ink-100 bg-paper-100 hover:border-ink-300'
+                          : 'border-ink-100 bg-paper-100 hover:border-accent'
                       )}
                     >
                       <span
@@ -779,7 +779,7 @@ export function PluginSettingsSection(): JSX.Element {
                   {trustId === item.id ? (
                     <div
                       data-testid="plugin-trust"
-                      className="mx-4 mb-3 rounded-xl border border-amber-200/80 bg-amber-soft px-3 py-2.5"
+                      className="mx-4 mb-3 rounded-card border-2 border-amber-200/80 bg-amber-soft px-3 py-2.5"
                     >
                       <p className="flex items-start gap-1.5 text-caption leading-relaxed text-amber-deep">
                         <span className="mt-[2px] shrink-0">
@@ -808,7 +808,7 @@ export function PluginSettingsSection(): JSX.Element {
                           type="button"
                           onClick={() => setTrustId(null)}
                           disabled={busy}
-                          className="h-7 rounded-full px-3 text-caption text-ink-300 transition-colors hover:text-ink-900 disabled:opacity-40"
+                          className="h-7 rounded-full px-3 text-footnote text-ink-500 transition-colors hover:text-ink-900 disabled:opacity-40"
                         >
                           {t('common.cancel')}</button>
                       </div>
@@ -822,7 +822,7 @@ export function PluginSettingsSection(): JSX.Element {
                       className="border-t border-ink-100/70 bg-surface/40 px-4 py-4"
                     >
                       {detail === null ? (
-                        <p className="text-footnote text-ink-300">{t('plugins.detail-loading')}</p>
+                        <p className="text-footnote text-ink-500">{t('plugins.detail-loading')}</p>
                       ) : (
                         <PluginDetailBody
                           detail={detail}
@@ -869,13 +869,13 @@ export function PluginSettingsSection(): JSX.Element {
       </div>
 
       {loading && items === null ? (
-        <div className="flex items-center gap-2 rounded-card border border-surface/70 bg-surface/70 px-4 py-5 shadow-hard ">
-          <SparkIcon size={14} className="text-ink-300" />
-          <p className="text-footnote text-ink-300">{t('plugins.loading')}</p>
+        <div className="flex items-center gap-2 rounded-card border-2 border-ink-900 bg-surface p-4 shadow-hard ">
+          <SparkIcon size={14} className="text-ink-500" />
+          <p className="text-footnote text-ink-500">{t('plugins.loading')}</p>
         </div>
       ) : listError !== null ? (
         // 不白屏：说清哪一步失败，并给一个当场可点的重试
-        <div className="rounded-card border border-surface/70 bg-surface/70 px-4 py-5 shadow-hard ">
+        <div className="rounded-card border-2 border-ink-900 bg-surface p-4 shadow-hard ">
           <p className="text-footnote font-medium text-rose-deep">{t('plugins.list-failed')}</p>
           <p className="mt-1 break-words text-caption leading-relaxed text-ink-500">
             {listError}
@@ -922,19 +922,19 @@ function PluginDetailBody({
   return (
     <div className="space-y-4">
       {groups.length === 0 ? (
-        <p className="text-footnote text-ink-300">{t('plugins.no-settings')}</p>
+        <p className="text-footnote text-ink-500">{t('plugins.no-settings')}</p>
       ) : (
         groups.map((group) => (
           <section key={group.id} className="space-y-2">
-            <p className="text-caption font-semibold text-ink-300">
+            <p className="text-title-3 text-ink-900">
               {pickText(group.title, locale, group.id)}
             </p>
             {group.description ? (
-              <p className="text-caption leading-relaxed text-ink-300">
+              <p className="text-footnote leading-relaxed text-ink-500">
                 {pickText(group.description, locale, '')}
               </p>
             ) : null}
-            <div className="space-y-3 rounded-xl border border-surface/70 bg-surface/70 px-3.5 py-3">
+            <div className="space-y-3 rounded-card border border-ink-900/10 bg-paper-50 px-3.5 py-3">
               {group.items.map((item) => (
                 <SettingRow
                   key={item.schema.key}
@@ -951,12 +951,12 @@ function PluginDetailBody({
       )}
 
       <section className="space-y-2">
-        <p className="text-caption font-semibold text-ink-300">
+        <p className="text-title-3 text-ink-900">
           {t('plugins.permissions')}</p>
         {detail.permissions.length === 0 ? (
-          <p className="text-footnote text-ink-300">{t('plugins.no-permissions')}</p>
+          <p className="text-footnote text-ink-500">{t('plugins.no-permissions')}</p>
         ) : (
-          <div className="overflow-hidden rounded-xl border border-surface/70 bg-surface/70">
+          <div className="overflow-hidden rounded-card border border-ink-900/10 bg-paper-50">
             {detail.permissions.map((permission, index) => (
               <div
                 key={permission.name}
@@ -972,7 +972,7 @@ function PluginDetailBody({
                   <p className="truncate text-footnote text-ink-700">
                     {PERMISSION_LABELS[permission.name]}
                   </p>
-                  <p className="mt-0.5 font-mono text-caption text-ink-300">{permission.name}</p>
+                  <p className="mt-0.5 font-mono text-footnote text-ink-500">{permission.name}</p>
                 </div>
                 <span
                   className={cn(
@@ -1010,14 +1010,14 @@ function PluginDetailBody({
       </section>
 
       <section className="space-y-2">
-        <p className="text-caption font-semibold text-ink-300">
+        <p className="text-title-3 text-ink-900">
           {t('plugins.recent-logs')}</p>
         <div
           data-testid="plugin-log"
-          className="max-h-[180px] overflow-y-auto rounded-xl border border-surface/70 bg-surface/70 px-3.5 py-2.5"
+          className="max-h-[180px] overflow-y-auto rounded-card border border-ink-900/10 bg-paper-50 px-3.5 py-2.5"
         >
           {logs.length === 0 ? (
-            <p className="text-caption text-ink-300">{t('plugins.no-logs')}</p>
+            <p className="text-footnote text-ink-500">{t('plugins.no-logs')}</p>
           ) : (
             <ul className="space-y-1">
               {logs.map((entry, index) => (

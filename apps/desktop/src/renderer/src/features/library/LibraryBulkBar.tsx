@@ -35,7 +35,7 @@ export function LibraryBulkBar({
   return (
     <div
       data-testid="bulk-bar"
-      className="lp-material-thick fixed bottom-6 left-1/2 z-40 flex max-w-[calc(100vw-2rem)] -translate-x-1/2 flex-wrap items-center gap-2 rounded-panel border border-accent/25 px-4 py-2 shadow-l3"
+      className="bg-surface fixed bottom-6 left-1/2 z-40 flex max-w-[calc(100vw-2rem)] -translate-x-1/2 flex-wrap items-center gap-2 rounded-panel border-2 border-ink-900 px-4 py-2 shadow-l3"
     >
       <span className="text-footnote font-medium tabular-nums text-ink-700">
         {t('collections.selected-count', { count: selectedCount })}

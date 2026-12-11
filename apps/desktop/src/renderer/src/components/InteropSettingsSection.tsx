@@ -7,7 +7,7 @@ import { cn } from '@/lib/cn'
 
 function Card({ children }: { children: ReactNode }): JSX.Element {
   return (
-    <div className="rounded-card border border-surface/70 bg-surface/70 p-5 shadow-hard ">
+    <div className="rounded-card border-2 border-ink-900 bg-surface p-card shadow-hard ">
       {children}
     </div>
   )
@@ -26,7 +26,7 @@ function Field({
     <label className="mt-3 block">
       <span className="text-caption font-medium text-ink-500">{label}</span>
       <div className="mt-1">{children}</div>
-      {hint !== undefined ? <span className="mt-1 block text-caption text-ink-300">{hint}</span> : null}
+      {hint !== undefined ? <span className="mt-1 block text-footnote text-ink-500">{hint}</span> : null}
     </label>
   )
 }
@@ -36,7 +36,7 @@ function TextInput(props: InputHTMLAttributes<HTMLInputElement>): JSX.Element {
     <input
       {...props}
       className={cn(
-        'h-8 w-full rounded-control border border-ink-100 bg-paper-50 px-2.5 text-footnote text-ink-700 outline-none focus:border-accent',
+        'h-8 w-full rounded-control border-2 border-ink-900 bg-paper-50 px-2.5 text-footnote text-ink-700 outline-none focus:border-accent',
         props.className
       )}
     />
@@ -87,7 +87,7 @@ function Button({
           ? 'bg-ink-900 text-paper-100 hover:bg-ink-700'
           : tone === 'danger'
             ? 'bg-rose-soft text-rose-deep hover:bg-rose-soft/70'
-            : 'border border-ink-100 bg-surface/70 text-ink-500 hover:border-ink-300 hover:text-ink-700'
+            : 'border-2 border-ink-900 bg-surface text-ink-500 hover:border-accent hover:text-ink-700'
       )}
     >
       {children}
@@ -166,7 +166,7 @@ export function TtsSettingsSection(): JSX.Element {
 
   return (
     <section className="space-y-2">
-      <h2 className="px-1 text-caption font-semibold text-ink-300">
+      <h2 className="px-1 text-title-3 text-ink-900">
         {t('settings.tts.title')}
       </h2>
       <Card>
@@ -187,14 +187,14 @@ export function TtsSettingsSection(): JSX.Element {
                 'rounded-full border px-3 py-1 text-footnote font-medium',
                 settings.ttsEngine === value
                   ? 'border-ink-900 bg-ink-900 text-paper-100'
-                  : 'border-ink-100 text-ink-500 hover:border-ink-300'
+                  : 'border-ink-100 text-ink-500 hover:border-accent'
               )}
             >
               {label}
             </button>
           ))}
         </div>
-        <p className="mt-2 text-caption leading-relaxed text-ink-300">
+        <p className="mt-2 text-footnote leading-relaxed text-ink-500">
           {t('settings.tts.engine-hint')}</p>
 
         {settings.ttsEngine === 'edge' ? (
@@ -256,11 +256,11 @@ export function TtsSettingsSection(): JSX.Element {
           <Button onClick={() => void preview()} disabled={busy}>
             {t('settings.tts.preview')}
           </Button>
-          <span className={cn('text-caption', status?.configured ? 'text-emerald-600' : 'text-ink-300')}>
+          <span className={cn('text-caption', status?.configured ? 'text-emerald-600' : 'text-ink-500')}>
             {status?.message ?? ''}
           </span>
         </div>
-        {message !== null ? <p className="mt-2 text-caption text-ink-400">{message}</p> : null}
+        {message !== null ? <p className="mt-2 text-footnote text-ink-500">{message}</p> : null}
       </Card>
     </section>
   )
@@ -339,7 +339,7 @@ export function InteropSettingsSection(): JSX.Element {
   return (
     <>
       <section className="space-y-2">
-        <h2 className="px-1 text-caption font-semibold text-ink-300">
+        <h2 className="px-1 text-title-3 text-ink-900">
           {t('settings.opds.title')}
         </h2>
         <p className="px-1 text-caption leading-relaxed text-ink-400">{t('settings.opds.desc')}</p>
@@ -354,7 +354,7 @@ export function InteropSettingsSection(): JSX.Element {
               <select
                 value={settings.opdsBind}
                 onChange={(event) => void updateSettings({ opdsBind: event.target.value as '127.0.0.1' | '0.0.0.0' })}
-                className="h-8 w-full rounded-control border border-ink-100 bg-paper-50 px-2 text-footnote text-ink-700"
+                className="h-8 w-full rounded-control border-2 border-ink-900 bg-paper-50 px-2 text-footnote text-ink-700"
               >
                 <option value="127.0.0.1">127.0.0.1</option>
                 <option value="0.0.0.0">0.0.0.0</option>
@@ -402,7 +402,7 @@ export function InteropSettingsSection(): JSX.Element {
               </Button>
             </div>
           </Field>
-          <p className="mt-2 text-caption leading-relaxed text-ink-300">{t('settings.opds.bind-hint')}</p>
+          <p className="mt-2 text-footnote leading-relaxed text-ink-500">{t('settings.opds.bind-hint')}</p>
           <div className="mt-3 flex flex-wrap items-center gap-2">
             <Button onClick={() => void applyOpds(true)} disabled={opdsBusy} tone="primary">
               {t('settings.opds.start')}
@@ -410,7 +410,7 @@ export function InteropSettingsSection(): JSX.Element {
             <Button onClick={() => void applyOpds(false)} disabled={opdsBusy}>
               {t('settings.opds.stop')}
             </Button>
-            <span className={cn('text-caption', opds?.running ? 'text-emerald-600' : 'text-ink-300')}>
+            <span className={cn('text-caption', opds?.running ? 'text-emerald-600' : 'text-ink-500')}>
               {opds?.running ? t('settings.opds.running', { url: opds.url, count: opds.bookCount }) : t('settings.opds.stopped')}
             </span>
           </div>
@@ -419,7 +419,7 @@ export function InteropSettingsSection(): JSX.Element {
       </section>
 
       <section className="space-y-2">
-        <h2 className="px-1 text-caption font-semibold text-ink-300">
+        <h2 className="px-1 text-title-3 text-ink-900">
           {t('settings.notes.title')}
         </h2>
         <Card>

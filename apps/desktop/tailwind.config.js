@@ -61,6 +61,8 @@ module.exports = {
         c6: 'rgb(var(--lp-c6) / <alpha-value>)',
         // ── 语义令牌：分隔线 / 填充（不随组件另写颜色字面量）──
         separator: 'var(--lp-separator)',
+        'reader-canvas': 'var(--lp-reader-canvas-bg)',
+        'reader-chrome': 'var(--lp-reader-chrome-bg)',
         fill: {
           DEFAULT: 'var(--lp-fill)',
           strong: 'var(--lp-fill-strong)'

@@ -308,13 +308,13 @@ export function PdfWorkflowDialog({
       className={
         embedded
           ? 'flex min-h-0 flex-1 flex-col'
-          : 'fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-6 backdrop-blur-sm'
+          : 'fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-6'
       }
       onMouseDown={(event) => {
         if (event.target === event.currentTarget && !busy) onClose()
       }}
     >
-      <div className={embedded ? 'flex min-h-0 flex-1 flex-col overflow-hidden text-white' : 'flex max-h-[min(760px,92vh)] w-full max-w-[760px] flex-col overflow-hidden rounded-2xl border border-white/15 bg-[#1b1b22] text-white shadow-2xl'}>
+      <div className={embedded ? 'flex min-h-0 flex-1 flex-col overflow-hidden text-white' : 'flex max-h-[min(760px,92vh)] w-full max-w-[760px] flex-col overflow-hidden rounded-2xl border border-white/15 bg-reader-chrome text-white shadow-2xl'}>
         <header className="flex shrink-0 items-center gap-3 border-b border-white/10 px-5 py-3">
           <button
             type="button"

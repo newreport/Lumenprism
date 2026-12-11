@@ -1019,7 +1019,7 @@ export const ComicPagerReader = forwardRef<ReaderHandle, ComicPagerReaderProps>(
         data-lp-comic-ready={ready ? 'true' : 'false'}
         data-lp-comic-direction={direction}
         data-lp-page-turn-anim={pageTurnAnimation}
-        className="lp-hide-scrollbar h-full w-full cursor-grab select-none overflow-x-auto overflow-y-hidden overscroll-contain bg-[#0e0e12] active:cursor-grabbing"
+        className="lp-hide-scrollbar h-full w-full cursor-grab select-none overflow-x-auto overflow-y-hidden overscroll-contain bg-reader-canvas active:cursor-grabbing"
         style={{ touchAction: 'none' }}
       >
         <div className="relative h-full" style={{ width: slotExtent(layout) }}>
@@ -1031,7 +1031,7 @@ export const ComicPagerReader = forwardRef<ReaderHandle, ComicPagerReaderProps>(
           type="button"
           data-testid="comic-ocr-open"
           onClick={() => setOcrOpen(true)}
-          className="fixed bottom-5 right-5 z-40 h-9 rounded-full border border-white/20 bg-black/65 px-3 text-caption text-white/80 backdrop-blur hover:bg-black/80"
+          className="fixed bottom-5 right-5 z-40 h-9 rounded-full border border-white/20 bg-black/65 px-3 text-caption text-white/80 hover:bg-black/80"
         >
           {t('comic-ocr.action')}
         </button>

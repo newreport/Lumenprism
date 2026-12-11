@@ -113,9 +113,10 @@ const semanticTokens: Array<[string, string]> = [
   ['--lp-fill-strong', 'rgb(118 118 128 / 0.2)'],
   ['--lp-font-sans', '-apple-system'],
   ['--lp-c5', '255 126 176'],
-  ['--lp-material-thick', 'rgb(var(--paper-100) / 0.72)'],
   ['--lp-reader-scrim', 'rgb(0 0 0 / 0.55)'],
-  ['--lp-reader-scrim-blur', 'blur(24px)']
+  ['--lp-reader-scrim-blur', 'blur(24px)'],
+  ['--lp-reader-canvas-bg', '#0e0e12'],
+  ['--lp-reader-chrome-bg', '#1b1b22']
 ]
 for (const [token, value] of semanticTokens) assertCss(css, token, value)
 
@@ -127,7 +128,6 @@ function assertAbsent(haystack: string, snippet: string, label: string): void {
 for (const [label, snippet] of [
   ['L2 浮层阴影', '--lp-shadow-l2:'],
   ['L3 浮层阴影', '--lp-shadow-l3:'],
-  ['厚材质工具类', '.lp-material-thick {'],
   ['数字等宽', 'font-variant-numeric: tabular-nums;'],
   ['连续圆角', 'corner-shape: squircle;'],
   ['焦点环 2px 主题色', 'outline: 2px solid rgb(var(--accent));'],
@@ -143,6 +143,7 @@ assertAbsent(css, '--lp-shadow-l1-hover:', 'L1 hover 阴影已停用')
 assertAbsent(css, '--lp-spring-', 'linear() 弹簧缓动已删除')
 assertAbsent(css, '.lp-toolbar-scrolling {', '滚动中工具栏玻璃类已删除')
 assertAbsent(css, '.lp-material-scrim {', '材质遮罩类已删除')
+assertAbsent(css, '--lp-material-thick', '厚材质令牌已删除')
 assertAbsent(css, '.lp-frosted', '毛玻璃类已删除')
 assertAbsent(css, '.lp-hairline-', '0.5px hairline 类已删除')
 assertAbsent(css, '.lp-shiny-text', '渐变文字类已删除')
@@ -178,6 +179,8 @@ const tailwindChecks: Array<[string, string]> = [
   ['color.separator', "separator: 'var(--lp-separator)'"],
   ['color.fill', "DEFAULT: 'var(--lp-fill)'"],
   ['color.fillStrong', "strong: 'var(--lp-fill-strong)'"],
+  ['color.reader-canvas', "'reader-canvas': 'var(--lp-reader-canvas-bg)'"],
+  ['color.reader-chrome', "'reader-chrome': 'var(--lp-reader-chrome-bg)'"],
   ['font.sans', "sans: ['var(--lp-font-sans)']"],
   ['duration.menu', "menu: 'var(--lp-dur)'"],
   ['easing.menu', "menu: 'var(--lp-ease)'"],
@@ -296,6 +299,29 @@ const subheadHits = walk(join(ROOT, 'apps/desktop/src/renderer/src')).filter((fi
 )
 if (subheadHits.length === 0) ok('已失效的 text-subhead 类清零')
 else fail(`text-subhead 仍残留：${relative(ROOT, subheadHits[0] ?? '')}`)
+
+const d4Sources: Array<[string, string[]]> = [
+  ['阅读器硬编码深色清零', ['#0e0e12', '#1b1b22']],
+  ['毛玻璃类清零', ['backdrop-blur']],
+  ['厚材质类清零', ['lp-material-thick']]
+]
+for (const [label, needles] of d4Sources) {
+  const hits = walk(join(ROOT, 'apps/desktop/src/renderer/src')).flatMap((file) => {
+    const text = readFileSync(file, 'utf8')
+    return needles.some((needle) => text.includes(needle)) ? [relative(ROOT, file)] : []
+  })
+  if (hits.length === 0) ok(label)
+  else fail(`${label}：仍残留 ${hits[0] ?? ''}`)
+}
+const settingsView = readFileSync(
+  join(ROOT, 'apps/desktop/src/renderer/src/SettingsView.tsx'),
+  'utf8'
+)
+if (settingsView.includes('text-large-title')) ok('设置页 h1 用 large-title')
+else fail('设置页 h1 缺少 text-large-title')
+const rawMaterial = css.match(/--lp-material-thick-blur|--lp-material-thick(?![\w-])/g) ?? []
+if (rawMaterial.length === 0) ok('厚材质令牌与模糊变量清零')
+else fail('厚材质令牌仍残留')
 
 for (const dead of ['MagicCard', 'ShimmerButton', 'BlurFade']) {
   const hits = walk(join(ROOT, 'apps/desktop/src/renderer/src')).filter((file) => readFileSync(file, 'utf8').includes(dead))

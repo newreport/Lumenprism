@@ -13,7 +13,7 @@ import { FolderIcon, RefreshIcon, SparkIcon } from '@/components/icons'
 import { t } from '@/lib/i18n'
 
 const INPUT_CLASS =
-  'h-9 w-full rounded-control border border-ink-100 bg-surface/80 px-2.5 text-footnote text-ink-800 outline-none transition-colors placeholder:text-ink-300 focus:border-ink-400'
+  'h-9 w-full rounded-control border-2 border-ink-900 bg-surface px-2.5 text-footnote text-ink-800 outline-none transition-colors placeholder:text-ink-500 focus:border-accent'
 
 export function AiDictionarySection({ showDictionary = true }: { showDictionary?: boolean } = {}): JSX.Element {
   const aiEnabled = useAppStore((state) => state.aiEnabled)
@@ -150,26 +150,20 @@ export function AiDictionarySection({ showDictionary = true }: { showDictionary?
         : t('settings.ai.key-missing')
 
   return (
-    <section className="space-y-2">
-      <div className="flex items-baseline justify-between px-1">
-        <h2 className="text-caption font-semibold text-ink-300">
-          {t('settings.section.ai-dictionary')}
-        </h2>
-        <span
-          data-testid="settings-ai-status"
-          data-configured={configured ? 'true' : 'false'}
-          className={cn('text-caption', configured ? 'text-emerald-600' : 'text-ink-300')}
-        >
-          {configured ? t('settings.ai.configured') : t('settings.ai.not-configured')}
-        </span>
-      </div>
-
-      <div className="rounded-card border border-surface/70 bg-surface/70 p-5 shadow-hard ">
-        <div className="flex items-center justify-between gap-4">
-          <p className="flex min-w-0 items-center gap-1.5 text-callout font-semibold tracking-tight text-ink-900">
-            <SparkIcon size={14} />
-            {t('settings.ai.title')}
-          </p>
+    <div className="rounded-card border-2 border-ink-900 bg-surface p-card shadow-hard">
+      <div className="flex items-center justify-between gap-4">
+        <p className="flex min-w-0 items-center gap-1.5 text-headline text-ink-900">
+          <SparkIcon size={16} />
+          {t('settings.ai.title')}
+        </p>
+        <div className="flex shrink-0 items-center gap-3">
+          <span
+            data-testid="settings-ai-status"
+            data-configured={configured ? 'true' : 'false'}
+            className={cn('text-footnote', configured ? 'text-emerald-600' : 'text-ink-500')}
+          >
+            {configured ? t('settings.ai.configured') : t('settings.ai.not-configured')}
+          </span>
           <button
             type="button"
             role="switch"
@@ -189,8 +183,9 @@ export function AiDictionarySection({ showDictionary = true }: { showDictionary?
             />
           </button>
         </div>
-        <p className="mt-1 text-caption leading-relaxed text-ink-500">
-          {t('settings.ai.desc')}
+      </div>
+      <p className="mt-1 text-caption leading-relaxed text-ink-500">
+        {t('settings.ai.desc')}
         </p>
 
         <div className="mt-4 grid gap-3 sm:grid-cols-2">
@@ -247,7 +242,7 @@ export function AiDictionarySection({ showDictionary = true }: { showDictionary?
               }
               className={`mt-1 ${INPUT_CLASS}`}
             />
-            <span className="mt-1 block text-caption text-ink-300">
+            <span className="mt-1 block text-footnote text-ink-500">
               {t('settings.ai.translation-budget-hint')}
             </span>
           </label>
@@ -292,7 +287,7 @@ export function AiDictionarySection({ showDictionary = true }: { showDictionary?
           </div>
         )}
 
-        <div className="mt-2 flex flex-wrap items-center gap-3 text-caption text-ink-400">
+        <div className="mt-2 flex flex-wrap items-center gap-3 text-footnote text-ink-500">
           <span data-testid="settings-ai-key-state">{keyState}</span>
           {needsKey && status?.hasKey === true ? (
             <button
@@ -320,7 +315,7 @@ export function AiDictionarySection({ showDictionary = true }: { showDictionary?
                 data-testid="settings-dictionary-choose"
                 disabled={busy}
                 onClick={() => void chooseDictionaryDir()}
-                className="flex h-8 items-center gap-1 rounded-full border border-ink-100 px-2.5 text-caption text-ink-600 hover:border-ink-300 disabled:opacity-45"
+                className="flex h-8 items-center gap-1 rounded-full border-2 border-ink-900 px-2.5 text-caption text-ink-600 hover:border-accent disabled:opacity-45"
               >
                 <FolderIcon size={12} />
                 {t('settings.dictionary.choose')}
@@ -332,7 +327,7 @@ export function AiDictionarySection({ showDictionary = true }: { showDictionary?
                 aria-label={t('settings.dictionary.refresh')}
                 title={t('settings.dictionary.refresh')}
                 onClick={() => void refreshDictionary()}
-                className="flex h-8 w-8 items-center justify-center rounded-full border border-ink-100 text-ink-500 hover:border-ink-300 disabled:opacity-45"
+                className="flex h-8 w-8 items-center justify-center rounded-full border-2 border-ink-900 text-ink-500 hover:border-accent disabled:opacity-45"
               >
                 <RefreshIcon size={12} />
               </button>
@@ -344,7 +339,7 @@ export function AiDictionarySection({ showDictionary = true }: { showDictionary?
           <p
             data-testid="settings-dictionary-status"
             data-count={dictionary?.dictionaries.length ?? 0}
-            className="mt-2 truncate text-caption text-ink-400"
+            className="mt-2 truncate text-footnote text-ink-500"
             title={dictionaryDir}
           >
             {dictionaryDir.trim().length === 0
@@ -369,8 +364,7 @@ export function AiDictionarySection({ showDictionary = true }: { showDictionary?
             {message}
           </p>
         ) : null}
-      </div>
-    </section>
+    </div>
   )
 }
 
@@ -429,7 +423,7 @@ export function DictionarySettingsSection(): JSX.Element {
   return (
     <section className="space-y-2">
       <div className="flex items-baseline justify-between px-1">
-        <h2 className="text-caption font-semibold text-ink-300">
+        <h2 className="text-title-3 text-ink-900">
           {t('settings.dictionary.title')}
         </h2>
       </div>
@@ -444,7 +438,7 @@ export function DictionarySettingsSection(): JSX.Element {
               data-testid="settings-dictionary-choose"
               disabled={busy}
               onClick={() => void chooseDictionaryDir()}
-              className="flex h-8 items-center gap-1 rounded-full border border-ink-100 px-2.5 text-caption text-ink-600 hover:border-ink-300 disabled:opacity-45"
+              className="flex h-8 items-center gap-1 rounded-full border-2 border-ink-900 px-2.5 text-caption text-ink-600 hover:border-accent disabled:opacity-45"
             >
               <FolderIcon size={12} />
               {t('settings.dictionary.choose')}
@@ -456,7 +450,7 @@ export function DictionarySettingsSection(): JSX.Element {
               aria-label={t('settings.dictionary.refresh')}
               title={t('settings.dictionary.refresh')}
               onClick={() => void refreshDictionary()}
-              className="flex h-8 w-8 items-center justify-center rounded-full border border-ink-100 text-ink-500 hover:border-ink-300 disabled:opacity-45"
+              className="flex h-8 w-8 items-center justify-center rounded-full border-2 border-ink-900 text-ink-500 hover:border-accent disabled:opacity-45"
             >
               <RefreshIcon size={12} />
             </button>
@@ -466,7 +460,7 @@ export function DictionarySettingsSection(): JSX.Element {
         <p
           data-testid="settings-dictionary-status"
           data-count={dictionary?.dictionaries.length ?? 0}
-          className="mt-2 truncate text-caption text-ink-400"
+          className="mt-2 truncate text-footnote text-ink-500"
           title={dictionaryDir}
         >
           {dictionaryDir.trim().length === 0

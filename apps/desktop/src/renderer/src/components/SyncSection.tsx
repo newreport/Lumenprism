@@ -180,7 +180,7 @@ export function SyncSection(): JSX.Element {
         </span>
       </div>
 
-      <div className="mt-3 rounded-card border border-surface/70 bg-surface/70 p-5 shadow-hard ">
+      <div className="mt-3 rounded-card border-2 border-ink-900 bg-surface p-card shadow-hard ">
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label={t('sync.field.url')} hint={t('sync.field.url-hint')}>
             <input
@@ -285,7 +285,7 @@ export function SyncSection(): JSX.Element {
           >
             {busy === 'run' ? t('sync.running') : t('sync.run')}
           </button>
-          <span className="ml-auto text-caption text-ink-300">
+          <span className="ml-auto text-footnote text-ink-500">
             {t('sync.last', { time: formatSyncTime(status?.lastSyncAt ?? null) })}
           </span>
         </div>
@@ -312,7 +312,7 @@ export function SyncSection(): JSX.Element {
           </div>
         ) : null}
 
-        <p className="mt-3 text-caption leading-relaxed text-ink-300">{t('sync.note')}</p>
+        <p className="mt-3 text-footnote leading-relaxed text-ink-500">{t('sync.note')}</p>
       </div>
     </section>
   )
@@ -328,7 +328,7 @@ function Field(props: {
       <span className="flex items-baseline gap-1.5">
         <span className="text-caption font-medium text-ink-600">{props.label}</span>
         {props.hint !== undefined ? (
-          <span className="text-caption text-ink-300">{props.hint}</span>
+          <span className="text-footnote text-ink-500">{props.hint}</span>
         ) : null}
       </span>
       <span className="mt-1 block">{props.children}</span>
@@ -352,7 +352,7 @@ function Toggle(props: {
       />
       <span>
         <span className="block text-caption font-medium text-ink-700">{props.label}</span>
-        <span className="block text-caption text-ink-300">{props.hint}</span>
+        <span className="block text-footnote text-ink-500">{props.hint}</span>
       </span>
     </label>
   )
@@ -361,7 +361,7 @@ function Toggle(props: {
 function Count({ label, value }: { label: string; value: number }): JSX.Element {
   return (
     <div>
-      <p className="text-caption text-ink-300">{label}</p>
+      <p className="text-footnote text-ink-500">{label}</p>
       <p className="text-footnote font-medium tabular-nums text-ink-700">{value}</p>
     </div>
   )

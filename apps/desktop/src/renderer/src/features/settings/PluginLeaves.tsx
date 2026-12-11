@@ -8,18 +8,14 @@ import { SettingsCard, SettingsCardTitle, SettingsDivider, SettingsSection } fro
 
 export function SmartAiLeaf(): JSX.Element {
   return (
-    <SettingsCard>
-      <AiDictionarySection showDictionary={false} />
-    </SettingsCard>
+    <AiDictionarySection showDictionary={false} />
   )
 }
 
 export function SmartImgLeaf(): JSX.Element {
   return (
     <SettingsCard>
-      <SettingsCardTitle title={t('settings.leaf.smart.img')} />
-      <SettingsDivider />
-      <ImageEnhanceSettings />
+      <ImageEnhanceSettings plain />
     </SettingsCard>
   )
 }

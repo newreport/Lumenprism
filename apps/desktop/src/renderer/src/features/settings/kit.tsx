@@ -57,10 +57,8 @@ export function SettingsSection({
   return (
     <section className="flex w-full flex-col gap-2">
       <div className="flex items-baseline justify-between gap-3 px-1">
-        <h3 className="text-caption font-semibold  tracking-caption text-ink-400">
-          {title}
-        </h3>
-        {aside !== undefined ? <span className="text-footnote text-ink-400">{aside}</span> : null}
+        <h3 className="text-headline text-ink-900">{title}</h3>
+        {aside !== undefined ? <span className="text-footnote text-ink-500">{aside}</span> : null}
       </div>
       {children}
     </section>

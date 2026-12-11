@@ -165,11 +165,12 @@
   --lp-shadow-l3: 0 28px 70px -18px rgb(var(--lp-shadow-color) / 0.32),
     0 6px 18px -8px rgb(var(--lp-shadow-color) / 0.14);
 
-  /* 材质：厚玻璃 72% 纸面 + 40px 模糊；深色阅读蒙层 55% 黑 + 24px */
-  --lp-material-thick: rgb(var(--paper-100) / 0.72);
-  --lp-material-thick-blur: blur(40px) saturate(1.6);
+  /* 材质：深色阅读蒙层 55% 黑 + 24px */
   --lp-reader-scrim: rgb(0 0 0 / 0.55);
   --lp-reader-scrim-blur: blur(24px);
+  /* 阅读器画布与顶栏 / 面板：始终深色，不随纸面主题翻转 */
+  --lp-reader-canvas-bg: #0e0e12;
+  --lp-reader-chrome-bg: #1b1b22;
 
   /* 动效时长：悬停 / 菜单 / 抽屉 / 转场 / 翻页；nav 与 page 合并为 320 */
   --lp-dur-fast: 120ms;
@@ -194,7 +195,6 @@
     0 16px 40px -12px rgb(var(--lp-shadow-color) / 0.6);
   --lp-shadow-l3: 0 0 0 0.5px rgb(var(--ink-900) / 0.14),
     0 32px 80px -20px rgb(var(--lp-shadow-color) / 0.6);
-  --lp-material-thick: rgb(var(--paper-100) / 0.78);
 }
 
 /* 深色 / 纯黑：文字阶梯反转，纸面压暗。两套只差纸面三档（纯黑 = 0 底）。 */
@@ -355,12 +355,6 @@ body {
 .lp-mono {
   font-family: var(--lp-font-mono);
 }
-.lp-material-thick {
-  background-color: var(--lp-material-thick);
-  backdrop-filter: var(--lp-material-thick-blur);
-  -webkit-backdrop-filter: var(--lp-material-thick-blur);
-}
-
 /* 自绘焦点环跟随父元素圆角，不写 rounded-[inherit] 这种任意值 */
 .lp-focus-ring {
   border-radius: inherit;

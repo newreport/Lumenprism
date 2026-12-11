@@ -108,13 +108,13 @@ export function LogSection(): JSX.Element {
   return (
     <section className="mt-8" data-testid="log-section">
       <div className="flex items-baseline justify-between px-1">
-        <h2 className="text-caption font-semibold text-ink-300">{t('logs.title')}</h2>
-        <span className="text-caption text-ink-300" data-testid="log-summary">
+        <h2 className="text-title-3 text-ink-900">{t('logs.title')}</h2>
+        <span className="text-footnote text-ink-500" data-testid="log-summary">
           {lines === null ? t('logs.reading') : t('logs.summary-lines', { lineCount: lines.length, warningCount: warningCount > 0 ? t('logs.warning-suffix', { count: warningCount }) : '' })}
         </span>
       </div>
 
-      <div className="mt-2 rounded-card border border-surface/70 bg-surface/70 p-5 shadow-hard ">
+      <div className="mt-2 rounded-card border-2 border-ink-900 bg-surface p-card shadow-hard ">
         <div className="flex items-center gap-3">
           <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent">
             <LogIcon size={16} />
@@ -130,7 +130,7 @@ export function LogSection(): JSX.Element {
             >
               <FolderIcon size={12} className="shrink-0 text-ink-400" />
               <span className="min-w-0 flex-1 truncate">{logDir === '' ? t('logs.dir') : logDir}</span>
-              <span className="shrink-0 text-caption text-ink-300">{t('common.open')}</span>
+              <span className="shrink-0 text-footnote text-ink-500">{t('common.open')}</span>
             </button>
           </div>
         </div>
@@ -146,9 +146,9 @@ export function LogSection(): JSX.Element {
           className="mt-3 h-[280px] overflow-auto rounded-control border border-ink-900/[0.06] bg-paper-100/50 p-3 font-mono text-caption leading-[1.65] text-ink-700"
         >
           {shown === null ? (
-            <p className="animate-pulse text-ink-300">{t('logs.loading')}</p>
+            <p className="animate-pulse text-ink-500">{t('logs.loading')}</p>
           ) : shown.length === 0 ? (
-            <p className="text-ink-300">{warningsOnly ? t('logs.no-warnings') : t('logs.empty')}</p>
+            <p className="text-ink-500">{warningsOnly ? t('logs.no-warnings') : t('logs.empty')}</p>
           ) : (
             shown.map((line, index) => (
               <p
@@ -171,11 +171,11 @@ export function LogSection(): JSX.Element {
             data-testid="log-refresh"
             onClick={() => void refresh()}
             disabled={busy !== null}
-            className="flex h-8 items-center gap-1.5 rounded-full border border-ink-900/[0.06] bg-surface/80 px-3 text-footnote font-medium text-ink-700 transition-colors hover:bg-paper-100 disabled:opacity-50"
+            className="flex h-8 items-center gap-1.5 rounded-full border border-ink-900/[0.06] bg-surface px-3 text-footnote font-medium text-ink-700 transition-colors hover:bg-paper-100 disabled:opacity-50"
           >
             <RefreshIcon size={13} />
             {t('common.refresh')}</button>
-          <label className="flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-ink-900/[0.06] bg-surface/80 px-3 text-footnote text-ink-700">
+          <label className="flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-ink-900/[0.06] bg-surface px-3 text-footnote text-ink-700">
             <input
               type="checkbox"
               data-testid="log-auto-refresh"
@@ -184,7 +184,7 @@ export function LogSection(): JSX.Element {
               className="accent-accent"
             />
             {t('logs.auto-refresh')}</label>
-          <label className="flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-ink-900/[0.06] bg-surface/80 px-3 text-footnote text-ink-700">
+          <label className="flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-ink-900/[0.06] bg-surface px-3 text-footnote text-ink-700">
             <input
               type="checkbox"
               data-testid="log-warnings-only"
@@ -198,7 +198,7 @@ export function LogSection(): JSX.Element {
             data-testid="log-export"
             onClick={() => void handleExport()}
             disabled={busy !== null}
-            className="flex h-8 items-center gap-1.5 rounded-full border border-ink-900/[0.06] bg-surface/80 px-3 text-footnote font-medium text-ink-700 transition-colors hover:bg-paper-100 disabled:opacity-50"
+            className="flex h-8 items-center gap-1.5 rounded-full border border-ink-900/[0.06] bg-surface px-3 text-footnote font-medium text-ink-700 transition-colors hover:bg-paper-100 disabled:opacity-50"
           >
             {busy === 'export' ? t('logs.exporting') : t('logs.export')}
           </button>
@@ -207,13 +207,13 @@ export function LogSection(): JSX.Element {
             data-testid="log-clear"
             onClick={() => setConfirmClear(true)}
             disabled={busy !== null}
-            className="flex h-8 items-center gap-1.5 rounded-full border border-ink-900/[0.06] bg-surface/80 px-3 text-footnote font-medium text-ink-500 transition-colors hover:bg-rose-soft hover:text-rose-deep disabled:opacity-50"
+            className="flex h-8 items-center gap-1.5 rounded-full border border-ink-900/[0.06] bg-surface px-3 text-footnote font-medium text-ink-500 transition-colors hover:bg-rose-soft hover:text-rose-deep disabled:opacity-50"
           >
             <TrashIcon size={13} />
             {t('common.clear')}</button>
         </div>
 
-        <p className="mt-3 text-caption leading-relaxed text-ink-300">
+        <p className="mt-3 text-footnote leading-relaxed text-ink-500">
           {t('logs.desc')}</p>
       </div>
 
@@ -234,7 +234,7 @@ export function LogSection(): JSX.Element {
               exit={{ opacity: 0, y: 6, scale: 0.98 }}
               transition={{ duration: 0.28, ease: EASE }}
               onClick={(event) => event.stopPropagation()}
-              className="w-full max-w-[360px] rounded-dialog border border-surface/70 bg-surface/95 p-5 shadow-l3 "
+              className="w-full max-w-[360px] rounded-dialog border-2 border-ink-900 bg-surface p-card shadow-l3 "
             >
               <h3 className="flex items-center gap-2 text-title-2 font-semibold tracking-tight text-ink-900">
                 <XIcon size={16} className="text-ink-400" />

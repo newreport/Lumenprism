@@ -154,7 +154,7 @@ export function DropImportZone(): JSX.Element {
               initial={{ scale: 0.97, y: 8 }}
               animate={{ scale: 1, y: 0 }}
               transition={{ duration: 0.26, ease: EASE }}
-              className="lp-material-thick flex h-full w-full flex-col items-center justify-center gap-4 rounded-panel border-2 border-accent px-8 py-9 text-center shadow-l3"
+              className="flex h-full w-full flex-col items-center justify-center gap-4 rounded-panel border-2 border-accent px-8 py-9 text-center shadow-l3"
             >
               <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-accent-soft text-accent">
                 <ImportIcon size={26} />

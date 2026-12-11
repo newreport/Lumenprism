@@ -737,7 +737,7 @@ export const PdfReader = forwardRef<ReaderHandle, PdfReaderProps>(function PdfRe
           aria-label={t('pdf.history.back')}
           title={t('pdf.history.back')}
           onClick={() => stepHistory(-1)}
-          className="flex h-8 w-8 items-center justify-center rounded-full border border-white/10 bg-[#1b1b22]/90 text-white/70 shadow-lg backdrop-blur-xl transition-colors hover:text-white disabled:opacity-30"
+          className="flex h-8 w-8 items-center justify-center rounded-full border border-white/10 bg-reader-chrome text-white/70 shadow-lg transition-colors hover:text-white disabled:opacity-30"
         >
           <ChevronLeftIcon size={14} />
         </button>
@@ -748,7 +748,7 @@ export const PdfReader = forwardRef<ReaderHandle, PdfReaderProps>(function PdfRe
           aria-label={t('pdf.history.forward')}
           title={t('pdf.history.forward')}
           onClick={() => stepHistory(1)}
-          className="flex h-8 w-8 items-center justify-center rounded-full border border-white/10 bg-[#1b1b22]/90 text-white/70 shadow-lg backdrop-blur-xl transition-colors hover:text-white disabled:opacity-30"
+          className="flex h-8 w-8 items-center justify-center rounded-full border border-white/10 bg-reader-chrome text-white/70 shadow-lg transition-colors hover:text-white disabled:opacity-30"
         >
           <ChevronRightIcon size={14} />
         </button>
@@ -762,7 +762,7 @@ export const PdfReader = forwardRef<ReaderHandle, PdfReaderProps>(function PdfRe
           aria-label={t('dictionary.title')}
           title={t('dictionary.title')}
           onClick={() => setDictionaryQuery('')}
-          className="flex h-8 w-8 items-center justify-center rounded-full border border-white/10 bg-[#1b1b22]/90 text-white/70 shadow-lg backdrop-blur-xl transition-colors hover:text-white"
+          className="flex h-8 w-8 items-center justify-center rounded-full border border-white/10 bg-reader-chrome text-white/70 shadow-lg transition-colors hover:text-white"
         >
           <BookIcon size={14} />
         </button>
@@ -773,7 +773,7 @@ export const PdfReader = forwardRef<ReaderHandle, PdfReaderProps>(function PdfRe
             aria-label={t('ai.title')}
             title={t('ai.title')}
             onClick={() => setAiRequest({ mode: 'ask' })}
-            className="flex h-8 w-8 items-center justify-center rounded-full border border-white/10 bg-[#1b1b22]/90 text-white/70 shadow-lg backdrop-blur-xl transition-colors hover:text-white"
+            className="flex h-8 w-8 items-center justify-center rounded-full border border-white/10 bg-reader-chrome text-white/70 shadow-lg transition-colors hover:text-white"
           >
             <SparkIcon size={14} />
           </button>
@@ -789,7 +789,7 @@ export const PdfReader = forwardRef<ReaderHandle, PdfReaderProps>(function PdfRe
         }}
         onPointerDown={disarmAnchor}
         className={cn(
-          'lp-hide-scrollbar h-full w-full overscroll-contain bg-[#0e0e12]',
+          'lp-hide-scrollbar h-full w-full overscroll-contain bg-reader-canvas',
           horizontal ? 'overflow-auto' : 'overflow-y-auto'
         )}
       >
@@ -831,7 +831,7 @@ export const PdfReader = forwardRef<ReaderHandle, PdfReaderProps>(function PdfRe
               aria-label={t('reader.prev-page')}
               onClick={direction === 'rtl' ? goNext : goPrev}
               disabled={direction === 'rtl' ? current >= total - 1 : current <= 0}
-              className="absolute left-3 top-1/2 z-20 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-white/10 bg-[#1b1b22]/80 text-white/70 shadow-xl transition-colors hover:text-white disabled:opacity-20"
+              className="absolute left-3 top-1/2 z-20 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-white/10 bg-reader-chrome text-white/70 shadow-xl transition-colors hover:text-white disabled:opacity-20"
             >
               <ChevronLeftIcon size={18} />
             </button>
@@ -842,7 +842,7 @@ export const PdfReader = forwardRef<ReaderHandle, PdfReaderProps>(function PdfRe
               aria-label={t('reader.next-page')}
               onClick={direction === 'rtl' ? goPrev : goNext}
               disabled={direction === 'rtl' ? current <= 0 : current >= total - 1}
-              className="absolute right-3 top-1/2 z-20 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-white/10 bg-[#1b1b22]/80 text-white/70 shadow-xl transition-colors hover:text-white disabled:opacity-20"
+              className="absolute right-3 top-1/2 z-20 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-white/10 bg-reader-chrome text-white/70 shadow-xl transition-colors hover:text-white disabled:opacity-20"
             >
               <ChevronRightIcon size={18} />
             </button>
@@ -884,7 +884,7 @@ export const PdfReader = forwardRef<ReaderHandle, PdfReaderProps>(function PdfRe
           data-testid="pdf-selection-toolbar"
           data-rects={selection.rects.length}
           onMouseDown={(event) => event.preventDefault()}
-          className="fixed z-50 flex items-center gap-1 rounded-full border border-white/15 bg-[#1b1b22]/95 px-2 py-1.5 text-white shadow-2xl backdrop-blur-xl"
+          className="fixed z-50 flex items-center gap-1 rounded-full border border-white/15 bg-reader-chrome px-2 py-1.5 text-white shadow-2xl"
           style={{ left: selection.x, top: selection.y }}
         >
           {ANNOTATION_COLORS.map((color) => (
@@ -964,7 +964,7 @@ export const PdfReader = forwardRef<ReaderHandle, PdfReaderProps>(function PdfRe
             if (event.target === event.currentTarget) setNoteDraft(null)
           }}
         >
-          <div className="w-[430px] max-w-full rounded-xl border border-white/15 bg-[#1b1b22] p-4 text-white shadow-2xl">
+          <div className="w-[430px] max-w-full rounded-xl border border-white/15 bg-reader-chrome p-4 text-white shadow-2xl">
             <p className="mb-1 text-footnote font-medium">{t('annotations.add-note')}</p>
             <p className="mb-2 line-clamp-2 text-caption text-white/45">{selection.quote}</p>
             <textarea
@@ -998,7 +998,7 @@ export const PdfReader = forwardRef<ReaderHandle, PdfReaderProps>(function PdfRe
 
       {/* T46 / T45 的入口：左下角浮层，不挤占已经排满的 PDF 顶栏 */}
       {doc !== null ? (
-        <div className="absolute bottom-4 left-4 z-30 flex items-center gap-1 rounded-full border border-white/10 bg-[#1b1b22]/90 p-1 shadow-xl backdrop-blur-xl" data-pdf-overlay="true">
+        <div className="absolute bottom-4 left-4 z-30 flex items-center gap-1 rounded-full border border-white/10 bg-reader-chrome p-1 shadow-xl" data-pdf-overlay="true">
           <button
             type="button"
             data-testid="pdf-tools-toggle"
@@ -1066,7 +1066,7 @@ export const PdfReader = forwardRef<ReaderHandle, PdfReaderProps>(function PdfRe
           data-active-tool={markTool ?? ''}
           data-active-color={markColor}
           data-pdf-overlay="true"
-          className="absolute bottom-16 left-4 z-30 flex max-w-[calc(100%-2rem)] flex-wrap items-center gap-1.5 rounded-xl border border-white/10 bg-[#1b1b22]/95 p-2 text-white shadow-2xl backdrop-blur-xl"
+          className="absolute bottom-16 left-4 z-30 flex max-w-[calc(100%-2rem)] flex-wrap items-center gap-1.5 rounded-xl border border-white/10 bg-reader-chrome p-2 text-white shadow-2xl"
         >
           {MARK_TOOL_OPTIONS.map((option) => (
             <button

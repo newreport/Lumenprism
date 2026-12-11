@@ -97,7 +97,7 @@ function PathRow({
         <span className="min-w-0 flex-1 break-all font-mono text-caption leading-relaxed text-ink-700">
           {truncateMiddle(path, 72)}
         </span>
-        <span className="shrink-0 text-caption text-ink-300 group-hover:text-ink-500">{t('common.open')}</span>
+        <span className="shrink-0 text-footnote text-ink-500 group-hover:text-ink-500">{t('common.open')}</span>
       </button>
       <button
         type="button"
@@ -273,7 +273,7 @@ export function DataSection({ part = 'all' }: { part?: DataSectionPart } = {}): 
     <>
       <section className="mt-8">
       <div className="flex items-baseline justify-between px-1">
-        <h2 className="text-caption font-semibold text-ink-300">
+        <h2 className="text-title-3 text-ink-900">
           {t('data.section.local')}</h2>
         {pendingRestart ? (
           <span className="rounded-full bg-amber-50 px-2 py-[2px] text-caption text-amber-600">
@@ -281,7 +281,7 @@ export function DataSection({ part = 'all' }: { part?: DataSectionPart } = {}): 
         ) : null}
       </div>
 
-      <div className="mt-2 rounded-card border border-surface/70 bg-surface/70 p-5 shadow-hard ">
+      <div className="mt-2 rounded-card border-2 border-ink-900 bg-surface p-card shadow-hard ">
         {loadingInfo ? (
           <InfoSkeleton />
         ) : infoError ? (
@@ -290,7 +290,7 @@ export function DataSection({ part = 'all' }: { part?: DataSectionPart } = {}): 
             <button
               type="button"
               onClick={() => void loadInfo()}
-              className="flex h-8 shrink-0 items-center gap-1 rounded-full border border-ink-100 px-3 text-footnote text-ink-500 transition-colors hover:text-ink-900"
+              className="flex h-8 shrink-0 items-center gap-1 rounded-full border-2 border-ink-900 px-3 text-footnote text-ink-500 transition-colors hover:text-ink-900"
             >
               <RefreshIcon size={12} />
               {t('common.retry')}</button>
@@ -318,7 +318,7 @@ export function DataSection({ part = 'all' }: { part?: DataSectionPart } = {}): 
                     onClick={moveToPortable}
                     disabled={choosing}
                     title={info.portableDir ?? undefined}
-                    className="h-8 shrink-0 rounded-full border border-ink-100 px-3 text-footnote text-ink-500 transition-colors hover:bg-paper-100 hover:text-ink-900 disabled:opacity-50"
+                    className="h-8 shrink-0 rounded-full border-2 border-ink-900 px-3 text-footnote text-ink-500 transition-colors hover:bg-paper-100 hover:text-ink-900 disabled:opacity-50"
                   >
                     {t('data.location.move-to-program')}</button>
                 ) : null}
@@ -327,7 +327,7 @@ export function DataSection({ part = 'all' }: { part?: DataSectionPart } = {}): 
                     type="button"
                     onClick={() => void chooseLocation()}
                     disabled={choosing}
-                    className="h-8 shrink-0 rounded-full border border-ink-100 px-3 text-footnote text-ink-500 transition-colors hover:text-ink-900 disabled:opacity-50"
+                    className="h-8 shrink-0 rounded-full border-2 border-ink-900 px-3 text-footnote text-ink-500 transition-colors hover:text-ink-900 disabled:opacity-50"
                   >
                     {choosing ? t('data.location.choosing') : t('data.location.change')}
                   </button>
@@ -493,7 +493,7 @@ export function DataSection({ part = 'all' }: { part?: DataSectionPart } = {}): 
               exit={{ opacity: 0, y: 6, scale: 0.98 }}
               transition={{ duration: 0.28, ease: EASE }}
               onClick={(event) => event.stopPropagation()}
-              className="w-full max-w-[420px] rounded-dialog border border-surface/70 bg-surface/95 p-5 shadow-l3 "
+              className="w-full max-w-[420px] rounded-dialog border-2 border-ink-900 bg-surface p-card shadow-l3 "
             >
               {stage === 'confirm' ? (
                 <>
@@ -503,14 +503,14 @@ export function DataSection({ part = 'all' }: { part?: DataSectionPart } = {}): 
                     {t('data.migration.confirm-desc')}</p>
                   {target ? (
                     <div className="mt-3 rounded-xl bg-paper-100/70 px-3 py-2">
-                      <p className="text-caption text-ink-300">
+                      <p className="text-footnote text-ink-500">
                         {t('data.migration.target')}</p>
                       <p className="mt-1 break-all font-mono text-caption leading-relaxed text-ink-700">
                         {target}
                       </p>
                     </div>
                   ) : null}
-                  <p className="mt-2 text-caption text-ink-300">
+                  <p className="mt-2 text-footnote text-ink-500">
                     {t('data.migration.estimate', { totalBytes: formatBytes(info?.totalBytes ?? 0) })}</p>
                   <div className="mt-5 flex justify-end gap-2">
                     <button
@@ -534,7 +534,7 @@ export function DataSection({ part = 'all' }: { part?: DataSectionPart } = {}): 
                     {t('data.migration.running-desc')}</p>
 
                   <div className="mt-4">
-                    <div className="flex items-center justify-between text-caption text-ink-300">
+                    <div className="flex items-center justify-between text-footnote text-ink-500">
                       <span className="tabular-nums">
                         {progress
                           ? t('data.migration.progress-files', { copiedFiles: progress.copiedFiles, totalFiles: progress.totalFiles })
@@ -549,7 +549,7 @@ export function DataSection({ part = 'all' }: { part?: DataSectionPart } = {}): 
                       />
                     </div>
                     {progress?.currentFile ? (
-                      <p className="mt-1.5 truncate font-mono text-caption text-ink-300">
+                      <p className="mt-1.5 truncate font-mono text-footnote text-ink-500">
                         {truncateMiddle(progress.currentFile, 56)}
                       </p>
                     ) : null}
@@ -559,7 +559,7 @@ export function DataSection({ part = 'all' }: { part?: DataSectionPart } = {}): 
                     <button
                       type="button"
                       disabled
-                      className="h-9 cursor-not-allowed rounded-full px-4 text-footnote font-medium text-ink-300"
+                      className="h-9 cursor-not-allowed rounded-full px-4 text-footnote font-medium text-ink-500"
                     >
                       {t('data.migration.running')}</button>
                   </div>
@@ -578,7 +578,7 @@ export function DataSection({ part = 'all' }: { part?: DataSectionPart } = {}): 
                   <p className="mt-2 text-footnote leading-relaxed text-ink-500">
                     {t('data.migration.done-desc')}</p>
                   <div className="mt-3 rounded-xl bg-paper-100/70 px-3 py-2">
-                    <p className="text-caption text-ink-300">
+                    <p className="text-footnote text-ink-500">
                       {t('data.migration.new-location')}</p>
                     <p className="mt-1 break-all font-mono text-caption leading-relaxed text-ink-700">
                       {result.dataDir}
@@ -609,7 +609,7 @@ export function DataSection({ part = 'all' }: { part?: DataSectionPart } = {}): 
                   <p className="mt-2 break-words text-footnote leading-relaxed text-ink-500">
                     {migrationError ?? t('common.unknown-error')}
                   </p>
-                  <p className="mt-2 text-caption leading-relaxed text-ink-300">
+                  <p className="mt-2 text-footnote leading-relaxed text-ink-500">
                     {t('data.migration.incomplete-desc')}</p>
                   <div className="mt-5 flex justify-end gap-2">
                     <button
@@ -622,7 +622,7 @@ export function DataSection({ part = 'all' }: { part?: DataSectionPart } = {}): 
                       type="button"
                       onClick={() => void chooseLocation()}
                       disabled={choosing}
-                      className="h-9 rounded-full border border-ink-100 px-4 text-footnote font-medium text-ink-700 transition-colors hover:bg-paper-100 disabled:opacity-50"
+                      className="h-9 rounded-full border-2 border-ink-900 px-4 text-footnote font-medium text-ink-700 transition-colors hover:bg-paper-100 disabled:opacity-50"
                     >
                       {t('data.migration.choose-another')}</button>
                     <Button variant="primary" size="sm" onClick={() => void startMigration()}>
@@ -691,7 +691,7 @@ function StorageBar(props: {
             <span className={cn('h-2 w-2 shrink-0 rounded-full', segment.dotClass)} />
             <span className="text-ink-500">{segment.label}</span>
             {segment.hint !== undefined && segment.hint !== '' ? (
-              <span className="text-ink-300">· {segment.hint}</span>
+              <span className="text-ink-500">· {segment.hint}</span>
             ) : null}
             <span className="font-mono tabular-nums text-ink-700">{formatBytes(segment.bytes)}</span>
           </span>

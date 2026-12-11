@@ -78,10 +78,12 @@ async function createSamplePage(): Promise<{ data: Uint8Array; mediaType: string
  */
 export function ImageEnhanceSettings({
   previewBookId,
-  previewPageIndex
+  previewPageIndex,
+  plain = false
 }: {
   previewBookId?: string
   previewPageIndex?: number
+  plain?: boolean
 } = {}): JSX.Element {
   const enhance = useAppStore((state) => state.enhance)
   const hydrateEnhance = useAppStore((state) => state.hydrateEnhance)
@@ -292,14 +294,18 @@ export function ImageEnhanceSettings({
     <section
       data-testid="reader-enhance"
       data-enhance-active={enhance.active ? 'true' : 'false'}
-      className="rounded-card border border-surface/70 bg-surface/70 p-5 shadow-hard "
+      className={cn(
+        plain ? 'space-y-0' : 'rounded-card border-2 border-ink-900 bg-surface p-card shadow-hard'
+      )}
     >
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="text-callout font-semibold tracking-tight text-ink-900">{t('enhance.title')}</p>
-          <p className="mt-0.5 text-caption leading-relaxed text-ink-300">{t('enhance.provider')}</p>
+      {plain ? null : (
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-headline text-ink-900">{t('enhance.title')}</p>
+            <p className="mt-0.5 text-footnote leading-relaxed text-ink-500">{t('enhance.provider')}</p>
+          </div>
         </div>
-      </div>
+      )}
 
       {!enhance.active ? (
         // 未安装 / 未启用：只留一句话，不放一堆点了没反应的控件
@@ -311,7 +317,7 @@ export function ImageEnhanceSettings({
           <div className="flex items-center justify-between gap-3">
             <div className="min-w-0">
               <p className="text-footnote font-medium text-ink-900">{t('enhance.enable')}</p>
-              <p className="mt-0.5 text-caption leading-relaxed text-ink-300">
+              <p className="mt-0.5 text-footnote leading-relaxed text-ink-500">
                 {t('enhance.enable-hint')}</p>
             </div>
             <button
@@ -326,7 +332,7 @@ export function ImageEnhanceSettings({
                 'relative h-6 w-11 shrink-0 rounded-full border transition-colors disabled:opacity-40',
                 enhance.enabled
                   ? 'border-ink-900 bg-ink-900'
-                  : 'border-ink-100 bg-paper-100 hover:border-ink-300'
+                  : 'border-ink-100 bg-paper-100 hover:border-accent'
               )}
             >
               <span
@@ -364,7 +370,7 @@ export function ImageEnhanceSettings({
                     'rounded-full border px-3.5 py-1.5 text-footnote font-medium transition-colors',
                     enhance.scale === option.value
                       ? 'border-ink-900 bg-ink-900 text-paper-100'
-                      : 'border-ink-100 bg-surface/70 text-ink-500 hover:border-ink-300 hover:text-ink-700',
+                      : 'border-ink-100 bg-surface text-ink-500 hover:border-accent hover:text-ink-700',
                     'disabled:cursor-not-allowed disabled:opacity-40'
                   )}
                 >
@@ -378,7 +384,7 @@ export function ImageEnhanceSettings({
               只在这里常驻提示一句。否则用户选 2x 后遇到一张没被放大的页，
               会以为开关没生效。
             */}
-            <p className="mt-2 text-caption leading-relaxed text-ink-300">
+            <p className="mt-2 text-footnote leading-relaxed text-ink-500">
               {t('enhance.large-page-hint')}</p>
           </div>
 
@@ -409,7 +415,7 @@ export function ImageEnhanceSettings({
                     'rounded-full border px-3.5 py-1.5 text-footnote font-medium transition-colors',
                     enhance.denoise === option.value
                       ? 'border-ink-900 bg-ink-900 text-paper-100'
-                      : 'border-ink-100 bg-surface/70 text-ink-500 hover:border-ink-300 hover:text-ink-700',
+                      : 'border-ink-100 bg-surface text-ink-500 hover:border-accent hover:text-ink-700',
                     'disabled:cursor-not-allowed disabled:opacity-40'
                   )}
                 >
@@ -420,7 +426,7 @@ export function ImageEnhanceSettings({
           </div>
 
           {/* 当前后端：算法增强 / AI 增强，取不到就如实说不可用 */}
-          <div className="flex items-start gap-2 border-t border-ink-100/70 pt-3">
+          <div className="flex items-start gap-2 border-t-2 border-ink-900/10 pt-3">
             <span
               className={cn(
                 'mt-[5px] h-1.5 w-1.5 shrink-0 rounded-full',
@@ -441,14 +447,14 @@ export function ImageEnhanceSettings({
               >
                 {backendText}
               </p>
-              <p className="mt-0.5 break-words text-caption leading-relaxed text-ink-300">
+              <p className="mt-0.5 break-words text-footnote leading-relaxed text-ink-500">
                 {backendHint}
               </p>
             </div>
           </div>
 
           {/* 效果对照：有当前页用当前页，没有就用内置示例图。 */}
-          <div data-testid="enhance-compare" className="border-t border-ink-100/70 pt-3">
+          <div data-testid="enhance-compare" className="border-t-2 border-ink-900/10 pt-3">
               <div className="flex items-center justify-between gap-2">
                 <p className="text-footnote font-medium text-ink-900">
                   {t('enhance.compare')}<span className="ml-1.5 text-caption font-normal text-ink-300">
@@ -460,13 +466,13 @@ export function ImageEnhanceSettings({
                   data-testid="enhance-compare-refresh"
                   disabled={!enhance.enabled || comparing}
                   onClick={() => setCompareNonce((value) => value + 1)}
-                  className="rounded-full border border-ink-100 bg-surface/70 px-2.5 py-1 text-caption font-medium text-ink-500 transition-colors hover:border-ink-300 hover:text-ink-700 disabled:opacity-40"
+                  className="rounded-full border-2 border-ink-900 bg-surface px-2.5 py-1 text-caption font-medium text-ink-500 transition-colors hover:border-accent hover:text-ink-700 disabled:opacity-40"
                 >
                   {comparing ? t('common.processing') : t('enhance.compare-again')}
                 </button>
               </div>
               {!enhance.enabled ? (
-                <p className="mt-1.5 text-caption leading-relaxed text-ink-300">
+                <p className="mt-1.5 text-footnote leading-relaxed text-ink-500">
                   {t('enhance.compare-desc')}</p>
               ) : compareError !== null ? (
                 <p
@@ -491,12 +497,12 @@ export function ImageEnhanceSettings({
                               draggable={false}
                             />
                           ) : (
-                            <span className="text-caption text-ink-300">
+                            <span className="text-footnote text-ink-500">
                               {comparing ? t('enhance.generating') : t('enhance.none')}
                             </span>
                           )}
                         </div>
-                        <p className="mt-1 truncate text-center text-caption text-ink-300">
+                        <p className="mt-1 truncate text-center text-footnote text-ink-500">
                           {item.label}
                           {item.size ? ` · ${item.size}` : ''}
                         </p>
@@ -506,7 +512,7 @@ export function ImageEnhanceSettings({
                   {compare !== null ? (
                     <p
                       data-testid="enhance-compare-meta"
-                      className="mt-2 text-caption leading-relaxed text-ink-400"
+                      className="mt-2 text-footnote leading-relaxed text-ink-500"
                     >
                       {t('enhance.compare-meta', {
                         backend: compare.backend,
@@ -520,7 +526,7 @@ export function ImageEnhanceSettings({
               )}
             </div>
 
-          <p className="text-caption leading-relaxed text-ink-300">
+          <p className="text-footnote leading-relaxed text-ink-500">
             {t('enhance.footer')}</p>
         </div>
       )}
@@ -529,7 +535,7 @@ export function ImageEnhanceSettings({
         <div className="flex items-center justify-between gap-3">
           <div className="min-w-0">
             <p className="text-footnote font-medium text-ink-900">{t('enhance.ocr.title')}</p>
-            <p className="mt-0.5 text-caption leading-relaxed text-ink-300">
+            <p className="mt-0.5 text-footnote leading-relaxed text-ink-500">
               {t('enhance.ocr.desc')}</p>
           </div>
           <button
@@ -543,7 +549,7 @@ export function ImageEnhanceSettings({
               'relative h-6 w-11 shrink-0 rounded-full border transition-colors',
               comicOcrEnabled
                 ? 'border-ink-900 bg-ink-900'
-                : 'border-ink-100 bg-paper-100 hover:border-ink-300'
+                : 'border-ink-100 bg-paper-100 hover:border-accent'
             )}
           >
             <span
@@ -565,7 +571,7 @@ export function ImageEnhanceSettings({
                   comicOcrLanguage: event.target.value as 'zh-Hans' | 'zh-Hant' | 'en' | 'ja'
                 })
               }
-              className="h-8 rounded-control border border-ink-100 bg-surface px-2 text-caption"
+              className="h-8 rounded-control border-2 border-ink-900 bg-surface px-2 text-caption"
             >
               <option value="zh-Hans">简体中文</option>
               <option value="zh-Hant">繁體中文</option>
@@ -574,7 +580,7 @@ export function ImageEnhanceSettings({
             </select>
           </label>
         ) : null}
-        <p className="mt-2 text-caption leading-relaxed text-ink-300">
+        <p className="mt-2 text-footnote leading-relaxed text-ink-500">
           {t('enhance.ocr.hint')}</p>
       </div>
     </section>

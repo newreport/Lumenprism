@@ -21,15 +21,9 @@ export function LanguageSection(): JSX.Element {
   const pushToast = useAppStore((state) => state.pushToast)
 
   return (
-    <section className="space-y-2">
-      <h2 className="px-1 text-caption font-semibold text-ink-300">
-        {t('settings.language.title')}
-      </h2>
-      <div className="rounded-card border border-surface/70 bg-surface/70 p-5 shadow-hard ">
-        <p className="text-callout font-semibold tracking-tight text-ink-900">
-          {t('settings.language.title')}
-        </p>
-        <p className="mt-1 text-caption leading-relaxed text-ink-500">{t('settings.language.hint')}</p>
+    <div>
+        <p className="text-headline text-ink-900">{t('settings.language.title')}</p>
+        <p className="mt-1 text-callout leading-relaxed text-ink-500">{t('settings.language.hint')}</p>
         <div
           role="radiogroup"
           aria-label={t('settings.language.aria-label')}
@@ -57,10 +51,10 @@ export function LanguageSection(): JSX.Element {
                   )
                 }}
                 className={cn(
-                  'rounded-full border px-3.5 py-1.5 text-footnote font-medium transition-colors',
+                  'rounded-pill border-2 px-3.5 py-1.5 text-footnote font-medium transition-colors',
                   selected
-                    ? 'border-ink-900 bg-ink-900 text-paper-100'
-                    : 'border-ink-100 bg-surface/70 text-ink-500 hover:border-ink-300 hover:text-ink-700',
+                    ? 'border-accent bg-accent text-accent-contrast'
+                    : 'border-ink-900 bg-surface text-ink-700 hover:bg-paper-100',
                 )}
               >
                 {LOCALE_LABELS[option]}
@@ -68,10 +62,9 @@ export function LanguageSection(): JSX.Element {
             )
           })}
         </div>
-        <p className="mt-2 text-caption leading-relaxed text-ink-300">
+        <p className="mt-2 text-footnote leading-relaxed text-ink-500">
           {t('settings.language.current', { language: LOCALE_LABELS[locale] })}
         </p>
-      </div>
-    </section>
+    </div>
   )
 }

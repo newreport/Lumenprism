@@ -13,7 +13,7 @@ import { ipcErrorMessage } from '@/lib/ipcError'
 import { cn } from '@/lib/cn'
 
 const INPUT_CLASS =
-  'h-9 w-full rounded-control border border-ink-100 bg-surface/80 px-2.5 text-footnote text-ink-800 outline-none transition-colors placeholder:text-ink-300 focus:border-ink-400'
+  'h-9 w-full rounded-control border-2 border-ink-900 bg-surface px-2.5 text-footnote text-ink-800 outline-none transition-colors placeholder:text-ink-500 focus:border-accent'
 
 export function AppLockSection(): JSX.Element {
   const [status, setStatus] = useState<AppLockStatus | null>(null)
@@ -128,13 +128,13 @@ export function AppLockSection(): JSX.Element {
   return (
     <section className="space-y-2">
       <div className="flex items-baseline justify-between px-1">
-        <h2 className="text-caption font-semibold text-ink-300">
+        <h2 className="text-title-3 text-ink-900">
           {t('settings.section.app-lock')}
         </h2>
         <span
           data-testid="app-lock-status"
           data-enabled={enabled ? 'true' : 'false'}
-          className={cn('text-caption', enabled ? 'text-emerald-600' : 'text-ink-300')}
+          className={cn('text-caption', enabled ? 'text-emerald-600' : 'text-ink-500')}
         >
           {enabled ? t('settings.app-lock.on') : t('settings.app-lock.off')}
         </span>
@@ -142,7 +142,7 @@ export function AppLockSection(): JSX.Element {
 
       <div
         data-testid="app-lock-card"
-        className="rounded-card border border-surface/70 bg-surface/70 p-5 shadow-hard "
+        className="rounded-card border-2 border-ink-900 bg-surface p-card shadow-hard "
       >
         <div className="flex items-start gap-3">
           <span className="mt-0.5 text-ink-400">
@@ -294,7 +294,7 @@ export function AppLockSection(): JSX.Element {
               >
                 {t('settings.app-lock.enable')}
               </button>
-              <span className="text-caption leading-relaxed text-ink-300">
+              <span className="text-footnote leading-relaxed text-ink-500">
                 {t('settings.app-lock.hint')}
               </span>
             </div>

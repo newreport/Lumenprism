@@ -180,7 +180,7 @@ function ComicPage({
         {entry.animated ? (
           <span
             data-testid="comic-animated-badge"
-            className="pointer-events-none absolute right-3 top-20 rounded-full bg-black/60 px-2 py-0.5 text-caption text-white/70 backdrop-blur"
+            className="pointer-events-none absolute right-3 top-20 rounded-full bg-black/60 px-2 py-0.5 text-caption text-white/70"
           >
             {t('comic.animated')}
           </span>
@@ -221,7 +221,7 @@ function ComicPage({
       {entry.animated ? (
         <span
           data-testid="comic-animated-badge"
-          className="pointer-events-none absolute right-3 top-3 rounded-full bg-black/60 px-2 py-0.5 text-caption text-white/70 backdrop-blur"
+          className="pointer-events-none absolute right-3 top-3 rounded-full bg-black/60 px-2 py-0.5 text-caption text-white/70"
         >
           {t('comic.animated')}
         </span>
@@ -1249,7 +1249,7 @@ export const ComicScrollReader = forwardRef<ReaderHandle, ComicScrollReaderProps
       data-lp-comic-ready={ready && pageSizes !== null && layoutSettled ? 'true' : 'false'}
       data-lp-auto-scroll-animating={animatingUi ? 'true' : 'false'}
       data-lp-auto-scrolling={continuousUi ? 'true' : 'false'}
-      className="lp-hide-scrollbar h-full w-full overflow-y-auto overflow-x-auto overscroll-contain bg-[#0e0e12]"
+      className="lp-hide-scrollbar h-full w-full overflow-y-auto overflow-x-auto overscroll-contain bg-reader-canvas"
       style={{ visibility: pageSizes === null ? 'hidden' : 'visible' }}
     >
       <div
@@ -1314,7 +1314,7 @@ export const ComicScrollReader = forwardRef<ReaderHandle, ComicScrollReaderProps
           type="button"
           data-testid="comic-ocr-open"
           onClick={() => setOcrOpen(true)}
-          className="fixed bottom-5 right-5 z-40 h-9 rounded-full border border-white/20 bg-black/65 px-3 text-caption text-white/80 backdrop-blur hover:bg-black/80"
+          className="fixed bottom-5 right-5 z-40 h-9 rounded-full border border-white/20 bg-black/65 px-3 text-caption text-white/80 hover:bg-black/80"
         >
           {t('comic-ocr.action')}
         </button>

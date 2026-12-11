@@ -431,9 +431,7 @@ export function ReadRulesLeaf(): JSX.Element {
 export function ReadAudioLeaf(): JSX.Element {
   return (
     <SettingsSection title={t('settings.leaf.read.audio')}>
-      <SettingsCard>
-        <TtsSettingsSection />
-      </SettingsCard>
+      <TtsSettingsSection />
     </SettingsSection>
   )
 }
@@ -441,9 +439,7 @@ export function ReadAudioLeaf(): JSX.Element {
 export function ReadAidsLeaf(): JSX.Element {
   return (
     <SettingsSection title={t('settings.leaf.read.aids')}>
-      <SettingsCard>
-        <DictionarySettingsSection />
-      </SettingsCard>
+      <DictionarySettingsSection />
     </SettingsSection>
   )
 }

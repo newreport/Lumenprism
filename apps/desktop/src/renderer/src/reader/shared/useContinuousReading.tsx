@@ -168,7 +168,7 @@ export function EdgeHintBar({ hint, onContinue }: EdgeHintBarProps): JSX.Element
       <div
         data-testid="reader-edge-hint"
         data-edge={hint}
-        className="pointer-events-auto flex items-center gap-3 rounded-full bg-black/72 px-4 py-2 text-footnote text-white/85 backdrop-blur-md"
+        className="pointer-events-auto flex items-center gap-3 rounded-full bg-black/72 px-4 py-2 text-footnote text-white/85"
       >
         <span>{text}</span>
         {hint === 'group-end' || hint === 'group-start' ? (

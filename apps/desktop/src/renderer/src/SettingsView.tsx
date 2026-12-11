@@ -200,11 +200,11 @@ export function SettingsView(): JSX.Element {
       <div className="flex h-full flex-col bg-confetti" data-testid="settings-page">
         <header
           data-testid="settings-header"
-          className="shrink-0 border-b-2 border-ink-900 bg-confetti/95 px-page py-4 backdrop-blur"
+          className="shrink-0 border-b-2 border-ink-900 bg-confetti px-page pb-4 pt-6"
         >
           <div className="mx-auto flex w-full max-w-[1180px] flex-wrap items-end justify-between gap-3">
             <div className="min-w-[10rem] flex-1">
-              <h1 className="text-title-1 tracking-tight text-ink-900">
+              <h1 className="text-large-title text-ink-900">
                 {narrow ? activeLeafLabel : groupLabel}
               </h1>
               <p className="mt-1 text-callout text-ink-500">{narrow ? groupLabel : activeLeafLabel}</p>
@@ -225,7 +225,7 @@ export function SettingsView(): JSX.Element {
           // 关掉浏览器 scroll anchoring，避免它偷偷改 scrollTop 让组头越过视口。
           style={{ overflowAnchor: 'none' }}
         >
-          <div ref={contentRef} className="mx-auto w-full max-w-[1180px] px-page py-5">
+          <div ref={contentRef} className="mx-auto w-full max-w-[1180px] px-page pb-10 pt-6">
             {narrow ? (
               <div data-testid="settings-pane" data-pane-key={active} data-leaf-key={leaf}>
                 <SettingsLeafPane leaf={leaf} />
@@ -258,7 +258,7 @@ export function SettingsView(): JSX.Element {
                         className="h-0 scroll-mt-6"
                       />
                       <header className="mb-4 border-b-2 border-ink-900/10 pb-2">
-                        <h2 className="text-title-2 tracking-tight text-ink-900">{t(item.labelKey)}</h2>
+                        <h2 className="text-title-1 text-ink-900">{t(item.labelKey)}</h2>
                         <p className="mt-1 text-callout text-ink-500">
                           {t(SETTINGS_DOCK_ITEMS.find((dock) => dock.key === item.key)?.hintKey ?? 'settings.dock.reading-hint')}
                         </p>
