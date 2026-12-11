@@ -93,8 +93,8 @@ renderer → window.reader（preload，唯一入口）
 - 提交信息用 Conventional Commits，冒号后用中文：`refactor: 拆分小说阅读器设置面板`。
 - 不提交 `data/`、`fixtures/`、`dist/`、`out/`、`.tmp/`、`.arch/`、`.workbuddy/`、`node_modules/`；`build/` 必须入库。
 
-## 8. 当前 UI 重构状态
+## 8. 当前 UI 状态
 
-- 设计输入只有 [docs/prototype/UI-RESTRUCTURE-SPEC.md](docs/prototype/UI-RESTRUCTURE-SPEC.md)（v2.3）与 [docs/prototype/index.html](docs/prototype/index.html)；v1 已作废。
-- 分期：P0 → P1 → P1.5 → P2 → P3；每阶段单独提交、单独验收，不跳阶段。
+- 视觉与排版的**唯一设计输入**是 [docs/DESIGN-OPTIMIZATION.md](docs/DESIGN-OPTIMIZATION.md)（v1.0）：只改视觉与排版，按 D0 → D5 分批，每批单独提交、单独验收。上一轮的分期规格与可点击原型已完成使命并删除，追溯看 git 历史。
+- 上一轮 UI 重构（P0 → P1 → P1.5 → P2 → P3）已收官，落地现状：
 - P0 / P1 / P1.5 / P2 已落地：六档格式、设置页 28 叶子拆分、主题色、整理页、阅读器外壳与四个面板换 `src/ui`、续读页大库分页；P2 四批完成阅读器沉浸 / 工具 / 面板三态与纸白硬投影，三种格式的左右面板都由 `features/reader-shell/ReaderPanelHost` 渲染，面板是 320px 正常流停靠列、挤压正文，图钉按 side 分别记。漫画与 PDF 左面板五页签「目录 / 缩略图 / 书签 / 标注 / 搜索」；小说左面板只有「目录 / 标注 / 搜索」—— 小说没有缩略图能力，也没有现成页书签能力，不造占位页签。漫画右面板「显示 / 识别 / 增强」；小说「显示 / AI / 词典 / 朗读」，从「⋯」打开追加「导图 / 翻译」；PDF「显示 / 批注 / 整理 / 工作流」。PDF 的 `pdf-nav-row` 独立页签行与 `pl-[320px]` 假挤压已删除。清单 6 六条断言在三种格式上都由 `qa6:small` / `qa:pdf` 覆盖。**P3 已收官**：第一批落 `shelfSceneLayout` 纯函数内核 + `verify:shelf-scene`、`shelfSceneQuality` / `explodedGroupBy` 两项设置、`SceneHost` 与 DOM 树图降级骨架；第二批接 three.js 画布（`CoverFlowCanvas` / `ExplodedCanvas`，均 lazy）、修 `SceneHost` 的 ready 判定（`onCreated` 首帧后才 ready）、解除页头封面流 / 爆炸入口禁用、删除旧 CSS 封面流组件，真实 `WEBGL_lose_context` 连续两次丢失可降级到树图。`three` 只在 lazy chunk，首屏产物不含 three。

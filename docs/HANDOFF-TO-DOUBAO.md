@@ -32,7 +32,7 @@ Windows 桌面端本地漫画 / 电子书阅读器。Electron 39 + React 18 + Ty
 ## 2. 目前改到哪了
 
 ### 已完成
-UI 重构按 `docs/prototype/UI-RESTRUCTURE-SPEC.md`（v2.3）分期推进，**P0 → P1 → P1.5 → P2 → P3 全部已落地并提交**：
+UI 重构按 `docs/prototype/UI-RESTRUCTURE-SPEC.md`（v2.3）分期推进，**P0 → P1 → P1.5 → P2 → P3 全部已落地并提交**（该规格与配套原型已于 2026-12-12 删除，现状以 `AGENTS.md` §8 与 `docs/DESIGN-OPTIMIZATION.md` 为准）：
 
 - **P0** 视觉基座与新壳层：孟菲斯视觉（奶油纸面 + 2px 墨线 + 硬投影）、`src/ui` 基础组件、标题栏瘦身、一级栏 6 项
 - **P1** 五个一级页面 + 设置 5 组 28 叶子；续读 / 笔记 / 统计 / 体检 / 管理书源 / 网络书库升为独立页面

@@ -4,6 +4,7 @@
 
 - **现状**（代码今天怎么跑）—— 改动前必读，与代码不一致时以代码为准，并回来改文档。
 - **参考**（格式、选型、构建细节、设计输入）—— 按需查。
+- **待办**（已定位、尚未核销的审计项）—— 核销一条删一条；整份核销完就删掉这一节。
 - **历史**—— 过期批次文档已清理；需要追溯时看 git 历史，不在工作区保留过期副本。
 
 ## 现状
@@ -16,7 +17,7 @@
 | [STORAGE.md](STORAGE.md) | 数据目录与缓存目录、SQLite 表、指针与迁移、启动时的一次性动作 |
 | [BUILD.md](BUILD.md) | 构建链、打包产物、数据位置、启动慢排查、杀软误报、常见坑 |
 | [RELEASE.md](RELEASE.md) | 版本号规则、GitHub Actions 自动发布、发布前检查清单、回滚 |
-| [prototype/UI-RESTRUCTURE-SPEC.md](prototype/UI-RESTRUCTURE-SPEC.md) | **P1.5 UI 重构唯一设计输入**（v2.3）；配套原型 `prototype/index.html` |
+| [DESIGN-OPTIMIZATION.md](DESIGN-OPTIMIZATION.md) | **视觉与排版唯一设计输入**（v1.0）：孟菲斯裁决表、目标令牌、组件规格、页面排版、D0→D5 分批与验收 |
 | [../CHANGELOG.md](../CHANGELOG.md) | 每个版本新增 / 修复了什么 |
 
 ## 参考
@@ -25,7 +26,14 @@
 | --- | --- |
 | [MOBI-FORMAT.md](MOBI-FORMAT.md) | MOBI / PalmDOC 的字节级格式笔记与实测结论 |
 | [SCHEMA.md](SCHEMA.md) + [schema.sql](schema.sql) | **本项目数据库** `lumenprism.db`：规则、约定、表定义与实现要点；`schema.sql` 是 `sqliteStore.ts` 的镜像，只服务本仓库 |
-| [diagrams/](diagrams/) | 设置页截图（`settings-data.png`） |
+| [diagrams/](diagrams/) | 设置页截图（`settings-data.png`），被 [STORAGE.md](STORAGE.md) 引用 |
+| [screenshots/](screenshots/) | 根 [../README.md](../README.md) 用的 8 张界面图；视觉改版后按 `DESIGN-OPTIMIZATION.md` D5 重拍 |
+
+## 待办
+
+| 文档 | 内容 |
+| --- | --- |
+| [HANDOFF-TO-DOUBAO.md](HANDOFF-TO-DOUBAO.md) | 上一轮交接记录。§0–§4、§6–§7 已被 `AGENTS.md` / `TESTING.md` 取代；**§5（P2-1…P2-7）与 §8、§9 仍有未核销的审计项**，其中一部分已过期（全局快捷键、超大文件拆分、续读队列封顶已落地）。核销完再删。 |
 
 ## 维护规则
 

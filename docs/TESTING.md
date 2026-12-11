@@ -51,7 +51,7 @@ GUI / Electron / QA 一律在 **Windows 虚拟桌面 2** 里跑，禁止在用�
 - 续读性能沙箱：`npm run sqlite:node && npm run perf:seed && npm run sqlite:electron && npm run perf:continue -- --label after`；结果在 `.tmp/perf-continue-*.json`，默认 3 轮中位数。
 - `qa6:small` 前先 `npm run qa6:prepare`；上一轮残留窗口会让整组假红。
 - Electron 窗口被遮挡会节流 `requestAnimationFrame`；测试窗口放桌面 2 并关闭后台节流，不要靠“多跑几次”掩盖。
-- 截图入库统一放 `docs/prototype/shots/`，文件名写清场景，不写本机路径。
+- 截图入库统一放 `docs/screenshots/`，文件名写清场景，不写本机路径。
 
 ### 4.1 已知环境问题：better-sqlite3 预编译下载超时
 
