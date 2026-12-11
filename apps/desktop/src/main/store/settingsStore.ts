@@ -325,6 +325,14 @@ export interface AppSettings {
   notesObsidianDir: string
   notesNotionEnabled: boolean
   notesNotionParentId: string
+
+  // ── 局域网 Web 访问 ──
+  /** 局域网 Web 访问总开关；默认关 */
+  webServerEnabled: boolean
+  /** 监听端口（1024–65535） */
+  webPort: number
+  /** 监听地址：127.0.0.1 仅本机；0.0.0.0 局域网（必须有令牌） */
+  webBind: '127.0.0.1' | '0.0.0.0'
 }
 
 export function defaultSettings(): AppSettings {
@@ -406,7 +414,11 @@ export function defaultSettings(): AppSettings {
     opdsUser: 'lumenprism',
     notesObsidianDir: '',
     notesNotionEnabled: false,
-    notesNotionParentId: ''
+    notesNotionParentId: '',
+    // 局域网 Web 访问默认全关；端口避开 OPDS 的 8787，令牌只在 credentialStore。
+    webServerEnabled: false,
+    webPort: 8790,
+    webBind: '127.0.0.1'
   }
 }
 
@@ -658,7 +670,10 @@ export function sanitizeSettings(raw: unknown): AppSettings {
     notesNotionParentId:
       typeof raw['notesNotionParentId'] === 'string'
         ? raw['notesNotionParentId'].trim().slice(0, 200)
-        : base.notesNotionParentId
+        : base.notesNotionParentId,
+    webServerEnabled: boolOr(raw['webServerEnabled'], base.webServerEnabled),
+    webPort: Math.round(clampNumber(raw['webPort'], 1024, 65535, base.webPort)),
+    webBind: oneOf(raw['webBind'], OPDS_BINDS, base.webBind)
   }
 }
 

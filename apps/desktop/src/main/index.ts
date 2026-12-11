@@ -59,7 +59,7 @@ import { BookImporter } from './library/importer'
 import { RuntimeLog } from './store/runtimeLog'
 import { PluginManager } from './plugins/manager'
 import { createPluginApi } from './plugins/apiBridge'
-import { PLUGIN_SCHEME, registerPluginProtocol } from './plugins/protocol'
+import { PLUGIN_SCHEME, handlePluginRequest, registerPluginProtocol } from './plugins/protocol'
 import { registerPluginIpc } from './plugins/ipc'
 import { AiService } from './ai/aiService'
 import { DictionaryService } from './dictionary/dictionaryService'
@@ -67,6 +67,9 @@ import { AppLockService } from './security/appLockService'
 import { AudioTrackService } from './audio/audioTrackService'
 import { TtsService } from './tts/ttsService'
 import { OpdsServer } from './opds/opdsServer'
+import { WebServer } from './web/webServer'
+import { captureIpcMainRegistrations } from './web/ipcCapture'
+import { WEB_TOKEN_CREDENTIAL_ID } from './web/auth'
 import { NotesExportService } from './notes/notesExportService'
 import { TranslationStore } from './library/translationStore'
 import { FontService } from './fonts/fontService'
@@ -91,6 +94,21 @@ const isDev = !app.isPackaged
 const BOOT_AT = Date.now()
 
 let mainWindow: BrowserWindow | null = null
+/** 装配完成后指向 Web 服务；主进程主动推事件时要镜像给浏览器。 */
+let webServerRef: WebServer | null = null
+
+/**
+ * 主进程主动推事件：主窗口 + 所有浏览器客户端。
+ *
+ * 桌面端行为不变（主窗口照收），局域网 Web 访问拿到同一份事件 —— 扫描进度、
+ * 下载进度、窗口最大化 / 全屏状态在浏览器里也要能驱动界面。
+ */
+function broadcast(channel: string, payload: unknown, window: BrowserWindow | null = mainWindow): void {
+  if (window !== null && !window.isDestroyed()) {
+    window.webContents.send(channel, payload)
+  }
+  webServerRef?.broadcast(channel, payload)
+}
 
 interface WindowState {
   width: number
@@ -336,8 +354,18 @@ function parseByteRange(
  *  - lpaudio://epub/<bookId>/<resource>：EPUB 包内 Media Overlays 音频，从已打开的书里取字节。
  * 渲染层只拿得到 id，拿不到磁盘绝对路径。
  */
-function registerAudioProtocol(audioTracks: AudioTrackService, novel: NovelService): void {
-  protocol.handle(LPAUDIO_SCHEME, async (request) => {
+/**
+ * `lpaudio://` 的请求处理体（B12）。
+ *
+ * 抽成具名导出是为了让局域网 Web 访问复用**同一个**函数：Web 侧把
+ * `/__lp/lpaudio/...` 还原成 `lpaudio://...` 后直接调它，Range / HEAD 语义、
+ * 路径校验与错误码一个都不必重写。
+ */
+export async function handleAudioRequest(
+  request: Request,
+  audioTracks: AudioTrackService,
+  novel: NovelService
+): Promise<Response> {
     try {
       const url = new URL(request.url)
       const parts = url.pathname.replace(/^\/+/, '').split('/')
@@ -392,11 +420,14 @@ function registerAudioProtocol(audioTracks: AudioTrackService, novel: NovelServi
       console.warn('[audio] 协议读取失败：', error)
       return new Response('Internal Error', { status: 500 })
     }
-  })
 }
 
-function registerFontProtocol(fonts: FontService): void {
-  protocol.handle(LPFONT_SCHEME, (request) => {
+function registerAudioProtocol(audioTracks: AudioTrackService, novel: NovelService): void {
+  protocol.handle(LPAUDIO_SCHEME, (request) => handleAudioRequest(request, audioTracks, novel))
+}
+
+/** `lpfont://font/<fontId>` 的请求处理体（B14）。 */
+export function handleFontRequest(request: Request, fonts: FontService): Response {
     try {
       const url = new URL(request.url)
       if (url.hostname !== 'font') return new Response('Not Found', { status: 404 })
@@ -413,7 +444,10 @@ function registerFontProtocol(fonts: FontService): void {
     } catch {
       return new Response('Not Found', { status: 404 })
     }
-  })
+}
+
+function registerFontProtocol(fonts: FontService): void {
+  protocol.handle(LPFONT_SCHEME, (request) => handleFontRequest(request, fonts))
 }
 
 /**
@@ -482,8 +516,7 @@ function sniffImageMediaType(bytes: Uint8Array, fallback: string): string {
  * 用 no-cache 强制每次校验；文件替换后 ETag 变化，旧页不会因为固定
  * max-age 继续被浏览器复用。
  */
-function registerComicProtocol(reader: ReaderService): void {
-  protocol.handle(LPCOMIC_SCHEME, async (request) => {
+export async function handleComicRequest(request: Request, reader: ReaderService): Promise<Response> {
     if (request.method !== 'GET' && request.method !== 'HEAD') {
       return new Response('Method Not Allowed', { status: 405 })
     }
@@ -557,11 +590,23 @@ function registerComicProtocol(reader: ReaderService): void {
       console.warn('[comic] 协议读取失败：', error)
       return new Response('Internal Error', { status: 500 })
     }
-  })
 }
 
-function registerCoverProtocol(coversDir: string, remoteDir: string): void {
-  protocol.handle(COVER_SCHEME, async (request) => {
+function registerComicProtocol(reader: ReaderService): void {
+  protocol.handle(LPCOMIC_SCHEME, (request) => handleComicRequest(request, reader))
+}
+
+/**
+ * `lpcover://cover/<bookId>` 的请求处理体。
+ *
+ * Web 侧同样复用：字符白名单（`/^[A-Za-z0-9_-]{1,64}$/`）在这里，Web 桥不重复实现，
+ * 也就没有第二套可能被写错的路径穿越校验。
+ */
+export async function handleCoverRequest(
+  request: Request,
+  coversDir: string,
+  remoteDir: string
+): Promise<Response> {
     try {
       const url = new URL(request.url)
       if (url.hostname !== 'cover') return new Response('Not Found', { status: 404 })
@@ -596,7 +641,10 @@ function registerCoverProtocol(coversDir: string, remoteDir: string): void {
       console.error('[cover] 读取封面失败：', error)
       return new Response('Not Found', { status: 404 })
     }
-  })
+}
+
+function registerCoverProtocol(coversDir: string, remoteDir: string): void {
+  protocol.handle(COVER_SCHEME, (request) => handleCoverRequest(request, coversDir, remoteDir))
 }
 
 // ── 内置插件播种 ────────────────────────────────────────────────────────
@@ -722,7 +770,7 @@ function createMainWindow(): BrowserWindow {
   window.on('move', schedulePersist)
   const notifyMaximized = (): void => {
     if (window.isDestroyed()) return
-    window.webContents.send(WINDOW_MAXIMIZED_CHANNEL, window.isMaximized())
+    broadcast(WINDOW_MAXIMIZED_CHANNEL, window.isMaximized(), window)
   }
   window.on('maximize', () => {
     notifyMaximized()
@@ -734,7 +782,7 @@ function createMainWindow(): BrowserWindow {
   })
   const notifyFullScreen = (): void => {
     if (window.isDestroyed()) return
-    window.webContents.send(WINDOW_FULLSCREEN_CHANNEL, window.isFullScreen())
+    broadcast(WINDOW_FULLSCREEN_CHANNEL, window.isFullScreen(), window)
   }
   window.on('enter-full-screen', notifyFullScreen)
   window.on('leave-full-screen', notifyFullScreen)
@@ -1268,6 +1316,32 @@ async function bootstrap(): Promise<void> {
   // 但换机器时凭据不会跟着过去 —— 这是刻意的。
   const credentialStore = new CredentialStore(userDataDir)
   credentialStoreRef = credentialStore
+  /*
+   * 局域网 Web 访问：协议桥先建空表，等下面各协议注册时把**同一个** handler
+   * 函数塞进去（Web 侧不重新实现任何取文件逻辑）。
+   */
+  const webProtocols = new Map<string, (request: Request) => Response | Promise<Response>>()
+  const webServer = new WebServer({
+    settings: () => {
+      const current = settings.get()
+      return { enabled: current.webServerEnabled, port: current.webPort, bind: current.webBind }
+    },
+    getToken: () => credentialStore.get(WEB_TOKEN_CREDENTIAL_ID)?.password ?? null,
+    saveToken: (token) => {
+      credentialStore.set(WEB_TOKEN_CREDENTIAL_ID, { password: token })
+      // set 在系统安全存储不可用时是静默不写的：读回来对不上就当失败
+      return credentialStore.get(WEB_TOKEN_CREDENTIAL_ID)?.password === token
+    },
+    rendererDir: () => {
+      const dir = path.join(app.getAppPath(), 'out', 'renderer')
+      return fs.existsSync(path.join(dir, 'index.html')) ? dir : null
+    },
+    bridgeFile: () => {
+      const file = path.join(app.getAppPath(), 'out', 'web', 'bridge.js')
+      return fs.existsSync(file) ? file : null
+    },
+    protocols: webProtocols
+  })
   // B7：应用锁。构造时按「设置开启 + 凭据存在」决定本次启动是否锁定；
   // 锁状态只在内存，退出应用后下次必然重新锁定。
   const appLock = new AppLockService({ settings, credentials: credentialStore })
@@ -1338,8 +1412,7 @@ async function bootstrap(): Promise<void> {
     credentialStore.remove(sourceId)
   }
   const emitProgress = (progress: ScanProgress): void => {
-    if (mainWindow === null || mainWindow.isDestroyed()) return
-    mainWindow.webContents.send(IPC.scanProgressEvent, progress)
+    broadcast(IPC.scanProgressEvent, progress)
   }
 
   /**
@@ -1382,8 +1455,7 @@ async function bootstrap(): Promise<void> {
     library: store,
     scanner,
     onProgress: (progress) => {
-      if (mainWindow === null || mainWindow.isDestroyed()) return
-      mainWindow.webContents.send(IPC.downloadsProgressEvent, progress)
+      broadcast(IPC.downloadsProgressEvent, progress)
     },
   })
   // 远程书库在线阅读：只缓存到 <cache>/remote-books，不写 library 表。
@@ -1393,8 +1465,7 @@ async function bootstrap(): Promise<void> {
     catalogs,
     client: catalogClient,
     onProgress: (progress) => {
-      if (mainWindow === null || mainWindow.isDestroyed()) return
-      mainWindow.webContents.send(IPC.catalogsReadProgressEvent, progress)
+      broadcast(IPC.catalogsReadProgressEvent, progress)
     },
     onError: (message) => {
       console.warn('[remote-books]', message)
@@ -1479,51 +1550,61 @@ async function bootstrap(): Promise<void> {
     },
     password: () => credentialStore.getOpdsPassword(),
   })
-  registerIpcHandlers({
-    store,
-    scanner,
-    reader,
-    comicSizes,
-    pdf,
-    novel,
-    globalSearch,
-    covers,
-    remotePages,
-    dataRoot,
-    settings,
-    cacheRoot,
-    fileOps,
-    userDataDir,
-    getProvider,
-    forgetProvider,
-    dropCredential,
-    mountRemote,
-    editRemoteMount,
-    probeRemote,
-    probeSource,
-    emitProgress,
-    sync: syncService,
-    catalogs,
-    catalogClient,
-    downloads,
-    remoteBooks,
-    credentials: credentialStore,
-    ai,
-    dictionary,
-    appLock,
-    audioTracks,
-    tts,
-    opdsServer,
-    notes,
-    translations,
-    fonts,
-    comicOcr
-  }, { importer: new BookImporter(store, scanner), runtimeLog })
+  webServerRef = webServer
+  // 包一层作用域捕获：window.ts / plugins 直接用 ipcMain 注册的通道也镜像进 Web 注册表
+  captureIpcMainRegistrations(() =>
+    registerIpcHandlers({
+      store,
+      scanner,
+      reader,
+      comicSizes,
+      pdf,
+      novel,
+      globalSearch,
+      covers,
+      remotePages,
+      dataRoot,
+      settings,
+      cacheRoot,
+      fileOps,
+      userDataDir,
+      getProvider,
+      forgetProvider,
+      dropCredential,
+      mountRemote,
+      editRemoteMount,
+      probeRemote,
+      probeSource,
+      emitProgress,
+      sync: syncService,
+      catalogs,
+      catalogClient,
+      downloads,
+      remoteBooks,
+      credentials: credentialStore,
+      ai,
+      dictionary,
+      appLock,
+      audioTracks,
+      tts,
+      opdsServer,
+      notes,
+      translations,
+      fonts,
+      comicOcr,
+      webServer
+    }, { importer: new BookImporter(store, scanner), runtimeLog })
+  )
 
   registerCoverProtocol(cacheRoot.coversDir, cacheRoot.remoteDir)
   registerComicProtocol(reader)
   registerFontProtocol(fonts)
   registerAudioProtocol(audioTracks, novel)
+  // Web 协议桥：与 protocol.handle 用的是**同一个** handler 函数，不重新实现取文件逻辑
+  webProtocols.set(COVER_SCHEME, (request) => handleCoverRequest(request, cacheRoot.coversDir, cacheRoot.remoteDir))
+  webProtocols.set(LPCOMIC_SCHEME, (request) => handleComicRequest(request, reader))
+  webProtocols.set(LPFONT_SCHEME, (request) => handleFontRequest(request, fonts))
+  webProtocols.set(LPAUDIO_SCHEME, (request) => handleAudioRequest(request, audioTracks, novel))
   // 默认关闭；只有设置里显式开启才启动。启动失败只记状态，不影响主窗口。
   void opdsServer.syncFromSettings()
 
@@ -1542,6 +1623,7 @@ async function bootstrap(): Promise<void> {
 
   try {
     registerPluginProtocol(pluginsRoot)
+    webProtocols.set(PLUGIN_SCHEME, (request) => handlePluginRequest(request, pluginsRoot))
   } catch (error) {
     console.warn('[plugin] lpplugin:// 协议注册失败，插件图标与增强图将无法显示：', error)
   }
@@ -1557,7 +1639,21 @@ async function bootstrap(): Promise<void> {
   // 期间渲染层调 plugins:list 要能立刻拿到"正在加载"的空列表，而不是一直挂住等 handler 注册。
   // pluginsRoot 一并传进去：`plugins:open-dir` 要打开它，而 manager 的公开面不该为
   // 一个 shell 动作长出 getter（详见 plugins/ipc.ts 的注释）。
-  registerPluginIpc(pluginManager, pluginsRoot)
+  // plugins:* 通道直接用 ipcMain（不经 createHandle）：包一层捕获，把它们也镜像进
+  // Web 注册表 —— plugins.invoke 会传整页图片字节，Web 侧必须能走到同一个 handler。
+  captureIpcMainRegistrations(() => {
+    registerPluginIpc(pluginManager, pluginsRoot)
+  })
+  /*
+   * 局域网 Web 访问必须等到**全部**注册完成再起监听：
+   *  - 四个内置协议 + lpplugin 都已经进了 webProtocols；
+   *  - 两处 captureIpcMainRegistrations 都跑完（域通道 + plugins:* 通道都在注册表里）。
+   * 放早了就是竞态：用户上次开着「局域网访问」退出时，重启后浏览器会在注册完成前
+   * 打进来 —— 插件图标 404、plugins:* 命中「未注册通道 400」。
+   * pluginManager.init() 可以慢慢跑：通道已经注册，init 期间 plugins:list 照常返回
+   * 「正在加载」的空列表（见上面 registerPluginIpc 的注释）。
+   */
+  void webServer.syncFromSettings()
   try {
     await pluginManager.init()
     console.info(`[plugin] 插件系统就绪，共 ${pluginManager.list().length} 个插件`)
@@ -1603,6 +1699,7 @@ async function bootstrap(): Promise<void> {
     void reader.closeAll()
     void novel.closeAll()
     void opdsServer.stop()
+    void webServer.stop()
   })
 }
 

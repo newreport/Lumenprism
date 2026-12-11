@@ -41,34 +41,43 @@ const ALLOWED_EXTENSIONS = new Set([
 ])
 
 /**
+ * `lpplugin://<pluginId>/<path>` 的请求处理体。
+ *
+ * 抽成具名导出是为了让局域网 Web 访问复用**同一个**函数（Web 侧把
+ * `/__lp/lpplugin/...` 还原成 `lpplugin://...` 再调它）：
+ * pluginId 形态、`..` 穿越、扩展名白名单都只在这一处判定。
+ */
+export async function handlePluginRequest(request: Request, pluginsRoot: string): Promise<Response> {
+  try {
+    const url = new URL(request.url)
+    // hostname = pluginId。空 hostname 的 `lpplugin:///x` 是无主请求，直接拒
+    if (url.hostname.length === 0) return new Response('Bad Request', { status: 400 })
+
+    const resolved = resolvePluginAsset(pluginsRoot, url.hostname, url.pathname)
+    // null 同时覆盖：pluginId 非法、编码畸形、`..` 穿越、NUL 字节
+    if (resolved === null) return new Response('Bad Request', { status: 400 })
+
+    const extension = path.extname(resolved).slice(1).toLowerCase()
+    if (!ALLOWED_EXTENSIONS.has(extension)) return new Response('Forbidden', { status: 403 })
+
+    // 先 stat 再 fetch：目录用 file:// 取会抛，交给 try/catch 兜也能兜住，
+    // 但这里显式判 isFile 能少一次异常路径（异常里有堆栈，噪音大）
+    const stats = await fsp.stat(resolved).catch(() => null)
+    if (stats === null || !stats.isFile()) return new Response('Not Found', { status: 404 })
+
+    return await net.fetch(pathToFileURL(resolved).toString())
+  } catch (error) {
+    console.warn('[plugin] 读取插件资源失败：', error)
+    return new Response('Not Found', { status: 404 })
+  }
+}
+
+/**
  * 注册插件资源协议。
  *
  * `pluginsRoot` 是插件根目录（`<数据目录>/plugins`）。所有路径都必须解析到某个插件目录之内，
  * 由 `resolvePluginAsset` 统一判定（它同时校验 pluginId 形态与 `..` 穿越）。
  */
 export function registerPluginProtocol(pluginsRoot: string): void {
-  protocol.handle(PLUGIN_SCHEME, async (request) => {
-    try {
-      const url = new URL(request.url)
-      // hostname = pluginId。空 hostname 的 `lpplugin:///x` 是无主请求，直接拒
-      if (url.hostname.length === 0) return new Response('Bad Request', { status: 400 })
-
-      const resolved = resolvePluginAsset(pluginsRoot, url.hostname, url.pathname)
-      // null 同时覆盖：pluginId 非法、编码畸形、`..` 穿越、NUL 字节
-      if (resolved === null) return new Response('Bad Request', { status: 400 })
-
-      const extension = path.extname(resolved).slice(1).toLowerCase()
-      if (!ALLOWED_EXTENSIONS.has(extension)) return new Response('Forbidden', { status: 403 })
-
-      // 先 stat 再 fetch：目录用 file:// 取会抛，交给 try/catch 兜也能兜住，
-      // 但这里显式判 isFile 能少一次异常路径（异常里有堆栈，噪音大）
-      const stats = await fsp.stat(resolved).catch(() => null)
-      if (stats === null || !stats.isFile()) return new Response('Not Found', { status: 404 })
-
-      return await net.fetch(pathToFileURL(resolved).toString())
-    } catch (error) {
-      console.warn('[plugin] 读取插件资源失败：', error)
-      return new Response('Not Found', { status: 404 })
-    }
-  })
+  protocol.handle(PLUGIN_SCHEME, (request) => handlePluginRequest(request, pluginsRoot))
 }

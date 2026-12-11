@@ -53,6 +53,8 @@ import type { TranslationStore } from '../library/translationStore'
 import type { FontService } from '../fonts/fontService'
 import type { ComicOcrService } from '../comic/comicOcrService'
 import type { ComicSizeService } from '../comic/comicSizeService'
+import type { WebServer } from '../web/webServer'
+import { recordWebIpcRegistration, type WebIpcListener } from '../web/ipcRegistry'
 
 export interface IpcContext {
   store: LibraryStore
@@ -117,6 +119,8 @@ export interface IpcContext {
   fonts: FontService
   /** B13：可选漫画 OCR（Windows 内置，不下载模型） */
   comicOcr: ComicOcrService
+  /** 局域网 Web 访问：浏览器与桌面端共用同一套 handler */
+  webServer: WebServer
 }
 
 export function messageOf(error: unknown): string {
@@ -137,6 +141,9 @@ export function sleep(ms: number): Promise<void> {
  *
  * 两者都把任何异常收敛为「一条可读的中文 message」再抛给渲染层，
  * 所以主进程永远不因 IPC 抛异常而崩。
+ *
+ * 另外：注册时**同时**把 listener 镜像进 `web/ipcRegistry`，局域网 Web 访问
+ * 用同一个 listener 处理浏览器请求 —— 域文件一行都不用改。
  */
 export interface IpcHandle {
   handle(channel: string, fn: (...args: unknown[]) => unknown): void
@@ -148,22 +155,26 @@ export interface IpcHandle {
 
 export function createHandle(): IpcHandle {
   const handle: IpcHandle['handle'] = (channel, fn) => {
-    ipcMain.handle(channel, async (_event, ...args: unknown[]) => {
+    const listener = async (_event: IpcMainInvokeEvent, ...args: unknown[]): Promise<unknown> => {
       try {
         return await fn(...args)
       } catch (error) {
         throw new Error(messageOf(error))
       }
-    })
+    }
+    recordWebIpcRegistration({ channel, kind: 'invoke', listener: listener as unknown as WebIpcListener })
+    ipcMain.handle(channel, listener)
   }
   const handleWithEvent: IpcHandle['handleWithEvent'] = (channel, fn) => {
-    ipcMain.handle(channel, async (event, ...args: unknown[]) => {
+    const listener = async (event: IpcMainInvokeEvent, ...args: unknown[]): Promise<unknown> => {
       try {
         return await fn(event, ...args)
       } catch (error) {
         throw new Error(messageOf(error))
       }
-    })
+    }
+    recordWebIpcRegistration({ channel, kind: 'invoke', listener: listener as unknown as WebIpcListener })
+    ipcMain.handle(channel, listener)
   }
   return { handle, handleWithEvent }
 }

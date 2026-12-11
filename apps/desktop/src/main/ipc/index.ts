@@ -33,6 +33,7 @@ import { registerComicHandlers } from './comic'
 import { registerDictionaryHandlers } from './dictionary'
 import { registerAppLockHandlers } from './appLock'
 import { registerInteropHandlers } from './interop'
+import { registerWebHandlers } from './web'
 
 export type { IpcContext } from './shared'
 
@@ -68,5 +69,6 @@ export function registerIpcHandlers(context: IpcContext, ingest: IngestServices)
   registerDictionaryHandlers(context, ipc)
   registerAppLockHandlers(context, ipc)
   registerInteropHandlers(context, ipc)
+  registerWebHandlers(context, ipc)
   return warmup
 }
