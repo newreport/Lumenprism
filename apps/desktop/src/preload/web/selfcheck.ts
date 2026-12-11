@@ -373,9 +373,11 @@ await checkAsync('invoke：ok:true → 解码 + 深度改写返回值', async ()
   assert.ok(result.when instanceof Date)
 })
 
-await checkAsync('invoke：ok:false → reject(new Error(message))', async () => {
+await checkAsync('invoke：ok:false → reject(new Error(message))，业务错不带 code', async () => {
   net.handler = async () => jsonResponse({ ok: false, message: '书不存在' })
   await assert.rejects(() => ipcRenderer.invoke('library:get', 'x'), /^Error: 书不存在$/)
+  const error = await ipcRenderer.invoke('library:get', 'x').catch((e: LpWebError) => e)
+  assert.equal((error as LpWebError).code, undefined)
 })
 
 await checkAsync('invoke：响应不是 JSON → reject', async () => {
@@ -384,7 +386,7 @@ await checkAsync('invoke：响应不是 JSON → reject', async () => {
   net.handler = async () => jsonResponse({ ok: true, value: null })
 })
 
-await checkAsync('invoke：降级通道 403 {ok:false,message} → reject(message)', async () => {
+await checkAsync('invoke：降级通道 403 → reject(message) 且 code = LP_WEB_UNSUPPORTED', async () => {
   net.handler = async () =>
     makeResponse(
       403,
@@ -395,6 +397,10 @@ await checkAsync('invoke：降级通道 403 {ok:false,message} → reject(messag
     () => ipcRenderer.invoke('data:relaunch'),
     /^Error: Web 访问下不支持该操作$/
   )
+  const error = (await ipcRenderer
+    .invoke('data:relaunch')
+    .catch((e: LpWebError) => e)) as LpWebError
+  assert.equal(error.code, LP_WEB_ERROR_CODES.unsupported)
 
   // 未注册通道 400 同样按 message 拒绝
   net.handler = async () =>
@@ -404,6 +410,10 @@ await checkAsync('invoke：降级通道 403 {ok:false,message} → reject(messag
       JSON.stringify({ ok: false, message: '未注册的通道' })
     )
   await assert.rejects(() => ipcRenderer.invoke('nope:nope'), /^Error: 未注册的通道$/)
+  const badRequest = (await ipcRenderer
+    .invoke('nope:nope')
+    .catch((e: LpWebError) => e)) as LpWebError
+  assert.equal(badRequest.code, undefined)
   net.handler = async () => jsonResponse({ ok: true, value: null })
 })
 
@@ -565,9 +575,16 @@ check('setAttribute 补丁：只对 URL 型属性名介入，data-* / class / ar
 
 /* ── 9. 登录失效（放最后：会置位全局停止态）────────────────────────────── */
 
-await checkAsync('401：reject + 停事件流 + 只跳一次 /login', async () => {
+await checkAsync('401：reject(code = LP_WEB_UNAUTHORIZED) + 停事件流 + 只跳一次 /login', async () => {
   net.handler = async () => makeResponse(401, 'http://192.168.1.10:8080/__ipc/invoke', '')
   await assert.rejects(() => ipcRenderer.invoke('library:list'), /登录已失效/)
+
+  // 渲染层按 code 分支，不靠匹配中文文案
+  const error = (await ipcRenderer
+    .invoke('library:list')
+    .catch((e: LpWebError) => e)) as LpWebError
+  assert.equal(error.code, LP_WEB_ERROR_CODES.unauthorized)
+  assert.equal(error.message, '登录已失效，请重新登录')
 
   const source = FakeEventSource.instances.at(-1)
   source?.emitError()

@@ -275,11 +275,53 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
 }
 
+/**
+ * 渲染层可按 `code` 稳定分支的标识（`message` 仍然可读给人看）。
+ *
+ * 渲染层不该靠匹配中文文案来判分支，所以把「登录失效」与「Web 下不支持该操作」
+ * 这两类显式失败抬成机器可读的 code。其余失败（主进程业务错、未注册通道等）
+ * 只有 `message`，与 Electron 一致。
+ */
+export const LP_WEB_ERROR_CODES = {
+  /** 401 或被重定向到 /login：会话失效，桥同时停事件流并跳登录页（终态） */
+  unauthorized: 'LP_WEB_UNAUTHORIZED',
+  /** 主进程降级通道（弹窗 / 重启 / 搬库 / 窗口控制 / 服务启停）回 403 */
+  unsupported: 'LP_WEB_UNSUPPORTED'
+} as const
+
+export interface LpWebError extends Error {
+  code?: string
+}
+
+function webError(message: string, code?: string): LpWebError {
+  const error = new Error(message) as LpWebError
+  if (code !== undefined) error.code = code
+  return error
+}
+
+/**
+ * 401 的错误对象：优先透出主进程 body 里的 `message`（约定为 `未登录`），
+ * 让渲染层现有 try/catch 直接展示同一句文案；body 缺失 / 不是 JSON 时回落到兜底文案。
+ */
+async function unauthorizedError(response?: LpResponse): Promise<LpWebError> {
+  if (response !== undefined) {
+    try {
+      const parsed: unknown = JSON.parse(await response.text())
+      if (isRecord(parsed) && typeof parsed.message === 'string' && parsed.message.length > 0) {
+        return webError(parsed.message, LP_WEB_ERROR_CODES.unauthorized)
+      }
+    } catch {
+      // body 为空或不是 JSON：用兜底文案
+    }
+  }
+  return webError(UNAUTHORIZED_MESSAGE, LP_WEB_ERROR_CODES.unauthorized)
+}
+
 export const ipcRenderer: LpIpcRenderer = {
   async invoke(channel: string, ...args: unknown[]): Promise<unknown> {
     if (channel === IPC.windowToggleFullScreen) return toggleFullScreen()
     if (channel === IPC.windowIsFullScreen) return isFullScreen()
-    if (unauthorized) throw new Error(UNAUTHORIZED_MESSAGE)
+    if (unauthorized) throw webError(UNAUTHORIZED_MESSAGE, LP_WEB_ERROR_CODES.unauthorized)
 
     const body = JSON.stringify({ channel, args: encodeValue(args) })
     const response = await getGlobals().fetch('/__ipc/invoke', {
@@ -291,7 +333,7 @@ export const ipcRenderer: LpIpcRenderer = {
 
     if (isUnauthorizedResponse(response)) {
       enterUnauthorized()
-      throw new Error(UNAUTHORIZED_MESSAGE)
+      throw await unauthorizedError(response)
     }
 
     const text = await response.text()
@@ -306,8 +348,9 @@ export const ipcRenderer: LpIpcRenderer = {
     if (parsed.ok === true) return rewriteProtocolUrls(decodeValue(parsed.value))
 
     const message = parsed.message
-    throw new Error(
-      typeof message === 'string' && message.length > 0 ? message : `IPC 调用失败：${channel}`
+    throw webError(
+      typeof message === 'string' && message.length > 0 ? message : `IPC 调用失败：${channel}`,
+      response.status === 403 ? LP_WEB_ERROR_CODES.unsupported : undefined
     )
   },
 
