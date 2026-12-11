@@ -132,9 +132,17 @@ export function ShelfVirtualGrid({
     overscan: 3
   })
 
+  /*
+   * 行高估算变了就必须让虚拟列表丢掉旧缓存。
+   *
+   * `rowSizes` 是精确行高（按该行所有卡片的真实最大高度算），切「按第一页大小」
+   * (`coverSizeMode`) 或窗口缩放改 `cardBoxWidthPx` 时它会整体重算；依赖里以前
+   * 只有 `columns`，于是滚动条长度与实际不符。`measureElement` 刻意保留：
+   * 卡片实际高度万一偏离 `shelfCardBoxSize` 的估算，摘掉它会导致行重叠。
+   */
   useEffect(() => {
     virtualizer.measure()
-  }, [columns, virtualizer])
+  }, [columns, rowSizes, virtualizer])
 
   return (
     <div ref={ref} style={{ position: 'relative', height: virtualizer.getTotalSize() }}>

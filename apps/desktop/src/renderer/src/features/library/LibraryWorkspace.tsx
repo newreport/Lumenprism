@@ -116,35 +116,47 @@ export function LibraryWorkspace(): JSX.Element {
     [browsingDir, shelfFormat]
   )
   /** 排序全集缓存：同一份书库上，切回用过的排序口径不再重排。 */
-  const sortCache = useRef(new Map<string, { books: BookItem[]; signature: string; sorted: BookItem[] }>())
+  const sortCache = useRef(new Map<string, { books: BookItem[]; signature: number; sorted: BookItem[] }>())
   /**
-   * 参与排序的字段指纹。
+   * 参与排序的字段指纹（**整数哈希，零字符串分配**）。
    *
    * 点一次收藏/评级只换对象引用，排序键没变；以前缓存命中条件带 `books` 引用，
    * 于是每次收藏都要对整库重排（几千本 + 中文 collator，主线程明显卡一下）。
    * 指纹相同就沿用旧顺序，只把变化的那几行换成新对象。
+   *
+   * 指纹本身以前是「4 千本 × 12 字段的数组构造 + join」——几百 KB 的临时字符串，
+   * 而它唯一的用途只是判断「顺序没变」。现在改成逐字符 / 逐字段折进 32 位整数，
+   * 一路 `| 0`，不再分配任何中间对象。字段级变化仍交给紧随其后的
+   * `freshBookById` 增量替换路径；万一撞哈希，最坏也只是退回「沿用旧顺序」。
    */
-  const sortSignature = useMemo(
-    () =>
-      directory.browsedBooks
-        .map((book) =>
-          [
-            book.id,
-            book.title,
-            book.relPath,
-            book.addedAt,
-            book.progress?.updatedAt ?? '',
-            book.author ?? '',
-            book.series ?? '',
-            book.seriesIndex ?? '',
-            book.manualOrder ?? '',
-            book.sizeBytes,
-            book.pageCount ?? ''
-          ].join('\u0001')
-        )
-        .join('\u0002'),
-    [directory.browsedBooks]
-  )
+  const sortSignature = useMemo(() => {
+    let hash = 7
+    const foldText = (value: string): void => {
+      for (let index = 0; index < value.length; index += 1) {
+        hash = (Math.imul(hash, 31) + value.charCodeAt(index)) | 0
+      }
+      // 字段分隔：避免 "ab"+"c" 与 "a"+"bc" 折出同一个值
+      hash = (Math.imul(hash, 31) + 0x1f) | 0
+    }
+    const foldNumber = (value: number | null | undefined): void => {
+      hash = (Math.imul(hash, 31) + (value === null || value === undefined ? 0x7fffffff : Math.trunc(value))) | 0
+      hash = (Math.imul(hash, 31) + 0x1f) | 0
+    }
+    for (const book of directory.browsedBooks) {
+      foldText(book.id)
+      foldText(book.title)
+      foldText(book.relPath)
+      foldNumber(book.addedAt)
+      foldNumber(book.progress?.updatedAt)
+      foldText(book.author ?? '')
+      foldText(book.series ?? '')
+      foldNumber(book.seriesIndex)
+      foldNumber(book.manualOrder)
+      foldNumber(book.sizeBytes)
+      foldNumber(book.pageCount)
+    }
+    return hash
+  }, [directory.browsedBooks])
   const freshBookById = useMemo(
     () => new Map(directory.browsedBooks.map((book) => [book.id, book])),
     [directory.browsedBooks]

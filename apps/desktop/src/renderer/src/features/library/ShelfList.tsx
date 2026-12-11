@@ -15,7 +15,7 @@
  * 自己控制请求时机；没有封面或加载失败时回退到同一个 `coverGradient` + 首字。
  */
 
-import { useState } from 'react'
+import { memo, useCallback, useState } from 'react'
 import type { BookItem, ShelfSortKey } from '@reader/core'
 import { cn } from '@/lib/cn'
 import { coverGradient, coverInitial, formatBytes } from '@/lib/format'
@@ -91,9 +91,14 @@ function metaLineOf(book: BookItem): string {
 /**
  * 列表行。
  *
+ * 包 `memo`：一页最多 100 行，而 `LibraryWorkspace` 里任何 state 变化
+ * （搜索框每敲一字、切 selectMode、groupState 变化）都会重渲整片列表，
+ * 每行连同各自的 `coverGradient` / `formatBytes` / `useState` 一起重跑。
+ * props 全是原语 + `book` 引用 + 两个回调，浅比较足够，不会漏更新。
+ *
  * @param props 见 `ShelfListRowProps`
  */
-export function ShelfListRow({
+export const ShelfListRow = memo(function ShelfListRow({
   book,
   compact,
   selectMode = false,
@@ -110,6 +115,28 @@ export function ShelfListRow({
   const thumbHeight = 38
   const [coverFailed, setCoverFailed] = useState(false)
   const [coverLoaded, setCoverLoaded] = useState(false)
+  const handleClick = useCallback(
+    (event: React.MouseEvent<HTMLDivElement>) => {
+      onOpen(book, { ctrlKey: event.ctrlKey || event.metaKey, shiftKey: event.shiftKey })
+    },
+    [book, onOpen]
+  )
+  const handleKeyDown = useCallback(
+    (event: React.KeyboardEvent<HTMLDivElement>) => {
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault()
+        onOpen(book, { ctrlKey: event.ctrlKey || event.metaKey, shiftKey: event.shiftKey })
+      }
+    },
+    [book, onOpen]
+  )
+  const handleContextMenu = useCallback(
+    (event: React.MouseEvent<HTMLDivElement>) => {
+      event.preventDefault()
+      onMenu(book, event.clientX, event.clientY)
+    },
+    [book, onMenu]
+  )
   // 只读已抽好的封面；coverPath 为空时不发请求，避免给 3,500 行制造 404 风暴。
   const coverSrc =
     !coverFailed && (book.coverPath !== null || book.coverCustom != null)
@@ -143,19 +170,9 @@ export function ShelfListRow({
             ? t('shelf.card.unrecognized-title', { title: book.title })
             : t('shelf.card.open-title', { title: book.title })
       }
-      onClick={(event) =>
-        onOpen(book, { ctrlKey: event.ctrlKey || event.metaKey, shiftKey: event.shiftKey })
-      }
-      onKeyDown={(event) => {
-        if (event.key === 'Enter' || event.key === ' ') {
-          event.preventDefault()
-          onOpen(book, { ctrlKey: event.ctrlKey || event.metaKey, shiftKey: event.shiftKey })
-        }
-      }}
-      onContextMenu={(event) => {
-        event.preventDefault()
-        onMenu(book, event.clientX, event.clientY)
-      }}
+      onClick={handleClick}
+      onKeyDown={handleKeyDown}
+      onContextMenu={handleContextMenu}
       className={cn(
         'lp-pressable flex h-14 w-full cursor-pointer items-center gap-3 rounded-control border-2 border-ink-900 bg-surface shadow-hard-sm',
         'px-3 py-0 text-left transition-[transform,box-shadow,background-color] duration-hover ease-ios hover:-translate-x-px hover:-translate-y-px hover:shadow-hard',
@@ -257,6 +274,6 @@ export function ShelfListRow({
       )}
     </div>
   )
-}
+})
 
 

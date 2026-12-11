@@ -1,4 +1,4 @@
-import { useMemo, useRef } from 'react'
+import { memo, useMemo, useRef } from 'react'
 import type { BookItem, CoverSizeMode, ShelfFormat } from '@reader/core'
 import { isDegradedCardWidth } from '@reader/core'
 import { BookCard } from '@/components/BookCard'
@@ -20,8 +20,15 @@ export function FALLBACK_PLAN(key: string): SectionPlan {
  * Cover Flow 的地面倒影：只给有真实封面的书渲染。
  * 不用 canvas，避免为几张卡再起一个绘制管线；镜像 + 渐隐遮罩已经足够把“立起来”的感觉做出来。
  */
-/** 分组区块。组标题跨满一行；几千本书的场景下组内不再做 stagger，避免动画堆积。 */
-export function SectionBlock({
+/**
+ * 分组区块。组标题跨满一行；几千本书的场景下组内不再做 stagger，避免动画堆积。
+ *
+ * 包 `memo`：一页可能有几十个分组，任何上层 state 变化（搜索词每敲一字、
+ * 切 selectMode、groupState 变化）都不该让整片分组连同组内 100 行一起重渲。
+ * props 全是原语 + 稳定引用（`section` 来自 `sectionize` 的 useMemo，
+ * `plan` 由 ShelfGrid 走稳定数组），浅比较足够。
+ */
+export const SectionBlock = memo(function SectionBlock({
   section,
   plan,
   total,
@@ -324,7 +331,7 @@ export function SectionBlock({
       )}
     </>
   )
-}
+})
 
 
 

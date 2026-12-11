@@ -6,6 +6,7 @@ import { compareNames } from '@reader/core'
 import { ChevronRightIcon, EditIcon, MergeIcon, PlusIcon, SubtreeIcon, TrashIcon } from './icons'
 import { ConfirmDialog } from './ConfirmDialog'
 import { t, useT } from '@/lib/i18n'
+import { buildDescendants } from '@/lib/tagTree'
 
 interface TagPanelProps {
   onClose?(): void
@@ -84,38 +85,25 @@ export function TagPanel({ onClose, mode = 'drawer' }: TagPanelProps): JSX.Eleme
 
   /** 每个标签（含后代）关联的书数 */
   const counts = useMemo(() => {
-    const byId = new Map(tags.map((tag) => [tag.id, tag]))
-    const childrenOf = new Map<string, string[]>()
-    for (const tag of tags) {
-      if (tag.parentId === null) continue
-      const list = childrenOf.get(tag.parentId) ?? []
-      list.push(tag.id)
-      childrenOf.set(tag.parentId, list)
-    }
-    const descendants = (id: string): string[] => {
-      const out = [id]
-      const stack = [id]
-      while (stack.length > 0) {
-        const current = stack.pop()
-        if (current === undefined) break
-        for (const child of childrenOf.get(current) ?? []) {
-          out.push(child)
-          stack.push(child)
-        }
-      }
-      return out
-    }
+    /*
+     * 后代集合按 tagId 预先算好：标签树很小（几十个节点），一次预计算即可。
+     * 以前是「每本书 × 每个标签」都现走一遍子树（`descendants(id)` 每次新建数组），
+     * 4 千本书 × 3 标签 × 深度 5 ≈ 6 万次数组分配；`books` 引用一变就整趟重算。
+     * 口径不变：父标签的计数仍然包含其全部后代标签。
+     */
+    const descendantsOf = buildDescendants(tags)
     const map = new Map<string, number>()
     for (const book of books) {
       const ids = book.tagIds
       if (ids.length === 0) continue
       const hit = new Set<string>()
       for (const id of ids) {
-        for (const d of descendants(id)) hit.add(d)
+        const descendants = descendantsOf.get(id)
+        if (descendants === undefined) continue
+        for (const d of descendants) hit.add(d)
       }
       for (const id of hit) map.set(id, (map.get(id) ?? 0) + 1)
     }
-    void byId
     return map
   }, [books, tags])
 

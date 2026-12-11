@@ -320,6 +320,18 @@ export function ShelfGrid({
     [allSections, effectiveGroupState, pageBooks.length, pageSize]
   )
 
+  /**
+   * 与 `allSections` 一一对齐的 plan 列表（引用稳定）。
+   *
+   * `SectionBlock` 现在是 `memo`：以前 `plans[index] ?? FALLBACK_PLAN(key)` 在
+   * 不同步时会**每次渲染新建一个对象**，浅比较必然失败，memo 直接失效。
+   * 这里把兜底也放进同一个 useMemo，`plans` 不变时整份数组引用不变。
+   */
+  const planList = useMemo(
+    () => allSections.map((section, index) => plans[index] ?? FALLBACK_PLAN(section.key)),
+    [allSections, plans]
+  )
+
   if (loading) {
     return (
       <div style={containerStyle}>
@@ -378,10 +390,14 @@ export function ShelfGrid({
     if (!(target instanceof HTMLElement)) return
     const card = target.closest<HTMLElement>('[data-book-id]')
     if (!card) return
-    const cards = Array.from(
-      event.currentTarget.querySelectorAll<HTMLElement>('[data-book-id]')
-    )
-    const index = cards.indexOf(card)
+    const cards = event.currentTarget.querySelectorAll<HTMLElement>('[data-book-id]')
+    let index = -1
+    for (let cursor = 0; cursor < cards.length; cursor += 1) {
+      if (cards[cursor] === card) {
+        index = cursor
+        break
+      }
+    }
     if (index < 0) return
     if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
       event.preventDefault()
@@ -390,27 +406,59 @@ export function ShelfGrid({
     }
     if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
       event.preventDefault()
+      const down = event.key === 'ArrowDown'
       /*
        * 必须用 getBoundingClientRect 而不是 offsetTop：虚拟网格的行是
        * `position: absolute` + `transform` 定位的，卡片的 offsetParent 是所在行，
        * 于是每一行的 offsetTop 都一样，上下键在 >300 本的库里直接失效。
+       *
+       * 但也**只量目标行**，不量全表：卡片在 DOM 里的顺序就是视觉顺序（行自上而下），
+       * 从当前卡往前 / 往后扫到第一张 top 越过当前行的卡，就到了相邻行的边界；
+       * 再顺着这个边界把同一行的卡收齐，取离当前列最近的那张。
+       * 量测次数从「整页 N 张」降到「当前行剩余 + 目标行」，按住方向键连滚时
+       * 不再每键 N 次强制布局。
        */
       const box = card.getBoundingClientRect()
-      const rows = cards
-        .map((item) => ({ item, rect: item.getBoundingClientRect() }))
-        .filter(({ rect }) => Math.abs(rect.top - box.top) >= 4)
-      const tops = rows
-        .map(({ rect }) => rect.top)
-        .filter((top) => (event.key === 'ArrowDown' ? top > box.top : top < box.top))
-      if (tops.length === 0) return
-      const targetTop = event.key === 'ArrowDown' ? Math.min(...tops) : Math.max(...tops)
-      const candidates = rows.filter(({ rect }) => Math.abs(rect.top - targetTop) < 4)
-      const nearest = candidates.reduce<HTMLElement | null>((best, { item, rect }) => {
-        if (best === null) return item
-        return Math.abs(rect.left - box.left) < Math.abs(best.getBoundingClientRect().left - box.left)
-          ? item
-          : best
-      }, null)
+      let edge = -1
+      let targetTop = 0
+      if (down) {
+        for (let cursor = index + 1; cursor < cards.length; cursor += 1) {
+          const item = cards[cursor]
+          if (item === undefined) break
+          const top = item.getBoundingClientRect().top
+          if (top - box.top >= 4) {
+            edge = cursor
+            targetTop = top
+            break
+          }
+        }
+      } else {
+        for (let cursor = index - 1; cursor >= 0; cursor -= 1) {
+          const item = cards[cursor]
+          if (item === undefined) break
+          const top = item.getBoundingClientRect().top
+          if (box.top - top >= 4) {
+            edge = cursor
+            targetTop = top
+            break
+          }
+        }
+      }
+      // 已经是第一行 / 最后一行：保持原焦点，不越界。
+      if (edge < 0) return
+      let nearest: HTMLElement | null = null
+      let nearestLeft = 0
+      const step = down ? 1 : -1
+      for (let cursor = edge; cursor >= 0 && cursor < cards.length; cursor += step) {
+        const item = cards[cursor]
+        if (item === undefined) break
+        const rect = item.getBoundingClientRect()
+        if (Math.abs(rect.top - targetTop) >= 4) break
+        if (nearest === null || Math.abs(rect.left - box.left) < Math.abs(nearestLeft - box.left)) {
+          nearest = item
+          nearestLeft = rect.left
+        }
+      }
       nearest?.focus()
       return
     }
@@ -436,7 +484,7 @@ export function ShelfGrid({
           <SectionBlock
             key={section.key === '' ? '__root__' : section.key}
             section={section}
-            plan={plans[index] ?? FALLBACK_PLAN(section.key)}
+            plan={planList[index] ?? FALLBACK_PLAN(section.key)}
             total={stat?.count ?? totals?.count ?? section.books.length}
             part={group?.part}
             parts={group?.parts}
