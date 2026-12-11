@@ -12,7 +12,8 @@ export interface LibraryHeaderProps {
   pendingCount: number
   narrow: boolean
   compact: boolean
-  scrollTop: number
+  /** 页头是否已收起：只有越过阈值时才变，滚动途中不再逐帧提交 */
+  collapsed: boolean
   query: string
   onQueryChange: (value: string) => void
   onMore: (anchor: AnchorPoint, returnFocus: HTMLElement) => void
@@ -32,14 +33,16 @@ const FORMATS: Array<{ value: FormatKey; label: string; disabled?: boolean }> = 
 
 /**
  * 书库页头：标题 / 一句话说明 / 搜索 / 排序 / 格式 / ⋯。
- * 96 → 64 随滚动连续收缩，只插值高度与标题字号，不触发额外 React 提交。
+ *
+ * 收缩只有两档（96 → 64），由 `collapsed` 这一个布尔量驱动，滚动途中不逐帧提交；
+ * 高度变化交给 CSS transition，不再由 JS 每帧写 style。
  */
 export function LibraryHeader({
   title,
   readableCount,
   pendingCount,
   compact,
-  scrollTop,
+  collapsed,
   query,
   onQueryChange,
   onMore
@@ -68,11 +71,6 @@ export function LibraryHeader({
     return () => window.removeEventListener('keydown', onKey)
   }, [route.name])
 
-  const progress = Math.max(0, Math.min(1, scrollTop / 56))
-  const height = Math.round(96 - progress * 32)
-  const collapsed = progress >= 0.5
-  const showSubtitle = progress < 0.5
-
   const sortItems: MenuItem[] = useMemo(
     () => [
       ...SHELF_SORT_ORDER.map((key) => ({
@@ -100,8 +98,9 @@ export function LibraryHeader({
   return (
     <header
       data-testid="library-header"
-      className="relative shrink-0 border-b-2 border-ink-900 bg-surface px-page"
-      style={{ height }}
+      data-collapsed={collapsed ? 'true' : 'false'}
+      className="relative shrink-0 border-b-2 border-ink-900 bg-surface px-page transition-[height] duration-menu ease-ios"
+      style={{ height: collapsed ? 64 : 96 }}
     >
       <div className="flex min-w-0 items-start gap-3 pt-3">
         <div className="min-w-[9rem] flex-1">
@@ -116,13 +115,13 @@ export function LibraryHeader({
               {readableCount}
             </span>
           </div>
-          {showSubtitle ? (
-            <p className="mt-0.5 truncate text-footnote text-ink-500" style={{ opacity: 1 - progress }}>
+          {collapsed ? null : (
+            <p className="mt-0.5 truncate text-footnote text-ink-500">
               {t('shelf.subtitle')
                 .replace('{readable}', String(readableCount))
                 .replace('{pending}', String(pendingCount))}
             </p>
-          ) : null}
+          )}
         </div>
 
         <div className="flex min-w-0 items-center justify-end gap-2">

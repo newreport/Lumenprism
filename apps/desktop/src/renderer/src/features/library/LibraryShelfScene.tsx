@@ -48,7 +48,6 @@ function SceneWarmup(): JSX.Element {
 
 interface LibraryShelfSceneProps {
   scrollerRef: React.RefObject<HTMLDivElement>
-  scrollActive: boolean
   onWheel: (event: React.WheelEvent<HTMLDivElement>) => void
   onScroll: (event: React.UIEvent<HTMLDivElement>) => void
   narrow: boolean
@@ -105,7 +104,6 @@ interface LibraryShelfSceneProps {
 export function LibraryShelfScene(props: LibraryShelfSceneProps): JSX.Element {
   const {
     scrollerRef,
-    scrollActive,
     onWheel,
     onScroll,
     narrow,
@@ -301,7 +299,6 @@ export function LibraryShelfScene(props: LibraryShelfSceneProps): JSX.Element {
     <div
       ref={scrollerRef}
       data-testid="shelf-scroller"
-      data-scrolling={scrollActive ? 'true' : 'false'}
       onWheel={onWheel}
       onScroll={onScroll}
       className={cn('lp-shelf-scroller min-h-0 flex-1 overflow-y-auto pt-4', narrow ? 'px-page pb-10' : 'px-page pb-12')}

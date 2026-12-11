@@ -74,7 +74,7 @@ export function LibraryWorkspace(): JSX.Element {
   const reorderBooks = useAppStore((state) => state.reorderBooks)
   const narrow = useNarrowViewport()
   const compactHeader = useMediaQuery('(max-width: 1119px)')
-  const { scrollerRef, scrollActive, headerScrollTop, handleShelfWheel, handleShelfScroll } = useShelfScroller()
+  const { scrollerRef, collapsed, handleShelfWheel, handleShelfScroll } = useShelfScroller()
   const query = useAppStore((state) => state.shelfQuery)
   const setQuery = useAppStore((state) => state.setShelfQuery)
   const kind = useAppStore((state) => state.shelfKind) as KindFilter
@@ -501,7 +501,7 @@ export function LibraryWorkspace(): JSX.Element {
               pendingCount={view.pendingCount}
               narrow={narrow}
               compact={compactHeader}
-              scrollTop={headerScrollTop}
+              collapsed={collapsed}
               query={query}
               onQueryChange={setQuery}
               onMore={(anchor, returnFocus) => setMore({ anchor, returnFocus })}
@@ -561,7 +561,6 @@ export function LibraryWorkspace(): JSX.Element {
 
             <LibraryShelfScene
               scrollerRef={scrollerRef}
-              scrollActive={scrollActive}
               onWheel={handleShelfWheel}
               onScroll={handleShelfScroll}
               narrow={narrow}
