@@ -183,6 +183,8 @@ export function registerSourceHandlers(context: IpcContext, ipc: IpcHandle, warm
 
     // 顺手清掉这批书的封面缓存，避免 covers 目录无限增长
     await Promise.all(detached.removed.map((book) => covers.remove(book.id)))
+    // 源没了，它名下的远程首页缓存（图片 + 身份 sidecar）一并清掉
+    await context.remotePages.invalidateSource(sourceId)
   })
 
   handle(IPC.sourcesUpdateRemote, async (sourceIdArg, configArg) => {
@@ -205,6 +207,8 @@ export function registerSourceHandlers(context: IpcContext, ipc: IpcHandle, warm
     const removed = store.updateSource(sourceId, { uri: updated.uri, label: updated.label })
     forgetProvider(sourceId)
     await Promise.all(removed.map((book) => covers.remove(book.id)))
+    // 换地址重挂后同名书可能指向另一份文件，整源首页缓存作废
+    await context.remotePages.invalidateSource(sourceId)
 
     // 旧索引已清空，接着自动重扫；远程目录可能很大，不能阻塞 IPC 返回
     startRemoteCoverWarmup(updated.id)

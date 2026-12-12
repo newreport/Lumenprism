@@ -82,6 +82,71 @@ function subscribe(listener: () => void): () => void {
   }
 }
 
+/*
+ * 插件主题对象（令牌表 + style / layout）的模块级存放点。
+ *
+ * 为什么不放在 useThemeApplier 的 React state 里：useThemeApplier 挂在根屏 App，
+ * 主题解析完成后 setState 会让整棵树重渲一次。这里只存数据 + 提供订阅，
+ * 由 useThemeApplier 的 DOM 副作用在解析完成时读取并写根属性 / CSS 变量；
+ * 组件渲染不订阅它（图标 / 菜单 / 统计结构走上面的 ThemeStyleState）。
+ */
+let currentPluginTheme: PluginThemeEntry | null = null
+const pluginThemeListeners = new Set<() => void>()
+
+export function getCurrentPluginTheme(): PluginThemeEntry | null {
+  return currentPluginTheme
+}
+
+/** 解析出的插件主题落模块；引用相同（同一缓存对象 / 同为 null）就不广播。 */
+export function setCurrentPluginTheme(theme: PluginThemeEntry | null): void {
+  if (currentPluginTheme === theme) return
+  currentPluginTheme = theme
+  for (const listener of pluginThemeListeners) listener()
+}
+
+/** 主题解析完成（或回落内置）时通知 DOM 副作用重写一次根属性与变量。 */
+export function subscribePluginTheme(listener: () => void): () => void {
+  pluginThemeListeners.add(listener)
+  return () => {
+    pluginThemeListeners.delete(listener)
+  }
+}
+
+/*
+ * 主题列表 IPC 缓存。
+ *
+ * 首次解析主题时取一次 `plugins.themes()`；之后同一会话内切换主题直接复用，
+ * 不再每次切换都等一次 IPC 往返。插件启停 / 主题改名后由插件管理侧调用
+ * invalidateThemeList() 失效（渲染层当前没有插件变更推送事件，见交付说明）。
+ *
+ * 失败不写缓存、清掉 in-flight Promise，下次切换 / 启动可以重试。
+ */
+let themeListCache: PluginThemeEntry[] | null = null
+let themeListPromise: Promise<PluginThemeEntry[]> | null = null
+
+export function getPluginThemeList(): Promise<PluginThemeEntry[]> {
+  if (themeListCache !== null) return Promise.resolve(themeListCache)
+  if (themeListPromise === null) {
+    themeListPromise = window.reader.plugins
+      .themes()
+      .then((list) => {
+        themeListCache = list
+        return list
+      })
+      .catch((error: unknown) => {
+        themeListPromise = null
+        throw error
+      })
+  }
+  return themeListPromise
+}
+
+/** 插件启停 / 主题改名 / 重新加载后调用：丢弃缓存与进行中的请求。 */
+export function invalidateThemeList(): void {
+  themeListCache = null
+  themeListPromise = null
+}
+
 /** 组件里读当前风格；只需要其中一个字段时用 `useThemeStyleValue('stats')`。 */
 export function useThemeStyle(): ThemeStyleState {
   return useSyncExternalStore(subscribe, getThemeStyle, getThemeStyle)

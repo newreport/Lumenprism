@@ -54,7 +54,7 @@ import {
   toggleBookmark,
   type ReadingAchievementId
 } from '@reader/core'
-import { AppSqlite, shouldMirrorDebugJson } from './sqliteStore'
+import { AppSqlite, shouldMirrorDebugJson, type DirtyLibraryWrite } from './sqliteStore'
 import {
   MAX_AUTHOR_LENGTH,
   MAX_COLLECTION_DEPTH,
@@ -200,6 +200,37 @@ export class LibraryStore {
    */
   private dirtyProgress = new Set<string>()
 
+  /*
+   * ── 书库实体脏集合（增量写）────────────────────────────────────────────
+   *
+   * 所有书级写操作只把 id 记进对应集合，不再让 150ms 防抖触发全库重写。
+   * 防抖到期后 saveDirtyNow() 把这些集合解析成当前内存实体，交给
+   * AppSqlite.writeDirtyLibrary() 在**一个事务**里只写脏行。
+   *
+   * - dirty*：仍存在、需要 UPSERT 的实体 id；
+   * - deleted*：已从内存删除、需要 DELETE 的 id（flush 时若又被重新加回，
+   *   会被当作 UPSERT，删除集合里的残留 id 会在解析时剔除）；
+   * - rekeyedOldBookIds：改名 / 移动的旧书 id，只删 books 行，sidecar 已迁移；
+   * - fullWriteRequested：删源 / 改源这类「整源消失」的场景，下一次落盘
+   *   仍走 writeLibrary 全量对账（见 saveScheduled）。
+   *
+   * 启动迁移、JSON→SQLite 搬迁、退出 flush、备份前 flush 仍直接走 saveNow()
+   * 全量写；全量写成功后清空这些集合。
+   */
+  private dirtyBookIds = new Set<string>()
+  private deletedBookIds = new Set<string>()
+  private rekeyedOldBookIds = new Set<string>()
+  private dirtyMetaIds = new Set<string>()
+  private deletedMetaIds = new Set<string>()
+  private dirtyOverrideIds = new Set<string>()
+  private deletedOverrideIds = new Set<string>()
+  private dirtyTagIds = new Set<string>()
+  private deletedTagIds = new Set<string>()
+  private dirtyCollectionIds = new Set<string>()
+  private deletedCollectionIds = new Set<string>()
+  private dirtySourceIds = new Set<string>()
+  private fullWriteRequested = false
+
   /** sourceId → 跨设备逻辑名（同步键的源段）。load 与源增删改时刷新。 */
   private sourceSyncKeys = new Map<string, string>()
 
@@ -232,12 +263,15 @@ export class LibraryStore {
    * 旧库没有这一列（读出来是 null），新扫描进内存的书也没有 —— 两条路径都在这里收口。
    * 只改内存字段，不单独触发写盘：下一次正常落盘会一起写进去。
    */
-  private ensureBookSyncKeys(books: readonly BookItem[] = this.state.books): void {
+  private ensureBookSyncKeys(books: readonly BookItem[] = this.state.books): string[] {
+    const filled: string[] = []
     for (const book of books) {
       if (book.syncKey !== undefined && book.syncKey.length > 0) continue
       const sourceKey = this.sourceSyncKeys.get(book.sourceId) ?? book.sourceId
       book.syncKey = bookSyncKey(sourceKey, book.relPath)
+      filled.push(book.id)
     }
+    return filled
   }
 
   private nextUserUpdatedAt(previous: number | undefined): number {
@@ -509,9 +543,229 @@ export class LibraryStore {
     if (this.saveTimer !== null) clearTimeout(this.saveTimer)
     this.saveTimer = setTimeout(() => {
       this.saveTimer = null
-      this.saveNow()
+      this.saveScheduled()
     }, SAVE_DEBOUNCE_MS)
     this.saveTimer.unref?.()
+  }
+
+  /**
+   * 防抖到期后的落盘选择：
+   *  - 删源 / 改源（整源书目与关联被移除）→ 全量 writeLibrary 对账；
+   *  - 其余常规编辑 → 只写脏行（flushDirty）。
+   */
+  private saveScheduled(): void {
+    if (this.fullWriteRequested) {
+      // 不在调用前清标志：saveNow 失败时保留 fullWriteRequested，
+      // 下一次防抖 / 退出 flush 仍走全量对账重试。
+      this.saveNow()
+      return
+    }
+    this.flushDirty()
+  }
+
+  /**
+   * 只把脏实体写进 SQLite（单事务）。公开给验证脚本与需要立即落盘增量的调用方；
+   * 常规防抖保存走 scheduleSave → saveScheduled → 这里。
+   *
+   * 脏集合为空时直接返回、不执行任何 SQL（连 app_meta 时间戳都不刷），
+   * 这样「没有改动就零写入」可被 totalChanges 断言。
+   *
+   * 写失败时保留全部脏集合（事务已回滚，库里仍是上一次已提交状态），
+   * 下一次 scheduleSave / flush 会重试；不在这里清空，避免丢改动。
+   */
+  flushDirty(): void {
+    // 删源 / 改源这类「整源消失」的场景必须全量对账；若有外部调用方直接调
+    // flushDirty，也在这里兜底转全量，避免漏掉源行与整源书的删除差集。
+    if (this.fullWriteRequested) {
+      this.saveNow()
+      return
+    }
+    // 落盘前先保证自动合集是新鲜的：写进文件的快照不能带过期成员。
+    // refreshAutoCollections 对变化的合集会标脏（见 markCollectionDirty）。
+    this.ensureAutoCollectionsFresh()
+    this.state.version = SNAPSHOT_VERSION
+    if (!this.hasDirtyEntities()) return
+
+    const payload = this.buildDirtyPayload()
+    try {
+      this.db.writeDirtyLibrary(payload, SNAPSHOT_VERSION)
+    } catch (error) {
+      console.error('[library] 增量写入 SQLite 失败，保留脏集合待重试：', error)
+      return
+    }
+    this.clearDirtySets()
+    if (this.mirrorDebugJson) this.writeDebugJson()
+  }
+
+  private hasDirtyEntities(): boolean {
+    return (
+      this.dirtyBookIds.size > 0 ||
+      this.deletedBookIds.size > 0 ||
+      this.rekeyedOldBookIds.size > 0 ||
+      this.dirtyMetaIds.size > 0 ||
+      this.deletedMetaIds.size > 0 ||
+      this.dirtyOverrideIds.size > 0 ||
+      this.deletedOverrideIds.size > 0 ||
+      this.dirtyTagIds.size > 0 ||
+      this.deletedTagIds.size > 0 ||
+      this.dirtyCollectionIds.size > 0 ||
+      this.deletedCollectionIds.size > 0 ||
+      this.dirtySourceIds.size > 0
+    )
+  }
+
+  private clearDirtySets(): void {
+    this.dirtyBookIds.clear()
+    this.deletedBookIds.clear()
+    this.rekeyedOldBookIds.clear()
+    this.dirtyMetaIds.clear()
+    this.deletedMetaIds.clear()
+    this.dirtyOverrideIds.clear()
+    this.deletedOverrideIds.clear()
+    this.dirtyTagIds.clear()
+    this.deletedTagIds.clear()
+    this.dirtyCollectionIds.clear()
+    this.deletedCollectionIds.clear()
+    this.dirtySourceIds.clear()
+  }
+
+  /**
+   * 把脏 id 解析成当前内存实体。删除集合里若有 id 已被重新加回（同一防抖窗口内
+   * 先删后建），就不再作为删除，而是走 UPSERT；反之 UPSERT 集合里已不存在的
+   * id 直接跳过（删除集合会负责清理）。
+   */
+  private buildDirtyPayload(): DirtyLibraryWrite {
+    const books: BookItem[] = []
+    for (const id of this.dirtyBookIds) {
+      const index = this.bookIndexOf(id)
+      const book = index === -1 ? undefined : this.state.books[index]
+      if (book !== undefined) books.push(book)
+    }
+
+    const deletedBookIds: string[] = []
+    for (const id of this.deletedBookIds) {
+      if (this.bookIndexOf(id) === -1) deletedBookIds.push(id)
+    }
+    const rekeyedOldBookIds: string[] = []
+    for (const id of this.rekeyedOldBookIds) {
+      if (this.bookIndexOf(id) === -1) rekeyedOldBookIds.push(id)
+    }
+
+    const sources = this.state.sources.filter((source) => this.dirtySourceIds.has(source.id))
+
+    const overrides: Record<string, BookKind> = {}
+    for (const id of this.dirtyOverrideIds) {
+      const kind = this.state.overrides[id]
+      if (kind !== undefined) overrides[id] = kind
+    }
+    const deletedOverrideIds: string[] = []
+    for (const id of this.deletedOverrideIds) {
+      if (this.state.overrides[id] === undefined) deletedOverrideIds.push(id)
+    }
+
+    const meta: Record<string, BookMetaPatch> = {}
+    for (const id of this.dirtyMetaIds) {
+      const patch = this.state.meta[id]
+      if (patch !== undefined) meta[id] = patch
+    }
+    const deletedMetaIds: string[] = []
+    for (const id of this.deletedMetaIds) {
+      if (!(id in this.state.meta)) deletedMetaIds.push(id)
+    }
+
+    const tags = this.state.tags.filter((tag) => this.dirtyTagIds.has(tag.id))
+    const deletedTagIds: string[] = []
+    for (const id of this.deletedTagIds) {
+      if (!this.state.tags.some((tag) => tag.id === id)) deletedTagIds.push(id)
+    }
+
+    const collections = this.state.collections.filter((collection) =>
+      this.dirtyCollectionIds.has(collection.id)
+    )
+    const deletedCollectionIds: string[] = []
+    for (const id of this.deletedCollectionIds) {
+      if (!this.state.collections.some((collection) => collection.id === id)) {
+        deletedCollectionIds.push(id)
+      }
+    }
+
+    return {
+      sources,
+      books,
+      deletedBookIds,
+      rekeyedOldBookIds,
+      overrides,
+      deletedOverrideIds,
+      meta,
+      deletedMetaIds,
+      tags,
+      deletedTagIds,
+      collections,
+      deletedCollectionIds,
+    }
+  }
+
+  // ── 脏标记小工具：书级写操作只调这些，不直接碰 DB ──────────────────────
+
+  private markBookUpserted(bookId: string): void {
+    // 同一窗口内「删了又加回」：以 UPSERT 为准，撤销删除 / 改名旧行标记。
+    this.deletedBookIds.delete(bookId)
+    this.rekeyedOldBookIds.delete(bookId)
+    this.dirtyBookIds.add(bookId)
+  }
+
+  private markBookDeleted(bookId: string): void {
+    this.dirtyBookIds.delete(bookId)
+    this.rekeyedOldBookIds.delete(bookId)
+    this.deletedBookIds.add(bookId)
+  }
+
+  private markMetaUpserted(bookId: string): void {
+    this.deletedMetaIds.delete(bookId)
+    this.dirtyMetaIds.add(bookId)
+  }
+
+  private markMetaDeleted(bookId: string): void {
+    this.dirtyMetaIds.delete(bookId)
+    this.deletedMetaIds.add(bookId)
+  }
+
+  private markOverrideUpserted(bookId: string): void {
+    this.deletedOverrideIds.delete(bookId)
+    this.dirtyOverrideIds.add(bookId)
+  }
+
+  private markOverrideDeleted(bookId: string): void {
+    this.dirtyOverrideIds.delete(bookId)
+    this.deletedOverrideIds.add(bookId)
+  }
+
+  private markTagUpserted(tagId: string): void {
+    this.deletedTagIds.delete(tagId)
+    this.dirtyTagIds.add(tagId)
+  }
+
+  private markTagDeleted(tagId: string): void {
+    this.dirtyTagIds.delete(tagId)
+    this.deletedTagIds.add(tagId)
+  }
+
+  private markCollectionUpserted(collectionId: string): void {
+    this.deletedCollectionIds.delete(collectionId)
+    this.dirtyCollectionIds.add(collectionId)
+  }
+
+  private markCollectionDeleted(collectionId: string): void {
+    this.dirtyCollectionIds.delete(collectionId)
+    this.deletedCollectionIds.add(collectionId)
+  }
+
+  private markSourceUpserted(sourceId: string): void {
+    this.dirtySourceIds.add(sourceId)
+  }
+
+  private markCollectionsDirty(collectionIds: Iterable<string>): void {
+    for (const id of collectionIds) this.markCollectionUpserted(id)
   }
 
   private saveNow(): void {
@@ -536,6 +790,9 @@ export class LibraryStore {
       console.error('[library] 写入 SQLite 书库失败：', error)
       return
     }
+    // 全量写已覆盖所有实体（含删除差集），脏集合与「需要全量」标志可以清空。
+    this.fullWriteRequested = false
+    this.clearDirtySets()
     if (this.mirrorDebugJson) this.writeDebugJson()
   }
 
@@ -651,7 +908,9 @@ export class LibraryStore {
         const merged: SourceRecord = { ...existing, ...source, createdAt: existing.createdAt }
         this.state.sources[existingIndex] = merged
         this.refreshSourceSyncKeys()
-        this.ensureBookSyncKeys()
+        // 源 syncKey 变化可能给缺键的书补出 syncKey，这些书要一起增量写。
+        this.markBooksSyncKeysFilled(this.ensureBookSyncKeys())
+        this.markSourceUpserted(merged.id)
         this.scheduleSave()
         return { ...merged }
       }
@@ -662,8 +921,14 @@ export class LibraryStore {
     }
     this.state.sources.push(record)
     this.refreshSourceSyncKeys()
+    this.markSourceUpserted(record.id)
     this.scheduleSave()
     return { ...record }
+  }
+
+  /** ensureBookSyncKeys 补出的书 id 标脏（只在源增改后可能发生）。 */
+  private markBooksSyncKeysFilled(filledIds: readonly string[]): void {
+    for (const id of filledIds) this.markBookUpserted(id)
   }
 
   removeSource(sourceId: string): BookItem[] {
@@ -681,6 +946,8 @@ export class LibraryStore {
     this.pruneCollectionMembers(removedIds)
     this.pruneBookmarks(removedIds)
     this.markAutoCollectionsDirty()
+    // 整源消失：源行删除 + 大量书 / 进度 / 关联清理，走全量对账最稳。
+    this.fullWriteRequested = true
     this.scheduleSave()
     return removed
   }
@@ -694,6 +961,7 @@ export class LibraryStore {
       lastScanAt: when,
       ...(classifierVersion === undefined ? {} : { classifierVersion }),
     }
+    this.markSourceUpserted(sourceId)
     this.scheduleSave()
   }
 
@@ -729,6 +997,8 @@ export class LibraryStore {
     }
     this.pruneCollectionMembers(removedIds)
     this.markAutoCollectionsDirty()
+    // 改挂载根会先移除该源全部书（等重扫回来），按删源同口径走全量对账。
+    this.fullWriteRequested = true
     this.scheduleSave()
     this.scheduleProgressSave()
     return removed.map(cloneBook)
@@ -877,6 +1147,8 @@ export class LibraryStore {
       userUpdatedAt: this.nextUserUpdatedAt(existing.userUpdatedAt)
     }
     this.state.books[index] = saved
+    this.markBookUpserted(bookId)
+    this.markMetaUpserted(bookId)
     // 标签 / 系列可能命中 tag、series 规则 → 自动合集需要重算
     this.markAutoCollectionsDirty()
     this.scheduleSave()
@@ -937,8 +1209,10 @@ export class LibraryStore {
       } else {
         this.state.books[existingIndex] = merged
       }
+      // 扫描新增 / 更新的书只写这一行；扫描分批 commit 时不再全库重写。
+      this.markBookUpserted(merged.id)
     }
-    this.ensureBookSyncKeys()
+    this.markBooksSyncKeysFilled(this.ensureBookSyncKeys())
     // 一次扫描可能调本方法多次，但标志是幂等的 —— 无论调几次，
     // 到下一个读边界只重算一次。
     this.markAutoCollectionsDirty()
@@ -961,6 +1235,8 @@ export class LibraryStore {
       userUpdatedAt: this.nextUserUpdatedAt(existing.userUpdatedAt)
     }
     this.state.books[index] = updated
+    this.markBookUpserted(bookId)
+    this.markOverrideUpserted(bookId)
     // kind 变更直接改变 kind 规则的命中集合
     this.markAutoCollectionsDirty()
     this.scheduleSave()
@@ -989,6 +1265,8 @@ export class LibraryStore {
         userUpdatedAt: this.nextUserUpdatedAt(existing.userUpdatedAt)
       }
       this.state.books[index] = next
+      this.markBookUpserted(bookId)
+      this.markOverrideUpserted(bookId)
       updated.push(cloneBook(next))
     }
     if (updated.length === 0) return updated
@@ -1015,6 +1293,8 @@ export class LibraryStore {
       userUpdatedAt: this.nextUserUpdatedAt(existing.userUpdatedAt)
     }
     this.state.books[index] = updated
+    this.markBookUpserted(bookId)
+    this.markOverrideDeleted(bookId)
     // 撤销改判同样会改变 kind 规则的命中集合
     this.markAutoCollectionsDirty()
     this.scheduleSave()
@@ -1028,6 +1308,7 @@ export class LibraryStore {
     if (existing === undefined) return
     if (existing.pageCount === pageCount) return
     this.state.books[index] = { ...existing, pageCount }
+    this.markBookUpserted(bookId)
     this.scheduleSave()
   }
 
@@ -1039,6 +1320,7 @@ export class LibraryStore {
     if (existing.coverPath === coverPath) return cloneBook(existing)
     const updated: BookItem = { ...existing, coverPath }
     this.state.books[index] = updated
+    this.markBookUpserted(bookId)
     this.scheduleSave()
     return cloneBook(updated)
   }
@@ -1063,6 +1345,7 @@ export class LibraryStore {
     if ((existing.coverAspect ?? null) === value) return cloneBook(existing)
     const updated: BookItem = { ...existing, coverAspect: value }
     this.state.books[index] = updated
+    this.markBookUpserted(bookId)
     this.scheduleSave()
     return cloneBook(updated)
   }
@@ -1409,6 +1692,7 @@ export class LibraryStore {
       if (entry.kind !== undefined) {
         if (entry.kind === null) {
           delete this.state.overrides[bookId]
+          this.markOverrideDeleted(bookId)
           const restored = existing.autoKind ?? existing.kind
           next.kind = restored
           next.overridden = false
@@ -1416,6 +1700,7 @@ export class LibraryStore {
           next.autoKind = restored
         } else {
           this.state.overrides[bookId] = entry.kind
+          this.markOverrideUpserted(bookId)
           if (existing.overridden !== true) next.autoKind = existing.kind
           next.kind = entry.kind
           next.overridden = true
@@ -1424,11 +1709,17 @@ export class LibraryStore {
       }
 
       if (entry.meta !== undefined) {
-        if (entry.meta === null) delete this.state.meta[bookId]
-        else this.state.meta[bookId] = { ...entry.meta }
+        if (entry.meta === null) {
+          delete this.state.meta[bookId]
+          this.markMetaDeleted(bookId)
+        } else {
+          this.state.meta[bookId] = { ...entry.meta }
+          this.markMetaUpserted(bookId)
+        }
       }
 
       this.state.books[index] = next
+      this.markBookUpserted(bookId)
       booksChanged += 1
     }
 
@@ -1807,6 +2098,7 @@ export class LibraryStore {
       userUpdatedAt: this.nextUserUpdatedAt(existing.userUpdatedAt)
     }
     this.state.books[index] = updated
+    this.markBookUpserted(bookId)
     this.scheduleSave()
     return cloneBook(updated)
   }
@@ -1841,6 +2133,7 @@ export class LibraryStore {
       userUpdatedAt: this.nextUserUpdatedAt(existing.userUpdatedAt)
     }
     this.state.books[index] = updated
+    this.markBookUpserted(bookId)
     this.scheduleSave()
     return cloneBook(updated)
   }
@@ -1899,6 +2192,8 @@ export class LibraryStore {
         tagIds,
         tags
       }
+      this.markBookUpserted(bookId)
+      this.markMetaUpserted(bookId)
       changed.push(cloneBook(updated))
     }
     if (changed.length > 0) {
@@ -1945,14 +2240,18 @@ export class LibraryStore {
       book.tags = tags
       book.userUpdatedAt = Math.max(now, (book.userUpdatedAt ?? 0) + 1)
       this.state.meta[book.id] = { ...this.state.meta[book.id], tagIds, tags }
+      this.markBookUpserted(book.id)
+      this.markMetaUpserted(book.id)
       books += 1
     }
     for (const tag of this.state.tags) {
       if (tag.parentId !== sourceId) continue
       tag.parentId = targetId
+      this.markTagUpserted(tag.id)
       children += 1
     }
     this.state.tags = this.state.tags.filter((tag) => tag.id !== sourceId)
+    this.markTagDeleted(sourceId)
     this.markAutoCollectionsDirty()
     this.scheduleSave()
     return { books, children }
@@ -1981,6 +2280,7 @@ export class LibraryStore {
         userUpdatedAt: Math.max(now, (existing.userUpdatedAt ?? 0) + 1)
       }
       this.state.books[bookIndex] = updated
+      this.markBookUpserted(bookId)
       changed.push(cloneBook(updated))
     })
     if (changed.length > 0) this.scheduleSave()
@@ -2003,6 +2303,7 @@ export class LibraryStore {
       userUpdatedAt: this.nextUserUpdatedAt(existing.userUpdatedAt)
     }
     this.state.books[index] = updated
+    this.markBookUpserted(bookId)
     this.scheduleSave()
     return cloneBook(updated)
   }
@@ -2035,9 +2336,15 @@ export class LibraryStore {
     for (const id of removing) {
       delete this.state.overrides[id]
       delete this.state.meta[id]
+      this.markBookDeleted(id)
+      this.markOverrideDeleted(id)
+      this.markMetaDeleted(id)
     }
+    // 合集成员在内存里摘掉并标脏；collection_books 旧行由增量事务级联删除。
     this.pruneCollectionMembers(removing)
-    this.pruneBookmarks(removing)
+    // 书签 / 页尺寸 / 标注不再在这里分事务立即删：统一进 flushDirty 的单事务
+    // 级联清理（writeDirtyLibrary 的 deletedBookIds 分支），避免「书行删除
+    // 失败、sidecar 已提交删除」的半写。删源 / 改源仍走全量路径并立即清理。
     this.markAutoCollectionsDirty()
     this.scheduleSave()
   }
@@ -2065,22 +2372,31 @@ export class LibraryStore {
       addedAt: next.addedAt ?? existing.addedAt
     }
     this.state.books[index] = moved
-    this.ensureBookSyncKeys([moved])
+    this.markBooksSyncKeysFilled(this.ensureBookSyncKeys([moved]))
+    this.markBookUpserted(next.id)
+    // 旧 books 行要删，但它不是「删书」：书签 / 页尺寸 / 标注 / 进度已由
+    // rekeyBookSidecars 改挂，不能走 deletedBookIds 的级联清理。
+    this.markBookRekeyed(oldId)
 
     const meta = this.state.meta[oldId]
     if (meta !== undefined) {
       this.state.meta[next.id] = meta
       delete this.state.meta[oldId]
+      this.markMetaUpserted(next.id)
+      this.markMetaDeleted(oldId)
     }
     const override = this.state.overrides[oldId]
     if (override !== undefined) {
       this.state.overrides[next.id] = override
       delete this.state.overrides[oldId]
+      this.markOverrideUpserted(next.id)
+      this.markOverrideDeleted(oldId)
     }
     // 合集成员换 id，不能当成「书被删了」从合集里摘掉
     for (const collection of this.state.collections) {
       if (!collection.bookIds.includes(oldId)) continue
       collection.bookIds = [...new Set(collection.bookIds.map((id) => (id === oldId ? next.id : id)))]
+      this.markCollectionUpserted(collection.id)
     }
 
     if (moved.syncKey !== undefined) {
@@ -2089,6 +2405,13 @@ export class LibraryStore {
     this.markAutoCollectionsDirty()
     this.scheduleSave()
     return cloneBook(moved)
+  }
+
+  /** 改名 / 移动：旧书 id 只删 books 行（sidecar 已迁移），不触发级联删除。 */
+  private markBookRekeyed(oldId: string): void {
+    this.dirtyBookIds.delete(oldId)
+    this.deletedBookIds.delete(oldId)
+    this.rekeyedOldBookIds.add(oldId)
   }
 
   /**
@@ -2103,6 +2426,8 @@ export class LibraryStore {
     for (const collection of this.state.collections) {
       if (!collection.bookIds.some((id) => removing.has(id))) continue
       collection.bookIds = collection.bookIds.filter((id) => !removing.has(id))
+      // 成员变了：增量写要整组重写该合集的 collection_books。
+      this.markCollectionUpserted(collection.id)
     }
   }
 
@@ -2162,6 +2487,7 @@ export class LibraryStore {
       createdAt: Date.now(),
     }
     this.state.tags.push(node)
+    this.markTagUpserted(node.id)
     this.scheduleSave()
     return { ...node }
   }
@@ -2213,6 +2539,7 @@ export class LibraryStore {
 
     const updated: TagNode = { ...existing, name: trimmed, parentId: nextParent }
     this.state.tags[index] = updated
+    this.markTagUpserted(updated.id)
     this.scheduleSave()
     return { ...updated }
   }
@@ -2250,13 +2577,17 @@ export class LibraryStore {
 
     const descendants = this.descendantIds(tagId)
     for (const tag of this.state.tags) {
-      if (tag.parentId === tagId) tag.parentId = target.parentId
+      if (tag.parentId !== tagId) continue
+      tag.parentId = target.parentId
+      this.markTagUpserted(tag.id)
     }
     this.state.tags = this.state.tags.filter((tag) => tag.id !== tagId)
+    this.markTagDeleted(tagId)
 
     for (const book of this.state.books) {
       if (!book.tagIds.some((id) => descendants.has(id))) continue
       book.tagIds = book.tagIds.filter((id) => !descendants.has(id))
+      this.markBookUpserted(book.id)
     }
     for (const [bookId, patch] of Object.entries(this.state.meta)) {
       if (patch.tagIds === undefined) continue
@@ -2265,6 +2596,7 @@ export class LibraryStore {
         ...patch,
         tagIds: patch.tagIds.filter((id) => !descendants.has(id)),
       }
+      this.markMetaUpserted(bookId)
     }
     // 标签没了 → tag 规则的自动合集命中集合变了
     this.markAutoCollectionsDirty()
@@ -2324,6 +2656,7 @@ export class LibraryStore {
       updatedAt: now,
     }
     this.state.collections.push(collection)
+    this.markCollectionUpserted(collection.id)
     this.markAutoCollectionsDirty()
     this.scheduleSave()
     // 返回前先展开：渲染层（CollectionPanel）拿返回值做乐观 UI，
@@ -2380,6 +2713,7 @@ export class LibraryStore {
     updated.updatedAt = Date.now()
 
     this.state.collections[index] = updated
+    this.markCollectionUpserted(updated.id)
     // 规则或手动成员变了：自动合集需要重算（改规则尤其关键）
     this.markAutoCollectionsDirty()
     this.scheduleSave()
@@ -2431,13 +2765,17 @@ export class LibraryStore {
   deleteCollection(collectionId: string): boolean {
     const target = this.state.collections.find((item) => item.id === collectionId)
     if (target === undefined) return false
+    const reparented: string[] = []
     this.state.collections = this.state.collections
       .filter((item) => item.id !== collectionId)
-      .map((item) =>
-        item.parentId === collectionId
-          ? { ...item, parentId: target.parentId, updatedAt: Date.now() }
-          : item,
-      )
+      .map((item) => {
+        if (item.parentId !== collectionId) return item
+        reparented.push(item.id)
+        return { ...item, parentId: target.parentId, updatedAt: Date.now() }
+      })
+    this.markCollectionDeleted(collectionId)
+    // 子合集被提升到父级，parent_id 变了，要一起增量写。
+    this.markCollectionsDirty(reparented)
     this.scheduleSave()
     return true
   }
@@ -2504,6 +2842,7 @@ export class LibraryStore {
       if (same) continue
       collection.bookIds = next
       collection.updatedAt = Date.now()
+      this.markCollectionUpserted(collection.id)
       changed = true
     }
     if (changed) this.scheduleSave()

@@ -6,8 +6,8 @@ import { FocusRing } from '@/ui'
 import { GripIcon } from '@/components/icons'
 import { t } from '@/lib/i18n'
 import type { SectionPlan } from '@/lib/groupCollapse'
-import { ShelfListRow } from './ShelfList'
-import { ShelfVirtualGrid, VIRTUAL_THRESHOLD } from './ShelfVirtualGrid'
+import { ShelfListRow, ShelfVirtualList, shouldVirtualizeList } from './ShelfList'
+import { ShelfVirtualGrid, shouldVirtualizeGrid } from './ShelfVirtualGrid'
 import { SpineShelf } from './ShelfSpine'
 import { SectionHeader } from './ShelfSectionHeader'
 import { SECTION_STYLE, shelfCardBoxSize, type ShelfSection } from './shelfGridLayout'
@@ -40,6 +40,7 @@ export const SectionBlock = memo(function SectionBlock({
   coverSizeMode,
   cardWidthPx,
   cardBoxWidthPx,
+  gridColumns,
   compactList,
   canDrill,
   onDrill,
@@ -71,6 +72,8 @@ export const SectionBlock = memo(function SectionBlock({
   cardWidthPx: number
   /** 网格实际列宽（px）：固定卡片外框高度按它算，而不是按 minmax 的下限 */
   cardBoxWidthPx: number
+  /** 网格当前列数（ShelfGrid 实测）；用于按「本数 > 列数×2」决定是否虚拟化。0=未测量 */
+  gridColumns?: number
   /** 列表模式窄屏：隐藏后三列（值仍挂在 title 上） */
   compactList: boolean
   /** 该组还能再往下钻一层（目录视图、且不是当前目录自己） */
@@ -91,6 +94,17 @@ export const SectionBlock = memo(function SectionBlock({
   const longPressed = useRef(false)
   // take 可能是 Infinity（没有预算限制的兜底），slice 会自己截到数组长度
   const shown = useMemo(() => section.books.slice(0, plan.take), [plan.take, section.books])
+
+  /**
+   * 网格（平铺 / 目录）按「本数 > 列数 × 2」触发：一页 100 本、6 列时必然
+   * 虚拟化；每组只有几本的目录小分组仍走直出，DOM 与交互不变。
+   * gridColumns 未测量（首帧）时 shouldVirtualizeGrid 内部退回旧的 300 阈值。
+   */
+  const gridVirtual =
+    (layout === 'flat' || layout === 'folder') &&
+    shouldVirtualizeGrid(shown.length, gridColumns ?? 0)
+  /** 列表按固定行数阈值触发（见 ShelfList.LIST_VIRTUAL_THRESHOLD）。 */
+  const listVirtual = layout === 'list' && shouldVirtualizeList(shown.length)
 
   const cancelPress = (): void => {
     if (pressTimer.current !== null) {
@@ -204,7 +218,7 @@ export const SectionBlock = memo(function SectionBlock({
             selectedIds={selectedIds}
           />
         </div>
-      ) : (layout === 'flat' || layout === 'folder') && shown.length > VIRTUAL_THRESHOLD ? (
+      ) : gridVirtual ? (
         <div
           data-section={section.key}
           data-rendered={shown.length}
@@ -221,6 +235,29 @@ export const SectionBlock = memo(function SectionBlock({
             selectedIds={selectedIds}
             onOpen={onOpen}
             onMenu={onMenu}
+            onLongPress={onLongPress}
+            reorderable={reorderable}
+            onReorder={onReorder}
+          />
+        </div>
+      ) : listVirtual ? (
+        <div
+          data-section={section.key}
+          data-rendered={shown.length}
+          data-virtualized="true"
+          style={{ width: '100%' }}
+        >
+          <ShelfVirtualList
+            books={shown}
+            compact={compactList}
+            selectMode={selectMode}
+            selectedIds={selectedIds}
+            cardWidthPx={cardWidthPx}
+            onOpen={onOpen}
+            onMenu={onMenu}
+            reorderable={reorderable}
+            onReorder={onReorder}
+            onLongPress={onLongPress}
           />
         </div>
       ) : (

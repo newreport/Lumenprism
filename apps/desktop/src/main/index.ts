@@ -93,6 +93,17 @@ const isDev = !app.isPackaged
  */
 const BOOT_AT = Date.now()
 
+/**
+ * 启动分段计时：每段结束打一条 `[startup]`，格式与既有日志一致。
+ * 「本段」定位是哪一步慢，「累计」对应双击 exe 后的总耗时；日志保留，
+ * 用户报「启动慢」时直接按行对上装配 / 库 / 设置 / 插件 / 首帧。
+ */
+function bootSegment(label: string, startedAt: number): void {
+  console.info(
+    `[startup] ${label}：本段 ${Date.now() - startedAt}ms，累计 ${Date.now() - BOOT_AT}ms`,
+  )
+}
+
 let mainWindow: BrowserWindow | null = null
 /** 装配完成后指向 Web 服务；主进程主动推事件时要镜像给浏览器。 */
 let webServerRef: WebServer | null = null
@@ -792,6 +803,7 @@ function appIconPath(): string {
 }
 
 function createMainWindow(): BrowserWindow {
+  const createdAt = Date.now()
   const state = loadWindowState()
 
   const window = new BrowserWindow({
@@ -873,7 +885,9 @@ function createMainWindow(): BrowserWindow {
   window.on('ready-to-show', () => {
     if (state.maximized === true) window.maximize()
     window.show()
-    console.info(`[startup] 窗口首帧就绪：${Date.now() - BOOT_AT}ms`)
+    console.info(
+      `[startup] 窗口首帧就绪：累计 ${Date.now() - BOOT_AT}ms（窗口创建后 ${Date.now() - createdAt}ms）`,
+    )
   })
 
   window.on('closed', () => {
@@ -1154,6 +1168,67 @@ function scheduleStaleRescan(store: LibraryStore, scanner: Scanner): void {
   timer.unref?.()
 }
 
+/**
+ * 首帧之后再跑的后台任务延迟：让渲染层首批 IPC（书库 / 设置）先拿到主线程。
+ * 这些任务（局域网 / OPDS 监听、自动同步调度）都不参与「书库可点」，
+ * 内部各自有失败兜底；这里再包一层 try/catch，任何一个失败都不影响阅读与退出。
+ */
+const POST_FRAME_IDLE_DELAY_MS = 1000
+
+function scheduleAfterFirstFrame(
+  window: BrowserWindow,
+  tasks: ReadonlyArray<() => void>,
+): void {
+  const run = (): void => {
+    const timer = setTimeout(() => {
+      for (const task of tasks) {
+        try {
+          task()
+        } catch (error) {
+          console.warn('[startup] 首帧后后台任务失败（不影响阅读）：', error)
+        }
+      }
+    }, POST_FRAME_IDLE_DELAY_MS)
+    timer.unref?.()
+  }
+  if (window.isVisible()) {
+    run()
+    return
+  }
+  window.once('ready-to-show', run)
+}
+
+/**
+ * 把 plugins:* IPC 的方法调用包成「先等插件 init 完成」的 ready 代理。
+ *
+ * 背景：pluginManager.init() 现在在窗口创建后后台执行（扫描 + 逐个 activate，
+ * 慢插件可能耗时数百毫秒到数秒）。通道在 init 前就已注册，若 init 期间直接调
+ * manager.list()/themes() 会拿到空数组，设置页主题下拉会闪成「空列表」。
+ *
+ * 做法：registerPluginIpc 的每个 handler 都经 `await fn(...args)` 调用，
+ * 代理把方法调用变成「先等 pluginReady，再调真实方法」的 Promise，IPC 层会
+ * 自动 await。pluginReady 即使 init 失败也会 resolve（后台链内部已兜底），
+ * 不会把调用方挂死。
+ *
+ * 注意：createPluginApi 必须继续注入**真实** manager —— 插件 activate 期间
+ * 会经 apiBridge 回调 manager 的设置 / 授权方法；若这些调用也等自己的 init
+ * 完成，就会形成死锁。代理只给 IPC 注册层用。
+ */
+function createPluginReadyProxy(manager: PluginManager, ready: Promise<void>): PluginManager {
+  return new Proxy(manager, {
+    get(target, property, receiver) {
+      const value = Reflect.get(target, property, receiver)
+      if (typeof value === 'function') {
+        return (...args: unknown[]): Promise<unknown> =>
+          ready.then(() =>
+            Reflect.apply(value as (...callArgs: unknown[]) => unknown, target, args),
+          )
+      }
+      return value
+    },
+  }) as PluginManager
+}
+
 // ── 装配 ────────────────────────────────────────────────────────────────
 
 /**
@@ -1385,13 +1460,17 @@ async function bootstrap(): Promise<void> {
   // detectLocale 注入 app.getLocale()：REQ-08.6 首启要把「系统语言」落成
   // settings.json 里的 locale。settingsStore 自己不 import electron（验证脚本要
   // 在纯 node 下 import 它），所以这里把检测能力递进去。
+  const tSettings = Date.now()
   const settings = new SettingsStore(dataRoot.dataDir, {
     detectLocale: () => detectLocaleFrom(app.getLocale()),
   })
+  bootSegment('设置加载（SettingsStore：读 settings.json/清洗/一次性迁移）', tSettings)
   // 凭据跟着「这台机器的用户」走，不跟着书库走：数据搬家不需要重输密码，
   // 但换机器时凭据不会跟着过去 —— 这是刻意的。
+  const tCredentials = Date.now()
   const credentialStore = new CredentialStore(userDataDir)
   credentialStoreRef = credentialStore
+  bootSegment('凭据存储初始化（CredentialStore）', tCredentials)
   /*
    * 局域网 Web 访问：协议桥先建空表，等下面各协议注册时把**同一个** handler
    * 函数塞进去（Web 侧不重新实现任何取文件逻辑）。
@@ -1422,43 +1501,65 @@ async function bootstrap(): Promise<void> {
   // 锁状态只在内存，退出应用后下次必然重新锁定。
   const appLock = new AppLockService({ settings, credentials: credentialStore })
   console.info(`[app-lock] enabled=${appLock.status().enabled} locked=${appLock.status().locked}`)
+  const tCache = Date.now()
   const cacheRoot = resolveCacheRoot(dataRoot.dataDir, settings.get())
   console.info(`[cache] cacheDir=${cacheRoot.cacheDir} source=${cacheRoot.source}`)
   if (cacheRoot.warning !== null) console.warn(`[cache] ${cacheRoot.warning}`)
   await fsp.mkdir(cacheRoot.coversDir, { recursive: true })
   await fsp.mkdir(cacheRoot.remoteDir, { recursive: true })
+  bootSegment('缓存目录准备（resolveCacheRoot + mkdir）', tCache)
 
   // 旧版封面目录 → 缓存根：**一次性**增量迁移，不再每次启动全量重写。
   // 这段必须留在建窗口之前（封面文件不在位时渲染层会判定「无封面」并重抽），
   // 但硬链接让它从 10s 级降到百毫秒级；搬过之后启动只 stat 一个标记文件。
   const legacyCoversDir = path.join(dataRoot.dataDir, 'covers')
+  const tLegacyCovers = Date.now()
+  let legacyMigrated: CoverMigrateSummary | null = null
   try {
-    const migrated = await migrateLegacyCoversOnce(
+    legacyMigrated = await migrateLegacyCoversOnce(
       legacyCoversDir,
       cacheRoot.coversDir,
       path.join(cacheRoot.cacheDir, LEGACY_COVERS_MARKER),
     )
-    if (migrated !== null) {
+    if (legacyMigrated !== null) {
       console.info(
-        `[cache] 旧封面迁移完成：链接 ${migrated.linked}，复制 ${migrated.copied}，跳过 ${migrated.skipped}，失败 ${migrated.failed}，用时 ${migrated.ms}ms`,
+        `[cache] 旧封面迁移完成：链接 ${legacyMigrated.linked}，复制 ${legacyMigrated.copied}，跳过 ${legacyMigrated.skipped}，失败 ${legacyMigrated.failed}，用时 ${legacyMigrated.ms}ms`,
       )
     }
   } catch (error) {
     console.warn('[cache] 搬迁旧封面失败（封面会重新抽取）：', error)
+  } finally {
+    bootSegment(
+      legacyMigrated === null
+        ? '旧封面迁移检查（标记已存在，仅 stat）'
+        : `旧封面迁移（链接 ${legacyMigrated.linked}/复制 ${legacyMigrated.copied}）`,
+      tLegacyCovers,
+    )
   }
 
   // 恢复必须在任何 SQLite 连接打开之前落地：替换 db 与封面目录都是 rename。
+  const tRestore = Date.now()
   try {
     if (applyPendingRestoreFiles(dataRoot.dataDir, cacheRoot.coversDir)) {
       console.info('[backup] 已完成待恢复快照的替换')
     }
   } catch (error) {
     console.error('[backup] 应用待恢复快照失败（继续使用当前库）：', error)
+  } finally {
+    bootSegment('待恢复快照应用（applyPendingRestoreFiles）', tRestore)
   }
 
+  const tLibrary = Date.now()
   const store = new LibraryStore(dataRoot.dataDir, cacheRoot.cacheDir)
+  // 书库首帧的硬依赖：渲染层 booted 要等 library:list。构造内部包含打开 SQLite、
+  // 读全量书目、progress.json 解析，以及仅在旧 JSON 存在且 DB 未初始化时才跑的
+  // JSON→SQLite 一次性迁移与读回校验（详见 libraryStore.ts）。本轮只允许改
+  // index.ts，无法把构造内部再拆成 DB 打开 / 读全库 / JSON 解析三段；若本段慢，
+  // 下一步需在 libraryStore.ts 内补计时（已在交付说明列出）。
+  bootSegment('书库加载（LibraryStore：开库/读全量/进度/一次性迁移校验）', tLibrary)
   // 跨设备同步：默认关，配置好 WebDAV 后在设置页打开。它只读 store/settings，
   // 不参与扫描与阅读链路，初始化失败也不能影响书能不能打开。
+  const tServices = Date.now()
   const syncService = new SyncService({
     store,
     settings,
@@ -1512,6 +1613,8 @@ async function bootstrap(): Promise<void> {
     transcode: (bytes, mime) => transcoder.transcode(bytes, mime),
     // 远程源的第一页已经在本地了，就不必再走网络抽封面
     remoteLookup: (sourceId, bookId) => remotePages.pathOf(sourceId, bookId),
+    // 封面被删 / 换自定义封面 / 恢复原封面时，把远程首页缓存一起作废
+    remoteInvalidateBook: (bookId) => remotePages.invalidateBook(bookId),
   })
   const scanner = new Scanner({
     store,
@@ -1626,6 +1729,10 @@ async function bootstrap(): Promise<void> {
     },
     password: () => credentialStore.getOpdsPassword(),
   })
+  // 20+ 个业务服务的构造（scanner/reader/covers/AI/词典/听书/OPDS…）。
+  // 它们大多只存依赖引用；若实测本段仍慢，再在 index.ts 内逐服务细分计时。
+  bootSegment('业务服务装配（sync/scanner/reader/covers/AI/…）', tServices)
+  const tIpc = Date.now()
   webServerRef = webServer
   // 包一层作用域捕获：window.ts / plugins 直接用 ipcMain 注册的通道也镜像进 Web 注册表
   captureIpcMainRegistrations(() =>
@@ -1681,22 +1788,20 @@ async function bootstrap(): Promise<void> {
   webProtocols.set(LPCOMIC_SCHEME, (request) => handleComicRequest(request, reader))
   webProtocols.set(LPFONT_SCHEME, (request) => handleFontRequest(request, fonts))
   webProtocols.set(LPAUDIO_SCHEME, (request) => handleAudioRequest(request, audioTracks, novel))
-  // 默认关闭；只有设置里显式开启才启动。启动失败只记状态，不影响主窗口。
-  void opdsServer.syncFromSettings()
+  bootSegment('IPC 通道与自定义协议注册', tIpc)
+  // OPDS 默认关闭；只有设置里显式开启才启动。它不参与书库首帧，统一挪到
+  // 首帧后的空闲调度（见 scheduleAfterFirstFrame）；syncFromSettings 内部
+  // 对 start 失败已有 catch，不会影响阅读。
 
   // ── 插件系统（v6）────────────────────────────────────────────────────────
   //
-  // 装配顺序：建目录 → 播种内置插件 → 注册 lpplugin:// → 建 manager → 注册 IPC → init()。
+  // 装配顺序：注册 lpplugin:// → 建 manager → 注册 IPC → 建窗口；
+  // 建目录 / 播种 / init() 全部放进后台链 pluginReady，不挡窗口与书库首帧。
   // 每一步都独立 try/catch：插件是**可选能力**，任何一步失败都只能降级（空列表 / 图标裂图），
   // 绝不能让「插件坏了」变成「书打不开」。
   const pluginsRoot = path.join(dataRoot.dataDir, 'plugins')
-  try {
-    await fsp.mkdir(pluginsRoot, { recursive: true })
-    seedBuiltinPlugins(pluginsRoot)
-  } catch (error) {
-    console.warn('[plugin] 准备插件目录失败（内置插件本轮不可用）：', error)
-  }
 
+  // 协议只在渲染层请求插件资源时才读盘，目录尚未播种也不影响注册；窗口前同步完成。
   try {
     registerPluginProtocol(pluginsRoot)
     webProtocols.set(PLUGIN_SCHEME, (request) => handlePluginRequest(request, pluginsRoot))
@@ -1711,43 +1816,68 @@ async function bootstrap(): Promise<void> {
     dataDir: dataRoot.dataDir,
     createApi: (record, manager) => createPluginApi({ record, manager, dataDir: dataRoot.dataDir }),
   })
-  // 先注册通道再 init：init 里插件的 activate 可能很慢（甚至卡几十秒），
-  // 期间渲染层调 plugins:list 要能立刻拿到"正在加载"的空列表，而不是一直挂住等 handler 注册。
+
+  // 插件后台初始化链：建目录 → 播种内置插件 → 扫描 / activate。
+  // 为什么可以不等：渲染层 booted 只等 sources/library/tags/collections/settings
+  // 五个核心 IPC（见 renderer store/library.ts），书库首帧不依赖插件；主题下拉、
+  // 插件设置、阅读器增强面板都是用户进入对应页面后才会问。
+  // 失败兜底：整条链内部 try/catch，init 失败只 warn 并降级为空列表，不影响阅读。
+  const pluginReady: Promise<void> = (async () => {
+    try {
+      await fsp.mkdir(pluginsRoot, { recursive: true })
+      seedBuiltinPlugins(pluginsRoot)
+    } catch (error) {
+      console.warn('[plugin] 准备插件目录失败（内置插件本轮不可用）：', error)
+    }
+    const tInit = Date.now()
+    try {
+      await pluginManager.init()
+      console.info(
+        `[startup] 插件扫描/初始化完成：init ${Date.now() - tInit}ms，累计 ${Date.now() - BOOT_AT}ms，共 ${pluginManager.list().length} 个插件`,
+      )
+    } catch (error) {
+      // manager.init 内部已逐插件兜错，走到这里说明是目录级故障 → 整体降级为空列表
+      console.warn('[plugin] 插件系统初始化失败，已降级为空列表：', error)
+    }
+  })()
+
+  // 先注册通道再让窗口加载：init 期间渲染层调 plugins:* 不会拿到空数组，
+  // 而是经 createPluginReadyProxy 挂到 pluginReady，init 结束后拿到完整列表
+  // （设置页主题下拉因此不会出现「加载中 → 空」的空档；主题 QA 同理）。
   // pluginsRoot 一并传进去：`plugins:open-dir` 要打开它，而 manager 的公开面不该为
   // 一个 shell 动作长出 getter（详见 plugins/ipc.ts 的注释）。
   // plugins:* 通道直接用 ipcMain（不经 createHandle）：包一层捕获，把它们也镜像进
   // Web 注册表 —— plugins.invoke 会传整页图片字节，Web 侧必须能走到同一个 handler。
   captureIpcMainRegistrations(() => {
-    registerPluginIpc(pluginManager, pluginsRoot)
+    registerPluginIpc(createPluginReadyProxy(pluginManager, pluginReady), pluginsRoot)
   })
-  /*
-   * 局域网 Web 访问必须等到**全部**注册完成再起监听：
-   *  - 四个内置协议 + lpplugin 都已经进了 webProtocols；
-   *  - 两处 captureIpcMainRegistrations 都跑完（域通道 + plugins:* 通道都在注册表里）。
-   * 放早了就是竞态：用户上次开着「局域网访问」退出时，重启后浏览器会在注册完成前
-   * 打进来 —— 插件图标 404、plugins:* 命中「未注册通道 400」。
-   * pluginManager.init() 可以慢慢跑：通道已经注册，init 期间 plugins:list 照常返回
-   * 「正在加载」的空列表（见上面 registerPluginIpc 的注释）。
-   */
-  void webServer.syncFromSettings()
-  try {
-    await pluginManager.init()
-    console.info(`[plugin] 插件系统就绪，共 ${pluginManager.list().length} 个插件`)
-  } catch (error) {
-    // manager.init 内部已逐插件兜错，走到这里说明是目录级故障 → 整体降级为空列表
-    console.warn('[plugin] 插件系统初始化失败，已降级为空列表：', error)
-  }
 
+  // 窗口创建：renderer 立刻开始加载，插件 init 与渲染层加载并行。
+  const tWindow = Date.now()
   mainWindow = createMainWindow()
-  console.info(`[startup] 主进程装配完成：${Date.now() - BOOT_AT}ms`)
+  bootSegment('窗口创建（loadFile 已发起；首帧另计）', tWindow)
+  console.info(
+    `[startup] 主进程装配完成：累计 ${Date.now() - BOOT_AT}ms（窗口已创建；插件初始化与网络任务在后台/首帧后继续）`,
+  )
   scheduleCoverCompaction(mainWindow, store, covers, cacheRoot.coversDir)
   scheduleStaleRescan(store, scanner)
-  // 自动同步在窗口之后启动：它要联网，不能挡首帧
-  try {
-    syncService.startAuto()
-  } catch (error) {
-    console.warn('[sync] 自动同步调度启动失败（不影响本地阅读）：', error)
-  }
+
+  // 首帧后再启动不参与书库可点的网络 / 同步任务（各自内部已有失败兜底）：
+  //  - webServer：局域网监听。必须在全部 IPC 注册完成后才起（上面两处
+  //    captureIpcMainRegistrations 已同步跑完），但监听本身不挡首屏；
+  //  - opdsServer：默认关闭，syncFromSettings 内部对 start 失败有 catch；
+  //  - syncService：自动同步首次联网 tick 内部还有 8s 延迟，失败不影响本地阅读。
+  scheduleAfterFirstFrame(mainWindow, [
+    () => void webServer.syncFromSettings(),
+    () => void opdsServer.syncFromSettings(),
+    () => {
+      try {
+        syncService.startAuto()
+      } catch (error) {
+        console.warn('[sync] 自动同步调度启动失败（不影响本地阅读）：', error)
+      }
+    },
+  ])
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) {
@@ -1770,7 +1900,11 @@ async function bootstrap(): Promise<void> {
     settings.close()
     syncService.dispose()
     transcoder.dispose()
-    // 插件实例先释放：插件的 deactivate 可能还想写配置，必须早于进程退出
+    // 插件实例先释放：插件的 deactivate 可能还想写配置，必须早于进程退出。
+    // init 已后台化：若退出时 init 仍在跑，这里**不 await**（await 会让退出被
+    // 慢插件卡住，违背「不能卡住退出」）。插件配置写的是独立的
+    // plugins/<id>/config.json，disposeAll 本身不写状态，与上面已同步关闭的
+    // library/settings SQLite 不共享文件，因此不会抢进度 flush、不会丢书库数据。
     pluginManager.disposeAll()
     void reader.closeAll()
     void novel.closeAll()

@@ -107,6 +107,14 @@ export interface CoverServiceOptions {
    * 书架卡片取图时先查这里：命中就直接显示，不再走网络。
    */
   remoteLookup?: (sourceId: string, bookId: string) => Promise<string | null>
+  /**
+   * 封面被删 / 换自定义封面时，通知远程首页缓存一起失效。
+   *
+   * 远程首页缓存按「源 + uri + 内容身份」分文件存，书被删或封面被覆盖后
+   * 不清理会留下孤儿文件，甚至让 `lpcover` 协议按旧文件名吐旧图。
+   * 这里只留一个回调，coverService 不直接依赖缓存实现（避免循环依赖）。
+   */
+  remoteInvalidateBook?: (bookId: string) => void | Promise<void>
 }
 
 export class CoverService {
@@ -115,6 +123,7 @@ export class CoverService {
   private readonly remoteLookup:
     | ((sourceId: string, bookId: string) => Promise<string | null>)
     | null
+  private readonly remoteInvalidateBook: ((bookId: string) => void | Promise<void>) | null
   /** 同一本书的并发抽取合并成一个 Promise，避免书架重复解包 */
   private readonly inflight = new Map<string, Promise<boolean>>()
   /** 目录名索引：4000 本书逐本试 8 个扩展名会产生上万次 stat，这里一次 readdir 兜住 */
@@ -136,6 +145,7 @@ export class CoverService {
     this.coversDir = path.resolve(options.coversDir)
     this.transcode = options.transcode ?? null
     this.remoteLookup = options.remoteLookup ?? null
+    this.remoteInvalidateBook = options.remoteInvalidateBook ?? null
   }
 
   async has(bookId: string): Promise<boolean> {
@@ -191,7 +201,11 @@ export class CoverService {
   async setCustom(bookId: string, bytes: Uint8Array, sourceName: string): Promise<string | null> {
     if (!BOOK_ID_PATTERN.test(bookId)) return null
     const saved = await this.ingestAs(`${bookId}.custom`, bytes, sourceName)
-    if (saved !== null) await this.clearDisplayCache(bookId)
+    if (saved !== null) {
+      await this.clearDisplayCache(bookId)
+      // 封面换了，远程首页缓存里那张旧图也要作废，否则协议层还可能吐旧图
+      await this.remoteInvalidateBook?.(bookId)
+    }
     return saved
   }
 
@@ -227,6 +241,7 @@ export class CoverService {
       }),
     )
     await this.clearDisplayCache(bookId)
+    await this.remoteInvalidateBook?.(bookId)
   }
 
   /**
@@ -352,6 +367,7 @@ export class CoverService {
       }),
     )
     await this.clearDisplayCache(bookId)
+    await this.remoteInvalidateBook?.(bookId)
   }
 
   /**

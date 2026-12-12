@@ -15,11 +15,14 @@ import type { FileSystemProvider, ProviderEntry } from '@reader/core'
 import { deleteRecursive, natCompare } from '@reader/core'
 import {
   DEFAULT_REMOTE_TIMEOUT_MS,
+  IdentityAwareByteCache,
+  identityFromRemoteEntry,
   providerIdFor,
   relPathOfUri,
   sanitizeError,
   uriForRelPath,
-  uriPrefixFor
+  uriPrefixFor,
+  type RemoteContentIdentity
 } from './remoteCommon'
 
 export interface FtpProviderOptions {
@@ -32,6 +35,11 @@ export interface FtpProviderOptions {
   /** true = FTPS */
   secure: boolean
   timeoutMs?: number
+  /**
+   * 书库 sourceId（缓存键命名空间）。装配处（remoteFactory / index.ts）
+   * 暂时没传时回退到 provider.id（挂载配置哈希），同一 Provider 实例只服务一个源。
+   */
+  sourceId?: string
 }
 
 /**
@@ -63,57 +71,37 @@ export function createFtpProvider(options: FtpProviderOptions): FileSystemProvid
   /** 挂载根路径，去掉首尾斜杠；根目录为空串 */
   const basePath = options.path.replace(/^\/+/, '').replace(/\/+$/, '')
 
+  /** 挂载配置的稳定 id；sourceId 未显式传入时兼作缓存命名空间。 */
+  const providerId = providerIdFor(kind, `${options.host}:${options.port}/${basePath}`)
+
   let client: Client | null = null
   /** 当前连接是否可用：出错后置 false，下次操作重连 */
   let connected = false
 
   /**
-   * 小文件整包缓存。
+   * 小文件整包缓存（身份感知 + TTL + in-flight 合并）。
    *
    * FTP 的 Range 只能靠「REST + RETR 再主动掐断」实现，每读一段都要重连；
    * EPUB 封面要读中央目录、清单、封面条目好几段，几十本下来连接开销比数据本身还大。
    * 小文件第一次被范围读时直接整包拉一次，后续范围读走内存切片：
    * 一次连接换多次读取，封面抽取从几十秒降到几秒。
    * 超过 24MB 的文件不进缓存（避免为看一眼文件头下载 500MB）。
+   *
+   * 正确性：键含 sourceId + 规范化 uri + 远端身份（SIZE/MDTM）；TTL 过期后
+   * 重新 stat，身份变了就重新下载，绝不盲命中同名旧文件。服务端给不出身份时
+   * 不写缓存（见 IdentityAwareByteCache 的 note）。
    */
   const CACHE_FILE_LIMIT = 24 * 1024 * 1024
   const CACHE_TOTAL_LIMIT = 64 * 1024 * 1024
-  const fileCache = new Map<string, Uint8Array>()
-  let fileCacheBytes = 0
-
-  function cacheGet(uri: string): Uint8Array | null {
-    const hit = fileCache.get(uri)
-    if (hit === undefined) return null
-    // LRU：命中后挪到队尾
-    fileCache.delete(uri)
-    fileCache.set(uri, hit)
-    return hit
-  }
-
-  function cacheDrop(uri: string): void {
-    const hit = fileCache.get(uri)
-    if (hit === undefined) return
-    fileCache.delete(uri)
-    fileCacheBytes -= hit.length
-  }
-
-  function cacheDropTree(uri: string): void {
-    for (const key of [...fileCache.keys()]) {
-      if (key === uri || key.startsWith(`${uri}/`)) cacheDrop(key)
-    }
-  }
-
-  function cacheSet(uri: string, bytes: Uint8Array): void {
-    if (bytes.length > CACHE_FILE_LIMIT) return
-    cacheDrop(uri)
-    while (fileCacheBytes + bytes.length > CACHE_TOTAL_LIMIT && fileCache.size > 0) {
-      const oldest = fileCache.keys().next().value
-      if (oldest === undefined) break
-      cacheDrop(oldest)
-    }
-    fileCache.set(uri, bytes)
-    fileCacheBytes += bytes.length
-  }
+  const CACHE_TTL_MS = 30_000
+  const byteCache = new IdentityAwareByteCache({
+    kind,
+    sourceId: options.sourceId ?? providerId,
+    ttlMs: CACHE_TTL_MS,
+    maxEntryBytes: CACHE_FILE_LIMIT,
+    maxTotalBytes: CACHE_TOTAL_LIMIT,
+    onNote: (message) => console.warn(`[ftp-cache] ${message}`)
+  })
 
   /**
    * 自引用的 provider。
@@ -314,6 +302,17 @@ export function createFtpProvider(options: FtpProviderOptions): FileSystemProvid
     try {
       const connection = await ensureClient()
       const info = await connection.size(target)
+      // MDTM 是可选命令：部分 FTP 服务（或权限受限）不支持，失败时只保留 SIZE。
+      // SIZE 本身已能区分「同大小覆盖」之外的大多数替换；两者都缺时缓存层会拒绝缓存。
+      let mtime = 0
+      try {
+        const modified = await connection.lastMod(target)
+        if (modified instanceof Date && !Number.isNaN(modified.getTime())) {
+          mtime = modified.getTime()
+        }
+      } catch {
+        // 忽略：mtime 留 0，身份至少还有 size
+      }
       // size 成功说明是文件；目录要靠 list 判断
       const name = relPath === '' ? '' : (relPath.split('/').pop() ?? '')
       return {
@@ -321,7 +320,7 @@ export function createFtpProvider(options: FtpProviderOptions): FileSystemProvid
         relPath,
         name,
         size: info,
-        mtime: 0,
+        mtime,
         isDir: false
       }
     } catch {
@@ -364,9 +363,10 @@ export function createFtpProvider(options: FtpProviderOptions): FileSystemProvid
     if (want === 0) return new Uint8Array(0)
     const start = Math.trunc(offset)
 
-    const cached = cacheGet(uri)
-    if (cached !== null) {
-      return new Uint8Array(cached.subarray(start, Math.min(cached.length, start + want)))
+    // TTL 内的整包缓存：直接切片，不触网、不重新 stat。
+    const fresh = byteCache.peekFresh(uri)
+    if (fresh !== null) {
+      return new Uint8Array(fresh.subarray(start, Math.min(fresh.length, start + want)))
     }
 
     // 小文件：整包拉一次再切片，避免为几段范围读反复建连。
@@ -374,7 +374,10 @@ export function createFtpProvider(options: FtpProviderOptions): FileSystemProvid
     try {
       const entry = await withControl(() => statUnlocked(uri))
       if (entry !== null && !entry.isDir && entry.size > 0 && entry.size <= CACHE_FILE_LIMIT) {
-        const all = await readAll(uri)
+        // 把刚拿到的 SIZE/MDTM 身份传给 readAll，避免重复探测；
+        // 身份为 null（服务端不给）时 readAll 会按「不缓存」处理。
+        const identity = identityFromRemoteEntry(entry)
+        const all = await readAll(uri, identity)
         return new Uint8Array(all.subarray(start, Math.min(all.length, start + want)))
       }
     } catch {
@@ -416,20 +419,38 @@ export function createFtpProvider(options: FtpProviderOptions): FileSystemProvid
     }
   }
 
-  async function readAll(uri: string): Promise<Uint8Array> {
+  /**
+   * 整包读取。
+   *
+   * @param knownIdentity 调用方已经 stat 过的身份（readRange 小文件分支）；
+   *   不传时由缓存层自行 SIZE+MDTM 探测。身份缺失则只合并并发、不落缓存。
+   */
+  async function readAll(
+    uri: string,
+    knownIdentity?: RemoteContentIdentity | null
+  ): Promise<Uint8Array> {
     const relPath = relPathOfUri(kind, uri)
     const target = ftpPathOf(relPath)
-    try {
-      const bytes = await withFreshClient(`读取 FTP 文件 ${options.host}${target}`, (connection) =>
-        downloadToBytes(connection, target)
-      )
-      cacheSet(uri, bytes)
-      return bytes
-    } catch (error) {
-      throw new Error(
-        `无法读取 FTP 文件 ${options.host}/${relPath}：${sanitizeError(error, options.password)}`
-      )
-    }
+    return byteCache.get(
+      uri,
+      async () => {
+        try {
+          return await withFreshClient(
+            `读取 FTP 文件 ${options.host}${target}`,
+            (connection) => downloadToBytes(connection, target)
+          )
+        } catch (error) {
+          throw new Error(
+            `无法读取 FTP 文件 ${options.host}/${relPath}：${sanitizeError(error, options.password)}`
+          )
+        }
+      },
+      async () => {
+        if (knownIdentity !== undefined) return knownIdentity
+        const entry = await withControl(() => statUnlocked(uri))
+        return identityFromRemoteEntry(entry)
+      }
+    )
   }
 
   async function remove(uri: string): Promise<void> {
@@ -463,7 +484,8 @@ export function createFtpProvider(options: FtpProviderOptions): FileSystemProvid
         // list/stat/delete，每个公开方法都要自己拿锁，持锁调用会死锁。
         await deleteRecursive(providerRef, uri)
       }
-      cacheDropTree(uri)
+      // 文件/目录删除后清掉整棵子树的字节缓存（按规范化 uri 前缀匹配）
+      byteCache.invalidateUriPrefix(uri)
     } catch (error) {
       connected = false
       throw new Error(
@@ -487,8 +509,9 @@ export function createFtpProvider(options: FtpProviderOptions): FileSystemProvid
     try {
       const connection = await ensureClient()
       await connection.rename(ftpPathOf(relPath), ftpPathOf(newRel))
-      cacheDropTree(uri)
-      cacheDropTree(uriForRelPath(kind, newRel))
+      // 旧路径与新路径都可能有缓存：改名后旧键作废，新键下次读时按身份重建
+      byteCache.invalidateUriPrefix(uri)
+      byteCache.invalidateUriPrefix(uriForRelPath(kind, newRel))
     } catch (error) {
       connected = false
       throw new Error(
@@ -515,8 +538,8 @@ export function createFtpProvider(options: FtpProviderOptions): FileSystemProvid
       const existing = await statUnlocked(uriForRelPath(kind, newRel))
       if (existing !== null) throw new Error(`目标已存在：${newRel}`)
       await connection.rename(ftpPathOf(relPath), ftpPathOf(newRel))
-      cacheDropTree(uri)
-      cacheDropTree(uriForRelPath(kind, newRel))
+      byteCache.invalidateUriPrefix(uri)
+      byteCache.invalidateUriPrefix(uriForRelPath(kind, newRel))
     } catch (error) {
       connected = false
       throw new Error(
@@ -527,7 +550,7 @@ export function createFtpProvider(options: FtpProviderOptions): FileSystemProvid
   }
 
   const provider: FileSystemProvider = {
-    id: providerIdFor(kind, `${options.host}:${options.port}/${basePath}`),
+    id: providerId,
     kind,
     writable: true,
     rootUri,

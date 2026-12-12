@@ -15,11 +15,34 @@
  * 自己控制请求时机；没有封面或加载失败时回退到同一个 `coverGradient` + 首字。
  */
 
-import { memo, useCallback, useState } from 'react'
+import { memo, useCallback, useLayoutEffect, useRef, useState } from 'react'
+import { useVirtualizer } from '@tanstack/react-virtual'
 import type { BookItem, ShelfSortKey } from '@reader/core'
 import { cn } from '@/lib/cn'
 import { coverGradient, coverInitial, formatBytes } from '@/lib/format'
 import { t } from '@/lib/i18n'
+import { FocusRing } from '@/ui'
+import { GripIcon } from '@/components/icons'
+import { findScrollParent } from './shelfGridLayout'
+
+/** 列表行固定高（ShelfListRow 根节点 h-14 = 56px）。 */
+export const LIST_ROW_HEIGHT = 56
+/** 列表 flex 间距（LIST_STYLE gap: 6px）。 */
+export const LIST_ROW_GAP = 6
+/**
+ * 列表虚拟化触发阈值（本数）。
+ *
+ * 列表一行 56px，900p 视口约放 12–13 行；24 本约为两屏。SectionBlock 拿不到
+ * 滚动视口高度，先用这个固定阈值：20 本的常见页仍走原直出分支（零差异），
+ * 100 本的页才挂虚拟行。虚拟器自身只渲染可视区 + overscan。
+ */
+export const LIST_VIRTUAL_THRESHOLD = 24
+export const LIST_VIRTUAL_OVERSCAN = 1
+
+/** 列表是否走虚拟行。 */
+export function shouldVirtualizeList(bookCount: number): boolean {
+  return Number.isFinite(bookCount) && bookCount > LIST_VIRTUAL_THRESHOLD
+}
 
 export interface ShelfListHeaderProps {
   sortKey: ShelfSortKey
@@ -277,5 +300,226 @@ export const ShelfListRow = memo(function ShelfListRow({
     </div>
   )
 })
+
+interface VirtualListRowProps {
+  book: BookItem
+  compact: boolean
+  selectMode: boolean
+  selected: boolean
+  tabIndex: number
+  cardWidthPx?: number
+  reorderable: boolean
+  onOpen: (book: BookItem, modifiers?: { ctrlKey?: boolean; metaKey?: boolean; shiftKey?: boolean }) => void
+  onMenu: (book: BookItem, x: number, y: number) => void
+  onReorder?: (draggedId: string, targetId: string) => void
+  onLongPress?: (book: BookItem) => void
+  /** 虚拟器定位 / 测量用的外层样式 */
+  itemStyle: React.CSSProperties
+  measureRef: (node: HTMLDivElement | null) => void
+  dataIndex: number
+}
+
+/**
+ * 虚拟列表的单行外壳。
+ *
+ * 与 ShelfSectionBlock 直出分支里的列表卡片外壳保持一致：长按进入多选、
+ * 点击捕获、拖拽放置、拖拽手柄、FocusRing。虚拟列表只改变挂载哪些行，
+ * 不改变行内结构、间距与交互。
+ */
+function VirtualListRow({
+  book,
+  compact,
+  selectMode,
+  selected,
+  tabIndex,
+  cardWidthPx,
+  reorderable,
+  onOpen,
+  onMenu,
+  onReorder,
+  onLongPress,
+  itemStyle,
+  measureRef,
+  dataIndex
+}: VirtualListRowProps): JSX.Element {
+  const pressTimer = useRef<number | null>(null)
+  const longPressed = useRef(false)
+
+  const cancelPress = (): void => {
+    if (pressTimer.current !== null) {
+      window.clearTimeout(pressTimer.current)
+      pressTimer.current = null
+    }
+  }
+
+  const startPress = (): void => {
+    cancelPress()
+    longPressed.current = false
+    pressTimer.current = window.setTimeout(() => {
+      longPressed.current = true
+      onLongPress?.(book)
+    }, 500)
+  }
+
+  return (
+    // 外层只负责虚拟定位与 6px 行间距（paddingBottom 计入测量高度）；
+    // 内层外壳与直出分支的 `relative min-w-0` 完全一致，FocusRing / 拖拽手柄
+    // 都相对内层定位，不会把行间距算进焦点环。
+    <div ref={measureRef} data-index={dataIndex} data-virtual-row={dataIndex} style={itemStyle}>
+      <div
+        className="relative min-w-0"
+        onPointerDown={startPress}
+        onPointerUp={cancelPress}
+        onPointerLeave={cancelPress}
+        onPointerCancel={cancelPress}
+        onClickCapture={(event) => {
+          if (longPressed.current) {
+            event.preventDefault()
+            event.stopPropagation()
+            longPressed.current = false
+          }
+        }}
+        onDragOver={(event) => {
+          if (!reorderable) return
+          event.preventDefault()
+          event.dataTransfer.dropEffect = 'move'
+        }}
+        onDrop={(event) => {
+          if (!reorderable) return
+          event.preventDefault()
+          event.stopPropagation()
+          const dragged = event.dataTransfer.getData('text/plain')
+          if (dragged.length > 0 && dragged !== book.id) onReorder?.(dragged, book.id)
+        }}
+      >
+        <ShelfListRow
+          book={book}
+          compact={compact}
+          selectMode={selectMode}
+          selected={selected}
+          tabIndex={tabIndex}
+          cardWidthPx={cardWidthPx}
+          onOpen={onOpen}
+          onMenu={onMenu}
+        />
+        <FocusRing visible={false} className="group-focus-within:opacity-100" />
+        {reorderable ? (
+          <button
+            type="button"
+            draggable
+            aria-label={t('shelf.reorder.drag')}
+            title={t('shelf.reorder.drag')}
+            data-testid="shelf-drag-handle"
+            onClick={(event) => event.stopPropagation()}
+            onDragStart={(event) => {
+              event.stopPropagation()
+              event.dataTransfer.effectAllowed = 'move'
+              event.dataTransfer.setData('text/plain', book.id)
+            }}
+            className="absolute right-2 top-2 z-20 flex h-8 w-8 cursor-grab items-center justify-center rounded-full border-2 border-ink-900 bg-surface text-ink-700 shadow-hard-sm active:cursor-grabbing"
+          >
+            <GripIcon size={13} />
+          </button>
+        ) : null}
+      </div>
+    </div>
+  )
+}
+
+export interface ShelfVirtualListProps {
+  books: BookItem[]
+  compact: boolean
+  selectMode: boolean
+  selectedIds?: ReadonlySet<string>
+  cardWidthPx?: number
+  onOpen: (book: BookItem, modifiers?: { ctrlKey?: boolean; metaKey?: boolean; shiftKey?: boolean }) => void
+  onMenu: (book: BookItem, x: number, y: number) => void
+  reorderable?: boolean
+  onReorder?: (draggedId: string, targetId: string) => void
+  onLongPress?: (book: BookItem) => void
+}
+
+/**
+ * 列表档虚拟化：固定 56px 行高 + 6px 行间距，只挂可视区 + overscan。
+ *
+ * 行间距放在非末行的 `paddingBottom` 上（与直出 flex `gap: 6px` 视觉一致），
+ * 虚拟器测量到的行高含间距；末行不留尾间距，避免分页器前多出 6px。
+ */
+export function ShelfVirtualList({
+  books,
+  compact,
+  selectMode,
+  selectedIds,
+  cardWidthPx,
+  onOpen,
+  onMenu,
+  reorderable = false,
+  onReorder,
+  onLongPress
+}: ShelfVirtualListProps): JSX.Element {
+  const containerRef = useRef<HTMLDivElement | null>(null)
+  const [scrollElement, setScrollElement] = useState<HTMLElement | null>(null)
+
+  const virtualizer = useVirtualizer({
+    count: books.length,
+    getScrollElement: () => scrollElement,
+    estimateSize: (index) =>
+      LIST_ROW_HEIGHT + (index < books.length - 1 ? LIST_ROW_GAP : 0),
+    overscan: LIST_VIRTUAL_OVERSCAN
+  })
+
+  useLayoutEffect(() => {
+    const node = containerRef.current
+    if (!node) return
+    const scroll = findScrollParent(node)
+    setScrollElement(scroll)
+    if (scroll === null) return
+    const observer = new ResizeObserver(() => {
+      // 滚动容器尺寸变化（窗口缩放 / 侧栏折叠）后让虚拟器重算范围。
+      virtualizer.measure()
+    })
+    observer.observe(scroll)
+    return () => observer.disconnect()
+  }, [virtualizer])
+
+  const virtualItems = virtualizer.getVirtualItems()
+  const firstIndex = virtualItems[0]?.index ?? 0
+
+  return (
+    <div ref={containerRef} style={{ position: 'relative', height: virtualizer.getTotalSize() }}>
+      {virtualItems.map((virtualItem) => {
+        const book = books[virtualItem.index]
+        if (book === undefined) return null
+        const isLast = virtualItem.index === books.length - 1
+        return (
+          <VirtualListRow
+            key={book.id}
+            book={book}
+            compact={compact}
+            selectMode={selectMode}
+            selected={selectedIds?.has(book.id) === true}
+            tabIndex={virtualItem.index === firstIndex ? 0 : -1}
+            cardWidthPx={cardWidthPx}
+            reorderable={reorderable}
+            onOpen={onOpen}
+            onMenu={onMenu}
+            onReorder={onReorder}
+            onLongPress={onLongPress}
+            dataIndex={virtualItem.index}
+            measureRef={virtualizer.measureElement}
+            itemStyle={{
+              position: 'absolute',
+              left: 0,
+              right: 0,
+              top: 0,
+              transform: `translateY(${virtualItem.start}px)`,
+              paddingBottom: isLast ? 0 : LIST_ROW_GAP
+            }}
+          />
+        )
+      })}
+    </div>
+  )
+}
 
 

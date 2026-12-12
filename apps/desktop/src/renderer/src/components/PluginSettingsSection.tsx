@@ -15,6 +15,7 @@ import type {
 } from '../../../shared/pluginApi'
 import type { Locale } from '../../../shared/i18n/types'
 import { useAppStore } from '@/store/appStore'
+import { invalidateThemeList } from '@/lib/themeStyle'
 import { cn } from '@/lib/cn'
 import { readableError } from '@/reader/shared/hooks'
 import {
@@ -491,6 +492,8 @@ export function PluginSettingsSection(): JSX.Element {
         const detail = await window.reader.plugins.setEnabled(id, enabled)
         if (detail !== null) applyDetail(detail)
         else await fetchList()
+        // 主题插件的可用列表可能变了（启用/禁用），主题解析缓存要跟着失效
+        invalidateThemeList()
         // 增强镜像要跟着变：阅读器可能正开着，改了启用状态必须立刻生效
         await hydrateEnhance()
       } catch (error) {
@@ -590,6 +593,8 @@ export function PluginSettingsSection(): JSX.Element {
     try {
       const list = await window.reader.plugins.reload()
       setItems(list)
+      // 重扫后主题目录可能增删，主题解析缓存一并作废
+      invalidateThemeList()
       // 清单变了，详情全部作废（版本 / 设置 schema 可能已经不同）
       setDetails({})
       setOpenId((previous) =>

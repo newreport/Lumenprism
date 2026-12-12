@@ -163,15 +163,24 @@ export function ShelfGrid({
     return () => observer.disconnect()
   }, [layout])
 
-  const cardBoxWidthPx = useMemo(() => {
-    if ((layout !== 'flat' && layout !== 'folder') || gridContentWidth <= 0) return cardWidthPx
+  /**
+   * 当前网格列数（与 CSS `repeat(auto-fill, minmax(cardWidthPx, 1fr))` 同口径）。
+   * 传给 SectionBlock 决定「本数 > 列数×2」是否虚拟化；首帧未测量时为 0。
+   */
+  const gridColumns = useMemo(() => {
+    if (layout !== 'flat' && layout !== 'folder') return 0
+    if (gridContentWidth <= 0) return 0
     const gap = GRID_GAP_X
-    const columns = Math.max(
-      1,
-      Math.floor((gridContentWidth + gap) / (cardWidthPx + gap))
-    )
-    return Math.max(1, (gridContentWidth - gap * (columns - 1)) / columns)
+    return Math.max(1, Math.floor((gridContentWidth + gap) / (cardWidthPx + gap)))
   }, [cardWidthPx, gridContentWidth, layout])
+
+  const cardBoxWidthPx = useMemo(() => {
+    if ((layout !== 'flat' && layout !== 'folder') || gridContentWidth <= 0 || gridColumns <= 0) {
+      return cardWidthPx
+    }
+    const gap = GRID_GAP_X
+    return Math.max(1, (gridContentWidth - gap * (gridColumns - 1)) / gridColumns)
+  }, [cardWidthPx, gridContentWidth, layout, gridColumns])
 
   /**
    * 当前挂载源的扫描进度（第二轮需求）。
@@ -494,6 +503,7 @@ export function ShelfGrid({
             coverSizeMode={coverSizeMode}
             cardWidthPx={cardWidthPx}
             cardBoxWidthPx={cardBoxWidthPx}
+            gridColumns={gridColumns}
             compactList={compactList}
             canDrill={onDrill !== undefined && drillableKeys?.has(section.key) === true}
             onDrill={onDrill}

@@ -3,11 +3,46 @@ import { useVirtualizer } from '@tanstack/react-virtual'
 import type { BookItem, CoverSizeMode } from '@reader/core'
 import { isDegradedCardWidth, shelfColumnCount } from '@reader/core'
 import { BookCard } from '@/components/BookCard'
+import { FocusRing } from '@/ui'
+import { GripIcon } from '@/components/icons'
+import { t } from '@/lib/i18n'
 import { shelfCardBoxSize } from './shelfGridLayout'
 
+/**
+ * 旧的「整页超过 300 本才虚拟化」阈值。
+ *
+ * 书库是分页（每页 20/50/100）+ 全局分批预算双重限制，单页几乎不会超过 300，
+ * 这个常量实际上从未触发。**保留导出与字面量**：tools/verify-shelf-views.ts
+ * 钉死了 `VIRTUAL_THRESHOLD = 300`，且可能有外部引用。新的触发口径见
+ * {@link shouldVirtualizeGrid}（按列数 × 两行）。
+ */
 export const VIRTUAL_THRESHOLD = 300
+
+/**
+ * 网格虚拟化的「两行」系数：本页本数超过 `列数 × 2` 才挂虚拟网格。
+ *
+ * 一页 100 本、常见 6 列时阈值是 12，100 本必然触发；而每组只有几本的
+ * 目录小分组（如 6 本 × 3 组）仍走原直出分支，DOM 与交互逐像素不变。
+ */
+export const SHELF_GRID_VIRTUAL_ROWS = 2
+
+/** 虚拟网格的 overscan（行数，上下各预渲染这么多行）。 */
+export const SHELF_GRID_OVERSCAN = 1
+
 const ROW_GAP = 24
 const COLUMN_GAP = 20
+
+/**
+ * 判定某一组是否走虚拟网格。
+ *
+ * @param bookCount 该组本次实际渲染的本数（`shown.length`）
+ * @param columns   按滚动容器宽度算出的列数；0 / 未知时退回旧的 300 硬阈值
+ */
+export function shouldVirtualizeGrid(bookCount: number, columns: number): boolean {
+  if (!Number.isFinite(bookCount) || bookCount <= 0) return false
+  if (!Number.isFinite(columns) || columns <= 0) return bookCount > VIRTUAL_THRESHOLD
+  return bookCount > Math.floor(columns) * SHELF_GRID_VIRTUAL_ROWS
+}
 
 interface ShelfVirtualGridProps {
   books: BookItem[]
@@ -19,6 +54,11 @@ interface ShelfVirtualGridProps {
   selectedIds?: ReadonlySet<string>
   onOpen(book: BookItem): void
   onMenu(book: BookItem, x: number, y: number): void
+  /** 长按 500ms 进入多选（与直出分支同一个入口） */
+  onLongPress?: (book: BookItem) => void
+  /** 手动排序模式下开启拖拽重排 */
+  reorderable?: boolean
+  onReorder?: (draggedId: string, targetId: string) => void
 }
 
 function findScrollParent(start: HTMLElement | null): HTMLElement | null {
@@ -32,8 +72,141 @@ function findScrollParent(start: HTMLElement | null): HTMLElement | null {
 }
 
 /**
- * 超过 300 张的网格走虚拟化：只挂当前视口附近的行。
+ * 虚拟网格里的单张卡片外壳。
+ *
+ * 必须与 ShelfSectionBlock 直出分支里的卡片外壳**逐属性一致**：
+ * 长按计时、点击捕获、拖拽放置、拖拽手柄、FocusRing、data-lp-card-* 钩子。
+ * 虚拟网格只改变「挂哪些行」，不改变卡片自身的任何交互与样式。
+ */
+function VirtualGridCard({
+  book,
+  box,
+  cardWidthPx,
+  coverSizeMode,
+  tagNames,
+  selectMode,
+  selected,
+  tabIndex,
+  reorderable,
+  onOpen,
+  onMenu,
+  onReorder,
+  onLongPress
+}: {
+  book: BookItem
+  box: { width: number; coverHeight: number; height: number }
+  cardWidthPx: number
+  coverSizeMode: CoverSizeMode
+  tagNames: string[]
+  selectMode: boolean
+  selected: boolean
+  tabIndex: number
+  reorderable: boolean
+  onOpen(book: BookItem): void
+  onMenu(book: BookItem, x: number, y: number): void
+  onReorder?: (draggedId: string, targetId: string) => void
+  onLongPress?: (book: BookItem) => void
+}): JSX.Element {
+  const pressTimer = useRef<number | null>(null)
+  const longPressed = useRef(false)
+
+  const cancelPress = (): void => {
+    if (pressTimer.current !== null) {
+      window.clearTimeout(pressTimer.current)
+      pressTimer.current = null
+    }
+  }
+
+  const startPress = (): void => {
+    cancelPress()
+    longPressed.current = false
+    pressTimer.current = window.setTimeout(() => {
+      longPressed.current = true
+      onLongPress?.(book)
+    }, 500)
+  }
+
+  return (
+    <div
+      data-lp-card-box="true"
+      data-lp-card-cv="true"
+      data-lp-card-height={String(box.height)}
+      className="relative min-w-0"
+      style={{
+        width: '100%',
+        height: box.height,
+        minHeight: box.height,
+        contentVisibility: 'auto',
+        containIntrinsicSize: `auto ${box.width.toFixed(2)}px ${box.height}px`
+      }}
+      onPointerDown={startPress}
+      onPointerUp={cancelPress}
+      onPointerLeave={cancelPress}
+      onPointerCancel={cancelPress}
+      onClickCapture={(event) => {
+        if (longPressed.current) {
+          event.preventDefault()
+          event.stopPropagation()
+          longPressed.current = false
+        }
+      }}
+      onDragOver={(event) => {
+        if (!reorderable) return
+        event.preventDefault()
+        event.dataTransfer.dropEffect = 'move'
+      }}
+      onDrop={(event) => {
+        if (!reorderable) return
+        event.preventDefault()
+        event.stopPropagation()
+        const dragged = event.dataTransfer.getData('text/plain')
+        if (dragged.length > 0 && dragged !== book.id) onReorder?.(dragged, book.id)
+      }}
+    >
+      <BookCard
+        book={book}
+        tagNames={tagNames}
+        coverSizeMode={coverSizeMode}
+        cardWidthPx={cardWidthPx}
+        cardHeightPx={box.height}
+        coverHeightPx={box.coverHeight}
+        selectMode={selectMode}
+        selected={selected}
+        tabIndex={tabIndex}
+        onOpen={onOpen}
+        onMenu={onMenu}
+      />
+      <FocusRing visible={false} className="group-focus-within:opacity-100" />
+      {reorderable ? (
+        <button
+          type="button"
+          draggable
+          aria-label={t('shelf.reorder.drag')}
+          title={t('shelf.reorder.drag')}
+          data-testid="shelf-drag-handle"
+          onClick={(event) => event.stopPropagation()}
+          onDragStart={(event) => {
+            event.stopPropagation()
+            event.dataTransfer.effectAllowed = 'move'
+            event.dataTransfer.setData('text/plain', book.id)
+          }}
+          className="absolute right-2 top-2 z-20 flex h-8 w-8 cursor-grab items-center justify-center rounded-full border-2 border-ink-900 bg-surface text-ink-700 shadow-hard-sm active:cursor-grabbing"
+        >
+          <GripIcon size={13} />
+        </button>
+      ) : null}
+    </div>
+  )
+}
+
+/**
+ * 超过阈值的网格走虚拟化：只挂当前视口附近的行。
  * 行容器只用 transform 定位；卡片自身的 content-visibility 外框保留。
+ *
+ * 行间距处理：每行（除最后一行）用 `paddingBottom: ROW_GAP` 留出与直出网格
+ * 完全相同的 24px 行间距。这样 `measureElement` 量到的 offsetHeight 已含间距，
+ * 虚拟器的累计偏移不会把下一行顶上来；最后一行不加 padding，避免在分页器前
+ * 多出一个直出分支没有的 24px 尾间距。
  */
 export function ShelfVirtualGrid({
   books,
@@ -44,7 +217,10 @@ export function ShelfVirtualGrid({
   selectMode,
   selectedIds,
   onOpen,
-  onMenu
+  onMenu,
+  onLongPress,
+  reorderable,
+  onReorder
 }: ShelfVirtualGridProps): JSX.Element {
   const ref = useRef<HTMLDivElement | null>(null)
   const [scrollElement, setScrollElement] = useState<HTMLElement | null>(null)
@@ -109,8 +285,8 @@ export function ShelfVirtualGrid({
     return list
   }, [books, cardBoxWidthPx, coverSizeMode, degraded, tagNamesOf])
 
-  /** 每行高度取该行所有卡片的真实最大高度，不再拿第一本代表整行。 */
-  const rowSizes = useMemo(() => {
+  /** 每行卡片的真实最大高度（不含行间距；间距由 paddingBottom / estimate 补）。 */
+  const rowHeights = useMemo(() => {
     const sizes: number[] = []
     for (let rowIndex = 0; rowIndex < rows; rowIndex += 1) {
       const start = rowIndex * columns
@@ -120,7 +296,7 @@ export function ShelfVirtualGrid({
         const box = boxes[index]
         if (box !== undefined && box.height > maxHeight) maxHeight = box.height
       }
-      sizes.push((maxHeight > 0 ? maxHeight : 320) + ROW_GAP)
+      sizes.push(maxHeight > 0 ? maxHeight : 320)
     }
     return sizes
   }, [books.length, boxes, columns, rows])
@@ -128,30 +304,37 @@ export function ShelfVirtualGrid({
   const virtualizer = useVirtualizer({
     count: rows,
     getScrollElement: () => scrollElement,
-    estimateSize: (index) => rowSizes[index] ?? 320 + ROW_GAP,
-    overscan: 3
+    estimateSize: (index) => {
+      const height = rowHeights[index] ?? 320
+      // 最后一行没有尾随间距（与直出网格一致），其余行补 ROW_GAP。
+      return height + (index < rows - 1 ? ROW_GAP : 0)
+    },
+    overscan: SHELF_GRID_OVERSCAN
   })
 
   /*
    * 行高估算变了就必须让虚拟列表丢掉旧缓存。
    *
-   * `rowSizes` 是精确行高（按该行所有卡片的真实最大高度算），切「按第一页大小」
+   * `rowHeights` 是精确行高（按该行所有卡片的真实最大高度算），切「按第一页大小」
    * (`coverSizeMode`) 或窗口缩放改 `cardBoxWidthPx` 时它会整体重算；依赖里以前
    * 只有 `columns`，于是滚动条长度与实际不符。`measureElement` 刻意保留：
    * 卡片实际高度万一偏离 `shelfCardBoxSize` 的估算，摘掉它会导致行重叠。
    */
   useEffect(() => {
     virtualizer.measure()
-  }, [columns, rowSizes, virtualizer])
+  }, [columns, rowHeights, virtualizer])
+
+  const virtualItems = virtualizer.getVirtualItems()
+  // roving tabindex：整个虚拟网格只留一个 Tab 入口（首个已挂载行首列），
+  // 否则 100 张卡全在 Tab 序里，键盘用户要按 100 次 Tab。
+  const firstRow = virtualItems[0]?.index ?? 0
 
   return (
     <div ref={ref} style={{ position: 'relative', height: virtualizer.getTotalSize() }}>
-      {virtualizer.getVirtualItems().map((row) => {
+      {virtualItems.map((row) => {
         const start = row.index * columns
         const slice = books.slice(start, start + columns)
-        // roving tabindex：整个虚拟网格只留一个 Tab 入口（首个已挂载行首列），
-        // 否则 100 张卡全在 Tab 序里，键盘用户要按 100 次 Tab。
-        const firstRow = virtualizer.getVirtualItems()[0]?.index ?? 0
+        const isLastRow = row.index === rows - 1
         return (
           <div
             key={row.key}
@@ -167,7 +350,10 @@ export function ShelfVirtualGrid({
               display: 'grid',
               gridTemplateColumns: `repeat(${columns}, minmax(0, ${cardBoxWidthPx}px))`,
               columnGap: COLUMN_GAP,
-              rowGap: ROW_GAP
+              rowGap: ROW_GAP,
+              // 行间距放在 padding 上：measureElement 量到的高度含间距，
+              // 最后一行不留尾间距，避免分页器前多出 24px。
+              paddingBottom: isLastRow ? 0 : ROW_GAP
             }}
           >
             {slice.map((book, column) => {
@@ -175,31 +361,22 @@ export function ShelfVirtualGrid({
               const box = boxes[start + column]
               if (box === undefined) return null
               return (
-                <div
+                <VirtualGridCard
                   key={book.id}
-                  data-lp-card-box="true"
-                  data-lp-card-cv="true"
-                  className="relative min-w-0"
-                  style={{
-                    height: box.height,
-                    contentVisibility: 'auto',
-                    containIntrinsicSize: `auto ${box.width.toFixed(2)}px ${box.height}px`
-                  }}
-                >
-                  <BookCard
-                    book={book}
-                    tagNames={tagNames}
-                    coverSizeMode={coverSizeMode}
-                    cardWidthPx={cardWidthPx}
-                    cardHeightPx={box.height}
-                    coverHeightPx={box.coverHeight}
-                    selectMode={selectMode}
-                    selected={selectedIds?.has(book.id) === true}
-                    tabIndex={row.index === firstRow && column === 0 ? 0 : -1}
-                    onOpen={onOpen}
-                    onMenu={onMenu}
-                  />
-                </div>
+                  book={book}
+                  box={box}
+                  cardWidthPx={cardWidthPx}
+                  coverSizeMode={coverSizeMode}
+                  tagNames={tagNames}
+                  selectMode={selectMode}
+                  selected={selectedIds?.has(book.id) === true}
+                  tabIndex={row.index === firstRow && column === 0 ? 0 : -1}
+                  reorderable={reorderable === true}
+                  onOpen={onOpen}
+                  onMenu={onMenu}
+                  onReorder={onReorder}
+                  onLongPress={onLongPress}
+                />
               )
             })}
           </div>
@@ -208,6 +385,3 @@ export function ShelfVirtualGrid({
     </div>
   )
 }
-
-
-

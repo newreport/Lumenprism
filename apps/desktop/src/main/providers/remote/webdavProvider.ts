@@ -12,11 +12,14 @@ import type { FileSystemProvider, ProviderEntry } from '@reader/core'
 import { deleteRecursive, natCompare } from '@reader/core'
 import {
   DEFAULT_REMOTE_TIMEOUT_MS,
+  IdentityAwareByteCache,
+  identityFromRemoteEntry,
   providerIdFor,
   relPathOfUri,
   sanitizeError,
   uriForRelPath,
-  uriPrefixFor
+  uriPrefixFor,
+  type RemoteContentIdentity
 } from './remoteCommon'
 
 export interface WebdavProviderOptions {
@@ -28,6 +31,11 @@ export interface WebdavProviderOptions {
   password: string
   secure: boolean
   timeoutMs?: number
+  /**
+   * 书库 sourceId（缓存键命名空间）。装配处暂时没传时回退到 provider.id
+   * （挂载地址哈希）；同一 Provider 实例只服务一个源。
+   */
+  sourceId?: string
 }
 
 export function createWebdavProvider(options: WebdavProviderOptions): FileSystemProvider {
@@ -40,6 +48,28 @@ export function createWebdavProvider(options: WebdavProviderOptions): FileSystem
   // baseURL 带尾斜杠：部分 mod_dav / NAS 会对不带斜杠的集合路径做 301，
   // 而 webdav 库的 PROPFIND 未必跟随重定向，表现为「能连但列不出目录」。
   const baseUrl = options.url.endsWith('/') ? options.url : `${options.url}/`
+
+  /** 挂载配置的稳定 id；sourceId 未显式传入时兼作缓存命名空间。 */
+  const providerId = providerIdFor(kind, options.url)
+
+  /**
+   * 小文件整包缓存（身份感知 + TTL + in-flight 合并）。
+   *
+   * WebDAV 的范围读本身是单次 HTTP Range，大文件不走整包缓存；这里主要服务
+   * readAll（EPUB 中央目录、文本等）的重复读取与并发合并。身份优先用 ETag，
+   * 缺失时退回 lastmod + size；三者都没有则不缓存（见 IdentityAwareByteCache）。
+   */
+  const CACHE_FILE_LIMIT = 24 * 1024 * 1024
+  const CACHE_TOTAL_LIMIT = 64 * 1024 * 1024
+  const CACHE_TTL_MS = 30_000
+  const byteCache = new IdentityAwareByteCache({
+    kind,
+    sourceId: options.sourceId ?? providerId,
+    ttlMs: CACHE_TTL_MS,
+    maxEntryBytes: CACHE_FILE_LIMIT,
+    maxTotalBytes: CACHE_TOTAL_LIMIT,
+    onNote: (message) => console.warn(`[webdav-cache] ${message}`)
+  })
 
   let client: WebDAVClient | null = null
   let loading: Promise<WebDAVClient> | null = null
@@ -182,6 +212,28 @@ export function createWebdavProvider(options: WebdavProviderOptions): FileSystem
   }
 
   /**
+   * 取文件内容身份：ETag 优先，其次 lastmod + size。
+   * 目录、404、服务端不给任何字段时返回 null（调用方按「不缓存」处理）。
+   * 注意：公开的 `stat()` 只返回 core 契约里的 size/mtime，ETag 在这里内部使用。
+   */
+  async function statIdentity(uri: string): Promise<RemoteContentIdentity | null> {
+    const relPath = relPathOfUri(kind, uri)
+    const target = remotePathOf(relPath)
+    try {
+      const raw = await (await ensureClient()).stat(target)
+      const info = narrowStat(raw)
+      if (info.type === 'directory') return null
+      return identityFromRemoteEntry({
+        size: info.size,
+        mtime: parseWebdavTime(info.lastmod),
+        etag: info.etag ?? undefined
+      })
+    } catch {
+      return null
+    }
+  }
+
+  /**
    * 范围读：走 HTTP Range，而不是把整个文件拉回来再切片。
    *
    * 一个 500MB 的 CBZ 只需要开头 4KB 判类型、结尾几十 KB 读中央目录；
@@ -197,6 +249,15 @@ export function createWebdavProvider(options: WebdavProviderOptions): FileSystem
     const want = Math.trunc(length)
     if (want === 0) return new Uint8Array(0)
     const start = Math.trunc(offset)
+
+    // TTL 内的整包缓存（readAll 写入）：直接切片，不触网。
+    // 大文件的范围流不受影响——它们不进整包缓存。
+    const fresh = byteCache.peekFresh(uri)
+    if (fresh !== null) {
+      const end = Math.min(fresh.length, start + want)
+      return new Uint8Array(fresh.subarray(start, end))
+    }
+
     const target = remotePathOf(relPath)
     try {
       const client = await ensureClient()
@@ -226,14 +287,22 @@ export function createWebdavProvider(options: WebdavProviderOptions): FileSystem
   async function readAll(uri: string): Promise<Uint8Array> {
     const relPath = relPathOfUri(kind, uri)
     const target = remotePathOf(relPath)
-    try {
-      const buffer = await (await ensureClient()).getFileContents(target, { format: 'binary' })
-      return toBytes(buffer)
-    } catch (error) {
-      throw new Error(
-        `无法读取 WebDAV 文件 ${options.url}/${relPath}：${sanitizeError(error, options.password)}`
-      )
-    }
+    return byteCache.get(
+      uri,
+      async () => {
+        try {
+          const buffer = await (await ensureClient()).getFileContents(target, {
+            format: 'binary'
+          })
+          return toBytes(buffer)
+        } catch (error) {
+          throw new Error(
+            `无法读取 WebDAV 文件 ${options.url}/${relPath}：${sanitizeError(error, options.password)}`
+          )
+        }
+      },
+      () => statIdentity(uri)
+    )
   }
 
   async function remove(uri: string): Promise<void> {
@@ -245,6 +314,7 @@ export function createWebdavProvider(options: WebdavProviderOptions): FileSystem
         // 先试删文件：HTTP DELETE 对文件有效；
         // 对**空**集合也能删掉（多数服务端允许），所以这里一次覆盖两种情况。
         await (await ensureClient()).deleteFile(target)
+        byteCache.invalidateUriPrefix(uri)
         return
       } catch (fileError) {
         // 删不掉：只有非空目录才值得递归。
@@ -254,6 +324,7 @@ export function createWebdavProvider(options: WebdavProviderOptions): FileSystem
       }
       // 非空目录：交给通用递归删除（core 的 deleteRecursive）
       await deleteRecursive(providerRef, uri)
+      byteCache.invalidateUriPrefix(uri)
     } catch (error) {
       throw new Error(
         `删除 WebDAV 文件失败 ${options.url}/${relPath}：${sanitizeError(error, options.password)}`
@@ -273,6 +344,9 @@ export function createWebdavProvider(options: WebdavProviderOptions): FileSystem
       await (await ensureClient()).moveFile(remotePathOf(relPath), remotePathOf(newRel), {
         overwrite: false
       })
+      // 旧路径与新路径的字节缓存都作废，下次读按新身份重建
+      byteCache.invalidateUriPrefix(uri)
+      byteCache.invalidateUriPrefix(uriForRelPath(kind, newRel))
     } catch (error) {
       throw new Error(
         `重命名 WebDAV 文件失败 ${options.url}/${relPath}：${sanitizeError(error, options.password)}`
@@ -294,6 +368,8 @@ export function createWebdavProvider(options: WebdavProviderOptions): FileSystem
       await (await ensureClient()).moveFile(remotePathOf(relPath), remotePathOf(newRel), {
         overwrite: false
       })
+      byteCache.invalidateUriPrefix(uri)
+      byteCache.invalidateUriPrefix(uriForRelPath(kind, newRel))
     } catch (error) {
       throw new Error(
         `移动 WebDAV 文件失败 ${options.url}/${relPath}：${sanitizeError(error, options.password)}`
@@ -303,7 +379,7 @@ export function createWebdavProvider(options: WebdavProviderOptions): FileSystem
   }
 
   const provider: FileSystemProvider = {
-    id: providerIdFor(kind, options.url),
+    id: providerId,
     kind,
     writable: true,
     rootUri,

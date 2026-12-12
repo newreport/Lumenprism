@@ -30,6 +30,54 @@ import { bookSyncKey, defaultSourceSyncKey } from '@reader/core'
 export const DATABASE_FILE = 'lumenprism.db'
 
 /**
+ * books 行的 UPSERT 语句。全量 writeLibrary 与增量 writeDirtyLibrary 共用同一份
+ * SQL 与绑定映射（bookRowValues），避免两条写路径的列顺序 / 转换漂移。
+ */
+const BOOK_UPSERT_SQL = `
+  INSERT INTO books (
+    id, source_id, uri, rel_path, title, format, kind, confidence, needs_confirm,
+    evidence_json, overridden, auto_kind, size_bytes, mtime, group_path,
+    tags_json, tag_ids_json, author, series, status, folder_name_parsed,
+    series_index, page_count, cover_path, cover_aspect, added_at, favorite, cover_custom,
+    sync_key, user_updated_at, archived, rating, review, reading_status, manual_order
+  ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  ON CONFLICT(id) DO UPDATE SET
+    source_id = excluded.source_id,
+    uri = excluded.uri,
+    rel_path = excluded.rel_path,
+    title = excluded.title,
+    format = excluded.format,
+    kind = excluded.kind,
+    confidence = excluded.confidence,
+    needs_confirm = excluded.needs_confirm,
+    evidence_json = excluded.evidence_json,
+    overridden = excluded.overridden,
+    auto_kind = excluded.auto_kind,
+    size_bytes = excluded.size_bytes,
+    mtime = excluded.mtime,
+    group_path = excluded.group_path,
+    tags_json = excluded.tags_json,
+    tag_ids_json = excluded.tag_ids_json,
+    author = excluded.author,
+    series = excluded.series,
+    status = excluded.status,
+    folder_name_parsed = excluded.folder_name_parsed,
+    series_index = excluded.series_index,
+    page_count = excluded.page_count,
+    cover_path = excluded.cover_path,
+    cover_aspect = excluded.cover_aspect,
+    added_at = excluded.added_at,
+    favorite = excluded.favorite,
+    cover_custom = excluded.cover_custom,
+    sync_key = excluded.sync_key,
+    user_updated_at = excluded.user_updated_at,
+    archived = excluded.archived,
+    rating = excluded.rating,
+    review = excluded.review,
+    reading_status = excluded.reading_status,
+    manual_order = excluded.manual_order`
+
+/**
  * 测试进程用 Node ABI 的 better-sqlite3，Electron 用 Electron ABI。
  *
  * better-sqlite3 的原生模块**一个文件只能对应一个 ABI**：
@@ -63,6 +111,34 @@ export interface LibraryState {
   meta: Record<string, BookMetaPatch>
   tags: TagNode[]
   collections: Collection[]
+}
+
+/**
+ * 增量落盘载荷：只带本次防抖窗口内发生变化的实体。
+ *
+ * - `books` / `sources` / `overrides` / `meta` / `tags` / `collections` 是
+ *   「仍存在、需要 UPSERT」的行；
+ * - `deletedBookIds` 是书被真删（removeBooks / 删源），要级联清掉
+ *   progress / overrides / book_meta / collection_books / 书签 / 页尺寸 / 标注；
+ * - `rekeyedOldBookIds` 是改名 / 移动后的旧书 id：旧 books 行要删，但书签、
+ *   页尺寸、标注、进度已由 rekeyBookSidecars 改挂到新 id，**不能**级联删；
+ * - 其余 `deleted*Ids` 是对应实体的显式删除（如 clearKind、删标签、删合集）。
+ *
+ * 所有写操作在**同一个事务**里完成：任一条语句失败整体回滚，不留半写。
+ */
+export interface DirtyLibraryWrite {
+  sources: SourceRecord[]
+  books: BookItem[]
+  deletedBookIds: string[]
+  rekeyedOldBookIds: string[]
+  overrides: Record<string, BookKind>
+  deletedOverrideIds: string[]
+  meta: Record<string, BookMetaPatch>
+  deletedMetaIds: string[]
+  tags: TagNode[]
+  deletedTagIds: string[]
+  collections: Collection[]
+  deletedCollectionIds: string[]
 }
 
 interface BookRow {
@@ -614,6 +690,233 @@ export class AppSqlite {
     }
   }
 
+  /**
+   * 把一本 BookItem 映射成 books UPSERT 的 35 个绑定值。
+   * 全量写与增量写共用，保证封面相对路径、syncKey 兜底、布尔转 0/1 等转换一致。
+   */
+  private bookRowValues(
+    book: BookItem,
+    sourceSyncKeys: Map<string, string>
+  ): Array<string | number | null> {
+    return [
+      book.id,
+      book.sourceId,
+      book.uri,
+      book.relPath,
+      book.title,
+      book.format,
+      book.kind,
+      book.confidence,
+      book.needsConfirm ? 1 : 0,
+      JSON.stringify(book.evidence),
+      book.overridden ? 1 : 0,
+      book.autoKind ?? null,
+      book.sizeBytes,
+      book.mtime,
+      book.groupPath,
+      JSON.stringify(book.tags),
+      JSON.stringify(book.tagIds),
+      book.author,
+      book.series,
+      book.status ?? null,
+      book.folderNameParsed ? 1 : 0,
+      book.seriesIndex,
+      book.pageCount,
+      book.coverPath === null ? null : toStoredCover(this.coverBaseDir, book.coverPath),
+      book.coverAspect ?? null,
+      book.addedAt,
+      book.favorite === true ? 1 : 0,
+      book.coverCustom ?? null,
+      book.syncKey ??
+        bookSyncKey(sourceSyncKeys.get(book.sourceId) ?? book.sourceId, book.relPath),
+      book.userUpdatedAt ?? 0,
+      book.archived === true ? 1 : 0,
+      book.rating ?? null,
+      book.review ?? null,
+      book.readingStatus ?? null,
+      book.manualOrder ?? null
+    ]
+  }
+
+  /**
+   * 只写脏行的增量落盘（单事务）。
+   *
+   * 与 writeLibrary 的区别：不做全表 id 比对、不重写未变化的行；删除只针对
+   * 显式传入的 id。删书的级联清理（progress / overrides / book_meta /
+   * collection_books / page_bookmarks / comic_page_sizes / annotations）与
+   * writeLibrary + LibraryStore.pruneBookmarks 的既有语义保持一致。
+   *
+   * 事务内任意语句抛错都会整体回滚（better-sqlite3 transaction 语义），
+   * 调用方据此保留脏集合，下次重试。
+   */
+  writeDirtyLibrary(dirty: DirtyLibraryWrite, version: number): void {
+    const now = Date.now()
+    const tx = this.db.transaction(() => {
+      // 增量只带脏源；书的 sync_key 兜底需要源逻辑名，读一次小表即可。
+      const sourceSyncKeys = new Map<string, string>()
+      const sourceRows = this.db
+        .prepare('SELECT id, kind, label, sync_key FROM sources')
+        .all() as Array<{ id: string; kind: string; label: string; sync_key: string | null }>
+      for (const row of sourceRows) {
+        sourceSyncKeys.set(
+          row.id,
+          row.sync_key?.trim() || defaultSourceSyncKey(row.kind, row.label)
+        )
+      }
+
+      const upsertSource = this.db.prepare(
+        `INSERT INTO sources (id, kind, label, uri, created_at, last_scan_at, classifier_version, sync_key)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET
+           kind = excluded.kind,
+           label = excluded.label,
+           uri = excluded.uri,
+           created_at = excluded.created_at,
+           last_scan_at = excluded.last_scan_at,
+           classifier_version = excluded.classifier_version,
+           sync_key = excluded.sync_key`
+      )
+      for (const source of dirty.sources) {
+        const syncKey = source.syncKey?.trim() || defaultSourceSyncKey(source.kind, source.label)
+        sourceSyncKeys.set(source.id, syncKey)
+        upsertSource.run(
+          source.id,
+          source.kind,
+          source.label,
+          source.uri,
+          source.createdAt,
+          source.lastScanAt ?? null,
+          source.classifierVersion ?? null,
+          syncKey
+        )
+      }
+
+      const upsertBook = this.db.prepare(BOOK_UPSERT_SQL)
+      for (const book of dirty.books) {
+        upsertBook.run(...this.bookRowValues(book, sourceSyncKeys))
+      }
+
+      // ── 真删书：级联清理所有以 book_id 关联的表（与全量路径同口径）──────
+      const deleteBookRow = this.db.prepare('DELETE FROM books WHERE id = ?')
+      const deleteProgress = this.db.prepare('DELETE FROM progress WHERE book_id = ?')
+      const deleteOverride = this.db.prepare('DELETE FROM overrides WHERE book_id = ?')
+      const deleteMeta = this.db.prepare('DELETE FROM book_meta WHERE book_id = ?')
+      const deleteCollectionMemberByBook = this.db.prepare(
+        'DELETE FROM collection_books WHERE book_id = ?'
+      )
+      const deleteBookmarks = this.db.prepare('DELETE FROM page_bookmarks WHERE book_id = ?')
+      const deletePageSizes = this.db.prepare('DELETE FROM comic_page_sizes WHERE book_id = ?')
+      const deleteAnnotations = this.db.prepare('DELETE FROM annotations WHERE book_id = ?')
+      for (const bookId of dirty.deletedBookIds) {
+        deleteBookRow.run(bookId)
+        deleteProgress.run(bookId)
+        deleteOverride.run(bookId)
+        deleteMeta.run(bookId)
+        deleteCollectionMemberByBook.run(bookId)
+        deleteBookmarks.run(bookId)
+        deletePageSizes.run(bookId)
+        deleteAnnotations.run(bookId)
+      }
+
+      // ── 改名 / 移动：旧 books 行删除，但 sidecar 已改挂，不能级联 ────────
+      // collection_books 的旧成员行也清掉（内存里的成员已换成新 id，且脏合集
+      // 会整组重写；这里是兜底，防止有合集没被标脏）。
+      for (const oldId of dirty.rekeyedOldBookIds) {
+        deleteBookRow.run(oldId)
+        deleteCollectionMemberByBook.run(oldId)
+      }
+
+      const upsertOverride = this.db.prepare(
+        `INSERT INTO overrides (book_id, kind) VALUES (?, ?)
+         ON CONFLICT(book_id) DO UPDATE SET kind = excluded.kind`
+      )
+      for (const [bookId, kind] of Object.entries(dirty.overrides)) {
+        upsertOverride.run(bookId, kind)
+      }
+      for (const bookId of dirty.deletedOverrideIds) {
+        deleteOverride.run(bookId)
+      }
+
+      const upsertMeta = this.db.prepare(
+        `INSERT INTO book_meta (book_id, patch_json) VALUES (?, ?)
+         ON CONFLICT(book_id) DO UPDATE SET patch_json = excluded.patch_json`
+      )
+      for (const [bookId, patch] of Object.entries(dirty.meta)) {
+        upsertMeta.run(bookId, JSON.stringify(patch))
+      }
+      for (const bookId of dirty.deletedMetaIds) {
+        deleteMeta.run(bookId)
+      }
+
+      const upsertTag = this.db.prepare(
+        `INSERT INTO tags (id, name, parent_id, created_at) VALUES (?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET
+           name = excluded.name,
+           parent_id = excluded.parent_id,
+           created_at = excluded.created_at`
+      )
+      for (const tag of dirty.tags) {
+        upsertTag.run(tag.id, tag.name, tag.parentId, tag.createdAt)
+      }
+      const deleteTag = this.db.prepare('DELETE FROM tags WHERE id = ?')
+      for (const tagId of dirty.deletedTagIds) {
+        deleteTag.run(tagId)
+      }
+
+      const upsertCollection = this.db.prepare(
+        `INSERT INTO collections (id, name, description, rule_json, created_at, updated_at, parent_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET
+           name = excluded.name,
+           description = excluded.description,
+           rule_json = excluded.rule_json,
+           created_at = excluded.created_at,
+           updated_at = excluded.updated_at,
+           parent_id = excluded.parent_id`
+      )
+      const clearMembers = this.db.prepare('DELETE FROM collection_books WHERE collection_id = ?')
+      const insertMember = this.db.prepare(
+        'INSERT INTO collection_books (collection_id, book_id, ord) VALUES (?, ?, ?)'
+      )
+      for (const collection of dirty.collections) {
+        upsertCollection.run(
+          collection.id,
+          collection.name,
+          collection.description,
+          collection.rule === null ? null : JSON.stringify(collection.rule),
+          collection.createdAt,
+          collection.updatedAt,
+          collection.parentId ?? null
+        )
+        // 成员表很小，整组换掉比逐条 diff 简单，也不会留下顺序错位。
+        clearMembers.run(collection.id)
+        collection.bookIds.forEach((bookId, index) => {
+          insertMember.run(collection.id, bookId, index)
+        })
+      }
+
+      const deleteCollection = this.db.prepare('DELETE FROM collections WHERE id = ?')
+      for (const collectionId of dirty.deletedCollectionIds) {
+        deleteCollection.run(collectionId)
+        clearMembers.run(collectionId)
+      }
+
+      // library_version 是快照版本（不是 DDL schema 版本），全量写每次都写；
+      // 增量写也写，保证「全新库第一次保存就走增量、随后异常退出」时，
+      // 下次启动 readLibrary 不会因 version 为 null 而把整库判空。
+      this.db
+        .prepare('INSERT OR REPLACE INTO app_meta (key, value) VALUES (?, ?)')
+        .run('library_initialized', '1')
+      this.db
+        .prepare('INSERT OR REPLACE INTO app_meta (key, value) VALUES (?, ?)')
+        .run('library_version', String(version))
+      this.db
+        .prepare('INSERT OR REPLACE INTO app_meta (key, value) VALUES (?, ?)')
+        .run('library_written_at', String(now))
+    })
+    tx()
+  }
+
   writeLibrary(state: LibraryState, version: number): void {
     const now = Date.now()
     const tx = this.db.transaction(() => {
@@ -664,89 +967,9 @@ export class AppSqlite {
         )
       }
 
-      const upsertBook = this.db.prepare(
-        `INSERT INTO books (
-          id, source_id, uri, rel_path, title, format, kind, confidence, needs_confirm,
-          evidence_json, overridden, auto_kind, size_bytes, mtime, group_path,
-          tags_json, tag_ids_json, author, series, status, folder_name_parsed,
-          series_index, page_count, cover_path, cover_aspect, added_at, favorite, cover_custom,
-          sync_key, user_updated_at, archived, rating, review, reading_status, manual_order
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        ON CONFLICT(id) DO UPDATE SET
-          source_id = excluded.source_id,
-          uri = excluded.uri,
-          rel_path = excluded.rel_path,
-          title = excluded.title,
-          format = excluded.format,
-          kind = excluded.kind,
-          confidence = excluded.confidence,
-          needs_confirm = excluded.needs_confirm,
-          evidence_json = excluded.evidence_json,
-          overridden = excluded.overridden,
-          auto_kind = excluded.auto_kind,
-          size_bytes = excluded.size_bytes,
-          mtime = excluded.mtime,
-          group_path = excluded.group_path,
-          tags_json = excluded.tags_json,
-          tag_ids_json = excluded.tag_ids_json,
-          author = excluded.author,
-          series = excluded.series,
-          status = excluded.status,
-          folder_name_parsed = excluded.folder_name_parsed,
-          series_index = excluded.series_index,
-          page_count = excluded.page_count,
-          cover_path = excluded.cover_path,
-          cover_aspect = excluded.cover_aspect,
-          added_at = excluded.added_at,
-          favorite = excluded.favorite,
-          cover_custom = excluded.cover_custom,
-          sync_key = excluded.sync_key,
-          user_updated_at = excluded.user_updated_at,
-          archived = excluded.archived,
-          rating = excluded.rating,
-          review = excluded.review,
-          reading_status = excluded.reading_status,
-          manual_order = excluded.manual_order`
-      )
+      const upsertBook = this.db.prepare(BOOK_UPSERT_SQL)
       for (const book of state.books) {
-        upsertBook.run(
-          book.id,
-          book.sourceId,
-          book.uri,
-          book.relPath,
-          book.title,
-          book.format,
-          book.kind,
-          book.confidence,
-          book.needsConfirm ? 1 : 0,
-          JSON.stringify(book.evidence),
-          book.overridden ? 1 : 0,
-          book.autoKind ?? null,
-          book.sizeBytes,
-          book.mtime,
-          book.groupPath,
-          JSON.stringify(book.tags),
-          JSON.stringify(book.tagIds),
-          book.author,
-          book.series,
-          book.status ?? null,
-          book.folderNameParsed ? 1 : 0,
-          book.seriesIndex,
-          book.pageCount,
-          book.coverPath === null ? null : toStoredCover(this.coverBaseDir, book.coverPath),
-          book.coverAspect ?? null,
-          book.addedAt,
-          book.favorite === true ? 1 : 0,
-          book.coverCustom ?? null,
-          book.syncKey ??
-            bookSyncKey(sourceSyncKeys.get(book.sourceId) ?? book.sourceId, book.relPath),
-          book.userUpdatedAt ?? 0,
-          book.archived === true ? 1 : 0,
-          book.rating ?? null,
-          book.review ?? null,
-          book.readingStatus ?? null,
-          book.manualOrder ?? null
-        )
+        upsertBook.run(...this.bookRowValues(book, sourceSyncKeys))
       }
 
       const upsertProgress = this.db.prepare(
@@ -1102,12 +1325,15 @@ export class AppSqlite {
   /**
    * 改名 / 移动后把挂在旧书 id 上的 sidecar 改挂到新 id。
    *
-   * 只改 book_id（标注顺带改书键），不动内容。进度 / 覆盖 / 合集成员
-   * 由 writeLibrary 从内存快照整表重写，不在这里处理。
+   * 只改 book_id（标注顺带改书键），不动内容。覆盖 / 元信息 / 合集成员由
+   * LibraryStore 标脏后走增量写（或退出时的全量 writeLibrary），不在这里处理。
+   * progress 行也在这里直接改挂：增量写不重写未变化的进度，若不迁移，
+   * 旧 id 的进度行会成为孤儿（新 id 上没有进度）。
    */
   rekeyBookSidecars(oldId: string, newId: string, newSyncKey: string): void {
     if (oldId === newId) return
     const tx = this.db.transaction(() => {
+      this.db.prepare('UPDATE progress SET book_id = ? WHERE book_id = ?').run(newId, oldId)
       this.db.prepare('UPDATE page_bookmarks SET book_id = ? WHERE book_id = ?').run(newId, oldId)
       this.db.prepare('UPDATE comic_page_sizes SET book_id = ? WHERE book_id = ?').run(newId, oldId)
       this.db

@@ -1,4 +1,4 @@
-import type { SVGProps } from 'react'
+import { memo, type SVGProps } from 'react'
 import type { IconName } from './types'
 import type { ThemeIconSet } from '../../../shared/pluginApi/theme'
 import { CYBER_PATHS } from './icons.cyber'
@@ -256,6 +256,30 @@ export const PATHS: Record<IconName, JSX.Element> = {
   )
 }
 
+/**
+ * 模块级字形缓存：`(iconSet, name)` → 最终渲染的 JSX 元素。
+ *
+ * 图标集切换时同屏几百个 Icon 都要换字形（SVG path 无法靠 CSS 换），
+ * 这里把「集内查找 + 内置回落」从每次渲染的热路径上拿掉：首次遇到某个
+ * (集, 名字) 时解析一次并缓存同一个元素引用，之后直接取。缓存不改变任何
+ * 形状、线宽、端点与 fill 行为 —— 只是把原本每次渲染都做的查找提前。
+ */
+const GLYPH_CACHE = new Map<ThemeIconSet, Map<IconName, JSX.Element>>()
+
+function resolveGlyph(iconSet: ThemeIconSet, name: IconName): JSX.Element {
+  let table = GLYPH_CACHE.get(iconSet)
+  if (table === undefined) {
+    table = new Map<IconName, JSX.Element>()
+    GLYPH_CACHE.set(iconSet, table)
+  }
+  const cached = table.get(name)
+  if (cached !== undefined) return cached
+  const set = ICON_SETS[iconSet] ?? ICON_SETS.memphis
+  const glyph = set.glyphs[name] ?? PATHS[name]
+  table.set(name, glyph)
+  return glyph
+}
+
 export interface IconProps extends Omit<SVGProps<SVGSVGElement>, 'name'> {
   name: IconName
   size?: 16 | 20 | 24
@@ -265,9 +289,23 @@ export interface IconProps extends Omit<SVGProps<SVGSVGElement>, 'name'> {
   filled?: boolean
 }
 
-export function Icon({ name, size = 20, strokeWidth, filled = false, className, ...rest }: IconProps): JSX.Element {
-  const set = ICON_SETS[useThemeStyleValue('iconSet')] ?? ICON_SETS.memphis
-  const glyph = set.glyphs[name] ?? PATHS[name]
+/**
+ * memo：父组件因无关状态（书库行、扫描进度等）重渲时，props 浅比较相同的
+ * Icon 直接跳过。切图标集时 iconSet 快照变化，订阅仍会让所有 Icon 重渲一次
+ * —— 这是换形状不可避免的成本，memo 只省「与图标集无关的重渲」。
+ * filled / strokeWidth / size / className 等任一 prop 变化都会正常重渲。
+ */
+export const Icon = memo(function Icon({
+  name,
+  size = 20,
+  strokeWidth,
+  filled = false,
+  className,
+  ...rest
+}: IconProps): JSX.Element {
+  const iconSet = useThemeStyleValue('iconSet')
+  const set = ICON_SETS[iconSet] ?? ICON_SETS.memphis
+  const glyph = resolveGlyph(iconSet, name)
   return (
     <svg
       aria-hidden="true"
@@ -286,7 +324,8 @@ export function Icon({ name, size = 20, strokeWidth, filled = false, className, 
       {glyph}
     </svg>
   )
-}
+})
+Icon.displayName = 'Icon'
 
 /** 品牌标记：棱镜分光，纯几何自绘。 */
 export function PrismMark({ size = 20 }: { size?: 16 | 20 | 24 }): JSX.Element {
