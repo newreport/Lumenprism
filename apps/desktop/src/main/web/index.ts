@@ -31,9 +31,11 @@ export type { WebRoute, ParsedWebUrl } from './routes'
 export {
   WEB_COOKIE_NAME,
   WEB_TOKEN_CREDENTIAL_ID,
+  WEB_TOKEN_DIGITS,
   WEB_TOKEN_BYTES,
   WEB_SESSION_TTL_MS,
   generateWebToken,
+  isWebToken,
   generateSessionId,
   safeEqual,
   parseCookie,

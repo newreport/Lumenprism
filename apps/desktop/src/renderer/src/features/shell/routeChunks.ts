@@ -13,6 +13,7 @@ export const routeChunkLoaders = {
   organize: () => import('@/features/pages/OrganizeScreen'),
   stats: () => import('@/features/pages/StatsScreen'),
   settings: () => import('@/SettingsView'),
+  lan: () => import('@/features/pages/LanAccessScreen'),
   sources: () => import('@/features/pages/SourcesScreen'),
   health: () => import('@/screens/HealthScreen'),
   network: () => import('@/features/pages/NetworkScreen'),

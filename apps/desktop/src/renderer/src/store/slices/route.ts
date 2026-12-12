@@ -27,6 +27,7 @@ export type Route =
   | { name: 'notes'; view: NotesView }
   | { name: 'organize'; view: OrganizeView }
   | { name: 'stats'; view: StatsView }
+  | { name: 'network' }
   | { name: 'reader'; bookId: string }
   | { name: 'settings'; section: SettingsSection }
 
@@ -43,6 +44,7 @@ const MAX_HISTORY = 50
 export function routeKey(route: Route): string {
   if (route.name === 'library') return `library:${scopeKey(route.scope)}`
   if (route.name === 'settings') return `settings:${route.section}`
+  if (route.name === 'network') return 'network'
   if (route.name === 'reader') return `reader:${route.bookId}`
   if (route.name === 'continue') return `continue:${route.view}`
   if (route.name === 'notes') return `notes:${route.view}`
@@ -56,6 +58,7 @@ export function viewForRoute(route: Route): ViewMode {
   if (route.name === 'settings') return 'settings'
   if (route.name === 'stats') return 'stats'
   if (route.name === 'organize') return 'organize'
+  if (route.name === 'network') return 'shelf'
   // P0 续读 / 笔记是占位页，底层仍是书库的兼容镜像。
   return 'shelf'
 }

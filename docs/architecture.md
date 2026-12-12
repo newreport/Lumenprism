@@ -184,7 +184,7 @@ SQLite 的 17 张表、迁移六步与缓存策略见 [STORAGE.md](STORAGE.md)�
 | 设置页 dock | 五栏固定顺序：外观 → 阅读 → 智能与扩展 → 书库 → 数据。桌面为「左一级 dock + 右瀑布流」：5 组 28 叶纵向铺开，页头与 dock sticky，点 dock 平滑滚到组；叶子由 `SettingsLeafSlot` 以滚动容器为 root、600px rootMargin 懒挂载，滚远卸载，未挂载保留 460px 占位；相邻叶子可同时挂载，远端组不挂载。窄屏仍横向 chip + 单叶。默认落「阅读」。叶子内容在 `features/settings/*Leaves.tsx` |
 | 书库显示格式 | 固定六档 `ShelfFormat`：`flat` 平铺 / `folder` 目录 / `list` 列表 / `spine` 书脊 / `coverflow` 封面流 / `exploded` 爆炸；页头搜索框右侧一段切换，无独立「分组方式」行。六档全部可用；旧 `directoryLayout='coverflow'` 仍迁 `spine` |
 | 3D 书库场景 | 场景状态只有 `ready` / `fallback` / `off`，由 `SceneHost` 写 `data-lp-shelf-scene`，焦点写 `data-lp-shelf-scene-focus`（空值不写属性），降级原因写 `data-lp-shelf-scene-reason`。`ready` 必须同时满足：渲染元素存在、`ready` 回调已由 R3F `onCreated` 置位、没有降级原因；lazy chunk 未到 / 首帧未建立一律按 fallback 渲染并显示 warmup。无 WebGL2、上下文丢失 2 次、连续 2 秒帧时间 > 40ms 三者任一即回落，提示只弹一次。布局纯函数在 `packages/core`，`verify:shelf-scene` 守确定性 / 不重叠 / 数量守恒 / 20,000 元素 < 50ms；`shelfSceneQuality` 默认 `medium`，`explodedGroupBy` 默认 `auto` |
-| 一级栏 | 6 项固定顺序：书库 → 续读 → 笔记 → 整理 → 统计 → 设置；整理页管理标签 / 合集，书库只做筛选 |
+| 一级栏 | 7 项固定顺序：书库 → 续读 → 笔记 → 整理 → 统计 → 局域网 → 设置；整理页管理标签 / 合集，书库只做筛选 |
 | 续读大库 | 在读 / 读完每页 60，滚到底追加；页内先挂 24 张再按帧补到 60；页头显示真实总数，不用隐藏或改排序换性能 |
 | 阅读器弹窗 | 纸白 + 2px 墨线 + 8px 硬投影；`data-testid` / `aria-label` / Esc / 焦点留在原组件，不强行套统一 Dialog |
 | 阅读器三态 | `immersive`（顶/底栏 `hidden`，正文占满）→ `tools`（顶/底栏可见）→ `panel`（左右面板在正常流里挤压正文，同一时刻最多一个）；Esc 按「更多菜单 → 面板 → PDF 侧栏 → 全屏 → 工具态 → 退出」逐层收；开关面板不改页码。漫画与 PDF 左面板固定「目录 → 缩略图 → 书签 → 标注 → 搜索」+ 底部阅读进度；小说左面板「目录 → 标注 → 搜索」+ 底部进度。右面板漫画「显示 / 识别 / 增强」、小说「显示 / AI / 词典 / 朗读」+（⋯ 打开时）导图 / 翻译、PDF「显示 / 批注 / 整理 / 工作流」；左右面板都有默认关闭的图钉，按 side 分别记。缩略图 4 列虚拟化，不设页数上限；小说没有缩略图画布，也不存在页书签能力，不造占位页签 |

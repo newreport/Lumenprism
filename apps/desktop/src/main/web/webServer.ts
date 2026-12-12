@@ -27,6 +27,7 @@ import { Readable } from 'node:stream'
 import type { WebServerStatus } from '../../shared/ipc'
 import {
   generateWebToken,
+  isWebToken,
   parseCookie,
   safeEqual,
   sessionCookie,
@@ -156,9 +157,11 @@ export class WebServer {
     const settings = this.deps.settings()
     if (!settings.enabled) throw new Error('局域网 Web 访问未启用')
     let token = this.deps.getToken()
-    if (token === null || token.length === 0) {
-      // 首次启用：随机生成 32 位十六进制并落 credentialStore（不进设置）
+    if (!isWebToken(token)) {
+      // 首次启用或旧版 32 位十六进制令牌：换成 5 位数字并落 credentialStore。
+      // 旧令牌不再可用，已登录会话随本次启动一起作废。
       token = generateWebToken()
+      this.sessions.clear()
       if (!this.deps.saveToken(token)) {
         this.lastError = 'Web 访问启动失败：无法保存访问令牌（系统安全存储不可用）'
         throw new Error(this.lastError)

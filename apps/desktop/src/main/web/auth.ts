@@ -8,18 +8,26 @@
  *  - Cookie 里放的是随机会话 id，不是令牌本身 —— 会话表只在内存，带过期。
  */
 
-import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
+import { createHash, randomInt, randomBytes, timingSafeEqual } from 'node:crypto'
 
 export const WEB_COOKIE_NAME = 'lp_web'
 export const WEB_TOKEN_CREDENTIAL_ID = 'web:token'
-/** 32 位十六进制（16 字节） */
+/** 局域网令牌位数：5 位数字，面板上直接抄给手机输入。 */
+export const WEB_TOKEN_DIGITS = 5
+/** 会话 id 用 16 字节随机；与 5 位数字令牌分开。 */
 export const WEB_TOKEN_BYTES = 16
 export const WEB_SESSION_TTL_MS = 12 * 60 * 60_000
 const AUTH_BACKOFF_BASE_MS = 30_000
 const AUTH_BACKOFF_MAX_MS = 15 * 60_000
 
+/** 5 位数字，保留前导 0（`randomInt(0, 100000)` 的字符串形式）。 */
 export function generateWebToken(): string {
-  return randomBytes(WEB_TOKEN_BYTES).toString('hex')
+  return String(randomInt(0, 10 ** WEB_TOKEN_DIGITS)).padStart(WEB_TOKEN_DIGITS, '0')
+}
+
+/** 旧版 32 位十六进制令牌在启动时会自动换成 5 位数字。 */
+export function isWebToken(value: string | null): value is string {
+  return value !== null && new RegExp(`^[0-9]{${String(WEB_TOKEN_DIGITS)}}$`).test(value)
 }
 
 export function generateSessionId(): string {

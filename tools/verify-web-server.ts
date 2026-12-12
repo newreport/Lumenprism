@@ -33,6 +33,7 @@ import {
 import {
   clearedCookie,
   generateWebToken,
+  isWebToken,
   parseCookie,
   safeEqual,
   sessionCookie,
@@ -144,12 +145,14 @@ function testRoutes(): void {
 
 function testAuth(): void {
   const token = generateWebToken()
-  check('B1 令牌是 32 位十六进制', /^[0-9a-f]{32}$/.test(token), token.length.toString())
+  check('B1 令牌是 5 位数字（允许前导 0）', /^[0-9]{5}$/.test(token), token)
   check('B2 两次生成的令牌不同', generateWebToken() !== token)
   check('B3 定长比较：相同为真', safeEqual(token, token))
-  check('B4 定长比较：不同为假', !safeEqual(token, `${token.slice(0, 31)}0`))
-  check('B5 定长比较：长度不同也为假（不抛）', !safeEqual(token, token.slice(0, 10)))
+  check('B4 定长比较：不同为假', !safeEqual(token, `${token.slice(0, 4)}${token.endsWith('0') ? '1' : '0'}`))
+  check('B5 定长比较：长度不同也为假（不抛）', !safeEqual(token, token.slice(0, 4)))
   check('B6 凭据 key 固定', WEB_TOKEN_CREDENTIAL_ID === 'web:token')
+  check('B6b 旧版 32 位令牌不被当成 5 位令牌', !isWebToken('f'.repeat(32)))
+  check('B6c 前导 0 仍算合法令牌', isWebToken('00000'))
 
   const throttle = new WebAuthThrottle()
   const base = 1_700_000_000_000
@@ -577,6 +580,7 @@ async function startHarness(options: {
   bind?: '127.0.0.1' | '0.0.0.0'
   saveToken?: (token: string) => boolean
   withBridge?: boolean
+  initialToken?: string | null
 } = {}): Promise<Harness> {
   const root = mkdtempSync(path.join(tmpdir(), 'lp-web-'))
   const rendererDir = path.join(root, 'renderer')
@@ -586,7 +590,7 @@ async function startHarness(options: {
   const bridgeFile = path.join(root, 'bridge.js')
   if (options.withBridge !== false) writeFileSync(bridgeFile, 'window.__lpBridge = true\n', 'utf8')
 
-  let stored: string | null = null
+  let stored: string | null = options.initialToken ?? null
   const settings: WebServerSettings = { enabled: true, port: 0, bind: options.bind ?? '127.0.0.1' }
   const server = new WebServer({
     settings: () => settings,
@@ -645,7 +649,13 @@ async function login(harness: Harness): Promise<string> {
 async function testHttp(): Promise<void> {
   const harness = await startHarness()
   try {
-    check('F1 首次启动自动生成令牌', /^[0-9a-f]{32}$/.test(harness.token))
+    check('F1 首次启动自动生成 5 位数字令牌', /^[0-9]{5}$/.test(harness.token), harness.token)
+    const legacy = await startHarness({ initialToken: 'f'.repeat(32) })
+    try {
+      check('F1b 旧版 32 位令牌在启动时迁移为 5 位数字', /^[0-9]{5}$/.test(legacy.token), legacy.token)
+    } finally {
+      await legacy.close()
+    }
     const status = harness.server.status()
     check('F2 status 形状', status.running && status.enabled && Array.isArray(status.urls) && status.lastError === null)
     check('F3 127.0.0.1 只给回环地址', status.urls.length === 1 && status.urls[0] === `http://127.0.0.1:${status.port}/`)

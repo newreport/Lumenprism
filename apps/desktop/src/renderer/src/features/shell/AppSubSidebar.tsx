@@ -12,7 +12,7 @@ import { OrganizeSub } from './sub/OrganizeSub'
  */
 export function AppSubSidebar(): JSX.Element | null {
   const route = useAppStore((state) => state.route)
-  if (route.name === 'settings' || route.name === 'reader') return null
+  if (route.name === 'settings' || route.name === 'reader' || route.name === 'network') return null
   if (route.name === 'library') return <LibrarySub />
   if (route.name === 'continue') return <ContinueSub />
   if (route.name === 'notes') return <NotesSub />

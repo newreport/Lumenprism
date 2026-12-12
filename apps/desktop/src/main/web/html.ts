@@ -126,7 +126,7 @@ export function loginPageHtml(options: { error?: string | null; next?: string | 
       ${error === null ? '' : `<p class="error">${escapeHtml(error)}</p>`}
       ${next === null ? '' : `<input type="hidden" name="next" value="${escapeAttribute(next)}" />`}
       <label for="token">访问令牌</label>
-      <input id="token" name="token" type="password" inputmode="latin" spellcheck="false" autofocus required />
+      <input id="token" name="token" type="password" inputmode="numeric" pattern="[0-9]{5}" maxlength="5" autocomplete="one-time-code" spellcheck="false" autofocus required />
       <button type="submit">登录</button>
     </form>
   </body>

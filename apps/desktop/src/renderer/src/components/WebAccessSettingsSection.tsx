@@ -10,8 +10,8 @@ import { SettingsCard, SettingsCardTitle, SettingsDivider } from '@/features/set
 /** 端口合法区间：1–65535。非法值就地报错，不静默吞掉、也不写进设置。 */
 const PORT_MIN = 1
 const PORT_MAX = 65535
-/** 令牌默认掩码；用户点「显示」才露出来。 */
-const TOKEN_MASK = '••••••••'
+/** 令牌默认掩码；用户点「显示」才露出来。固定 5 位，掩码也保持 5 个点。 */
+const TOKEN_MASK = '•••••'
 
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
@@ -132,19 +132,26 @@ export function WebAccessSettingsSection(): JSX.Element | null {
   }
 
   // 浏览器里本来就是通过这个服务进来的，再去管它没有意义（桥也未必提供 webServer）。
-  if (isWebMode()) return null
+  if (isWebMode()) {
+    return (
+      <SettingsCard testId="lan-access-section">
+        <SettingsCardTitle
+          title={t('settings.web.web-mode-title')}
+          description={t('settings.web.web-mode')}
+        />
+      </SettingsCard>
+    )
+  }
 
   const token = status?.token ?? null
   const urls = status?.urls ?? []
   const bind = webBind
 
   return (
-    <section className="space-y-2">
-      <h2 className="px-1 text-title-3 text-ink-900">{t('settings.web.title')}</h2>
-      <p className="px-1 text-caption leading-relaxed text-ink-400">{t('settings.web.desc')}</p>
+    <div className="space-y-4" data-testid="lan-access-section">
       <SettingsCard>
         <SettingsCardTitle
-          title={t('settings.web.title')}
+          title={t('settings.web.status-title')}
           description={t('settings.web.card-desc')}
           aside={
             <span className={cn('text-footnote', running ? 'text-green-deep' : 'text-ink-500')}>
@@ -288,6 +295,9 @@ export function WebAccessSettingsSection(): JSX.Element | null {
               </Button>
             )}
           </div>
+          <p className="mt-1 text-footnote leading-relaxed text-ink-500">
+            {t('settings.web.token-format')}
+          </p>
           <p className="mt-1 text-footnote leading-relaxed text-ink-500">{t('settings.web.token-regenerate-hint')}</p>
         </div>
 
@@ -297,6 +307,6 @@ export function WebAccessSettingsSection(): JSX.Element | null {
           </p>
         ) : null}
       </SettingsCard>
-    </section>
+    </div>
   )
 }

@@ -82,6 +82,7 @@ assert(viewForRoute(library) === 'shelf', 'library → shelf')
 assert(viewForRoute(reader) === 'reader', 'reader → reader')
 assert(viewForRoute(settings) === 'settings', 'settings → settings')
 assert(viewForRoute(stats) === 'stats', 'stats → stats')
+assert(viewForRoute({ name: 'network' }) === 'shelf', 'network → shelf（壳层按 route 渲染局域网页）')
 assert(viewForRoute({ name: 'library', scope: { kind: 'health' } }) === 'health', 'library(health) → health')
 assert(routeForView('shelf').name === 'library', 'shelf → library')
 assert(viewForRoute(routeForView('health')) === 'health', 'routeForView(health) 回 library scope health')
@@ -123,8 +124,9 @@ assert(
   shell.includes("event.key === ','") &&
     shell.includes('event.altKey') &&
     shell.includes('data-page-search') &&
-    shell.includes('RAIL_ORDER'),
-  '规格 7.7：Ctrl+, / Alt+1…6 / Ctrl+K 由壳层统一处理'
+    shell.includes('RAIL_ORDER') &&
+    shell.includes('/^[1-7]$/'),
+  '规格 7.7：Ctrl+, / Alt+1…7 / Ctrl+K 由壳层统一处理'
 )
 const readerShell = readFileSync(
   join(ROOT, 'apps/desktop/src/renderer/src/features/reader-shell/ReaderShell.tsx'),
@@ -147,10 +149,10 @@ const railRoutes = readFileSync(
   'utf8'
 )
 assert(
-  ['library', 'continue', 'notes', 'organize', 'stats', 'settings'].every((key) =>
+  ['library', 'continue', 'notes', 'organize', 'stats', 'network', 'settings'].every((key) =>
     railRoutes.includes(`'${key}'`)
   ),
-  '一级栏 6 项落点与快捷键共用同一份 railRoutes'
+  '一级栏 7 项落点与快捷键共用同一份 railRoutes'
 )
 for (const [file, key] of [
   ['features/library/LibraryHeader.tsx', 'library'],
