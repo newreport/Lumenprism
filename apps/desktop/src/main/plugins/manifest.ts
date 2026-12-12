@@ -25,6 +25,12 @@ import type {
   PluginSettingSchema,
   PluginSettingsGroup
 } from '../../shared/pluginApi'
+import {
+  normalizeThemeLayout,
+  normalizeThemeStyle,
+  normalizeThemeTokens,
+  type PluginTheme
+} from '../../shared/pluginApi/theme'
 
 /** 宿主实现的插件 API 版本。manifest 的 `apiVersion` 必须落在 [MIN, 本值] 区间内。 */
 export const PLUGIN_API_VERSION = 1
@@ -268,12 +274,12 @@ export function validateManifest(raw: unknown, dirName: string): ManifestValidat
     }
   }
 
-  // ── ③ type ∈ {comic, novel, catalog} ─────────────────────────────────
+  // ── ③ type ∈ {comic, novel, catalog, theme} ──────────────────────────
   const type = raw['type']
-  if (type !== 'comic' && type !== 'novel' && type !== 'catalog') {
+  if (type !== 'comic' && type !== 'novel' && type !== 'catalog' && type !== 'theme') {
     return {
       ok: false,
-      reason: `插件 type 必须是 'comic'、'novel' 或 'catalog'（决定 UI 挂载点），实际为 ${describe(type)}`,
+      reason: `插件 type 必须是 'comic'、'novel'、'catalog' 或 'theme'（决定 UI 挂载点），实际为 ${describe(type)}`,
     }
   }
 
@@ -421,12 +427,61 @@ export function validateManifest(raw: unknown, dirName: string): ManifestValidat
       }
     }
 
+    const themes: PluginTheme[] = []
+    const rawThemes = contributesRaw['themes']
+    if (rawThemes !== undefined) {
+      if (!Array.isArray(rawThemes)) return { ok: false, reason: 'contributes.themes 必须是数组' }
+      for (const item of rawThemes) {
+        if (!isRecord(item)) return { ok: false, reason: 'contributes.themes 的每一项都必须是对象' }
+        const themeId = item['id']
+        if (typeof themeId !== 'string' || themeId.trim().length === 0) {
+          return { ok: false, reason: 'contributes.themes 缺 id' }
+        }
+        if (seen.has(themeId)) {
+          return { ok: false, reason: `contributes 里 id「${themeId}」在本插件内不唯一（themes）` }
+        }
+        seen.add(themeId)
+        if (!isLocalizedText(item['name'])) {
+          return { ok: false, reason: `contributes.themes「${themeId}」缺 name 文案` }
+        }
+        const base = item['base']
+        if (base !== 'light' && base !== 'dark' && base !== 'black') {
+          return {
+            ok: false,
+            reason: `contributes.themes「${themeId}」的 base 必须是 light / dark / black：${describe(base)}`,
+          }
+        }
+        // 令牌清洗：未知名字与非法值丢弃而不是拒绝加载 —— 主题是显示层的东西，
+        // 一个拼错的颜色不该让整个插件（连同它的其它主题）进不了列表。
+        const tokens = normalizeThemeTokens(item['tokens'])
+        // 底纹开关同理：只认 'memphis' / 'none'，写别的当没写（保留内置底纹）
+        const decor = item['decor']
+        // 风格与结构：同样「写错当没写」—— 主题点名了宿主没实现的变体，
+        // 代价只是回落内置那套，不该让整个插件进不了列表。
+        const style = normalizeThemeStyle(item['style'])
+        const layout = normalizeThemeLayout(item['layout'])
+        themes.push({
+          id: themeId,
+          name: item['name'] as unknown as PluginTheme['name'],
+          ...(isLocalizedText(item['description'])
+            ? { description: item['description'] as unknown as PluginTheme['description'] }
+            : {}),
+          base,
+          ...(decor === 'none' || decor === 'memphis' ? { decor } : {}),
+          tokens,
+          ...(style !== undefined ? { style } : {}),
+          ...(layout !== undefined ? { layout } : {}),
+        })
+      }
+    }
+
     contributes = {
       ...(readerTools.length > 0 ? { readerTools } : {}),
       ...(panels.length > 0 ? { panels } : {}),
       ...(settings.length > 0 ? { settings } : {}),
       ...(settingsGroups.length > 0 ? { settingsGroups } : {}),
       ...(catalogs.length > 0 ? { catalogs } : {}),
+      ...(themes.length > 0 ? { themes } : {}),
     }
   }
 
@@ -434,6 +489,11 @@ export function validateManifest(raw: unknown, dirName: string): ManifestValidat
   // 这里放在 contributes 解析之后统一判，连「整个 contributes 缺失」也一起拒掉。
   if (type === 'catalog' && (contributes?.catalogs?.length ?? 0) === 0) {
     return { ok: false, reason: `catalog 插件必须在 contributes.catalogs 里至少声明一个订阅源` }
+  }
+
+  // theme 类型同理：没有主题声明的主题插件在设置页里就是一行点不出效果的空壳。
+  if (type === 'theme' && (contributes?.themes?.length ?? 0) === 0) {
+    return { ok: false, reason: `theme 插件必须在 contributes.themes 里至少声明一个主题` }
   }
 
   // 归一化输出：只带白名单字段。原始对象不再往下传 —— 免得调用方顺手读了个没校验的字段。

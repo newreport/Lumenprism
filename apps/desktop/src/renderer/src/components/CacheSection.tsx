@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from 'framer-motion'
 import type { CacheInfo, CacheMoveResult } from '../../../shared/ipc'
 import { useAppStore } from '@/store/appStore'
 import { formatBytes, truncateMiddle } from '@/lib/format'
+import { useWhenVisible } from '@/lib/useWhenVisible'
 import { Button } from '@/ui'
 import { CheckIcon, FolderIcon, InfoIcon, RefreshIcon, TrashIcon } from './icons'
 import { t } from '@/lib/i18n'
@@ -34,6 +35,8 @@ export function CacheSection({ embedded = false }: { embedded?: boolean }): JSX.
   const [confirmClear, setConfirmClear] = useState(false)
   const [pendingMove, setPendingMove] = useState<CacheMoveResult | null>(null)
   const mounted = useRef(true)
+  // 缓存扫描延迟到叶子首次滚进视口；loading 骨架与正式内容共用同一个根节点。
+  const { ref: sectionRef, visible } = useWhenVisible<HTMLDivElement>()
 
   const refresh = useCallback(async () => {
     try {
@@ -50,11 +53,16 @@ export function CacheSection({ embedded = false }: { embedded?: boolean }): JSX.
 
   useEffect(() => {
     mounted.current = true
-    void refresh()
     return () => {
       mounted.current = false
     }
-  }, [refresh])
+  }, [])
+
+  // 首次可见才发缓存统计；之后手动刷新 / 移动 / 清理仍直接调 refresh。
+  useEffect(() => {
+    if (!visible) return
+    void refresh()
+  }, [visible, refresh])
 
   const handleChoose = useCallback(async () => {
     try {
@@ -99,7 +107,7 @@ export function CacheSection({ embedded = false }: { embedded?: boolean }): JSX.
 
   if (loading) {
     return (
-      <div data-testid="cache-section" className={embedded ? 'mt-4 border-t-2 border-dashed border-dash pt-4' : ''}>
+      <div ref={sectionRef} data-testid="cache-section" className={embedded ? 'mt-4 border-t-2 border-dashed border-dash pt-4' : ''}>
         <div className={embedded ? 'mt-2 animate-pulse' : 'animate-pulse rounded-card border-2 border-ink-900 bg-surface p-card shadow-hard '}>
           <div className="h-3 w-20 rounded-full bg-paper-200" />
           <div className="mt-3 h-6 w-full rounded-control bg-paper-100" />
@@ -111,6 +119,7 @@ export function CacheSection({ embedded = false }: { embedded?: boolean }): JSX.
 
   return (
     <div
+      ref={sectionRef}
       data-testid="cache-section"
       className={embedded ? 'mt-4 border-t-2 border-dashed border-dash pt-4' : ''}
     >

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from 'react'
+import { lazy, memo, Suspense, useEffect, useState } from 'react'
 import type { BookItem, CoverSizeMode, ShelfFormat, ShelfSortKey } from '@reader/core'
 import type { GroupViewState } from '@/lib/groupCollapse'
 import { cn } from '@/lib/cn'
@@ -101,7 +101,9 @@ interface LibraryShelfSceneProps {
 }
 
 /** 书架滚动区：面包屑、继续阅读、目录卡与四视图网格。 */
-export function LibraryShelfScene(props: LibraryShelfSceneProps): JSX.Element {
+export const LibraryShelfScene = memo(function LibraryShelfScene(
+  props: LibraryShelfSceneProps
+): JSX.Element {
   const {
     scrollerRef,
     onWheel,
@@ -348,7 +350,7 @@ export function LibraryShelfScene(props: LibraryShelfSceneProps): JSX.Element {
       )}
     </div>
   )
-}
+})
 
 
 

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useDeferredValue, useMemo, useRef, useState } from 'react'
 import type { BookItem } from '@reader/core'
 import type { ReadingBookTotals } from '../../../../shared/ipc'
 import { useAppStore } from '@/store/appStore'
@@ -87,6 +87,8 @@ export function ContinueScreen(): JSX.Element {
   const updateSettings = useAppStore((state) => state.updateSettings)
   const openBook = useAppStore((state) => state.openBook)
   const [query, setQuery] = useState('')
+  // 输入框保持原始 query 即时响应；过滤走 deferred，避免每次击键都同步重扫在读列表。
+  const deferredQuery = useDeferredValue(query)
   const [bookTotals, setBookTotals] = useState<ReadingBookTotals>({})
   const totalsFetchedAtRef = useRef(0)
   const view = route.name === 'continue' ? route.view : 'reading'
@@ -140,12 +142,12 @@ export function ContinueScreen(): JSX.Element {
   }
 
   const reading = useMemo(() => {
-    const keyword = query.trim().toLowerCase()
+    const keyword = deferredQuery.trim().toLowerCase()
     if (keyword === '') return readingAll
     return readingAll.filter((book) =>
       `${book.title} ${book.author ?? ''} ${book.series ?? ''}`.toLowerCase().includes(keyword)
     )
-  }, [query, readingAll])
+  }, [deferredQuery, readingAll])
 
   /**
    * 队列顺序在打开书那一刻冻结，这里只按冻结顺序查表，不排序、不补末尾。
@@ -177,9 +179,10 @@ export function ContinueScreen(): JSX.Element {
 
   const queue = queueFromSession ?? readingSequence.slice(0, 30)
 
-  const [readingLimit, readingSentinelRef] = usePageLimit(reading.length, `reading:${query}`)
+  // 重置键跟过滤后的 deferredQuery 对齐：输入过渡期不先把旧列表截断到首屏。
+  const [readingLimit, readingSentinelRef] = usePageLimit(reading.length, `reading:${deferredQuery}`)
   const [finishedLimit, finishedSentinelRef] = usePageLimit(finished.length, 'finished')
-  const readingReveal = useProgressiveReveal(readingLimit, `reading:${query}`)
+  const readingReveal = useProgressiveReveal(readingLimit, `reading:${deferredQuery}`)
   const finishedReveal = useProgressiveReveal(finishedLimit, 'finished')
   const visibleReading = reading.slice(0, readingLimit)
   const visibleFinished = finished.slice(0, finishedLimit)

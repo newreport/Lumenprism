@@ -79,7 +79,7 @@ async function main() {
   await sleep(700)
   await waitFor(wc, 'window.reader && window.reader.data !== undefined', 15000)
 
-  step('A 数据页 → 备份列表')
+  step('A 导入与导出 → 备份列表')
   const settingsOpened = await js(
     wc,
     `(() => { const b = document.querySelector('[data-testid="settings-open"]'); if (!b) return false; b.click(); return true })()`
@@ -87,11 +87,12 @@ async function main() {
   check('A1 侧栏设置入口可点', settingsOpened === true)
   check('A2 设置页已挂载', (await waitFor(wc, `document.querySelector('[data-testid="settings-dock"]') !== null`, 10000)) === true)
 
+  // 备份与恢复在「导入与导出」组（第三批把多设备同步也搬来了同一组）。
   const dataDockClicked = await js(
     wc,
-    `(() => { const b = document.querySelector('[data-dock-key="data"]'); if (!b) return false; b.click(); return true })()`
+    `(() => { const b = document.querySelector('[data-dock-key="transfer"]'); if (!b) return false; b.click(); return true })()`
   )
-  check('A3 数据栏可切换', dataDockClicked === true)
+  check('A3 导入与导出组可切换', dataDockClicked === true)
   check(
     'A4 备份区出现',
     (await waitFor(wc, `document.querySelector('[data-testid="backup-section"]') !== null`, 10000)) === true

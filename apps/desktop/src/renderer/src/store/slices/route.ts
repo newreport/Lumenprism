@@ -19,7 +19,7 @@ export type SettingsSection = 'appearance' | 'reading' | 'plugins' | 'sources' |
 export type ContinueView = 'reading' | 'queue' | 'finished'
 export type NotesView = 'all' | 'card' | 'export'
 export type StatsView = 'overview' | 'goals' | 'achievements' | 'records'
-export type OrganizeView = 'tags' | 'collections'
+export type OrganizeView = 'tags' | 'collections' | 'health'
 
 export type Route =
   | { name: 'library'; scope: LibraryScope }

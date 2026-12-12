@@ -184,8 +184,10 @@ export const ShelfListRow = memo(function ShelfListRow({
         <span
           data-testid="book-select-mark"
           className={cn(
-            'flex h-4 w-4 shrink-0 items-center justify-center rounded-full border-2 text-paper-50',
-            selected ? 'border-accent bg-accent' : 'border-ink-900 bg-surface'
+            'flex h-4 w-4 shrink-0 items-center justify-center rounded-full border-2',
+            // 勾只在选中时画，颜色也只在选中时上 —— 未选中那格是空圈，
+            // 别让它顶着 `text-paper-50` 配 `bg-surface` 这种同色系的组合。
+            selected ? 'border-accent bg-accent text-accent-contrast' : 'border-ink-900 bg-surface'
           )}
         >
           {selected ? (

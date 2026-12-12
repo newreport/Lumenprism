@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { useAppStore } from '@/store/appStore'
 import { cn } from '@/lib/cn'
+import { useWhenVisible } from '@/lib/useWhenVisible'
 import { Button } from '@/ui'
 import { LogIcon, RefreshIcon, TrashIcon, FolderIcon, XIcon } from './icons'
 import { t } from '@/lib/i18n'
@@ -37,6 +38,8 @@ export function LogSection(): JSX.Element {
   const stickToBottom = useRef(true)
   /** 日志区是否在视口内：设置叶子「只挂不卸」，滚走后不该继续轮询 */
   const inView = useRef(true)
+  /** 叶子首次滚进设置滚动容器才拉日志尾 / 日志目录。 */
+  const { ref: sectionRef, visible } = useWhenVisible<HTMLDivElement>()
 
   const refresh = useCallback(async (): Promise<void> => {
     try {
@@ -51,6 +54,7 @@ export function LogSection(): JSX.Element {
   }, [pushToast])
 
   useEffect(() => {
+    if (!visible) return
     void refresh()
     void window.reader.logs
       .dir()
@@ -74,7 +78,7 @@ export function LogSection(): JSX.Element {
       window.clearInterval(timer)
       observer?.disconnect()
     }
-  }, [autoRefresh, refresh])
+  }, [visible, autoRefresh, refresh])
 
   const handleExport = useCallback(async (): Promise<void> => {
     setBusy('export')
@@ -106,7 +110,7 @@ export function LogSection(): JSX.Element {
   const warningCount = lines?.filter((line) => levelOfLine(line) !== 'info' && levelOfLine(line) !== 'other').length ?? 0
 
   return (
-    <div data-testid="log-section">
+    <div ref={sectionRef} data-testid="log-section">
       <div className="flex justify-end px-1">
         <span className="text-footnote text-ink-500" data-testid="log-summary">
           {lines === null ? t('logs.reading') : t('logs.summary-lines', { lineCount: lines.length, warningCount: warningCount > 0 ? t('logs.warning-suffix', { count: warningCount }) : '' })}

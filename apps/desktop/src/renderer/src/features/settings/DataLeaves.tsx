@@ -1,57 +1,16 @@
-import { t } from '@/lib/i18n'
 import { DataSection } from '@/components/DataSection'
 import { CacheSection } from '@/components/CacheSection'
-import { BackupSection } from '@/components/BackupSection'
-import { SyncSection } from '@/components/SyncSection'
-import { AppLockSection } from '@/components/AppLockSection'
-import { LogSection } from '@/components/LogSection'
-import { SettingsCard, SettingsCardTitle, SettingsDivider } from './kit'
 
-const APP_VERSION = '0.1.0'
-
+/**
+ * 存储。
+ *
+ * 2026-12 重排后这里只留「数据落在哪、占多少」：
+ * 备份与恢复、多设备同步都在「导入与导出」，应用锁 / 运行日志 / 关于搬到「关于与更新」。
+ */
 export function DataLocLeaf(): JSX.Element {
   return <DataSection part="location" />
 }
 
 export function DataCacheLeaf(): JSX.Element {
   return <CacheSection />
-}
-
-export function DataBackupLeaf(): JSX.Element {
-  return <BackupSection />
-}
-
-export function DataSyncLeaf(): JSX.Element {
-  return <SyncSection />
-}
-
-export function DataLockLeaf(): JSX.Element {
-  return <AppLockSection />
-}
-
-export function DataLogsLeaf(): JSX.Element {
-  return <LogSection />
-}
-
-export function DataAboutLeaf(): JSX.Element {
-  return (
-    <div className="flex w-full flex-col gap-4">
-      <SettingsCard>
-        <SettingsCardTitle
-          title={t('app.title')}
-          description={t('settings.about.version', { APP_VERSION })}
-        />
-        <SettingsDivider />
-        <ul className="space-y-2 text-callout leading-relaxed text-ink-500">
-          <li className="flex items-center gap-2">
-            <span className="h-2 w-2 shrink-0 rounded-full bg-emerald-400" />
-            {t('settings.about.s0')}
-          </li>
-        </ul>
-      </SettingsCard>
-      <p className="text-center text-caption leading-relaxed text-ink-400">
-        {t('settings.about.security')}
-      </p>
-    </div>
-  )
 }

@@ -1,0 +1,116 @@
+{
+  "id": "theme-neo-brutalist",
+  "name": { "zh-Hans": "新粗野主义主题", "zh-Hant": "新粗野主義主題", "en": "Neo-Brutalist Theme", "ja": "ネオ・ブルータリズムテーマ" },
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "type": "theme",
+  "description": {
+    "zh-Hans": "新粗野主义：近直角、2–3px 纯黑硬描边、右下实心偏移硬投影、大面积留白与亮黄／品红高饱和撞色，元素像贴纸一样压在纸上，按下去是位移不是发光（纸白 / 夜两套配色）。",
+    "zh-Hant": "新粗野主義：近直角、2–3px 純黑硬描邊、右下實心偏移硬投影、大面積留白與亮黃／洋紅高飽和撞色，元素像貼紙一樣壓在紙上，按下去是位移不是發光（紙白／夜兩套配色）。",
+    "en": "Neo-brutalism: near-square corners, 2–3px solid black outlines, hard offset shadow blocks, generous whitespace and high-saturation yellow / magenta clashes — everything sits on the page like a sticker, and pressing moves it instead of glowing (paper white / night).",
+    "ja": "ネオ・ブルータリズム：ほぼ直角、2〜3px の黒い実線、右下に実体でずれる硬い影、広い余白と高彩度のイエロー／マゼンタのぶつけ合い。要素はシールのように紙に貼られ、押すと光るのではなく動きます（ペーパー／夜）。"
+  },
+  "author": "lumenprism",
+  "main": "index.cjs",
+  "permissions": [],
+  "contributes": {
+    "themes": [
+      {
+        "id": "brutal-light",
+        "name": { "zh-Hans": "粗野 · 纸白", "zh-Hant": "粗野 · 紙白", "en": "Brutalist Paper", "ja": "ブルータル・ペーパー" },
+        "description": {
+          "zh-Hans": "纸白底、纯黑硬边、亮黄强调，像一叠刚贴上去的贴纸。",
+          "zh-Hant": "紙白底、純黑硬邊、亮黃強調，像一疊剛貼上去的貼紙。",
+          "en": "Paper white, solid black edges and a yellow accent — a stack of freshly pasted stickers.",
+          "ja": "紙の白、黒い実線、イエローのアクセント。貼ったばかりのシールの束。"
+        },
+        "base": "light",
+        "decor": "none",
+        "style": {
+          "iconSet": "brutal",
+          "radius": "square",
+          "border": "bold",
+          "shadow": "sticker",
+          "typeScale": "heavy",
+          "fontSans": "'Segoe UI Variable Text', 'Microsoft YaHei UI', 'PingFang SC', sans-serif",
+          "fontMono": "'Cascadia Mono', Consolas, monospace",
+          "fontDisplay": "'Arial Black', 'Segoe UI Variable Display', 'Microsoft YaHei UI', sans-serif"
+        },
+        "tokens": {
+          "ink-900": "17 17 17",
+          "ink-700": "38 38 38",
+          "ink-500": "74 74 74",
+          "ink-400": "112 112 112",
+          "ink-300": "158 158 158",
+          "ink-100": "214 214 214",
+          "paper-50": "246 243 235",
+          "paper-100": "255 255 255",
+          "paper-200": "236 232 222",
+          "surface": "255 255 255",
+          "accent": "255 214 0",
+          "accent-deep": "214 176 0",
+          "accent-soft": "255 246 194",
+          "accent-tint": "255 252 224",
+          "accent-contrast": "17 17 17",
+          "lp-memphis-bg": "246 243 235",
+          "lp-memphis-cream": "236 232 222",
+          "lp-memphis-dash": "214 210 200",
+          "lp-c1": "255 92 92",
+          "lp-c2": "255 214 0",
+          "lp-c3": "0 200 255",
+          "lp-c4": "168 120 255",
+          "lp-c5": "255 92 168",
+          "lp-c6": "120 220 130"
+        }
+      },
+      {
+        "id": "brutal-night",
+        "name": { "zh-Hans": "粗野 · 夜", "zh-Hant": "粗野 · 夜", "en": "Brutalist Night", "ja": "ブルータル・ナイト" },
+        "description": {
+          "zh-Hans": "炭黑底、纸白硬边、同一块亮黄，夜里的印刷品。",
+          "zh-Hant": "炭黑底、紙白硬邊、同一塊亮黃，夜裡的印刷品。",
+          "en": "Charcoal paper, off-white edges and the same yellow block — print after dark.",
+          "ja": "炭の黒、紙白の実線、同じイエローの塊。夜の印刷物。"
+        },
+        "base": "dark",
+        "decor": "none",
+        "style": {
+          "iconSet": "brutal",
+          "radius": "square",
+          "border": "bold",
+          "shadow": "sticker",
+          "typeScale": "heavy",
+          "fontSans": "'Segoe UI Variable Text', 'Microsoft YaHei UI', 'PingFang SC', sans-serif",
+          "fontMono": "'Cascadia Mono', Consolas, monospace",
+          "fontDisplay": "'Arial Black', 'Segoe UI Variable Display', 'Microsoft YaHei UI', sans-serif"
+        },
+        "tokens": {
+          "ink-900": "244 240 232",
+          "ink-700": "212 208 200",
+          "ink-500": "172 168 162",
+          "ink-400": "136 132 126",
+          "ink-300": "98 96 92",
+          "ink-100": "58 56 54",
+          "paper-50": "18 18 18",
+          "paper-100": "28 28 28",
+          "paper-200": "12 12 12",
+          "surface": "30 30 30",
+          "accent": "255 214 0",
+          "accent-deep": "255 236 120",
+          "accent-soft": "62 54 12",
+          "accent-tint": "44 40 14",
+          "accent-contrast": "17 17 17",
+          "lp-memphis-bg": "18 18 18",
+          "lp-memphis-cream": "28 28 28",
+          "lp-memphis-dash": "48 46 44",
+          "lp-c1": "255 110 110",
+          "lp-c2": "255 214 0",
+          "lp-c3": "60 214 255",
+          "lp-c4": "186 150 255",
+          "lp-c5": "255 120 186",
+          "lp-c6": "140 232 150"
+        }
+      }
+    ]
+  }
+}

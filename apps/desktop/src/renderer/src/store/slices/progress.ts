@@ -34,8 +34,20 @@ export const createProgressSlice: StateCreator<AppState, [], [], ProgressSlice> 
   async saveProgress(bookId, pageIndex, pageCount) {
     const permille = permilleFromPage(pageIndex, pageCount)
     const progress = { permille, pageIndex, charOffset: 0, updatedAt: Date.now() }
+    // 只替换命中的那一本：slice 复制数组后改一个槽位，其余书保持原对象引用；
+    // 未命中（如书已被删除）时沿用原数组，不制造无意义的新数组引用。
+    const books = get().books
+    const index = books.findIndex((item) => item.id === bookId)
+    let nextBooks = books
+    if (index !== -1) {
+      const target = books[index]
+      if (target !== undefined) {
+        nextBooks = books.slice()
+        nextBooks[index] = { ...target, progress }
+      }
+    }
     set({
-      books: get().books.map((item) => (item.id === bookId ? { ...item, progress } : item)),
+      books: nextBooks,
       // REQ-20：每次 progress.json 写入都重掷一次文件夹卡的随机封面
       coverRerollEpoch: get().coverRerollEpoch + 1
     })

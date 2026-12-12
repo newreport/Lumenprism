@@ -1,15 +1,35 @@
 import type { SVGProps } from 'react'
 import type { IconName } from './types'
+import type { ThemeIconSet } from '../../../shared/pluginApi/theme'
+import { CYBER_PATHS } from './icons.cyber'
+import { CLAY_PATHS } from './icons.clay'
+import { Y2K_PATHS } from './icons.y2k'
+import { BRUTAL_PATHS } from './icons.brutal'
+import { useThemeStyleValue } from '@/lib/themeStyle'
 
 export type { IconName } from './types'
 
 /**
  * 基础层唯一的图标出口。
  *
- * 统一 24 网格、线宽 1.5、圆角端点；尺寸只允许 16 / 20 / 24。
+ * 统一 24 网格；默认线宽 1.5、圆角端点；尺寸只允许 16 / 20 / 24。
  * 组件里不再内联 <svg> 路径，后续第三批迁移旧图标时也收进这里。
+ *
+ * 主题换图标集时整套换，每套只决定「字形 + 线宽 + 端点」三件事（见 ICON_SETS）：
+ * `cyber` 折线方头 1.25、`clay` 圆胖气泡 2、`y2k` 电镀加粗 2.2、`brutal` 硬边 2.6，
+ * 缺哪个名字就回落内置 PATHS（主题不能因为少画一个图标就让按钮空掉）。
  */
-const PATHS: Record<IconName, JSX.Element> = {
+const ICON_SETS: Record<
+  ThemeIconSet,
+  { glyphs: Partial<Record<IconName, JSX.Element>>; strokeWidth: number; squareEnds: boolean }
+> = {
+  memphis: { glyphs: {}, strokeWidth: 1.5, squareEnds: false },
+  cyber: { glyphs: CYBER_PATHS, strokeWidth: 1.25, squareEnds: true },
+  clay: { glyphs: CLAY_PATHS, strokeWidth: 2, squareEnds: false },
+  y2k: { glyphs: Y2K_PATHS, strokeWidth: 2.2, squareEnds: false },
+  brutal: { glyphs: BRUTAL_PATHS, strokeWidth: 2.6, squareEnds: false }
+}
+export const PATHS: Record<IconName, JSX.Element> = {
   'arrow-left': <path d="M19 12H5m6-6-6 6 6 6" />,
   'arrow-right': <path d="M5 12h14m-6-6 6 6-6 6" />,
   'arrow-up': <path d="M12 19V5m-6 6 6-6 6 6" />,
@@ -239,13 +259,15 @@ const PATHS: Record<IconName, JSX.Element> = {
 export interface IconProps extends Omit<SVGProps<SVGSVGElement>, 'name'> {
   name: IconName
   size?: 16 | 20 | 24
-  /** 视觉线宽；规格里统一 1.5，只有 16px 小图标允许 1.6 */
+  /** 视觉线宽；内置规格统一 1.5（16px 小图标 1.6）；cyber 图标集默认 1.25。 */
   strokeWidth?: number
   /** 收藏星等需要实心时置 true。 */
   filled?: boolean
 }
 
-export function Icon({ name, size = 20, strokeWidth = 1.5, filled = false, className, ...rest }: IconProps): JSX.Element {
+export function Icon({ name, size = 20, strokeWidth, filled = false, className, ...rest }: IconProps): JSX.Element {
+  const set = ICON_SETS[useThemeStyleValue('iconSet')] ?? ICON_SETS.memphis
+  const glyph = set.glyphs[name] ?? PATHS[name]
   return (
     <svg
       aria-hidden="true"
@@ -255,13 +277,13 @@ export function Icon({ name, size = 20, strokeWidth = 1.5, filled = false, class
       viewBox="0 0 24 24"
       fill={filled ? 'currentColor' : 'none'}
       stroke="currentColor"
-      strokeWidth={strokeWidth}
-      strokeLinecap="round"
-      strokeLinejoin="round"
+      strokeWidth={strokeWidth ?? set.strokeWidth}
+      strokeLinecap={set.squareEnds ? 'square' : 'round'}
+      strokeLinejoin={set.squareEnds ? 'miter' : 'round'}
       className={className}
       {...rest}
     >
-      {PATHS[name]}
+      {glyph}
     </svg>
   )
 }

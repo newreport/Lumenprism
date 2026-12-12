@@ -1,0 +1,122 @@
+{
+  "id": "theme-cyberpunk",
+  "name": { "zh-Hans": "赛博朋克主题", "zh-Hant": "賽博龐克主題", "en": "Cyberpunk Theme", "ja": "サイバーパンクテーマ" },
+  "version": "2.0.0",
+  "apiVersion": 1,
+  "type": "theme",
+  "description": {
+    "zh-Hans": "整套赛博朋克风格：折线图标集、直角细描边、霓虹辉光、终端等宽数字，以及 HUD 式阅读菜单与终端式统计页（霓虹夜 / 霓虹昼两套配色）。",
+    "zh-Hant": "整套賽博龐克風格：折線圖示集、直角細描邊、霓虹輝光、終端等寬數字，以及 HUD 式閱讀選單與終端式統計頁（霓虹夜／霓虹晝兩套配色）。",
+    "en": "A full cyberpunk look: angular icon set, sharp thin borders, neon glow, terminal-style numerals, plus a HUD reader menu and a terminal-style stats page (neon night / neon day).",
+    "ja": "サイバーパンクの全体スタイル：折れ線アイコン、角の尖った細枠、ネオンの発光、端末風等幅数字、HUD 式の読書メニューと端末風統計ページ（ネオン夜／ネオン昼）。"
+  },
+  "author": "lumenprism",
+  "main": "index.cjs",
+  "permissions": [],
+  "contributes": {
+    "themes": [
+      {
+        "id": "cyberpunk-neon",
+        "name": { "zh-Hans": "赛博 · 霓虹夜", "zh-Hant": "賽博 · 霓虹夜", "en": "Cyberpunk Neon Night", "ja": "サイバー・ネオン夜" },
+        "description": {
+          "zh-Hans": "近黑靛底 + 电光青强调，夜里像一块亮着的终端屏。",
+          "zh-Hant": "近黑靛底 + 電光青強調，夜裡像一塊亮著的終端螢幕。",
+          "en": "Near-black indigo with an electric cyan accent — a terminal glowing in the dark.",
+          "ja": "ほぼ黒のインディゴにエレクトリックシアン。暗闇に光る端末のようです。"
+        },
+        "base": "dark",
+        "decor": "none",
+        "style": {
+          "iconSet": "cyber",
+          "radius": "sharp",
+          "border": "thin",
+          "shadow": "glow",
+          "fontSans": "'Bahnschrift', 'Segoe UI Variable Text', 'Microsoft YaHei UI', sans-serif",
+          "fontMono": "'Cascadia Mono', 'Consolas', ui-monospace, monospace",
+          "fontDisplay": "'Bahnschrift', 'Segoe UI Variable Display', 'Microsoft YaHei UI', sans-serif"
+        },
+        "layout": {
+          "readerMenu": "hud",
+          "stats": "terminal"
+        },
+        "tokens": {
+          "paper-50": "9 10 18",
+          "paper-100": "15 17 27",
+          "paper-200": "23 26 40",
+          "surface": "19 22 34",
+          "ink-900": "234 244 255",
+          "ink-700": "204 222 244",
+          "ink-500": "158 180 208",
+          "ink-400": "126 146 178",
+          "ink-300": "92 108 138",
+          "ink-100": "44 50 74",
+          "accent": "0 229 255",
+          "accent-deep": "0 176 208",
+          "accent-soft": "18 46 60",
+          "accent-tint": "13 32 44",
+          "accent-contrast": "6 10 18",
+          "lp-memphis-bg": "9 10 18",
+          "lp-memphis-cream": "15 17 27",
+          "lp-memphis-dash": "40 46 66",
+          "lp-c1": "255 61 129",
+          "lp-c2": "255 214 10",
+          "lp-c3": "0 229 255",
+          "lp-c4": "157 107 255",
+          "lp-c5": "255 126 220",
+          "lp-c6": "0 184 212"
+        }
+      },
+      {
+        "id": "cyberpunk-day",
+        "name": { "zh-Hans": "赛博 · 霓虹昼", "zh-Hant": "賽博 · 霓虹晝", "en": "Cyberpunk Neon Day", "ja": "サイバー・ネオン昼" },
+        "description": {
+          "zh-Hans": "冷白面板 + 深青强调，白天看白底漫画也不刺眼。",
+          "zh-Hant": "冷白面板 + 深青強調，白天看白底漫畫也不刺眼。",
+          "en": "Cool white panels with a deep teal accent — readable on bright paper comics.",
+          "ja": "冷たい白のパネルに深いティール。白背景の漫画でもまぶしくありません。"
+        },
+        "base": "light",
+        "decor": "none",
+        "style": {
+          "iconSet": "cyber",
+          "radius": "sharp",
+          "border": "thin",
+          "shadow": "glow",
+          "fontSans": "'Bahnschrift', 'Segoe UI Variable Text', 'Microsoft YaHei UI', sans-serif",
+          "fontMono": "'Cascadia Mono', 'Consolas', ui-monospace, monospace",
+          "fontDisplay": "'Bahnschrift', 'Segoe UI Variable Display', 'Microsoft YaHei UI', sans-serif"
+        },
+        "layout": {
+          "readerMenu": "hud",
+          "stats": "terminal"
+        },
+        "tokens": {
+          "paper-50": "238 243 250",
+          "paper-100": "255 255 255",
+          "paper-200": "226 234 245",
+          "surface": "255 255 255",
+          "ink-900": "16 20 34",
+          "ink-700": "40 48 72",
+          "ink-500": "76 88 114",
+          "ink-400": "118 130 156",
+          "ink-300": "174 186 208",
+          "ink-100": "222 230 242",
+          "accent": "0 122 168",
+          "accent-deep": "0 94 132",
+          "accent-soft": "222 242 250",
+          "accent-tint": "236 249 254",
+          "accent-contrast": "255 255 255",
+          "lp-memphis-bg": "238 243 250",
+          "lp-memphis-cream": "226 234 245",
+          "lp-memphis-dash": "208 220 236",
+          "lp-c1": "214 0 88",
+          "lp-c2": "224 164 0",
+          "lp-c3": "0 150 199",
+          "lp-c4": "110 62 214",
+          "lp-c5": "198 40 156",
+          "lp-c6": "0 140 164"
+        }
+      }
+    ]
+  }
+}

@@ -590,8 +590,15 @@ export function useComicPageSource(
           if (!state.active || !state.enabled) return null
 
           const current = original.current.get(index)
+          /*
+           * 动图（GIF / 动态 WebP / APNG）**永不送增强**。
+           *
+           * 增强插件输出的是重新编码的静态 PNG（见 drain 里写死的 `image/png`），
+           * 一换上去动画就没了 —— 用户看到的就是「ZIP 里的 GIF 一动不动」。
+           * 动图页保留原图，`<img>` 自己循环播放；代价只是这一页不做超分。
+           */
+          const media = detectComicMedia(data, '')
           if (current !== undefined && current.url === url) {
-            const media = detectComicMedia(data, '')
             if (current.mediaType !== media.mediaType || current.animated !== media.animated) {
               // 同一个 entry 对象被消费者持有，改完字段后 bump 一次让 React 重取。
               current.mediaType = media.mediaType
@@ -599,6 +606,7 @@ export function useComicPageSource(
               bumpReady()
             }
           }
+          if (media.animated) return data
           rememberBytes(index, data)
           scheduleEnhance(index, data)
           return data

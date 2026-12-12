@@ -15,6 +15,7 @@ import type {
   PluginSettingSchema,
   PluginSettingsGroup
 } from './ui'
+import type { PluginTheme } from './theme'
 
 /**
  * 插件种类。
@@ -23,8 +24,11 @@ import type {
  * 它只声明「支持哪种远程目录协议 + 表单提示」，不内置任何内容源或索引。
  * 这样应用本体只保留通用 OPDS 协议，具体订阅入口由用户安装/启用的插件提供，
  * 便于按部署场景裁剪，也避免把第三方站点硬编码进主程序。
+ *
+ * `theme` 是**主题插件**（2026-12 新增）：只贡献「覆盖哪些 CSS 令牌」，
+ * 契约见 `./theme.ts`。主题插件不跑任何命令，加载后只做声明。
  */
-export type PluginType = 'comic' | 'novel' | 'catalog'
+export type PluginType = 'comic' | 'novel' | 'catalog' | 'theme'
 
 /** 订阅源插件能声明的协议适配器；与 shared/ipc.ts 的 CatalogKind 保持一致。 */
 export type PluginCatalogKind = 'opds' | 'komga' | 'kavita' | 'lanraragi' | 'suwayomi'
@@ -135,6 +139,8 @@ export interface PluginManifest {
     settingsGroups?: PluginSettingsGroup[]
     /** catalog 插件必填：声明它支持的远程目录来源。 */
     catalogs?: PluginCatalogContribution[]
+    /** theme 插件必填：声明它提供的主题（覆盖哪些 CSS 令牌）。 */
+    themes?: PluginTheme[]
   }
 }
 

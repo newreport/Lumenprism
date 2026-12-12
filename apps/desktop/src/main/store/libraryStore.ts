@@ -128,6 +128,24 @@ export function sourceIdFor(kind: string, absolutePath: string): string {
 }
 
 
+export interface ReadingStatsResult {
+  totalSeconds: number
+  totalSessions: number
+  todaySeconds: number
+  streakDays: number
+  days: Array<{ date: string; seconds: number; sessions: number }>
+  finishedBooks: number
+  readingBooks: number
+}
+
+export interface ReadingAchievement {
+  id: ReadingAchievementId
+  target: number
+  progress: number
+  unlocked: boolean
+  unlockedAt: number | null
+}
+
 export class LibraryStore {
   private readonly filePath: string
   private readonly tempPath: string
@@ -424,16 +442,56 @@ export class LibraryStore {
   }
 
   /**
-   * id → 数组下标缓存。
+   * id → 数组下标缓存（懒建）。
    *
    * `lpcomic://` 每页、阅读心跳、单本元信息编辑都按 id 找书；书库几千本时
    * 每次都线性 findIndex 是 O(n)。成员/顺序一变就随排序缓存一起置空。
+   *
+   * 注意：进度高频写（saveProgress）只替换**同一下标**的书对象、不触发
+   * invalidate，因此读取时必须用下标重新解引用 `state.books[index]`，
+   * 不能缓存书对象引用，否则会读到旧进度。
    */
   private bookIndexById: Map<string, number> | null = null
+
+  /**
+   * 书库数据版本：每次 `scheduleSave` 同步递增。
+   *
+   * scheduleSave 是所有书库写路径（新增 / 删除 / 更新 / 扫描合并 / 同步合并 /
+   * 源增删改 / 批量操作）的共同收口，因此这里 bump 即覆盖这些真实写路径；
+   * 只读 IPC 的短 TTL 缓存用它做主动失效，TTL 只作兜底。
+   */
+  private booksRevision = 0
+
+  /** 标注数据版本：标注增删改、同步标注合并后递增。 */
+  private annotationsRevision = 0
+
+  /** 阅读数据版本：会话写入、进度保存、目标修改、同步进度/会话合并后递增。 */
+  private readingRevision = 0
+
+  getBooksRevision(): number {
+    return this.booksRevision
+  }
+
+  getAnnotationsRevision(): number {
+    return this.annotationsRevision
+  }
+
+  getReadingRevision(): number {
+    return this.readingRevision
+  }
+
+  private bumpAnnotationsRevision(): void {
+    this.annotationsRevision += 1
+  }
+
+  private bumpReadingRevision(): void {
+    this.readingRevision += 1
+  }
 
   private invalidateBookOrder(): void {
     this.sortedBooksCache = null
     this.bookIndexById = null
+    this.booksRevision += 1
   }
 
   /** 按 id 取下标；找不到返回 -1。调用方必须保证没有并发写（主进程单线程）。 */
@@ -698,22 +756,58 @@ export class LibraryStore {
   /**
    * 按 id 取一批整本（扫描增量刷新用）。
    *
-   * 扫描提交只带变化的 bookId，渲染层拿这批 id 回主进程取投影行；
-   * 这里保持输入顺序无关、只遍历一次内存书库，避免为 20 本书重建整库列表。
+   * 扫描提交只带变化的 bookId，渲染层拿这批 id 回主进程取投影行。
+   * 走懒建的 id→下标索引，O(命中数) 而不是遍历全库；输出仍按 state.books
+   * 的书架顺序（旧实现就是遍历 state.books 收集），重复 id 只返回一次。
    */
   getBooks(bookIds: readonly string[]): BookItem[] {
+    return this.resolveBooks(bookIds).map((book) => cloneBook(book))
+  }
+
+  /**
+   * 按 id 取一批书的**只读引用**（不 clone），供 IPC 投影层只做一次展开。
+   *
+   * 与 getBooks 同顺序、同去重；调用方不得原地修改返回对象——投影必须先
+   * 浅拷贝再删字段（见 ipc/library.ts 的 projectBookRow）。
+   */
+  getBookRefs(bookIds: readonly string[]): BookItem[] {
+    return this.resolveBooks(bookIds)
+  }
+
+  /**
+   * 按下标索引解析一批 id：O(k)，保持 state.books 顺序，重复 id 去重。
+   * 进度写只换同槽位对象，这里每次都重新解引用，不会读到旧进度。
+   */
+  private resolveBooks(bookIds: readonly string[]): BookItem[] {
     if (bookIds.length === 0) return []
-    const wanted = new Set(bookIds)
-    const found: BookItem[] = []
-    for (const book of this.state.books) {
-      if (wanted.has(book.id)) found.push(cloneBook(book))
+    const matched: Array<{ index: number; book: BookItem }> = []
+    const seen = new Set<string>()
+    for (const bookId of bookIds) {
+      if (seen.has(bookId)) continue
+      seen.add(bookId)
+      const index = this.bookIndexOf(bookId)
+      if (index === -1) continue
+      const book = this.state.books[index]
+      if (book !== undefined) matched.push({ index, book })
     }
-    return found
+    matched.sort((left, right) => left.index - right.index)
+    return matched.map((entry) => entry.book)
   }
 
   getBook(bookId: string): BookItem | null {
-    const found = this.state.books.find((book) => book.id === bookId)
+    const index = this.bookIndexOf(bookId)
+    const found = index === -1 ? undefined : this.state.books[index]
     return found === undefined ? null : cloneBook(found)
+  }
+
+  /**
+   * O(1) 书名查询：标注列表 / 导出等只读路径不再为取书名遍历全库。
+   * 书已删除（或下标尚未重建）时返回 null，由调用方回退到「已移除」文案。
+   */
+  titleOf(bookId: string): string | null {
+    const index = this.bookIndexOf(bookId)
+    if (index === -1) return null
+    return this.state.books[index]?.title ?? null
   }
 
   getOverride(bookId: string): BookKind | null {
@@ -1033,6 +1127,7 @@ export class LibraryStore {
       deviceId: this.getDeviceId()
     }
     this.db.insertAnnotation(annotation)
+    this.bumpAnnotationsRevision()
     return annotation
   }
 
@@ -1048,6 +1143,7 @@ export class LibraryStore {
       deviceId: this.getDeviceId()
     }
     this.db.insertAnnotation(next)
+    this.bumpAnnotationsRevision()
     return next
   }
 
@@ -1062,6 +1158,7 @@ export class LibraryStore {
       deviceId: this.getDeviceId()
     })
     this.db.addTombstone('annotation', id, deletedAt, this.getDeviceId())
+    this.bumpAnnotationsRevision()
   }
 
   /** 同步导出：只导未删除的标注；删除靠 tombstones 表达。 */
@@ -1460,7 +1557,11 @@ export class LibraryStore {
       // 书签直接写库，不经过书库快照；这里只留日志便于排查
       console.info(`[sync] 书签变更 ${bookmarksChanged} 处`)
     }
-    if (annotationsChanged > 0) console.info(`[sync] 标注变更 ${annotationsChanged} 条`)
+    if (annotationsChanged > 0) {
+      console.info(`[sync] 标注变更 ${annotationsChanged} 条`)
+      this.bumpAnnotationsRevision()
+    }
+    if (progressChanged > 0 || sessionsAdded > 0) this.bumpReadingRevision()
     return { booksChanged, progressChanged, bookmarksChanged, annotationsChanged, sessionsAdded }
   }
 
@@ -1493,6 +1594,7 @@ export class LibraryStore {
         deviceId: input.deviceId
       }
     ])
+    if (added > 0) this.bumpReadingRevision()
     return added > 0
   }
 
@@ -1501,15 +1603,7 @@ export class LibraryStore {
    *
    * 日期按**本机时区**切（用户看到的热力图必须和自己的生活对得上）。
    */
-  readingStats(now = Date.now()): {
-    totalSeconds: number
-    totalSessions: number
-    todaySeconds: number
-    streakDays: number
-    days: Array<{ date: string; seconds: number; sessions: number }>
-    finishedBooks: number
-    readingBooks: number
-  } {
+  readingStats(now = Date.now()): ReadingStatsResult {
     const since = now - 365 * 24 * 3600 * 1000
     const totals = this.db.readingTotals()
     const daily = this.db.readingDailyTotals(since)
@@ -1575,6 +1669,7 @@ export class LibraryStore {
     const minutes = sanitizeDailyGoalMinutes(dailyMinutes)
     const at = Date.now()
     this.db.writeReadingGoal(minutes, at)
+    this.bumpReadingRevision()
     return { dailyMinutes: minutes, updatedAt: at }
   }
 
@@ -1584,14 +1679,16 @@ export class LibraryStore {
    * 返回的 `unlocked` 是「曾经达成或现在达成」，与 core 的纯函数语义区分开：
    * core 只回答“当前数据是否达标”，持久化层负责不让成就回退。
    */
-  readingAchievements(now = Date.now()): Array<{
-    id: ReadingAchievementId
-    target: number
-    progress: number
-    unlocked: boolean
-    unlockedAt: number | null
-  }> {
-    const stats = this.readingStats(now)
+  readingAchievements(
+    now: number = Date.now(),
+    /**
+     * 可选的已算好统计：统计页并发 stats / achievements 时由 IPC 层算一次传入，
+     * 避免 achievements 内部再跑一遍 365 天聚合 + 全库遍历。
+     * 不传时保持原行为（内部自行计算）。
+     */
+    precomputedStats?: ReadingStatsResult
+  ): ReadingAchievement[] {
+    const stats = precomputedStats ?? this.readingStats(now)
     const evaluated = evaluateAchievements({
       finishedBooks: stats.finishedBooks,
       streakDays: stats.streakDays,
@@ -1926,6 +2023,8 @@ export class LibraryStore {
     // 只记这一本的增量：落盘时不再重写整张 progress 表
     this.dirtyProgress.add(bookId)
     this.scheduleProgressSave()
+    // 读完/在读计数依赖 progress.permille，统计缓存必须失效
+    this.bumpReadingRevision()
   }
 
   /** 去掉已不存在于磁盘的书籍（供将来「清理失效条目」使用） */

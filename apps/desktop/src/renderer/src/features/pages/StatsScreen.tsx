@@ -4,8 +4,18 @@ import { useAppStore } from '@/store/appStore'
 import { t } from '@/lib/i18n'
 import { cn } from '@/lib/cn'
 import { formatDate, formatDuration, formatRelative } from '@/lib/format'
+import { useThemeStyleValue } from '@/lib/themeStyle'
 import { Button, Icon, ProgressRing, Slider } from '@/ui'
 import { EmptyPanel, KpiTile, PageCard, PageScaffold, PageSection } from './PageKit'
+import {
+  StatsTerminalAchievements,
+  StatsTerminalGoals,
+  StatsTerminalOverview,
+  StatsTerminalRecords,
+  achievementPercent,
+  heatLevel,
+  type StatsTerminalModel
+} from './StatsTerminal'
 
 const HEAT = ['bg-cream', 'bg-c3/45', 'bg-c3/70', 'bg-c3', 'bg-ink-700']
 
@@ -21,6 +31,8 @@ export function StatsScreen(): JSX.Element {
   const [sessions, setSessions] = useState<ReadingSessionRow[]>([])
   const [draftMinutes, setDraftMinutes] = useState(30)
   const [loading, setLoading] = useState(true)
+  // 主题插件 layout.stats：terminal 时整页换成终端结构；cards / 未写 / 写错都走原卡片路径。
+  const statsLayout = useThemeStyleValue('stats')
 
   const reload = (): void => {
     setLoading(true)
@@ -58,8 +70,10 @@ export function StatsScreen(): JSX.Element {
   const weekDays = last7.filter((day) => day.seconds > 0).length
   const max7 = Math.max(1, ...last7.map((day) => day.seconds))
   const todaySeconds = stats?.todaySeconds ?? 0
-  const dailySeconds = (goal?.dailyMinutes ?? 30) * 60
+  const dailyMinutes = goal?.dailyMinutes ?? 30
+  const dailySeconds = dailyMinutes * 60
   const goalPercent = Math.min(100, Math.round((todaySeconds / Math.max(1, dailySeconds)) * 100))
+  const remainingMinutes = Math.max(0, Math.ceil((dailySeconds - todaySeconds) / 60))
   const kindCount = useMemo(() => {
     const counts = { comic: 0, novel: 0, other: 0 }
     for (const book of books) {
@@ -79,12 +93,41 @@ export function StatsScreen(): JSX.Element {
     )
   }
 
+  // 终端版只消费这里算好的同一份派生值，不另算口径。
+  const terminalModel: StatsTerminalModel = {
+    stats,
+    goal,
+    achievements,
+    sessions,
+    kindCount,
+    bookTotal: books.length,
+    last7,
+    weekSeconds,
+    weekDays,
+    max7,
+    todaySeconds,
+    dailyMinutes,
+    remainingMinutes,
+    goalPercent,
+    draftMinutes,
+    weekTargetMinutes: draftMinutes * 7,
+    onDraftMinutesChange: setDraftMinutes,
+    onSaveGoal: saveGoal
+  }
+
   if (view === 'goals') {
     const weekTargetMinutes = draftMinutes * 7
+    if (statsLayout === 'terminal') {
+      return (
+        <PageScaffold title={t('stats.sub.goals')} subtitle={t('p1.stats.goals-desc')} testid="stats-page">
+          <StatsTerminalGoals model={terminalModel} />
+        </PageScaffold>
+      )
+    }
     return (
       <PageScaffold title={t('stats.sub.goals')} subtitle={t('p1.stats.goals-desc')} testid="stats-page">
         <div className="grid gap-4 md:grid-cols-3">
-          <KpiTile label={t('p1.stats.today')} value={formatDuration(todaySeconds)} hint={t('stats.goal.remaining', { minutes: Math.max(0, Math.ceil((dailySeconds - todaySeconds) / 60)) })} tone="sun" />
+          <KpiTile label={t('p1.stats.today')} value={formatDuration(todaySeconds)} hint={t('stats.goal.remaining', { minutes: remainingMinutes })} tone="sun" />
           <KpiTile label={t('p1.stats.week')} value={formatDuration(weekSeconds)} hint={t('p1.stats.week-target', { hours: (weekTargetMinutes / 60).toFixed(1) })} tone="mint" />
           <KpiTile label={t('stats.streak')} value={t('stats.days', { count: stats.streakDays })} hint={t('p1.stats.streak-hint')} tone="coral" />
         </div>
@@ -135,6 +178,17 @@ export function StatsScreen(): JSX.Element {
 
   if (view === 'achievements') {
     const unlocked = achievements.filter((item) => item.unlocked).length
+    if (statsLayout === 'terminal') {
+      return (
+        <PageScaffold
+          title={t('stats.achievements.title')}
+          subtitle={t('stats.achievements.count', { unlocked, total: achievements.length })}
+          testid="stats-page"
+        >
+          <StatsTerminalAchievements model={terminalModel} />
+        </PageScaffold>
+      )
+    }
     return (
       <PageScaffold
         title={t('stats.achievements.title')}
@@ -143,7 +197,7 @@ export function StatsScreen(): JSX.Element {
       >
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           {achievements.map((item) => {
-            const percent = Math.min(100, Math.round((item.progress / Math.max(1, item.target)) * 100))
+            const percent = achievementPercent(item)
             return (
               <PageCard key={item.id} className={cn('p-4', item.unlocked ? 'bg-c2' : 'bg-surface')} testid="achievement-card">
                 <div className="flex items-start justify-between gap-3">
@@ -181,6 +235,13 @@ export function StatsScreen(): JSX.Element {
   }
 
   if (view === 'records') {
+    if (statsLayout === 'terminal') {
+      return (
+        <PageScaffold title={t('stats.sub.records')} subtitle={t('p1.stats.records-desc', { count: sessions.length })} testid="stats-page">
+          <StatsTerminalRecords model={terminalModel} />
+        </PageScaffold>
+      )
+    }
     return (
       <PageScaffold title={t('stats.sub.records')} subtitle={t('p1.stats.records-desc', { count: sessions.length })} testid="stats-page">
         {sessions.length === 0 ? (
@@ -216,6 +277,23 @@ export function StatsScreen(): JSX.Element {
     )
   }
 
+  if (statsLayout === 'terminal') {
+    return (
+      <PageScaffold
+        title={t('stats.title')}
+        subtitle={t('stats.subtitle')}
+        testid="stats-page"
+        actions={
+          <Button variant="secondary" size="sm" icon="chart" onClick={() => useAppStore.getState().pushRoute({ name: 'stats', view: 'records' })}>
+            {t('stats.sub.records')}
+          </Button>
+        }
+      >
+        <StatsTerminalOverview model={terminalModel} />
+      </PageScaffold>
+    )
+  }
+
   return (
     <PageScaffold
       title={t('stats.title')}
@@ -229,7 +307,7 @@ export function StatsScreen(): JSX.Element {
     >
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <KpiTile label={t('stats.total')} value={formatDuration(stats.totalSeconds)} hint={t('stats.sessions-value', { sessions: stats.totalSessions, books: stats.readingBooks })} tone="sun" />
-        <KpiTile label={t('stats.today')} value={formatDuration(stats.todaySeconds)} hint={t('p1.stats.target-hint', { minutes: goal?.dailyMinutes ?? 30 })} tone="coral" />
+        <KpiTile label={t('stats.today')} value={formatDuration(stats.todaySeconds)} hint={t('p1.stats.target-hint', { minutes: dailyMinutes })} tone="coral" />
         <KpiTile label={t('stats.streak')} value={t('stats.days', { count: stats.streakDays })} hint={t('p1.stats.streak-hint')} tone="mint" />
         <KpiTile label={t('stats.finished')} value={t('stats.books', { count: stats.finishedBooks })} hint={t('p1.stats.finished-hint')} tone="sky" />
       </div>
@@ -256,8 +334,8 @@ export function StatsScreen(): JSX.Element {
           <p className="mt-3 text-body font-semibold text-ink-900">{t('stats.goal.title')}</p>
           <p className="mt-1 text-center text-callout text-ink-500">
             {goalPercent >= 100
-              ? t('stats.goal.met', { minutes: goal?.dailyMinutes ?? 30 })
-              : t('stats.goal.remaining', { minutes: Math.max(0, Math.ceil((dailySeconds - todaySeconds) / 60)) })}
+              ? t('stats.goal.met', { minutes: dailyMinutes })
+              : t('stats.goal.remaining', { minutes: remainingMinutes })}
           </p>
           <Button variant="secondary" size="sm" className="mt-3" onClick={() => useAppStore.getState().pushRoute({ name: 'stats', view: 'goals' })}>
             {t('p1.stats.edit-goal')}
@@ -345,7 +423,7 @@ function Heatmap({ stats }: { stats: ReadingStats }): JSX.Element {
   return (
     <div className="grid grid-flow-col grid-rows-7 gap-1" role="img" aria-label={t('stats.heatmap.title')}>
       {days.map((day) => {
-        const level = day.seconds === 0 ? 0 : Math.min(4, 1 + Math.floor((day.seconds / max) * 3.999))
+        const level = heatLevel(day.seconds, max)
         return (
           <span
             key={day.date}

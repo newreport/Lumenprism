@@ -134,6 +134,76 @@ export function sleep(ms: number): Promise<void> {
 }
 
 /**
+ * 只读 IPC 的「短 TTL + 同参数 in-flight 合并 + 数据版本失效」缓存。
+ *
+ * - 同一 key 的并发调用只执行一次 producer（统计页一次挂载并发 4 个 IPC 时，
+ *   stats 与 achievements 共享同一次聚合）；
+ * - TTL 内直接返回缓存；`revision()` 返回值变化（写路径 bump）时立即失效，
+ *   TTL 只是兜底，不能替代真实写路径上的版本递增；
+ * - producer 抛错时清掉 in-flight，下一次调用可以重试，不会缓存 rejected promise。
+ *
+ * 缓存值会被多个 IPC 调用共享引用；IPC 边界本来就会结构化克隆，调用方不得
+ * 原地修改返回对象。
+ */
+export interface TtlInflightCacheOptions<K> {
+  ttlMs: number
+  /** 数据版本：通常是 store 暴露的 revision getter；变化即视为过期。 */
+  revision?: () => number | string
+  /** 自定义 key 序列化；默认 JSON.stringify。 */
+  keyOf?: (key: K) => string
+}
+
+export class TtlInflightCache<K, V> {
+  private readonly entries = new Map<
+    string,
+    { value: V; at: number; rev: number | string | undefined }
+  >()
+  private readonly inflight = new Map<string, Promise<V>>()
+
+  constructor(private readonly options: TtlInflightCacheOptions<K>) {}
+
+  get(key: K, producer: () => V | Promise<V>): Promise<V> {
+    const cacheKey = this.options.keyOf ? this.options.keyOf(key) : JSON.stringify(key)
+    const now = Date.now()
+    const rev = this.options.revision?.()
+    const hit = this.entries.get(cacheKey)
+    if (
+      hit !== undefined &&
+      now - hit.at <= this.options.ttlMs &&
+      hit.rev === rev
+    ) {
+      return Promise.resolve(hit.value)
+    }
+
+    const flying = this.inflight.get(cacheKey)
+    if (flying !== undefined) return flying
+
+    const promise = Promise.resolve()
+      .then(producer)
+      .then((value) => {
+        this.entries.set(cacheKey, {
+          value,
+          at: Date.now(),
+          rev: this.options.revision?.()
+        })
+        this.inflight.delete(cacheKey)
+        return value
+      })
+      .catch((error: unknown) => {
+        this.inflight.delete(cacheKey)
+        throw error
+      })
+    this.inflight.set(cacheKey, promise)
+    return promise
+  }
+
+  /** 主动清空（一般由 revision 变化自动失效；显式调用用于无法挂版本的写路径）。 */
+  invalidate(): void {
+    this.entries.clear()
+  }
+}
+
+/**
  * `ipcMain.handle` 的两种包装。
  *
  * - `handle`：普通通道，handler 只收参数。

@@ -199,9 +199,15 @@ app.whenReady().then(async () => {
 
 
   /*
-   * C-1 之后设置叶是「滚进预挂载区才挂、挂上不卸」：数据页顶部是两条占用条，
-   * 日志叶在下方，必须像真实用户一样滚到它那里，不能假设整页叶子一次性全挂。
+   * C-1 之后设置叶是「滚进预挂载区才挂、挂上不卸」：存储页顶部是两条占用条，
+   * 日志叶已经不在这一组（第三批起运行日志归「关于与更新」，存储组只剩位置与缓存），
+   * 所以要去关于与更新落日志叶，而不是在本页里滚。
    */
+  await js(
+    wc,
+    `document.querySelector('[data-testid="settings-dock-item"][data-dock-key="about"]')?.click(); return 'ok';`
+  )
+  await sleep(400)
   await js(
     wc,
     `

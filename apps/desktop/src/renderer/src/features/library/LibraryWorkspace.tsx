@@ -66,8 +66,17 @@ export function LibraryWorkspace(): JSX.Element {
   const activeTag = useAppStore((state) => state.activeTag)
   const setActiveTag = useAppStore((state) => state.setActiveTag)
   const activeCollection = useAppStore((state) => state.activeCollection)
-  const route = useAppStore((state) => state.route)
-  const routeName = route.name
+  // 只订阅本组件真正用到的路由原语：切到续读 / 笔记 / 统计 / 设置、或 reader 内
+  // 换书（bookId 变化）都不会让常驻隐藏的书库重渲。scope 仅在 library 路由存在。
+  const routeName = useAppStore((state) => state.route.name)
+  const routeScopeKind = useAppStore((state) =>
+    state.route.name === 'library' ? state.route.scope.kind : null
+  )
+  const routeScopeCategory = useAppStore((state) =>
+    state.route.name === 'library' && state.route.scope.kind === 'books'
+      ? state.route.scope.category
+      : null
+  )
   const onlyFavorites = useAppStore((state) => state.onlyFavorites)
   const showArchived = useAppStore((state) => state.showArchived)
   const formatFilter = useAppStore((state) => state.formatFilter)
@@ -94,7 +103,7 @@ export function LibraryWorkspace(): JSX.Element {
   const [groupFull, setGroupFull] = useState<ReadonlySet<string>>(() => new Set<string>())
   const deferredQuery = useDeferredValue(query)
   const scopeCategory =
-    route.name === 'library' && route.scope.kind === 'books' ? route.scope.category : null
+    routeName === 'library' && routeScopeKind === 'books' ? routeScopeCategory : null
 
   const scope = useMemo(
     () => buildLibraryScope({ books, currentSourceId, showArchived }),
@@ -442,6 +451,12 @@ export function LibraryWorkspace(): JSX.Element {
     setMenu({ book, x, y })
   }, [])
 
+  // 稳定引用：LibraryHeader 已 memo，内联箭头会在每次父组件渲染时击穿浅比较。
+  const handleHeaderMore = useCallback(
+    (anchor: AnchorPoint, returnFocus: HTMLElement) => setMore({ anchor, returnFocus }),
+    []
+  )
+
   const openBookFromAnnotations = useCallback(
     (bookId: string) => {
       void window.reader.library
@@ -496,12 +511,15 @@ export function LibraryWorkspace(): JSX.Element {
     [reorderBooks, view.libraryBooks]
   )
 
-  const browsingStat =
-    browsingDir === null
-      ? null
-      : browsingDir === ''
-        ? view.statsByGroupKey?.get('') ?? { count: 0, bytes: 0 }
-        : (view.directoryStats.get(browsingDir) ?? { count: 0, bytes: 0 })
+  // 兜底 {count,bytes} 是字面量：不 memo 的话每次父组件渲染都换引用，
+  // 会让已 memo 的 LibraryShelfScene 白渲。Map 命中时返回的是 Map 内同一对象。
+  const browsingStat = useMemo(() => {
+    if (browsingDir === null) return null
+    if (browsingDir === '') {
+      return view.statsByGroupKey?.get('') ?? { count: 0, bytes: 0 }
+    }
+    return view.directoryStats.get(browsingDir) ?? { count: 0, bytes: 0 }
+  }, [browsingDir, view.directoryStats, view.statsByGroupKey])
   const libraryTitle = `${view.sourceLabel ?? t('shelf.title')}${
     scopeCategory === null ? '' : ` › ${t(`shelf.category.${scopeCategory}`)}`
   }`
@@ -559,7 +577,7 @@ export function LibraryWorkspace(): JSX.Element {
               collapsed={collapsed}
               query={query}
               onQueryChange={setQuery}
-              onMore={(anchor, returnFocus) => setMore({ anchor, returnFocus })}
+              onMore={handleHeaderMore}
             />
 
             <LibraryFilterBar

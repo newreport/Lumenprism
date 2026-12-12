@@ -5,6 +5,7 @@
 import { useEffect, useState } from 'react'
 import type { CustomFontInfo } from '../../../shared/ipc'
 import { t } from '@/lib/i18n'
+import { useWhenVisible } from '@/lib/useWhenVisible'
 import { Button } from '@/ui'
 
 function formatSize(bytes: number): string {
@@ -17,8 +18,11 @@ export function FontLibrarySection(): JSX.Element {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [loaded, setLoaded] = useState(false)
+  // 字体列表 IPC 延迟到叶子首次滚进视口；外壳与按钮始终在场。
+  const { ref: sectionRef, visible } = useWhenVisible<HTMLDivElement>()
 
   useEffect(() => {
+    if (!visible) return
     let alive = true
     void window.reader.fonts
       .list()
@@ -34,7 +38,7 @@ export function FontLibrarySection(): JSX.Element {
     return () => {
       alive = false
     }
-  }, [])
+  }, [visible])
 
   async function run(action: () => Promise<CustomFontInfo[]>): Promise<void> {
     setBusy(true)
@@ -49,7 +53,7 @@ export function FontLibrarySection(): JSX.Element {
   }
 
   return (
-    <div data-testid="font-library-section">
+    <div ref={sectionRef} data-testid="font-library-section">
       <div className="flex items-start justify-between gap-3">
         <p className="min-w-0 flex-1 text-callout leading-relaxed text-ink-500">{t('settings.fonts.desc')}</p>
         <Button

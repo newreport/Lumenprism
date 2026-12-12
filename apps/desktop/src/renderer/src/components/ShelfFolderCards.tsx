@@ -319,6 +319,7 @@ function FolderCoverStack({
               alt=""
               draggable={false}
               decoding="async"
+              loading="lazy"
               /* 验收钩子（qa-harness6 REQ-20.1）：每张小封面自带 bookId 与来源类型。
                  漫画与小说都会进来，`kind` 如实标注。 */
               data-lp-folder-cover={book.id}

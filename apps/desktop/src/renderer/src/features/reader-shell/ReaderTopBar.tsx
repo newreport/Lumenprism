@@ -26,8 +26,14 @@ export interface ReaderTopBarProps {
   /** 额外槽位：只给「格式固定、不随窗口增删」的单个控件（如漫画方向）。 */
   extra?: ReactNode
   moreOpen?: boolean
-  moreLabel: string
-  onToggleMore(): void
+  moreLabel?: string
+  /**
+   * 省略即不渲染「更多」按钮。
+   *
+   * 规格 4.11.2 的槽位约束：右上角只有 左面板 / 右面板 / 更多 三个 36px 槽位；
+   * 某种格式没有「更多」里的条目时就不该画一个点开是空菜单的按钮。
+   */
+  onToggleMore?: () => void
   /** 更多菜单内容；由调用方决定条目，顶栏只负责锚点与宽度。 */
   more?: ReactNode
   className?: string
@@ -107,17 +113,19 @@ export function ReaderTopBar(props: ReaderTopBarProps): JSX.Element {
             onClick={onToggleRight}
           />
         ) : null}
-        <IconButton
-          icon="more"
-          label={moreLabel}
-          title={moreLabel}
-          variant="solid"
-          active={moreOpen}
-          aria-expanded={moreOpen}
-          data-lp-reader-action="more"
-          onClick={onToggleMore}
-        />
-        {moreOpen && more !== undefined ? (
+        {onToggleMore !== undefined ? (
+          <IconButton
+            icon="more"
+            label={moreLabel ?? ''}
+            title={moreLabel ?? ''}
+            variant="solid"
+            active={moreOpen}
+            aria-expanded={moreOpen}
+            data-lp-reader-action="more"
+            onClick={onToggleMore}
+          />
+        ) : null}
+        {onToggleMore !== undefined && moreOpen && more !== undefined ? (
           <div
             data-lp-reader-more-menu
             className={cn(

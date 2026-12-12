@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import type { AnchorPoint, MenuItem } from '@/ui'
 import type { ShelfFormat } from '@reader/core'
 import { t } from '@/lib/i18n'
@@ -37,7 +37,7 @@ const FORMATS: Array<{ value: FormatKey; label: string; disabled?: boolean }> = 
  * 收缩只有两档（96 → 64），由 `collapsed` 这一个布尔量驱动，滚动途中不逐帧提交；
  * 高度变化交给 CSS transition，不再由 JS 每帧写 style。
  */
-export function LibraryHeader({
+export const LibraryHeader = memo(function LibraryHeader({
   title,
   readableCount,
   pendingCount,
@@ -184,4 +184,4 @@ export function LibraryHeader({
       />
     </header>
   )
-}
+})

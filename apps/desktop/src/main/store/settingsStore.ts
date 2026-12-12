@@ -267,6 +267,13 @@ export interface AppSettings {
   appTheme: AppTheme
   /** 主题色预设 id（core 的 ACCENTS） */
   accentColor: AccentId
+  /**
+   * 主题插件提供的主题引用 `pluginId::themeId`；空串 = 用内置主题。
+   *
+   * 存字符串而不是对象：插件被禁用 / 卸载后这里只会"指不到"，渲染层回落内置主题，
+   * 不需要任何迁移逻辑；同时也不会把插件的令牌抄一份进设置库（令牌以 manifest 为准）。
+   */
+  themePlugin: string
   /** 漫画暖色滤镜强度 0–100；0 = 不滤镜 */
   comicWarmth: number
   /** 漫画亮度百分比 60–100 */
@@ -380,6 +387,8 @@ export function defaultSettings(): AppSettings {
     // 外观默认跟随系统：用户在系统里定了明暗，应用没理由另起一套。
     appTheme: 'system',
     accentColor: DEFAULT_ACCENT_ID,
+    // 默认不用插件主题：开箱即用不该依赖任何插件是否安装。
+    themePlugin: '',
     // 滤镜默认全关：原图是什么样就是什么样，暖色 / 压暗是用户主动选的。
     comicWarmth: COMIC_WARMTH_DEFAULT,
     comicBrightness: COMIC_BRIGHTNESS_DEFAULT,
@@ -430,6 +439,22 @@ function oneOf<T extends string>(value: unknown, allowed: readonly T[], fallback
   return typeof value === 'string' && (allowed as readonly string[]).includes(value)
     ? (value as T)
     : fallback
+}
+
+/**
+ * 清洗主题插件引用 `pluginId::themeId`。
+ *
+ * 只认这个格式；其它一律退空串（= 内置主题）。**不校验插件是否存在** ——
+ * 设置加载发生在插件系统之前，插件的启用状态也可能随时变；「指不到」由渲染层
+ * 回落处理，不会因为插件被删掉就让设置库进不去。
+ */
+function sanitizeThemePluginRef(value: unknown): string {
+  if (typeof value !== 'string') return ''
+  const trimmed = value.trim()
+  if (trimmed.length === 0 || trimmed.length > 160) return ''
+  const index = trimmed.indexOf('::')
+  if (index <= 0 || index >= trimmed.length - 2) return ''
+  return trimmed
 }
 
 /**
@@ -588,6 +613,7 @@ export function sanitizeSettings(raw: unknown): AppSettings {
     readerTextRules: sanitizeReaderTextRules(raw['readerTextRules']),
     appTheme: oneOf(raw['appTheme'], APP_THEMES, base.appTheme),
     accentColor: isAccentId(raw['accentColor']) ? raw['accentColor'] : base.accentColor,
+    themePlugin: sanitizeThemePluginRef(raw['themePlugin']),
     comicWarmth: clampNumber(raw['comicWarmth'], COMIC_WARMTH_MIN, COMIC_WARMTH_MAX, base.comicWarmth),
     comicBrightness: clampNumber(
       raw['comicBrightness'],

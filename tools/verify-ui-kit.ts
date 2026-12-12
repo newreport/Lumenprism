@@ -147,9 +147,21 @@ console.log('ui-kit: 图标规范')
 const icons = read('icons.tsx')
 if (icons.includes('viewBox="0 0 24 24"')) ok('24 网格')
 else fail('图标不是 24 网格')
-if (icons.includes('strokeWidth = 1.5')) ok('默认线宽 1.5')
-else fail('默认线宽不是 1.5')
-if (icons.includes('strokeLinecap="round"') && icons.includes('strokeLinejoin="round"')) ok('圆角端点')
+// 主题 v2 起 Icon 按图标集切线宽 / 端点：内置孟菲斯必须仍是 1.5 + 圆角端点。
+// 第四批加 clay（2），第五批加 y2k（2.2）与 brutal（2.6），五档都在 ICON_SETS 表里，
+// 缺一档或把 memphis 的 1.5 改掉都算坏了 —— 这里逐档核表，不只看某个三元表达式。
+const widths = ['memphis: 1.5', 'cyber: 1.25', 'clay: 2', 'y2k: 2.2', 'brutal: 2.6'].every((entry) =>
+  icons.includes(`strokeWidth: ${entry.slice(entry.indexOf(': ') + 2)}`)
+)
+if (widths && icons.includes('strokeWidth: 1.5, squareEnds: false'))
+  ok('默认线宽 1.5（cyber 1.25 / clay 2 / y2k 2.2 / brutal 2.6）')
+else fail('默认线宽不是 1.5，或某套图标集的线宽没接上')
+if (
+  icons.includes("set.squareEnds ? 'square' : 'round'") &&
+  icons.includes("set.squareEnds ? 'miter' : 'round'") &&
+  icons.includes('cyber: { glyphs: CYBER_PATHS, strokeWidth: 1.25, squareEnds: true }')
+)
+  ok('圆角端点（cyber 图标集直角端点）')
 else fail('端点不是圆角')
 if (icons.includes('size?: 16 | 20 | 24')) ok('尺寸 16 / 20 / 24')
 else fail('图标尺寸未限制 16 / 20 / 24')

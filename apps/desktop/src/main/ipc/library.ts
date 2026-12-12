@@ -8,6 +8,7 @@ import { createReadStream } from 'node:fs'
 import { access } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
 import path from 'node:path'
+import { shell } from 'electron'
 import { IPC } from '../../shared/ipc'
 import type { LibraryStore } from '../store/libraryStore'
 import type { RemoteCoverWarmup } from '../covers/remoteWarmup'
@@ -34,6 +35,40 @@ import {
  * 返回类型仍是 `BookItem`，这是给渲染层既有类型用的兼容视图；缺的字段
  * 已在两个真实消费点（详情书评、打不开提示）改成按需取整本。
  */
+/** 本地源 id → 绝对根目录（远程源不在其中）。 */
+function localRootMap(store: LibraryStore): Map<string, string> {
+  return new Map(
+    store
+      .listSources()
+      .filter((source) => source.kind === 'local')
+      .map((source) => [source.id, path.resolve(source.uri)] as const)
+  )
+}
+
+/**
+ * 本地书的 uri 是 `lp://local/<encodeURI(relPath)>`，不是文件系统路径。
+ * 直接 `access('lp://…')` 必然失败，会把整库误判成「缺文件」。
+ * 越界（`..` 跳出根目录）一律返回 null，不把越界路径交给 fs。
+ */
+function localBookPath(
+  book: Pick<BookItem, 'sourceId' | 'uri'>,
+  localRoots: ReadonlyMap<string, string>
+): string | null {
+  const root = localRoots.get(book.sourceId)
+  if (root === undefined) return null
+  const prefix = 'lp://local/'
+  if (!book.uri.startsWith(prefix)) return null
+  let rel: string
+  try {
+    rel = decodeURI(book.uri.slice(prefix.length))
+  } catch {
+    return null
+  }
+  const absolute = path.resolve(root, ...rel.split('/'))
+  if (absolute !== root && !absolute.startsWith(root + path.sep)) return null
+  return absolute
+}
+
 function projectBookRow(book: BookItem): BookItem {
   const row: Partial<BookItem> = { ...book }
   delete row.evidence
@@ -57,7 +92,9 @@ export function registerLibraryHandlers(context: IpcContext, ipc: IpcHandle, war
 
   handle(IPC.libraryRows, (bookIdsArg) => {
     const bookIds = requireBookIds(bookIdsArg, '读取', 500)
-    return store.getBooks(bookIds).map(projectBookRow)
+    // getBookRefs 返回内存活引用（不 clone）；projectBookRow 只浅拷贝一次并删字段，
+    // 避免「store clone 一遍 + 投影展开一遍」的双重整对象复制。
+    return store.getBookRefs(bookIds).map(projectBookRow)
   })
 
   handle(IPC.libraryGet, (bookIdArg) => {
@@ -71,33 +108,9 @@ export function registerLibraryHandlers(context: IpcContext, ipc: IpcHandle, war
    */
   handle(IPC.libraryHealth, async () => {
     const books = store.listBooks()
-    const localSourceIds = new Set(
-      store.listSources().filter((source) => source.kind === 'local').map((source) => source.id),
-    )
-    const localRoots = new Map(
-      store.listSources()
-        .filter((source) => source.kind === 'local')
-        .map((source) => [source.id, path.resolve(source.uri)] as const),
-    )
-    /**
-     * 本地书的 uri 是 `lp://local/<encodeURI(relPath)>`，不是文件系统路径。
-     * 直接 `access('lp://…')` 必然失败，会把整库误判成「缺文件」。
-     */
-    const fsPathOf = (book: (typeof books)[number]): string | null => {
-      const root = localRoots.get(book.sourceId)
-      if (root === undefined) return null
-      const prefix = 'lp://local/'
-      if (!book.uri.startsWith(prefix)) return null
-      let rel: string
-      try {
-        rel = decodeURI(book.uri.slice(prefix.length))
-      } catch {
-        return null
-      }
-      const absolute = path.resolve(root, ...rel.split('/'))
-      if (absolute !== root && !absolute.startsWith(root + path.sep)) return null
-      return absolute
-    }
+    const localRoots = localRootMap(store)
+    const localSourceIds = new Set(localRoots.keys())
+    const fsPathOf = (book: (typeof books)[number]): string | null => localBookPath(book, localRoots)
     const localBooks = books.filter((book) => localSourceIds.has(book.sourceId))
     const remoteSkipped = books.length - localBooks.length
     const missingIds = new Set<string>()
@@ -157,7 +170,27 @@ export function registerLibraryHandlers(context: IpcContext, ipc: IpcHandle, war
       await Promise.all(candidates.slice(start, start + 4).map(hashOne))
     }
 
-    return buildLibraryHealth(books, missingIds, remoteSkipped, fileHashes)
+    return buildLibraryHealth(localBooks, missingIds, remoteSkipped, fileHashes)
+  })
+
+  /**
+   * 在资源管理器里定位「这一本书所在的目录」。
+   *
+   * 用户口径：体检的时候要能直接进到那本书的父目录，而不是笼统打开书库根目录
+   * —— 重复本往往散在不同作者 / 系列子目录里，只看根目录等于没帮上忙。
+   * 远程书没有本地目录，明确报错而不是静默失败。
+   */
+  handle(IPC.libraryRevealBook, async (bookIdArg): Promise<string> => {
+    const bookId = requireString(bookIdArg, 'bookId')
+    const book = store.getBook(bookId)
+    if (book === null) throw new Error('这本书已经不在书库里了')
+    const source = store.getSource(book.sourceId)
+    if (source === null) throw new Error('这本书所属的挂载源已被移除')
+    if (source.kind !== 'local') throw new Error('远程书没有本地目录；远程源不参与书库体检')
+    const absolute = localBookPath(book, localRootMap(store))
+    if (absolute === null) throw new Error('这本书的路径不在本地书库目录之内')
+    shell.showItemInFolder(absolute)
+    return absolute
   })
 
   handle(IPC.libraryScan, async (sourceIdArg) => {

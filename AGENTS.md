@@ -62,15 +62,17 @@ renderer → window.reader（preload，唯一入口）
 - 一级栏 6 项固定顺序：书库 → 续读 → 笔记 → 整理 → 统计 → 设置；设置页隐藏二级栏。
 - 书库格式固定六档：`flat` 平铺 / `folder` 目录 / `list` 列表 / `spine` 书脊 / `coverflow` 封面流 / `exploded` 爆炸；封面流与爆炸由 `shelf-scene/CoverFlowCanvas` 与 `ExplodedCanvas` 渲染，均为 `React.lazy` + three.js 画布，不进首屏产物。
 - 3D 书库场景：纯布局在 `packages/core/src/util/shelfSceneLayout.ts`（封面流 / 书堆 / 炸开 / 树图），分组与搜索匹配在 `shelf-scene/explodedGroups.ts`，纹理 LRU 在 `shelf-scene/coverTextures.ts`；桌面端由 `features/library/shelf-scene/SceneHost` 统一写 `data-lp-shelf-scene="ready|fallback|off"`，`ready` 必须等画布 `onCreated` 首帧真正建立，lazy chunk 未到不算 ready。无 WebGL / 上下文连续丢失两次 / 帧耗时超预算时降级：封面流回网格、爆炸回 `ShelfTreemap` DOM 树图，不伪造 ready。`shelfSceneQuality` 默认 `medium`，`explodedGroupBy` 默认 `auto`。
-- 设置页 6 组固定顺序：外观 → 阅读 → 智能与扩展 → 书库 → 数据与安全 → 局域网；组内 29 叶子。桌面是「左一级 dock + 右瀑布流」：组与叶纵向铺开，页头与 dock sticky，叶子由 IntersectionObserver 在视口 600px 内挂载（相邻叶子可同时存在，远端组不挂载）；窄屏仍是横向 chip + 单叶。默认落「阅读」。设置页无内容区返回按钮。
+- 设置页 7 组固定顺序：外观 → 阅读 → 插件 → 存储 → 局域网 → 导入与导出 → 关于与更新；组内 26 叶子（`read.pdf` 已删：无任何可改项）。「关于与更新」组内顺序固定为 应用锁 → 运行日志 → 检查更新 → 关于。原「书库 / 挂资源」栏整栏删除：挂载源、扫描、分类、测试连接都归「书库 → 管理书源」；笔记导出、备份恢复与多设备同步在「导入与导出」（两条链路互补：备份 = 整库时间点回滚，同步 = 阅读状态增量合并，共用 WebDAV 地址但不互相替代）；OPDS、局域网访问在「局域网」；运行日志、应用锁、版本与检查更新在「关于与更新」；存储只管数据位置与缓存占用。一级栏只做导航：点哪一栏，右侧就把该组**全部叶子连续铺成一条可滚动的列**（外观＝主题→字体→书架→动效，阅读＝通用→…→文本规则），不再有二级项列表，也不逐片点选；别组的叶子一律不进 DOM，换栏回顶部（再点当前栏也回顶部）。窄屏是横向 chip + 同一套组内叶子列。默认落「阅读」。设置页无内容区返回按钮。更新检查只打 GitHub 公开 Releases 接口（私有仓库 404 → 明确显示查不到）；版本号问主进程 `update.version()`，不在渲染层写死，也不拿 `app.getVersion()` 在 dev 下串成 Electron 版本。
 - 书库范围只有 `{ kind: 'books', sourceId, category }`；分类固定 全部书籍 → 小说 → 漫画 → 收藏 → 已归档；标签 / 合集只做筛选。
 - 扫描刷新：`ScanProgress.commit` 带 `changedIds`，渲染层只走 `library:rows` 取变化行的投影；扫描期间不得用 `library:list` 整库重拉。`library:list` 的 `evidence / review / uri / syncKey` 不投影，单本详情走 `library:get`。
-- 插件：目录名 === `plugin.json` 的 `id`；源码必须 IIFE；九项权限；路径穿越先解码再判；AI 未启用不得拿算法结果冒充 AI。
+- 插件：目录名 === `plugin.json` 的 `id`；源码必须 IIFE；九项权限；路径穿越先解码再判；AI 未启用不得拿算法结果冒充 AI。`type` 四选一：comic / novel / catalog / theme；主题插件只贡献 `contributes.themes`，不碰 DOM、不塞脚本、不改宿主代码，设置里存 `pluginId::themeId`，指不到就回落内置主题。主题 = **整套风格**（颜色归「主题色」，插件主题管其余全部），契约见 [docs/THEME-PACKS.md](docs/THEME-PACKS.md)：`tokens`（`THEME_TOKEN_NAMES` 里的 CSS 令牌，RGB 三元组）+ `decor: 'none'` 只留纯色底（不许换图）+ `style`（`iconSet` 图标集 / `fontSans`·`fontMono`·`fontDisplay` 字体栈 / `radius` 圆角 / `border` 描边 / `shadow` 阴影 / `typeScale` 字形档）+ `layout`（`readerMenu` 阅读器菜单结构 / `stats` 统计页结构）。插件只能在宿主**已实现**的变体里点名，写错或写了没实现的档位一律当没写、回落内置孟菲斯；新增一套变体 = 宿主加实现 + 白名单加名字。内置主题插件四套：`theme-cyberpunk`（霓虹夜 / 霓虹昼）、`theme-clay`（黏土浅 / 黏土夜）、`theme-y2k`（电镀白昼 / 电镀夜）、`theme-neo-brutalist`（纸白 / 夜）；每套两档明暗、`decor: none`。默认仍是内置孟菲斯风格（`themePlugin` 为空串），内置孟菲斯（`round` / `thick` / `hard` / `default`）一根手指都不许动。
+- 漫画顶栏不再有「更多」菜单：写页批注是顶栏按钮，「沉浸」只由「显示 → 全景」与点画面中间承担；「显示」页签直接摊开单双页 / 中缝 / 页间距。
+- 动图页（GIF / 动态 WebP / APNG）永不送图像增强：增强输出是静态 PNG，会把动画冻成首帧。
 - 存储：改数据根只改指针，不删旧目录；`better-sqlite3` 的 Node / Electron 两份 ABI 不能混用。
 
 ## 5. 测试
 
-完整策略与命令选择见 [docs/TESTING.md](docs/TESTING.md)。三条硬规则：
+完整策略与命令选择见 [docs/TESTING.md](docs/TESTING.md)；性能实测口径、优化前后的数字与「哪些做不到」见 [docs/PERF.md](docs/PERF.md)（`tools/qa-perf.cjs` 测、`tools/perf-report.cjs` 出表）。三条硬规则：
 
 1. **默认只测当次改动**：`npm run typecheck` + 相关 `verify:*`；不要每轮跑全量。
 2. **全量测试只有用户明确要求时才做**；“阶段完成 / 要提交了”不构成理由。

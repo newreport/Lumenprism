@@ -277,6 +277,16 @@
   background-image: none;
 }
 
+/*
+ * 主题插件声明 `decor: 'none'` 时只留纯色底：点阵与彩纸屑都不画。
+ * 底色来自 --lp-memphis-bg / --lp-memphis-cream（主题可覆盖），
+ * 这里只负责「把图案拿掉」，不给主题任何贴图能力。
+ */
+[data-lp-decor='none'] .bg-dots,
+[data-lp-decor='none'] .bg-confetti {
+  background-image: none;
+}
+
 
 html,
 body,
@@ -778,7 +788,565 @@ html[lang='ja'] body {
   contain-intrinsic-size: auto 188px;
 }
 
+/*
+ * ── 主题插件 v2：造型三档（圆角 / 描边 / 阴影）+ 展示字体 ──────────────────
+ * 宿主 useTheme 把档位写在 <html> 的 data-lp-radius / data-lp-border /
+ * data-lp-shadow 上；内置主题固定 round / thick / hard，下面的选择器都不匹配，
+ * 默认观感与改动前逐像素一致。所有数值只在对应档位选择器内覆盖令牌，
+ * 不改 :root 默认值，也不改任何边框颜色类。
+ */
+
+/* 圆角 sharp：整套 --lp-radius-* 收窄到近直角；胶囊（pill）也不超过 4px。
+   Tailwind 原生 rounded-full（胶囊 chip / 头像 / 状态圆点 / 开关旋钮）不是令牌，
+   但主题要的是**整套造型**：留着一堆圆胶囊就还是「只换颜色」，所以这里一并收成近直角。 */
+[data-lp-radius='sharp'] {
+  --lp-radius-control: 2px;
+  --lp-radius-card: 4px;
+  --lp-radius-panel: 4px;
+  --lp-radius-dialog: 4px;
+  --lp-radius-sheet: 4px;
+  --lp-radius-item: 3px;
+  --lp-radius-sub: 2px;
+  --lp-radius-source: 2px;
+  --lp-radius-source-icon: 2px;
+  --lp-radius-source-arrow: 2px;
+  --lp-radius-pill: 4px;
+}
+
+[data-lp-radius='sharp'] .rounded-full {
+  border-radius: 4px;
+}
+
+/* 描边 thin：组件里写死的 2px 描边（border-2 及四个侧边 / 轴向变体、
+   divide-* 分隔线）统一收成 1px。.border 本身已是 1px，显式列出以固定语义。
+   边框颜色类（border-ink-900 / border-accent / border-dashed 等）一律不动。 */
+[data-lp-border='thin'] .border,
+[data-lp-border='thin'] .border-2,
+[data-lp-border='thin'] .border-t-2,
+[data-lp-border='thin'] .border-r-2,
+[data-lp-border='thin'] .border-b-2,
+[data-lp-border='thin'] .border-l-2,
+[data-lp-border='thin'] .border-x-2,
+[data-lp-border='thin'] .border-y-2 {
+  border-width: 1px;
+}
+
+/* divide-y-2 / divide-x-2 的宽度是 Tailwind 写在子元素上的 calc，
+   这里按同样的 reverse 变量把 2px 换成 1px（选择器特异性高于工具类）。 */
+[data-lp-border='thin'] .divide-y-2 > :not([hidden]) ~ :not([hidden]) {
+  border-top-width: calc(1px * calc(1 - var(--tw-divide-y-reverse, 0)));
+  border-bottom-width: calc(1px * var(--tw-divide-y-reverse, 0));
+}
+[data-lp-border='thin'] .divide-x-2 > :not([hidden]) ~ :not([hidden]) {
+  border-left-width: calc(1px * calc(1 - var(--tw-divide-x-reverse, 0)));
+  border-right-width: calc(1px * var(--tw-divide-x-reverse, 0));
+}
+
+/* 阴影 glow：浮层两档软阴影换成 accent 霓虹辉光（accent 是 RGB 三元组，
+   --lp-accent 指向 --accent）；硬投影工具类 shadow-hard / shadow-hard-sm
+   同步换成细描边 + 辉光。深色主题的 l2/l3 覆盖在本文件更靠前，
+   同特异性下这里靠后生效，辉光在明暗两套底色上都成立。 */
+[data-lp-shadow='glow'] {
+  --lp-shadow-l2:
+    0 0 0 1px rgb(var(--lp-accent) / 0.35),
+    0 0 14px rgb(var(--lp-accent) / 0.32),
+    0 10px 28px -8px rgb(var(--lp-accent) / 0.28);
+  --lp-shadow-l3:
+    0 0 0 1px rgb(var(--lp-accent) / 0.4),
+    0 0 26px rgb(var(--lp-accent) / 0.42),
+    0 28px 70px -18px rgb(var(--lp-accent) / 0.32);
+}
+
+[data-lp-shadow='glow'] .shadow-hard {
+  box-shadow:
+    0 0 0 1px rgb(var(--lp-accent) / 0.45),
+    0 0 18px rgb(var(--lp-accent) / 0.32),
+    0 8px 22px -10px rgb(var(--lp-accent) / 0.35);
+}
+
+[data-lp-shadow='glow'] .shadow-hard-sm {
+  box-shadow:
+    0 0 0 1px rgb(var(--lp-accent) / 0.4),
+    0 0 10px rgb(var(--lp-accent) / 0.28),
+    0 4px 12px -6px rgb(var(--lp-accent) / 0.3);
+}
+
+/* 阴影 flat：浮层与硬投影全部去掉，层次交给描边 / 底色。 */
+[data-lp-shadow='flat'] {
+  --lp-shadow-l2: none;
+  --lp-shadow-l3: none;
+}
+
+[data-lp-shadow='flat'] .shadow-hard,
+[data-lp-shadow='flat'] .shadow-hard-sm {
+  box-shadow: none;
+}
+
+/* 展示字体：宿主只在插件主题声明 fontDisplay 时把 --lp-font-display 写到
+   <html> 的内联 style 上；未声明（内置主题 / 插件未给字体）时下面的选择器
+   不匹配，标题维持继承的正文 sans，默认观感零变化。
+   标题工具类只含字号 / 字重 / 字距，这里补 font-family。
+   门控属性选择器使本规则特异性高于 Tailwind 的 font-mono / font-sans，
+   即插件激活时标题统一走展示字体；元素内联 font-family 仍优先于本规则。
+   （当前代码库没有标题类与 font-mono 共存的用法。） */
+html[style*='--lp-font-display'] :where(
+  .text-large-title,
+  .text-title-1,
+  .text-title-2,
+  .text-title-3,
+  .text-headline
+) {
+  font-family: var(--lp-font-display);
+}
+
+/*
+ * ── 主题插件 v3：黏土拟态（clay）──────────────────────────────────────────
+ * 造型约定：clay = 比 round 更圆的大圆角 + 无硬描边 + 内外双层软阴影 +
+ * 偏大偏软的标题字形。所有规则都挂在 data-lp-radius / data-lp-border /
+ * data-lp-shadow 档位选择器下；内置 round / thick / hard 不匹配，
+ * :root 默认令牌一个字节都不改，默认观感逐像素不变。
+ */
+
+/* 圆角 clay：整套 --lp-radius-* 比 round 更圆；pill 保持 999px（胶囊本就全圆）。
+   标题字形与圆角一起变（见同块下方），这是黏土造型的固定约定。 */
+[data-lp-radius='clay'] {
+  --lp-radius-control: 16px;
+  --lp-radius-card: 28px;
+  --lp-radius-panel: 28px;
+  --lp-radius-dialog: 32px;
+  --lp-radius-sheet: 32px;
+  --lp-radius-item: 26px;
+  --lp-radius-sub: 18px;
+  --lp-radius-source: 22px;
+  --lp-radius-source-icon: 14px;
+  --lp-radius-source-arrow: 12px;
+  --lp-radius-pill: 999px;
+
+  /* 黏土字形：标题档字号与行高各放大 1~2px，字重减轻一档，做出「软」感。
+     body 及以下（callout / footnote / caption）不动，避免卡片正文被挤爆。 */
+  --lp-text-large-title: 30px;
+  --lp-leading-large-title: 36px;
+  --lp-weight-large-title: 700;
+  --lp-text-title-1: 24px;
+  --lp-leading-title-1: 30px;
+  --lp-weight-title-1: 600;
+  --lp-text-title-2: 20px;
+  --lp-leading-title-2: 26px;
+  --lp-weight-title-2: 600;
+  --lp-text-title-3: 17px;
+  --lp-leading-title-3: 23px;
+  --lp-weight-title-3: 600;
+  --lp-text-headline: 16px;
+  --lp-leading-headline: 22px;
+  --lp-weight-headline: 500;
+}
+
+/* 描边 none：组件里写死的 1px / 2px 描边与 divide 分隔线全部收成 0。
+   只改宽度；border-ink-* / border-accent / border-dashed 等颜色与样式类不碰。
+   divide 的 calc 写法与上面 thin 档一致（reverse 变量保留，宽度换成 0）。 */
+[data-lp-border='none'] .border,
+[data-lp-border='none'] .border-2,
+[data-lp-border='none'] .border-t-2,
+[data-lp-border='none'] .border-r-2,
+[data-lp-border='none'] .border-b-2,
+[data-lp-border='none'] .border-l-2,
+[data-lp-border='none'] .border-x-2,
+[data-lp-border='none'] .border-y-2 {
+  border-width: 0;
+}
+
+[data-lp-border='none'] .divide-y-2 > :not([hidden]) ~ :not([hidden]) {
+  border-top-width: calc(0px * calc(1 - var(--tw-divide-y-reverse, 0)));
+  border-bottom-width: calc(0px * var(--tw-divide-y-reverse, 0));
+}
+[data-lp-border='none'] .divide-x-2 > :not([hidden]) ~ :not([hidden]) {
+  border-left-width: calc(0px * calc(1 - var(--tw-divide-x-reverse, 0)));
+  border-right-width: calc(0px * var(--tw-divide-x-reverse, 0));
+}
+
+/* 没了描边也要有边界：给硬投影浮层与卡片补一层极轻的内描边。
+   用负偏移 outline 而不是 inset box-shadow：不占布局、不覆盖元素自身的
+   硬投影 / hover 投影；颜色走 ink 令牌，深色纸面自动反转为暖白。
+   当 clay 阴影档同时生效时，clay 的内高光 / 内暗部已经负责勾边，
+   下面把 outline 关掉，避免内描边与黏土内阴影叠成两道硬线。 */
+[data-lp-border='none'] .shadow-hard,
+[data-lp-border='none'] .shadow-hard-sm,
+[data-lp-border='none'] .rounded-card {
+  outline: 1px solid rgb(var(--ink-900) / 0.07);
+  outline-offset: -1px;
+}
+
+[data-lp-shadow='clay'][data-lp-border='none'] .shadow-hard,
+[data-lp-shadow='clay'][data-lp-border='none'] .shadow-hard-sm,
+[data-lp-shadow='clay'][data-lp-border='none'] .rounded-card.shadow-l2,
+[data-lp-shadow='clay'][data-lp-border='none'] .rounded-card.shadow-l3 {
+  outline: none;
+}
+
+/* 取消内描边不能连键盘焦点一起取消：上面那条 `outline:none` 的特异性
+   (0,3,0) 压过全局 `:focus-visible`（0,1,0），所以这里显式把焦点环补回来。
+   没有这一段，黏土主题下卡片 / 按钮按 Tab 会完全看不出焦点在哪。 */
+[data-lp-border='none'] .shadow-hard:focus-visible,
+[data-lp-border='none'] .shadow-hard-sm:focus-visible,
+[data-lp-border='none'] .rounded-card:focus-visible {
+  outline: 2px solid rgb(var(--accent));
+  outline-offset: 2px;
+}
+
+/* 阴影 clay：黏土双层内外阴影。先在同一档位定义三个颜色变量，
+   后面的阴影规则只引用它们，方便整体调参。
+   浅色：纸面白（--paper-100）做左上高光，ink 做右下暗部与外投影；
+   深色 / 纯黑：--ink-900 已反转为暖白，高光改走它，暗部与外投影用
+   --lp-shadow-color（黑），两套纸面都成立。 */
+[data-lp-shadow='clay'] {
+  --lp-clay-hi: rgb(var(--paper-100) / 0.9);
+  --lp-clay-lo: rgb(var(--ink-900) / 0.12);
+  --lp-clay-outer: rgb(var(--ink-900) / 0.18);
+
+  --lp-shadow-l2:
+    inset 0 2px 4px var(--lp-clay-hi),
+    inset 0 -4px 8px var(--lp-clay-lo),
+    0 12px 28px -12px var(--lp-clay-outer),
+    0 4px 10px -6px var(--lp-clay-outer);
+  --lp-shadow-l3:
+    inset 0 3px 6px var(--lp-clay-hi),
+    inset 0 -5px 10px var(--lp-clay-lo),
+    0 28px 60px -20px var(--lp-clay-outer),
+    0 10px 24px -12px var(--lp-clay-outer);
+}
+
+[data-lp-shadow='clay'][data-theme='dark'],
+[data-lp-shadow='clay'][data-theme='black'] {
+  --lp-clay-hi: rgb(var(--ink-900) / 0.16);
+  --lp-clay-lo: rgb(var(--lp-shadow-color) / 0.42);
+  --lp-clay-outer: rgb(var(--lp-shadow-color) / 0.55);
+}
+
+/* 硬投影工具类：模糊半径比 l2/l3 更小、内阴影更厚，保持按钮 / 卡片的「鼓」感。 */
+[data-lp-shadow='clay'] .shadow-hard {
+  box-shadow:
+    inset 0 2px 3px var(--lp-clay-hi),
+    inset 0 -3px 5px var(--lp-clay-lo),
+    0 5px 12px -6px var(--lp-clay-outer),
+    0 2px 4px -2px var(--lp-clay-outer);
+}
+
+[data-lp-shadow='clay'] .shadow-hard-sm {
+  box-shadow:
+    inset 0 1px 2px var(--lp-clay-hi),
+    inset 0 -2px 3px var(--lp-clay-lo),
+    0 3px 8px -4px var(--lp-clay-outer);
+}
+
+/* 按下时沿用宿主既有的「压平」反馈：.lp-pressable:active 本来就清 box-shadow，
+   但 clay 档选择器同特异性且靠后生效会把按下态阴影留住，这里显式补回。 */
+[data-lp-shadow='clay'] .lp-pressable:active {
+  box-shadow: none;
+}
+
+/* 气泡感：clay 圆角下可按压元素悬停轻轻上浮 1px，按下回位。
+   不新增动画时长变量——.lp-pressable 已用 --lp-dur-fast 过渡 transform，
+   该值正是 Tailwind duration-hover 的映射（见 tailwind.config.js）。 */
+[data-lp-radius='clay'] .lp-pressable:not(:disabled):hover {
+  transform: translateY(-1px);
+}
+
+[data-lp-radius='clay'] .lp-pressable:not(:disabled):active {
+  transform: translateY(0);
+}
 
 
 
 
+
+
+/*
+ * ── 主题造型追加：Y2K（bubble / gloss / wide）+ 新粗野主义（square / bold / sticker / heavy）──
+ * 所有规则只挂在新的 data-lp-radius / border / shadow / type 取值下；
+ * 内置孟菲斯 round / thick / hard 与黏土 clay / none 都不匹配，
+ * :root 既有令牌与既有规则一个字节不改（本段纯追加在黏土段之后）。
+ * 糖玻璃不使用背景模糊滤镜做大面积模糊：
+ * 半透明底色 + 左上内高光 + 细亮边表达「玻璃」。
+ */
+
+/* ════════════════════════ A. Y2K：电镀 / 糖玻璃 / 泡泡 ════════════════════════ */
+
+/* 圆角 bubble：超大圆角与胶囊，整套 --lp-radius-* 拉到最圆。 */
+[data-lp-radius='bubble'] {
+  --lp-radius-control: 20px;
+  --lp-radius-card: 34px;
+  --lp-radius-panel: 34px;
+  --lp-radius-dialog: 40px;
+  --lp-radius-sheet: 40px;
+  --lp-radius-item: 32px;
+  --lp-radius-sub: 24px;
+  --lp-radius-source: 28px;
+  --lp-radius-source-icon: 18px;
+  --lp-radius-source-arrow: 14px;
+  --lp-radius-pill: 999px;
+}
+
+/* 描边 gloss：细亮边 + 暗边，不做纯黑实描边。
+   --lp-gloss-hi / lo 是本档局部变量；深色纸面再给一套（亮边更亮、暗边更透）。 */
+[data-lp-border='gloss'] {
+  --lp-gloss-hi: rgb(255 255 255 / 0.92);
+  --lp-gloss-lo: rgb(var(--ink-900) / 0.55);
+}
+
+[data-lp-border='gloss'][data-theme='dark'],
+[data-lp-border='gloss'][data-theme='black'] {
+  /* 深色纸面 ink-900 已反转为暖白，右下暗边改走黑色阴影令牌，透明度再压低。 */
+  --lp-gloss-hi: rgb(255 255 255 / 0.95);
+  --lp-gloss-lo: rgb(var(--lp-shadow-color) / 0.4);
+}
+
+/* .border 收成 1px；border-2 家族（含四个单边与轴向变体）收成 1.5px。 */
+[data-lp-border='gloss'] .border {
+  border-width: 1px;
+}
+
+[data-lp-border='gloss'] .border-2,
+[data-lp-border='gloss'] .border-t-2,
+[data-lp-border='gloss'] .border-r-2,
+[data-lp-border='gloss'] .border-b-2,
+[data-lp-border='gloss'] .border-l-2,
+[data-lp-border='gloss'] .border-x-2,
+[data-lp-border='gloss'] .border-y-2 {
+  border-width: 1.5px;
+}
+
+/* divide 的 calc 写法与 thin / none 档一致，宽度收成 1px（reverse 变量保留）。 */
+[data-lp-border='gloss'] .divide-y-2 > :not([hidden]) ~ :not([hidden]) {
+  border-top-width: calc(1px * calc(1 - var(--tw-divide-y-reverse, 0)));
+  border-bottom-width: calc(1px * var(--tw-divide-y-reverse, 0));
+}
+
+[data-lp-border='gloss'] .divide-x-2 > :not([hidden]) ~ :not([hidden]) {
+  border-left-width: calc(1px * calc(1 - var(--tw-divide-x-reverse, 0)));
+  border-right-width: calc(1px * var(--tw-divide-x-reverse, 0));
+}
+
+/* 凡是 ink-900 边框（含 border-t-ink-900 等单边、/透明度变体）统一成
+   「左上亮、右下暗」的四值 border-color。
+   :not([class*='border-transparent']) 排除一级栏未选中态：它的类串里同时有
+   border-transparent 与 hover:border-ink-900，静止时不能被强制上色。 */
+[data-lp-border='gloss'] [class*='border-ink-900']:not([class*='border-transparent']) {
+  border-color: var(--lp-gloss-hi) var(--lp-gloss-lo) var(--lp-gloss-lo) var(--lp-gloss-hi);
+}
+
+/* 阴影 gloss：冷蓝柔和外投影 + 左上内高光 + 右下内暗部，果冻质感。
+   l2 / l3 与 shadow-hard / shadow-hard-sm 都用同一组内外层组合，
+   硬投影工具类不再是纸片硬边。 */
+[data-lp-shadow='gloss'] {
+  --lp-gloss-outer: rgb(90 150 210 / 0.28);
+  --lp-gloss-in: inset 0 2px 3px rgb(255 255 255 / 0.9);
+  --lp-gloss-in-lo: inset 0 -3px 6px rgb(70 110 170 / 0.22);
+
+  --lp-shadow-l2:
+    var(--lp-gloss-in),
+    var(--lp-gloss-in-lo),
+    0 12px 28px -12px var(--lp-gloss-outer),
+    0 4px 10px -6px var(--lp-gloss-outer);
+  --lp-shadow-l3:
+    var(--lp-gloss-in),
+    var(--lp-gloss-in-lo),
+    0 28px 60px -20px var(--lp-gloss-outer),
+    0 10px 24px -12px var(--lp-gloss-outer);
+}
+
+[data-lp-shadow='gloss'][data-theme='dark'],
+[data-lp-shadow='gloss'][data-theme='black'] {
+  --lp-gloss-outer: rgb(var(--lp-shadow-color) / 0.55);
+  --lp-gloss-in: inset 0 2px 3px rgb(255 255 255 / 0.16);
+  --lp-gloss-in-lo: inset 0 -3px 6px rgb(var(--lp-shadow-color) / 0.45);
+}
+
+[data-lp-shadow='gloss'] .shadow-hard {
+  box-shadow:
+    var(--lp-gloss-in),
+    var(--lp-gloss-in-lo),
+    0 6px 16px -8px var(--lp-gloss-outer),
+    0 2px 5px -3px var(--lp-gloss-outer);
+}
+
+[data-lp-shadow='gloss'] .shadow-hard-sm {
+  box-shadow:
+    var(--lp-gloss-in),
+    var(--lp-gloss-in-lo),
+    0 3px 9px -5px var(--lp-gloss-outer);
+}
+
+/* 主要面斜向亮面渐层：只加 background-image，不写死 background-color，
+   bg-surface 的实底语义保留；深色档把首段高光压到 0.14 左右。 */
+[data-lp-shadow='gloss'] .rounded-card,
+[data-lp-shadow='gloss'] .rounded-panel {
+  background-image: linear-gradient(
+    158deg,
+    rgb(255 255 255 / 0.5) 0%,
+    rgb(255 255 255 / 0.06) 38%,
+    rgb(255 255 255 / 0) 60%
+  );
+}
+
+[data-lp-shadow='gloss'][data-theme='dark'] .rounded-card,
+[data-lp-shadow='gloss'][data-theme='dark'] .rounded-panel,
+[data-lp-shadow='gloss'][data-theme='black'] .rounded-card,
+[data-lp-shadow='gloss'][data-theme='black'] .rounded-panel {
+  background-image: linear-gradient(
+    158deg,
+    rgb(255 255 255 / 0.14) 0%,
+    rgb(255 255 255 / 0.04) 38%,
+    rgb(255 255 255 / 0) 60%
+  );
+}
+
+/* 胶囊 / 按钮顶部一道更亮的高光；与卡片渐层同特异性，靠后生效。 */
+[data-lp-shadow='gloss'] .lp-pressable {
+  background-image: linear-gradient(
+    180deg,
+    rgb(255 255 255 / 0.34),
+    rgb(255 255 255 / 0) 55%
+  );
+}
+
+[data-lp-shadow='gloss'][data-theme='dark'] .lp-pressable,
+[data-lp-shadow='gloss'][data-theme='black'] .lp-pressable {
+  background-image: linear-gradient(
+    180deg,
+    rgb(255 255 255 / 0.18),
+    rgb(255 255 255 / 0) 55%
+  );
+}
+
+/* 按下时内高光翻成内压；特异性高于全局 .lp-pressable:active 的 box-shadow:none。 */
+[data-lp-shadow='gloss'] .lp-pressable:active {
+  box-shadow: inset 0 2px 4px rgb(60 90 140 / 0.3);
+}
+
+/* 字体 wide：标题加字距、字重 600；正文轻微加宽。不改字号 / 行高。 */
+[data-lp-type='wide'] .text-large-title,
+[data-lp-type='wide'] .text-title-1,
+[data-lp-type='wide'] .text-title-2,
+[data-lp-type='wide'] .text-title-3,
+[data-lp-type='wide'] .text-headline {
+  letter-spacing: 0.02em;
+  font-weight: 600;
+}
+
+[data-lp-type='wide'] .text-body,
+[data-lp-type='wide'] .text-callout,
+[data-lp-type='wide'] .text-footnote {
+  letter-spacing: 0.01em;
+}
+
+/* ════════════════════ B. 新粗野主义：贴纸 / 硬边 / 硬投影 ════════════════════ */
+
+/* 圆角 square：近直角，pill 也只有 2px。 */
+[data-lp-radius='square'] {
+  --lp-radius-control: 2px;
+  --lp-radius-card: 2px;
+  --lp-radius-panel: 4px;
+  --lp-radius-dialog: 6px;
+  --lp-radius-sheet: 6px;
+  --lp-radius-item: 2px;
+  --lp-radius-sub: 2px;
+  --lp-radius-source: 2px;
+  --lp-radius-source-icon: 2px;
+  --lp-radius-source-arrow: 2px;
+  --lp-radius-pill: 2px;
+}
+
+/* 墨色边 --lp-edge：bold 描边、sticker 硬投影、square 悬停位移共用；
+   三个档位任意组合都不会出现变量未定义。深色 / 纯黑纸面反转为纸白边。 */
+[data-lp-border='bold'],
+[data-lp-shadow='sticker'],
+[data-lp-radius='square'] {
+  --lp-edge: rgb(17 17 17);
+}
+
+[data-lp-border='bold'][data-theme='dark'],
+[data-lp-border='bold'][data-theme='black'],
+[data-lp-shadow='sticker'][data-theme='dark'],
+[data-lp-shadow='sticker'][data-theme='black'],
+[data-lp-radius='square'][data-theme='dark'],
+[data-lp-radius='square'][data-theme='black'] {
+  --lp-edge: rgb(244 240 232);
+}
+
+/* 描边 bold：.border 2px、border-2 家族 2.5px；divide 分隔线 2px。 */
+[data-lp-border='bold'] .border {
+  border-width: 2px;
+}
+
+[data-lp-border='bold'] .border-2,
+[data-lp-border='bold'] .border-t-2,
+[data-lp-border='bold'] .border-r-2,
+[data-lp-border='bold'] .border-b-2,
+[data-lp-border='bold'] .border-l-2,
+[data-lp-border='bold'] .border-x-2,
+[data-lp-border='bold'] .border-y-2 {
+  border-width: 2.5px;
+}
+
+[data-lp-border='bold'] .divide-y-2 > :not([hidden]) ~ :not([hidden]) {
+  border-top-width: calc(2px * calc(1 - var(--tw-divide-y-reverse, 0)));
+  border-bottom-width: calc(2px * var(--tw-divide-y-reverse, 0));
+}
+
+[data-lp-border='bold'] .divide-x-2 > :not([hidden]) ~ :not([hidden]) {
+  border-left-width: calc(2px * calc(1 - var(--tw-divide-x-reverse, 0)));
+  border-right-width: calc(2px * var(--tw-divide-x-reverse, 0));
+}
+
+/* ink 边框（含单边 / 透明度变体）统一纯墨色；同样排除 border-transparent，
+   一级栏未选中态保持隐形，hover 时由 Tailwind 自己的 hover 变体显色。 */
+[data-lp-border='bold'] [class*='border-ink-900']:not([class*='border-transparent']) {
+  border-color: var(--lp-edge);
+}
+
+/* 阴影 sticker：右下实心偏移块，零模糊。 */
+[data-lp-shadow='sticker'] {
+  --lp-shadow-l2: 5px 5px 0 var(--lp-edge);
+  --lp-shadow-l3: 8px 8px 0 var(--lp-edge);
+}
+
+[data-lp-shadow='sticker'] .shadow-hard {
+  box-shadow: 6px 6px 0 var(--lp-edge);
+}
+
+[data-lp-shadow='sticker'] .shadow-hard-sm {
+  box-shadow: 4px 4px 0 var(--lp-edge);
+}
+
+/* square 下可按压元素 hover 整体位移并加大实心块，按下回位、投影收小；
+   位移而不是发光。:not(:disabled) 与黏土段写法一致。 */
+[data-lp-radius='square'] .lp-pressable:not(:disabled):hover {
+  transform: translate(-2px, -2px);
+  box-shadow: 8px 8px 0 var(--lp-edge);
+}
+
+[data-lp-radius='square'] .lp-pressable:not(:disabled):active {
+  transform: translate(3px, 3px);
+  box-shadow: 2px 2px 0 var(--lp-edge);
+}
+
+/* 字体 heavy：正文抬到 500，标题 800 / 900 并收紧字距；不改字号 / 行高。 */
+[data-lp-type='heavy'] .text-body,
+[data-lp-type='heavy'] .text-callout,
+[data-lp-type='heavy'] .text-footnote,
+[data-lp-type='heavy'] .text-caption {
+  font-weight: 500;
+}
+
+[data-lp-type='heavy'] .text-headline,
+[data-lp-type='heavy'] .text-title-3,
+[data-lp-type='heavy'] .text-title-2,
+[data-lp-type='heavy'] .text-title-1 {
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+
+[data-lp-type='heavy'] .text-large-title {
+  font-weight: 900;
+  letter-spacing: -0.02em;
+}

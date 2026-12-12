@@ -3,7 +3,7 @@
  */
 
 import { app, BrowserWindow, dialog, shell } from 'electron'
-import { promises as fsp } from 'node:fs'
+import { promises as fsp, readFileSync } from 'node:fs'
 import * as path from 'node:path'
 import type {
   BackupCreateResult,
@@ -12,6 +12,7 @@ import type {
   MigrationProgress,
   MigrationResult,
   RestoreStageResult,
+  UpdateCheckResult,
   WebdavDownloadResult,
   WebdavSnapshotItem,
   WebdavSnapshotResult
@@ -28,6 +29,123 @@ import { t } from '../../shared/i18n'
 
 /** 统计数据根占用时的最大递归深度（covers 在第二层，够用） */
 const SIZE_SCAN_MAX_DEPTH = 3
+
+/**
+ * 更新检查的目标仓库。
+ *
+ * 用户口径：「目前是私有仓库也按公有的做」—— 不做 token 认证，直接打 GitHub 的
+ * 公开 Releases 接口；仓库若仍是私有的，接口会 404，界面据此说明「查不到」，
+ * 而不是假装已是最新。
+ */
+const UPDATE_REPO = 'newreport/Lumenprism'
+const RELEASES_URL = `https://github.com/${UPDATE_REPO}/releases`
+const LATEST_RELEASE_API = `https://api.github.com/repos/${UPDATE_REPO}/releases/latest`
+
+/**
+ * 产品版本号。
+ *
+ * `app.getVersion()` 只在「打包后的 exe」与「electron .」下读到本应用的
+ * package.json；用 `electron tools/xxx.cjs` 跑 QA 时 app path 落在 tools 目录，
+ * 它会回落成 **Electron 自己的版本**（39.x），拿这个去比 GitHub tag 会永远
+ * 「已是最新」。所以先读入口旁边/上层的 package.json，读不到才退回 app API。
+ */
+function productVersion(): string {
+  const candidates = [
+    path.join(app.getAppPath(), 'package.json'),
+    path.join(__dirname, '..', '..', 'package.json')
+  ]
+  for (const candidate of candidates) {
+    try {
+      const parsed = JSON.parse(readFileSync(candidate, 'utf8')) as { version?: unknown }
+      if (typeof parsed.version === 'string' && parsed.version.trim() !== '') {
+        return parsed.version.trim()
+      }
+    } catch {
+      // 文件不存在 / 不是 JSON：换下一个候选
+    }
+  }
+  return app.getVersion()
+}
+
+/** `v1.2.3` / `1.2.3-beta.1` → 可比较的段数组；非法版本返回 null。 */
+function versionParts(raw: string): number[] | null {
+  const cleaned = raw.trim().replace(/^v/i, '')
+  if (cleaned === '') return null
+  const main = cleaned.split('-')[0] ?? ''
+  const parts = main.split('.')
+  if (parts.length === 0 || parts.some((part) => part !== '' && !/^\d+$/.test(part))) return null
+  return parts.map((part) => (part === '' ? 0 : Number(part)))
+}
+
+/** `a` 比 `b` 新返回正数；同版本 0；预发布版本比同号正式版旧。 */
+function compareVersions(a: string, b: string): number {
+  const left = versionParts(a)
+  const right = versionParts(b)
+  if (left === null || right === null) return 0
+  for (let index = 0; index < Math.max(left.length, right.length); index += 1) {
+    const diff = (left[index] ?? 0) - (right[index] ?? 0)
+    if (diff !== 0) return diff
+  }
+  const leftPre = a.includes('-')
+  const rightPre = b.includes('-')
+  if (leftPre !== rightPre) return leftPre ? -1 : 1
+  return 0
+}
+
+/**
+ * 查 GitHub 最近一个正式 Release。
+ *
+ * 只用公开接口：私有仓库会 404 → `reason: 'private'`；
+ * 限流 / 网关错误 → `reason: 'http'`；断网 / 超时 → `reason: 'network'`。
+ */
+async function checkGithubRelease(): Promise<UpdateCheckResult> {
+  const currentVersion = productVersion()
+  const checkedAt = new Date().toISOString()
+  const base = { currentVersion, releasesUrl: RELEASES_URL, checkedAt }
+  try {
+    const response = await fetch(LATEST_RELEASE_API, {
+      headers: {
+        accept: 'application/vnd.github+json',
+        'user-agent': `Lumenprism/${currentVersion}`
+      },
+      signal: AbortSignal.timeout(10_000)
+    })
+    if (response.status === 404) {
+      return { ...base, status: 'unavailable', reason: 'private', message: '404' }
+    }
+    if (!response.ok) {
+      return { ...base, status: 'unavailable', reason: 'http', message: `HTTP ${String(response.status)}` }
+    }
+    const payload = (await response.json()) as {
+      tag_name?: string
+      name?: string
+      body?: string
+      published_at?: string
+      html_url?: string
+      draft?: boolean
+      prerelease?: boolean
+    }
+    if (payload.draft === true || payload.prerelease === true) {
+      return { ...base, status: 'unavailable', reason: 'private', message: 'draft/prerelease' }
+    }
+    const tagName = (payload.tag_name ?? payload.name ?? '').trim()
+    const latestVersion = tagName.replace(/^v/i, '')
+    if (latestVersion === '') {
+      return { ...base, status: 'unavailable', reason: 'http', message: 'empty tag' }
+    }
+    return {
+      ...base,
+      status: compareVersions(latestVersion, currentVersion) > 0 ? 'outdated' : 'up-to-date',
+      latestVersion,
+      tagName,
+      publishedAt: payload.published_at,
+      notes: (payload.body ?? '').slice(0, 2000),
+      releasesUrl: payload.html_url ?? RELEASES_URL
+    }
+  } catch (error) {
+    return { ...base, status: 'unavailable', reason: 'network', message: messageOf(error) }
+  }
+}
 
 /** 数据根占用：限深递归，跳过符号链接（防环）。 */
 async function directorySize(dir: string, depth: number): Promise<number> {
@@ -63,7 +181,7 @@ export function registerDataHandlers(context: IpcContext, ipc: IpcHandle): void 
   const backup = new BackupService({
     dataDir: dataRoot.dataDir,
     coversDir: context.cacheRoot.coversDir,
-    appVersion: app.getVersion(),
+    appVersion: productVersion(),
     getDeviceId: () => store.getDeviceId(),
     getSchemaVersion: () => store.schemaVersion,
     getCounts: () => store.backupCounts(),
@@ -113,6 +231,17 @@ export function registerDataHandlers(context: IpcContext, ipc: IpcHandle): void 
     if (win === null) throw new Error('窗口无效')
     const failure = await shell.openPath(resolved)
     if (failure !== '') throw new Error(failure)
+  })
+
+  handle(IPC.appVersion, async (): Promise<string> => productVersion())
+
+  handle(IPC.updateCheck, async (): Promise<UpdateCheckResult> => {
+    const result = await checkGithubRelease()
+    return result
+  })
+
+  handle(IPC.updateOpenReleases, async (): Promise<void> => {
+    await shell.openExternal(RELEASES_URL)
   })
 
   handle(IPC.dataInfo, async (): Promise<DataLocationInfo> => {

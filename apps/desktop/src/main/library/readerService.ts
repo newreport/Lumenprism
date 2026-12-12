@@ -50,11 +50,31 @@ interface CacheEntry {
   needsWholeFile: boolean
 }
 
+/**
+ * 一次进行中的打开（同 bookId 并发请求合并到它）。
+ * cancelled 表示打开途中源被移除 / closeAll：创建出的源会被关闭，等待者 reject。
+ */
+interface Opening {
+  book: BookItem
+  promise: Promise<CacheEntry>
+  cancelled: boolean
+}
+
+/** 打开世代被更新的一次打开取代（如扫描刷新了 mtime/format），调用方可安全重建。 */
+class OpenGenerationError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'OpenGenerationError'
+  }
+}
+
 export class ReaderService {
   private readonly store: LibraryStore
   private readonly getProvider: (source: SourceRecord) => FileSystemProvider
   private readonly transient: TransientBookSource | undefined
   private readonly entries = new Map<string, CacheEntry>()
+  /** 同 bookId 的在途打开：pages.open / 取页 / 尺寸预解析并发时只 createEntry 一次。 */
+  private readonly opening = new Map<string, Opening>()
 
   constructor(
     store: LibraryStore,
@@ -177,6 +197,11 @@ export class ReaderService {
       this.entries.delete(bookId)
       if (entry.source !== null) closing.push(entry.source.close().catch(() => undefined))
     }
+    // 取消该源在途的打开：createAndCache 完成后会关掉半成品源并 reject，
+    // 避免源已移除还把它插进 LRU 或返回给并发调用方。
+    for (const opening of this.opening.values()) {
+      if (opening.book.sourceId === sourceId) opening.cancelled = true
+    }
     await Promise.all(closing)
   }
 
@@ -186,6 +211,7 @@ export class ReaderService {
       if (entry.source !== null) closing.push(entry.source.close().catch(() => undefined))
     }
     this.entries.clear()
+    for (const opening of this.opening.values()) opening.cancelled = true
     await Promise.all(closing)
   }
 
@@ -258,21 +284,115 @@ export class ReaderService {
     }
   }
 
-  /** 命中缓存则刷新 LRU 位置；书籍文件变化（mtime/格式）则重建。 */
+  /**
+   * 打开（或复用）一本书的页源。
+   *
+   * 同 bookId 且文件版本（mtime/format）相同的并发调用合并为一次 createEntry：
+   * pages.open、getPage、getPageHeader、getPageSize、尺寸预解析可能在同一拍
+   * 同时到达，远程整包读 + 解包只做一次。
+   *
+   * LRU（最多 MAX_OPEN_SOURCES 本）与关闭语义不变：命中缓存只刷新顺序；
+   * 旧版本先关旧源；createEntry 完成后才入表并 evict。
+   *
+   * 创建途中若源被移除 / closeAll（cancelled），或同书出现更新版本的打开，
+   * 本次创建出的源会被立即关闭并 reject，绝不把已关闭的源返回给等待者；
+   * 版本取代类错误由本方法用最新书信息自动重建一次，源移除类错误直接抛出。
+   */
   private async openEntry(bookId: string): Promise<CacheEntry> {
-    const book = this.requireBook(bookId)
-    const cached = this.entries.get(bookId)
-    if (cached !== undefined && cached.book.mtime === book.mtime && cached.book.format === book.format) {
-      this.entries.delete(bookId)
-      this.entries.set(bookId, cached)
-      return cached
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const book = this.requireBook(bookId)
+
+      const cached = this.entries.get(bookId)
+      if (
+        cached !== undefined &&
+        cached.book.mtime === book.mtime &&
+        cached.book.format === book.format
+      ) {
+        this.touchLru(bookId)
+        return cached
+      }
+
+      const inflight = this.opening.get(bookId)
+      if (
+        inflight !== undefined &&
+        !inflight.cancelled &&
+        inflight.book.mtime === book.mtime &&
+        inflight.book.format === book.format
+      ) {
+        return inflight.promise
+      }
+
+      // 缓存里是旧版本：先关旧源（与历史行为一致），再打开新版本。
+      if (cached !== undefined) {
+        this.entries.delete(bookId)
+        await cached.source?.close().catch(() => undefined)
+      }
+
+      const opening: Opening = {
+        book,
+        cancelled: false,
+        promise: Promise.resolve(null as unknown as CacheEntry),
+      }
+      const promise = this.createAndCache(bookId, book, opening)
+      opening.promise = promise
+      this.opening.set(bookId, opening)
+
+      try {
+        return await promise
+      } catch (error) {
+        // 世代被更新版本取代（扫描刷新 mtime/format）：用最新书信息重建一次。
+        // 源被移除 / closeAll 导致的取消不重试，直接把错误抛给调用方。
+        if (attempt === 0 && error instanceof OpenGenerationError && !opening.cancelled) {
+          continue
+        }
+        throw error
+      } finally {
+        // 只删自己这一代；若已被更新的世代接管，不能误删新任务。
+        if (this.opening.get(bookId) === opening) {
+          this.opening.delete(bookId)
+        }
+      }
     }
-    if (cached !== undefined) {
-      this.entries.delete(bookId)
-      await cached.source?.close().catch(() => undefined)
+    throw new Error('打开书籍失败，请重试')
+  }
+
+  /** 命中缓存时把条目移到 LRU 末尾（最近使用）。 */
+  private touchLru(bookId: string): void {
+    const entry = this.entries.get(bookId)
+    if (entry === undefined) return
+    this.entries.delete(bookId)
+    this.entries.set(bookId, entry)
+  }
+
+  /**
+   * 真正创建页源、入 LRU 并淘汰。创建期间若被取消 / 被新世代取代，
+   * 关闭半成品源并 reject，避免泄漏与「返回已关闭源」。
+   */
+  private async createAndCache(
+    bookId: string,
+    book: BookItem,
+    opening: Opening
+  ): Promise<CacheEntry> {
+    let entry: CacheEntry
+    try {
+      entry = await this.createEntry(book)
+    } catch (error) {
+      // 等待期间已被更新世代接管：错误属于旧世代，交给 openEntry 重建；
+      // 其余错误（文件损坏 / 不支持格式 / 网络失败等）原样抛出。
+      if (this.opening.get(bookId) !== opening) {
+        throw new OpenGenerationError('书籍文件已变化，正在重新打开')
+      }
+      throw error
     }
 
-    const entry = await this.createEntry(book)
+    if (opening.cancelled || this.opening.get(bookId) !== opening) {
+      await entry.source?.close().catch(() => undefined)
+      if (opening.cancelled) {
+        throw new Error('这本书所属的挂载源已被移除，请重新挂载目录')
+      }
+      throw new OpenGenerationError('书籍文件已变化，正在重新打开')
+    }
+
     this.entries.set(bookId, entry)
     await this.evict()
     return entry

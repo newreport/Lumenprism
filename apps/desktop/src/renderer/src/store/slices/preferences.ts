@@ -106,6 +106,8 @@ export interface PreferencesSlice {
   appTheme: AppTheme
   /** 主题色预设（10 套之一） */
   accentColor: AccentId
+  /** 主题插件引用 `pluginId::themeId`；空串 = 内置主题 */
+  themePlugin: string
   /** 漫画暖色滤镜 0–100 */
   comicWarmth: number
   /** 漫画亮度 60–100 */
@@ -246,6 +248,7 @@ export const PREFERENCE_KEYS = [
   'readerTextRules',
   'appTheme',
   'accentColor',
+  'themePlugin',
   'comicWarmth',
   'comicBrightness',
   'syncEnabled',
@@ -318,6 +321,7 @@ export const PREFERENCE_DEFAULTS: StoredPreferences = {
   readerTextRules: { ...DEFAULT_READER_TEXT_RULES, replaceRules: [] },
   appTheme: 'system',
   accentColor: DEFAULT_ACCENT_ID,
+  themePlugin: '',
   comicWarmth: COMIC_WARMTH_DEFAULT,
   comicBrightness: COMIC_BRIGHTNESS_DEFAULT,
   syncEnabled: false,
@@ -387,6 +391,7 @@ export function settingsIntoStore(settings: AppSettingsPayload): StoredPreferenc
     readerTextRules: settings.readerTextRules,
     appTheme: settings.appTheme,
     accentColor: settings.accentColor,
+    themePlugin: settings.themePlugin,
     comicWarmth: settings.comicWarmth,
     comicBrightness: settings.comicBrightness,
     syncEnabled: settings.syncEnabled,

@@ -642,13 +642,18 @@ export function PluginSettingsSection(): JSX.Element {
     () => (items ?? []).filter((item) => item.type === 'catalog'),
     [items]
   )
+  const themeItems = useMemo(
+    () => (items ?? []).filter((item) => item.type === 'theme'),
+    [items]
+  )
 
   /** 一组插件（漫画 / 小说 / 订阅源）。空组保留标题 + 一行说明。 */
   const renderGroup = (type: PluginType, groupItems: PluginListItem[]): JSX.Element => {
     const typeText: Record<PluginType, { section: string; empty: string }> = {
       comic: { section: t('plugins.section.comic'), empty: t('plugins.empty.comic') },
       novel: { section: t('plugins.section.novel'), empty: t('plugins.empty.novel') },
-      catalog: { section: t('plugins.section.catalog'), empty: t('plugins.empty.catalog') }
+      catalog: { section: t('plugins.section.catalog'), empty: t('plugins.empty.catalog') },
+      theme: { section: t('plugins.section.theme'), empty: t('plugins.empty.theme') }
     }
     const emptyText = typeText[type].empty
     return (
@@ -866,6 +871,7 @@ export function PluginSettingsSection(): JSX.Element {
           {renderGroup('comic', comicItems)}
           {renderGroup('novel', novelItems)}
           {renderGroup('catalog', catalogItems)}
+          {renderGroup('theme', themeItems)}
         </div>
       )}
     </div>

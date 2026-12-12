@@ -296,13 +296,6 @@ export function LibrarySub(): JSX.Element {
             active={scope?.kind === 'network'}
             onClick={() => setLibraryScope({ kind: 'network' })}
           />
-          <Row
-            itemKey="health"
-            icon="warning"
-            label={t('shell.menu.health')}
-            active={scope?.kind === 'health'}
-            onClick={() => setLibraryScope({ kind: 'health' })}
-          />
         </Group>
       </div>
 

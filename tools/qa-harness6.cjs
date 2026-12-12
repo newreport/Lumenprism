@@ -768,7 +768,7 @@ const PENDING_ASSERTIONS = [
   },
   {
     name: 'O · 设置页 dock（REQ-25，7 条）',
-    testid: 'settings-dock / settings-dock-item[data-dock-key] / settings-pane[data-pane-key]',
+    testid: 'settings-dock / settings-dock-item[data-dock-key] / settings-pane[data-pane-key] / settings-leaves[data-settings-leaf]',
     status: '已接入',
     source: '常量序列 [appearance, reading, plugins, sources, data, lan]（顺序是对外契约）+ 420px 窗口宽度下的实测度量',
     why:
@@ -1434,8 +1434,10 @@ const SETTINGS_GROUP_PREFIX = {
   look: 'appearance',
   read: 'reading',
   smart: 'plugins',
-  lib: 'sources',
-  data: 'data'
+  data: 'data',
+  transfer: 'transfer',
+  lan: 'lan',
+  about: 'about'
 }
 
 async function openSettingsPane(wc, key) {
@@ -1470,8 +1472,8 @@ async function openSettingsPane(wc, key) {
   if (pane !== group) return `pane=${String(pane)}`
   if (leaf === null) return 'ok'
   /*
-   * 桌面设置页是瀑布流：没有 `settings-leaves` / `settings-leaf-item` 这排二级按钮，
-   * 点某片叶子 = 把它滚到视口。窄屏仍保留旧选择器，所以这里按 DOM 实际形态分支。
+   * 桌面设置页是一组叶子连续成列：没有 `settings-leaves` 那排二级按钮，
+   * 点某片叶子 = 把它滚到视口。窄屏若还留着二级项，走旧选择器。
    */
   const legacyLeafNav = await nativeEval(
     wc,
@@ -1500,13 +1502,15 @@ async function openSettingsPane(wc, key) {
     )
     if (scrolled !== 'scrolled') return String(scrolled)
   }
-  const leafKey = await waitFor(
+  /*
+   * 新口径下同组叶子全部挂载：`data-settings-leaf` 就是「这一片在不在页面上」
+   * 的唯一判据，`data-leaf-key`（旧版「当前只挂哪一片」）已经随单叶渲染一起删掉。
+   */
+  const present = await nativeEval(
     wc,
-    `const pane = document.querySelector('[data-testid="settings-pane"]'); return pane ? pane.getAttribute('data-leaf-key') : null`,
-    (value) => value === leaf,
-    8000
+    `return !!document.querySelector('[data-settings-leaf=${JSON.stringify(leaf)}]')`
   )
-  return leafKey === leaf ? 'ok' : `leaf=${String(leafKey)}`
+  return present === true ? 'ok' : 'leaf-missing'
 }
 
 /**
@@ -7743,7 +7747,7 @@ app.whenReady().then(async () => {
     // 于是「缩窗没生效」看起来像「窄屏布局没做」。先过闸门。
     await ensureWindowReady(win, wc, 'O 段入口')
     {
-      const EXPECTED_DOCK_KEYS = ['appearance', 'reading', 'plugins', 'sources', 'data', 'lan']
+      const EXPECTED_DOCK_KEYS = ['appearance', 'reading', 'plugins', 'data', 'lan', 'transfer', 'about']
       const DOCK_EXPRESSION = `
         const dock = document.querySelector('[data-testid="settings-dock"]')
         if (!dock) return null
@@ -7796,11 +7800,11 @@ app.whenReady().then(async () => {
        * 用**整段序列**比较，任何位置的改动都会红。
        */
       check(
-        'O-1 `settings-dock` 存在，且 `data-dock-key` 序列严格为 appearance→reading→plugins→sources→data→lan',
+        'O-1 `settings-dock` 存在，且 `data-dock-key` 序列严格为 appearance→reading→plugins→data→lan→transfer→about',
         toSettings === 'clicked' &&
           dockReady === true &&
           dockState !== null &&
-          dockState.keys.length === 6 &&
+          dockState.keys.length === EXPECTED_DOCK_KEYS.length &&
           dockState.keys.every((key, index) => key === EXPECTED_DOCK_KEYS[index]),
         `${String(toSettings)} / keys=${JSON.stringify(dockState === null ? null : dockState.keys)}`
       )
@@ -7822,7 +7826,7 @@ app.whenReady().then(async () => {
               (_, index) => (dockState.keys[index] === 'reading') === (dockState.hasCurrent[index] === true)
             )
       check(
-        'O-2 ★ 默认选中「阅读」栏：唯一 aria-current="page" 在 reading 上，其余 5 项属性完全不存在',
+        'O-2 ★ 默认选中「阅读」栏：唯一 aria-current="page" 在 reading 上，其余项属性完全不存在',
         dockState !== null &&
           selectedKeys.length === 1 &&
           selectedKeys[0] === 'reading' &&
@@ -7844,7 +7848,7 @@ app.whenReady().then(async () => {
         clickResults.push({ key, opened, pane: paneNow })
       }
       check(
-        'O-3 ★ 逐个点击 6 个 dock 项，settings-pane 的 data-pane-key 都跟随切换',
+        'O-3 ★ 逐个点击 7 个 dock 项，settings-pane 的 data-pane-key 都跟随切换',
         clickResults.every((item) => item.opened === 'ok' && item.pane === item.key),
         JSON.stringify(clickResults)
       )
@@ -7860,7 +7864,7 @@ app.whenReady().then(async () => {
         const pane = document.querySelector('[data-testid="settings-pane"]')
         return JSON.stringify({
           pane: pane ? pane.getAttribute('data-pane-key') : null,
-          leaf: pane ? pane.getAttribute('data-leaf-key') : null,
+          hasLanLeaf: !!document.querySelector('[data-settings-leaf="lan.access"]'),
           card: !!document.querySelector('[data-testid="lan-access-section"]'),
           token: !!document.querySelector('[data-testid="web-access-token"]'),
           start: !!document.querySelector('[data-testid="web-access-start"]')
@@ -7873,32 +7877,19 @@ app.whenReady().then(async () => {
         lanOpened === 'ok' &&
           lanState !== null &&
           lanState.pane === 'lan' &&
-          lanState.leaf === 'lan.access' &&
+          lanState.hasLanLeaf === true &&
           lanState.card === true &&
           lanState.token === true &&
           lanState.start === true,
         `${String(lanOpened)} / ${String(lanContent)}`
       )
-
       /*
-       * 附证：单栏**渲染**而不是「渲染了再藏起来」。
+       * 附证：一级栏目只是导航，右侧**只有当前栏目那一组叶子**。
        *
-       * 为什么要验这个：如果实现改成「6 个 pane 全渲染 + display:none」，
-       * O-3 依然全绿（pane 的 key 照样会变），但非当前栏目的控件会留在 DOM 里 ——
-       * 于是所有 `document.querySelector('[data-testid=...]')` 型的旧断言会在
-       * **错误的栏目**上意外命中，变成极难追的假绿。
+       * 2026-12 两轮用户口径合并：「外观的东西只应该在外观里，不要每个设置混在一起」
+       * + 「外观里要能从主题翻到动效」。所以点哪一栏，DOM 里就只留那一栏的
+       * **全部**叶子（连续成列可滚动），别的组的叶子一个都不挂。
        */
-      /*
-       * C-1 之后叶子「只挂不卸」；O-3 已经把六组都点过一遍，远端叶会被保留。
-       * 先离开设置页再回来，拿到一次全新的懒挂载现场，才能继续验「没滚到的
-       * 远端叶先不挂」这一条 —— 否则测到的是上一轮的合法保留，不是懒挂载失效。
-       */
-      await nativeEval(wc, `document.querySelector('[data-rail="library"]')?.click(); return true`)
-      await waitFor(wc, `document.querySelector('[data-testid="library-header"]') !== null`, (value) => value === true, 10000)
-      await nativeEval(wc, `document.querySelector('[data-rail="settings"]')?.click(); return true`)
-      await waitFor(wc, `document.querySelector('[data-testid="settings-dock"]') !== null`, (value) => value === true, 10000)
-      await sleep(500)
-
       await openSettingsPane(wc, 'look.shelf')
       const inAppearance = await nativeEval(
         wc,
@@ -7906,22 +7897,24 @@ app.whenReady().then(async () => {
         return JSON.stringify({
           pane: document.querySelector('[data-testid="settings-pane"]')
             ? document.querySelector('[data-testid="settings-pane"]').getAttribute('data-pane-key') : null,
+          leaves: [...document.querySelectorAll('[data-settings-leaf]')].map((node) => node.getAttribute('data-settings-leaf')),
           hasCover: !!document.querySelector('[data-testid="cover-size-mode"]'),
-          hasDirection: !!document.querySelector('[data-testid="comic-direction"]'),
-          hasScope: !!document.querySelector('[data-testid="continuous-scope"]'),
-          farReadingMounted: !!document.querySelector('[data-settings-leaf="read.rules"][data-settings-leaf-mounted="true"]')
+          otherGroupsMounted: document.querySelectorAll('[data-settings-leaf="read.rules"], [data-settings-leaf="data.sync"], [data-settings-group]').length
         })
       `
       )
       const appearanceState = parseJson(inAppearance)
       check(
-        'O-3b 外观栏有封面尺寸；相邻阅读叶可因 600px 预挂载出现，但远端阅读叶不挂载',
+        'O-3b ★ 外观栏把外观组 4 片叶子连成一条列，阅读/数据组的叶子完全不在 DOM',
         appearanceState !== null &&
           appearanceState.pane === 'appearance' &&
+          JSON.stringify(appearanceState.leaves) ===
+            JSON.stringify(['look.theme', 'look.font', 'look.shelf', 'look.motion']) &&
           appearanceState.hasCover === true &&
-          appearanceState.farReadingMounted === false,
+          appearanceState.otherGroupsMounted === 0,
         String(inAppearance)
       )
+
       await openSettingsPane(wc, 'read.comic')
       const inReading = await nativeEval(
         wc,
@@ -7929,11 +7922,9 @@ app.whenReady().then(async () => {
         return JSON.stringify({
           pane: document.querySelector('[data-testid="settings-pane"]')
             ? document.querySelector('[data-testid="settings-pane"]').getAttribute('data-pane-key') : null,
-          leaf: document.querySelector('[data-testid="settings-pane"]')
-            ? document.querySelector('[data-testid="settings-pane"]').getAttribute('data-leaf-key') : null,
+          leaves: [...document.querySelectorAll('[data-settings-leaf]')].map((node) => node.getAttribute('data-settings-leaf')),
           hasCover: !!document.querySelector('[data-testid="cover-size-mode"]'),
-          hasDirection: !!document.querySelector('[data-testid="comic-direction"]'),
-          hasScope: !!document.querySelector('[data-testid="continuous-scope"]')
+          hasDirection: !!document.querySelector('[data-testid="comic-direction"]')
         })
       `
       )
@@ -7945,34 +7936,51 @@ app.whenReady().then(async () => {
         return JSON.stringify({
           hasScope: !!document.querySelector('[data-testid="continuous-scope"]'),
           hasDirection: !!document.querySelector('[data-testid="comic-direction"]'),
-          farDataMounted: !!document.querySelector('[data-settings-leaf="data.logs"][data-settings-leaf-mounted="true"]')
+          farDataMounted: !!document.querySelector('[data-settings-leaf="data.sync"]')
         })
       `
       )
       const commonState = parseJson(commonScope)
       check(
-        'O-3c 阅读瀑布流：当前漫画叶有方向控件，滚到通用叶有连续范围；远端数据叶不挂载',
+        'O-3c ★ 阅读栏一组 7 片叶子同列：漫画方向与通用连续范围都在，外观控件不在，数据叶始终不出现',
         readingState !== null &&
           readingState.pane === 'reading' &&
-          readingState.leaf === 'read.comic' &&
+          JSON.stringify(readingState.leaves) ===
+            JSON.stringify([
+              'read.common',
+              'read.comic',
+              'read.novel',
+              'read.audio',
+              'read.auto',
+              'read.aids',
+              'read.rules'
+            ]) &&
           readingState.hasDirection === true &&
+          readingState.hasCover === false &&
           inCommon === 'ok' &&
           commonState?.hasScope === true &&
+          commonState?.hasDirection === true &&
           commonState?.farDataMounted === false,
         `${String(inReading)} / ${String(inCommon)} / ${String(commonScope)}`
       )
 
       /*
-       * ── O-3d/O-3e C-1 防闪：切组落点与自由滚动稳定性 ────────────────
+       * ── O-3d C-2 一级栏只是导航：切栏后回到顶部、DOM 只留该组叶子 ──
        *
-       * O-3 只看 pane key 变了，看不出「切完组头被上方叶子撑下去」。
-       * 这里量两件事：
-       *  1. 程序化切到第一组后，组头距滚动口仍是 20–24px 的既有留白；
-       *  2. 用户滚到任意位置停 3 秒，scrollTop 与视口内组头的屏幕位置都不许变
-       *     —— 复钉只能发生在 armed 窗口内，不能因为叶子懒挂载把页面抢走。
+       * 旧实现是瀑布流，切栏靠 scrollTop 把组头钉到 20–24px；现在是「一组一页」，
+       * 切栏就该是一次干净的页面替换：滚动位置归零 + 只挂该组叶子。
        */
       const groupOffsets = []
-      for (const groupKey of ['appearance', 'reading', 'plugins', 'sources', 'data', 'lan']) {
+      const LEAF_COUNT_OF_GROUP = {
+        appearance: 4,
+        reading: 7,
+        plugins: 4,
+        data: 3,
+        transfer: 2,
+        lan: 2,
+        about: 4
+      }
+      for (const groupKey of ['appearance', 'reading', 'plugins', 'lan', 'transfer', 'data', 'about']) {
         await openSettingsPane(wc, groupKey)
         await sleep(450)
         groupOffsets.push([
@@ -7982,51 +7990,74 @@ app.whenReady().then(async () => {
               wc,
               `
               const scroller = document.querySelector('[data-testid="settings-page"] .lp-scroll')
-              const anchor = document.querySelector('[data-settings-group-anchor="${groupKey}"]')
-              if (!scroller || !anchor) return -1
-              return Math.round(anchor.getBoundingClientRect().top - scroller.getBoundingClientRect().top)
+              if (!scroller) return -1
+              return Math.round(scroller.scrollTop)
             `
             )
+          ),
+          Number(
+            await nativeEval(
+              wc,
+              `
+              return document.querySelectorAll('[data-settings-leaf]').length
+            `
+            )
+          ),
+          await nativeEval(
+            wc,
+            `
+            const first = document.querySelector('[data-settings-leaf]')
+            const prefix = first ? String(first.getAttribute('data-settings-leaf')).split('.')[0] : ''
+            const groupOf = { look: 'appearance', read: 'reading', smart: 'plugins', data: 'data', transfer: 'transfer', lan: 'lan', about: 'about' }
+            return groupOf[prefix] ?? ''
+          `
           )
         ])
       }
       check(
-        'O-3d C-1 六组程序化切换后组头都停在 20–24px 留白内（没有被懒挂载高度顶走）',
-        groupOffsets.every(([, offset]) => offset >= 20 && offset <= 24),
-        groupOffsets.map(([key, offset]) => `${key}=${offset}px`).join(' / ')
+        'O-3d ★ 逐个切 7 个一级栏：每次都滚回顶部、DOM 里只有该组叶子、叶子属于该栏',
+        groupOffsets.every(
+          ([key, top, leaves, leafGroup]) =>
+            top === 0 && leaves === LEAF_COUNT_OF_GROUP[key] && leafGroup === key
+        ),
+        groupOffsets.map(([key, top, leaves, leafGroup]) => `${key}:top=${top},leaves=${leaves},belong=${leafGroup}`).join(' / ')
       )
 
-      await nativeEval(
+      /*
+       * ── O-3e 同组内可以连续滚到下一片叶子（不再逐片点二级项） ──
+       */
+      await openSettingsPane(wc, 'read.comic')
+      await sleep(400)
+      const beforeLeafSwitch = await nativeEval(
         wc,
         `
+        const slot = document.querySelector('[data-settings-leaf="read.auto"]')
+        if (!slot) return -1
+        slot.scrollIntoView({ block: 'start' })
         const scroller = document.querySelector('[data-testid="settings-page"] .lp-scroll')
-        if (!scroller) return 'no-scroller'
-        scroller.scrollTop = Math.min(900, scroller.scrollHeight)
-        return 'scrolled'
+        return scroller ? Math.round(scroller.scrollTop) : -2
       `
       )
-      await sleep(1200)
-      const stabilityExpression = `
-        const scroller = document.querySelector('[data-testid="settings-page"] .lp-scroll')
-        const group = document.querySelector('[data-settings-group="reading"]')
-        if (!scroller) return null
+      await sleep(400)
+      const afterLeafSwitch = await nativeEval(
+        wc,
+        `
         return JSON.stringify({
-          top: Math.round(scroller.scrollTop),
-          groupTop: group ? Math.round(group.getBoundingClientRect().top) : null
+          leaves: document.querySelectorAll('[data-settings-leaf]').length,
+          hasAuto: !!document.querySelector('[data-settings-leaf="read.auto"]'),
+          hasDirection: !!document.querySelector('[data-testid="comic-direction"]')
         })
       `
-      const scrollSettled = parseJson(await nativeEval(wc, stabilityExpression))
-      await sleep(3000)
-      const scrollAfter3s = parseJson(await nativeEval(wc, stabilityExpression))
+      )
+      const leafSwitchState = parseJson(afterLeafSwitch)
       check(
-        'O-3e C-1 滚到任意位置停 3 秒：scrollTop 与组头屏幕位置都不跳',
-        scrollSettled !== null &&
-          scrollAfter3s !== null &&
-          Math.abs(Number(scrollAfter3s.top) - Number(scrollSettled.top)) <= 2 &&
-          (scrollSettled.groupTop === null ||
-            scrollAfter3s.groupTop === null ||
-            Math.abs(Number(scrollAfter3s.groupTop) - Number(scrollSettled.groupTop)) <= 2),
-        `${JSON.stringify(scrollSettled)} → ${JSON.stringify(scrollAfter3s)}`
+        'O-3e ★ 同组内滚动即可看到后面的叶子：read.auto 在位、漫画方向仍在同列',
+        Number(beforeLeafSwitch) > 0 &&
+          leafSwitchState !== null &&
+          leafSwitchState.leaves === 7 &&
+          leafSwitchState.hasAuto === true &&
+          leafSwitchState.hasDirection === true,
+        `${String(beforeLeafSwitch)} / ${String(afterLeafSwitch)}`
       )
 
       /*

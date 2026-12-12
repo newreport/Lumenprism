@@ -27,6 +27,7 @@ import {
   imageEntries,
   isImageName,
   openNovel,
+  readImageSize,
   readMobiCover,
   readTarDirectory,
   readZipDirectory,
@@ -41,6 +42,11 @@ const MAX_INPUT_BYTES = 12 * 1024 * 1024
 const MAX_COVER_WIDTH = 400
 const JPEG_QUALITY = 82
 const BOOK_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/
+/**
+ * 只读图片头的字节上限。JPEG 的 SOF 段通常紧跟在文件头 / EXIF / ICC 之后，
+ * 512KB 对封面（400px 缩略图或用户自定义图）足够；读不到尺寸时回退整文件解码。
+ */
+const ASPECT_HEADER_BYTES = 512 * 1024
 
 /** 历史封面压缩：超过这个体积、或宽度超标就重编码 */
 const COMPACT_MIN_BYTES = 200 * 1024
@@ -56,6 +62,17 @@ export interface CompactCacheResult {
   rewritten: number
   bytesBefore: number
   bytesAfter: number
+}
+
+/**
+ * 宽高比内存缓存条目。file/mtime/size 是封面文件身份：
+ * 自定义封面切换、原封面被重新写入后身份变化，旧比例不会被复用。
+ */
+interface AspectCacheEntry {
+  aspect: number
+  file: string
+  mtimeMs: number
+  size: number
 }
 
 function extensionOf(name: string): string {
@@ -103,13 +120,15 @@ export class CoverService {
   /** 目录名索引：4000 本书逐本试 8 个扩展名会产生上万次 stat，这里一次 readdir 兜住 */
   private index: Set<string> | null = null
   /**
-   * 封面宽高比缓存（REQ-18）：`bookId` → 宽 / 高。
+   * 封面宽高比缓存（REQ-18）：`bookId` → 宽 / 高 + 文件身份。
    *
    * 只在内存里：它是从封面文件**推算**出来的派生值，落盘由 `LibraryStore`
    * 负责（coverService 不该知道书库的存在 —— 那样就成了循环依赖）。
    * 有了这层缓存，同一本书不会被反复读盘解码。
    */
-  private readonly aspectCache = new Map<string, number>()
+  private readonly aspectCache = new Map<string, AspectCacheEntry>()
+  /** 同一封面文件身份的并发宽高比计算合并成一个 Promise。 */
+  private readonly aspectInflight = new Map<string, Promise<number | null>>()
   /** `stats()` 的短期缓存：目录几千文件，用户来回切设置栏时不必重扫（见 stats 注释） */
   private statsCache: { at: number; value: { count: number; bytes: number } } | null = null
 
@@ -211,8 +230,9 @@ export class CoverService {
   }
 
   /**
-   * 清掉某本书的「显示档」缓存（`<coversDir>/.display/<bookId>_<w>_<kb>.jpg`）。
-   * 换封面后必须调：显示档按 bookId 命名，不清会一直吐旧缩略图。
+   * 清掉某本书的全部显示档（`<coversDir>/.display/<bookId>_<w>_<kb>[_<version>].jpg`）。
+   * 换封面后必须调：文件名虽带源版本后缀，但统一以 `<bookId>_` 为前缀，
+   * 按前缀删除即可覆盖旧版与新版，不清会一直吐旧缩略图。
    */
   async clearDisplayCache(bookId: string): Promise<void> {
     if (!BOOK_ID_PATTERN.test(bookId)) return
@@ -241,7 +261,15 @@ export class CoverService {
     const converted = this.toThumbnail(bytes)
     if (converted !== null) {
       const saved = await this.writeCover(stem, converted.bytes, 'jpg')
-      if (saved !== null && converted.aspect !== null) this.aspectCache.set(bookId, converted.aspect)
+      if (saved !== null && converted.aspect !== null) {
+        const st = await fsp.stat(saved).catch(() => null)
+        this.aspectCache.set(bookId, {
+          aspect: converted.aspect,
+          file: saved,
+          mtimeMs: st?.mtimeMs ?? 0,
+          size: converted.bytes.length,
+        })
+      }
       return saved
     }
 
@@ -255,7 +283,15 @@ export class CoverService {
         if (saved !== null) {
           // 转码结果同样能算宽高比（REQ-18）；算不出就留 null，界面回退 2:3
           const aspect = this.aspectOfBytes(transcoded)
-          if (aspect !== null) this.aspectCache.set(bookId, aspect)
+          if (aspect !== null) {
+            const st = await fsp.stat(saved).catch(() => null)
+            this.aspectCache.set(bookId, {
+              aspect,
+              file: saved,
+              mtimeMs: st?.mtimeMs ?? 0,
+              size: transcoded.length,
+            })
+          }
         }
         return saved
       }
@@ -321,30 +357,122 @@ export class CoverService {
   /**
    * 封面宽高比（宽 / 高，REQ-18）。
    *
-   * 三种取法，命中即返回：
-   *  1. 内存缓存（本次会话抽过 / 算过）；
-   *  2. 读封面文件反推尺寸 —— **存量书走的就是这条路**：它们的封面早就在盘上，
-   *     但当年没有记过比例，不重扫整库也能补上；
-   *  3. 都没有 → null（界面回退 2:3）。
+   * 取法顺序：
+   *  1. 内存缓存且文件身份（路径 + mtime + size）未变（本次会话抽过 / 算过）；
+   *  2. 只读图片头解析尺寸 —— **存量书走的就是这条路**：封面早就在盘上，
+   *     但当年没有记过比例，不重扫整库也能补上，且不必整文件读入解码；
+   *  3. 头解析不支持（AVIF/JXL 等）或头不完整时，回退整文件读入 + nativeImage
+   *     解码（与旧实现一致）；
+   *  4. 都没有 → null（界面回退 2:3）。
    *
-   * 注意算的是**缩略图**的比例：缩略图是按宽度等比缩放来的，比例与原图一致。
+   * 同一文件身份的并发调用合并成一次计算。注意算的是**缩略图**的比例：
+   * 缩略图按宽度等比缩放，比例与原图一致。
    */
   async aspectOf(bookId: string): Promise<number | null> {
+    if (!BOOK_ID_PATTERN.test(bookId)) return null
+    const identity = await this.resolveCoverIdentity(bookId)
+    if (identity === null) {
+      this.aspectCache.delete(bookId)
+      return null
+    }
+
     const cached = this.aspectCache.get(bookId)
-    if (cached !== undefined) return cached
-    // 自定义封面优先：用户换了封面，卡片高度要按新图算
+    if (
+      cached !== undefined &&
+      cached.file === identity.file &&
+      cached.size === identity.size &&
+      (cached.mtimeMs === 0 || cached.mtimeMs === identity.mtimeMs)
+    ) {
+      return cached.aspect
+    }
+
+    const inflightKey = `${bookId}\u0000${identity.file}\u0000${Math.round(
+      identity.mtimeMs
+    )}\u0000${identity.size}`
+    const running = this.aspectInflight.get(inflightKey)
+    if (running !== undefined) return running
+
+    const task = this.computeAspect(identity.file)
+      .then((aspect) => {
+        if (aspect === null) return null
+        // 计算期间用户可能换了自定义封面 / 删了书：只有仍是同一文件身份时
+        // 才写缓存，避免旧计算结果覆盖新封面的比例。
+        return this.resolveCoverIdentity(bookId).then((current) => {
+          if (
+            current !== null &&
+            current.file === identity.file &&
+            current.mtimeMs === identity.mtimeMs &&
+            current.size === identity.size
+          ) {
+            this.aspectCache.set(bookId, {
+              aspect,
+              file: identity.file,
+              mtimeMs: identity.mtimeMs,
+              size: identity.size,
+            })
+          }
+          return aspect
+        })
+      })
+      .finally(() => {
+        if (this.aspectInflight.get(inflightKey) === task) {
+          this.aspectInflight.delete(inflightKey)
+        }
+      })
+    this.aspectInflight.set(inflightKey, task)
+    return task
+  }
+
+  /** 当前生效封面（自定义优先）的文件身份；没有封面返回 null。 */
+  private async resolveCoverIdentity(
+    bookId: string
+  ): Promise<{ file: string; mtimeMs: number; size: number } | null> {
     const filePath = (await this.customPathOf(bookId)) ?? (await this.pathOf(bookId))
     if (filePath === null) return null
     try {
-      const buffer = await fsp.readFile(filePath)
-      const aspect = this.aspectOfBytes(
-        new Uint8Array(buffer.buffer, buffer.byteOffset, buffer.byteLength)
-      )
-      if (aspect === null) return null
-      this.aspectCache.set(bookId, aspect)
-      return aspect
+      const stats = await fsp.stat(filePath)
+      if (!stats.isFile() || stats.size <= 0) return null
+      return { file: filePath, mtimeMs: stats.mtimeMs, size: stats.size }
     } catch {
       return null
+    }
+  }
+
+  /** 先读文件头解析；失败再整文件解码（覆盖头解析不支持的格式）。 */
+  private async computeAspect(filePath: string): Promise<number | null> {
+    const header = await this.readImageHeader(filePath)
+    if (header !== null) {
+      const size = readImageSize(header)
+      if (size !== null && size.width > 0 && size.height > 0) {
+        return size.width / size.height
+      }
+    }
+    try {
+      const buffer = await fsp.readFile(filePath)
+      return this.aspectOfBytes(
+        new Uint8Array(buffer.buffer, buffer.byteOffset, buffer.byteLength)
+      )
+    } catch {
+      return null
+    }
+  }
+
+  /** 只读前 ASPECT_HEADER_BYTES 字节；文件更小则读全量。 */
+  private async readImageHeader(filePath: string): Promise<Uint8Array | null> {
+    let handle: fsp.FileHandle | null = null
+    try {
+      handle = await fsp.open(filePath, 'r')
+      const stats = await handle.stat()
+      const length = Math.min(ASPECT_HEADER_BYTES, stats.size)
+      if (length <= 0) return null
+      const buffer = Buffer.alloc(length)
+      const { bytesRead } = await handle.read(buffer, 0, length, 0)
+      if (bytesRead <= 0) return null
+      return new Uint8Array(buffer.buffer, buffer.byteOffset, bytesRead)
+    } catch {
+      return null
+    } finally {
+      await handle?.close().catch(() => undefined)
     }
   }
 

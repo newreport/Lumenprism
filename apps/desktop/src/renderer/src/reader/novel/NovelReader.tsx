@@ -18,6 +18,7 @@ import type { CustomFontInfo, NovelChapterResult, NovelOpenResult } from '../../
 import { useAppStore } from '@/store/appStore'
 import { cn } from '@/lib/cn'
 import { useResolvedTheme } from '@/lib/useTheme'
+import { useThemeStyleValue } from '@/lib/themeStyle'
 import { ChevronLeftIcon, ChevronRightIcon } from '@/components/icons'
 import { NovelChapterBody } from './NovelChapter'
 import {
@@ -34,7 +35,14 @@ import { NovelAnnotationsPanel } from './NovelAnnotationsPanel'
 import { AudioHub } from './AudioHub'
 import { NovelSearchPanel } from './NovelSearchPanel'
 import { NovelTocContent } from './NovelToc'
-import { NovelPagedBar, NovelSettingsPanel, NovelTopBar, NovelTtsMenu } from './NovelReaderChrome'
+import {
+  NovelPagedBar,
+  NovelSettingsPanel,
+  NovelTopBar,
+  NovelTtsMenu,
+  type NovelTopBarProps
+} from './NovelReaderChrome'
+import { NovelHudBar } from './NovelHudBar'
 import { AiPanel, type AiInitialRequest } from '../shared/AiPanel'
 import { DictionaryPanel } from '../shared/DictionaryPanel'
 import { MindMapDialog } from '../shared/MindMapDialog'
@@ -327,6 +335,9 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
   const [pinnedLeft, setPinnedLeft] = useState(false)
   const [pinnedRight, setPinnedRight] = useState(false)
   const [moreExtras, setMoreExtras] = useState(false)
+  // 主题插件 v2：hud 时用一条指令条取代顶栏 + 翻页浮条；classic（含未写/写错）照旧。
+  const readerMenu = useThemeStyleValue('readerMenu')
+  const readerHud = readerMenu === 'hud'
   const [ttsMenu, setTtsMenu] = useState<TtsMenuState | null>(null)
   const tocOpen = leftOpen && leftTab === 'toc'
   const annotationsOpen = leftOpen && leftTab === 'annotations'
@@ -3035,6 +3046,82 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
       />
     )
 
+  // 翻页浮条 / HUD 翻页组的出现条件（与 classic 原内联条件一致）。
+  const pagedBarAvailable = flow === 'paged' && !opening && !openError && chapters.length > 0
+
+  // classic 顶栏与 HUD 指令条共用同一批 state / handler，避免两套行为漂移。
+  const topBarProps: NovelTopBarProps = {
+    tokens,
+    theme,
+    bookId: book.id,
+    bookTitle: book.title,
+    totalChapters,
+    currentIndex,
+    percent,
+    flow,
+    flowLocked: verticalWriting,
+    pagedPage,
+    pagedPages,
+    opening,
+    autoRead,
+    settingsOpen,
+    annotationsOpen,
+    annotationCount: annotations.length,
+    audioOpen,
+    audioAvailable:
+      activeChapter?.result.overlay !== undefined || (meta?.overlayChapters?.length ?? 0) > 0,
+    onToggleAudio: () => {
+      setLeftOpen(false)
+      setRightTab('audio')
+      setRightOpen((value) => (rightTab === 'audio' ? !value : true))
+    },
+    onExit: exit,
+    onOpenToc: () => {
+      // 面板开合会改正文宽；先把当前逻辑页钉住，页码不因伸缩而跳。
+      pagedPreserveRef.current = pagedPageRef.current
+      setRightOpen(false)
+      setLeftTab('toc')
+      setLeftOpen(true)
+    },
+    onToggleAnnotations: () => {
+      setRightOpen(false)
+      setLeftTab('annotations')
+      setLeftOpen((value) => (leftTab === 'annotations' ? !value : true))
+    },
+    onOpenSearch: () => {
+      setRightOpen(false)
+      setLeftTab('search')
+      setLeftOpen(true)
+    },
+    aiEnabled,
+    onOpenAi: () => {
+      setLeftOpen(false)
+      setAiRequest({ mode: 'ask', chapterTitle: meta?.chapters[currentIndex]?.title })
+      setRightTab('ai')
+      setRightOpen(true)
+    },
+    onApplyFlow: applyFlow,
+    onToggleSettings: () => {
+      setLeftOpen(false)
+      pagedPreserveRef.current = pagedPageRef.current
+      setRightTab('display')
+      setRightOpen((value) => (rightTab === 'display' ? !value : true))
+    },
+    onMoreOpenChange: setMoreExtras,
+    onOpenMindMap: () => {
+      setLeftOpen(false)
+      setMoreExtras(true)
+      setRightTab('mindmap')
+      setRightOpen(true)
+    },
+    onOpenTranslate: () => {
+      setLeftOpen(false)
+      setMoreExtras(true)
+      setRightTab('translate')
+      setRightOpen(true)
+    }
+  }
+
   return (
     <div
       ref={readerRootRef}
@@ -3077,64 +3164,22 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
           pointerEvents: flow === 'paged' && !chromeVisible ? 'none' : 'auto'
         }}
       >
-        <NovelTopBar
-          tokens={tokens}
-          theme={theme}
-          bookId={book.id}
-          bookTitle={book.title}
-          totalChapters={totalChapters}
-          currentIndex={currentIndex}
-          percent={percent}
-          flow={flow}
-          flowLocked={verticalWriting}
-          pagedPage={pagedPage}
-          pagedPages={pagedPages}
-          opening={opening}
-          autoRead={autoRead}
-          settingsOpen={settingsOpen}
-          annotationsOpen={annotationsOpen}
-          annotationCount={annotations.length}
-          audioOpen={audioOpen}
-          audioAvailable={activeChapter?.result.overlay !== undefined || (meta?.overlayChapters?.length ?? 0) > 0}
-          onToggleAudio={() => { setLeftOpen(false); setRightTab('audio'); setRightOpen((value) => (rightTab === 'audio' ? !value : true)) }}
-          onExit={exit}
-          onOpenToc={() => {
-            // 面板开合会改正文宽；先把当前逻辑页钉住，页码不因伸缩而跳。
-            pagedPreserveRef.current = pagedPageRef.current
-            setRightOpen(false)
-            setLeftTab('toc')
-            setLeftOpen(true)
-          }}
-          onToggleAnnotations={() => { setRightOpen(false); setLeftTab('annotations'); setLeftOpen((value) => (leftTab === 'annotations' ? !value : true)) }}
-          onOpenSearch={() => { setRightOpen(false); setLeftTab('search'); setLeftOpen(true) }}
-          aiEnabled={aiEnabled}
-          onOpenAi={() => {
-            setLeftOpen(false)
-            setAiRequest({ mode: 'ask', chapterTitle: meta?.chapters[currentIndex]?.title })
-            setRightTab('ai')
-            setRightOpen(true)
-          }}
-          onApplyFlow={applyFlow}
-          onToggleSettings={() => {
-            setLeftOpen(false)
-            pagedPreserveRef.current = pagedPageRef.current
-            setRightTab('display')
-            setRightOpen((value) => (rightTab === 'display' ? !value : true))
-          }}
-          onMoreOpenChange={setMoreExtras}
-          onOpenMindMap={() => {
-            setLeftOpen(false)
-            setMoreExtras(true)
-            setRightTab('mindmap')
-            setRightOpen(true)
-          }}
-          onOpenTranslate={() => {
-            setLeftOpen(false)
-            setMoreExtras(true)
-            setRightTab('translate')
-            setRightOpen(true)
-          }}
-        />
+        {readerHud ? (
+          <NovelHudBar
+            {...topBarProps}
+            pagedAvailable={pagedBarAvailable}
+            onPrevPage={() => {
+              autoRead.notifyUserAction()
+              flipPage(-1)
+            }}
+            onNextPage={() => {
+              autoRead.notifyUserAction()
+              flipPage(1)
+            }}
+          />
+        ) : (
+          <NovelTopBar {...topBarProps} />
+        )}
       </div>
 
       {ttsMenu !== null ? (
@@ -3323,7 +3368,7 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
         />
       ) : null}
 
-      {flow === 'paged' && !opening && !openError && chapters.length > 0 ? (
+      {!readerHud && pagedBarAvailable ? (
         <NovelPagedBar
           tokens={tokens}
           page={pagedPage}

@@ -6,7 +6,14 @@ import { dialog } from 'electron'
 import { promises as fsp } from 'node:fs'
 import * as path from 'node:path'
 import type { IpcContext, IpcHandle } from './shared'
-import { extensionForMediaType, requireBytes, requireIndex, requireString } from './shared'
+import {
+  TtlInflightCache,
+  extensionForMediaType,
+  requireBytes,
+  requireIndex,
+  requireString
+} from './shared'
+import type { ReadingAchievement, ReadingStatsResult } from '../store/libraryStore'
 import { comicRevision, IPC } from '../../shared/ipc'
 import { BOOKMARK_TITLE_MAX } from '@reader/core'
 import { t } from '../../shared/i18n'
@@ -36,6 +43,24 @@ export function registerReadingHandlers(context: IpcContext, ipc: IpcHandle): vo
   const { handle, handleWithEvent } = ipc
   /** 进行中的小说搜索：key = webContents.id + requestId，取消与窗口销毁都要能停。 */
   const searches = new Map<string, AbortController>()
+
+  /**
+   * 统计页一次挂载并发 stats / goal / achievements / sessions 四个 IPC。
+   * stats 与 achievements 共用短 TTL + in-flight 合并：achievements 内部不再
+   * 重复跑 365 天聚合 + 全库遍历，而是复用同一次 stats 结果。
+   *
+   * 失效挂在真实写路径（store 内 bump）：阅读会话写入、进度保存、目标修改、
+   * 同步进度/会话合并 → readingRevision；标注增删改与同步标注合并 →
+   * annotationsRevision（成就含标注数）。TTL 仅兜底。
+   */
+  const statsCache = new TtlInflightCache<string, ReadingStatsResult>({
+    ttlMs: 500,
+    revision: () => store.getReadingRevision()
+  })
+  const achievementsCache = new TtlInflightCache<string, ReadingAchievement[]>({
+    ttlMs: 500,
+    revision: () => `${store.getReadingRevision()}:${store.getAnnotationsRevision()}`
+  })
 
   // ── pages ─────────────────────────────────────────────────────────────
 
@@ -337,7 +362,10 @@ export function registerReadingHandlers(context: IpcContext, ipc: IpcHandle): vo
 
   // ── 阅读统计（v7）──────────────────────────────────────────────────────
 
-  handle(IPC.readingStats, () => store.readingStats())
+  handle(IPC.readingStats, () => {
+    const now = Date.now()
+    return statsCache.get('default', () => store.readingStats(now))
+  })
 
   handle(IPC.readingBookTotals, () => {
     const totals: Record<string, { seconds: number; lastAt: number }> = {}
@@ -360,7 +388,14 @@ export function registerReadingHandlers(context: IpcContext, ipc: IpcHandle): vo
     return store.setReadingGoal(minutes)
   })
 
-  handle(IPC.readingAchievements, () => store.readingAchievements())
+  handle(IPC.readingAchievements, () => {
+    const now = Date.now()
+    return achievementsCache.get('default', async () => {
+      // 与 stats 共享同一次聚合：stats 正在计算时直接复用其 in-flight Promise。
+      const stats = await statsCache.get('default', () => store.readingStats(now))
+      return store.readingAchievements(now, stats)
+    })
+  })
 
   /**
    * 记录一次阅读会话。

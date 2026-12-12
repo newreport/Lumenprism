@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import type { SourceRecord } from '@reader/core'
 import { comicFilterCss, parseFolderName } from '@reader/core'
@@ -20,7 +20,6 @@ import {
   type ComicSpread,
   type NovelFlow
 } from '../../reader/shared/preferences'
-import { t } from '@/lib/i18n'
 
 /** 目录名识别的演示样本：与用户给的例子一致，用来实时预览规则效果。 */
 export const FOLDER_NAME_SAMPLE = '[连载][作者甲][作者乙]样例书名 副标题' // i18n:locked 目录名解析的演示数据，故意用中文示例
@@ -34,6 +33,17 @@ export const FOLDER_NAME_SAMPLE_PATTERN =
  *
  * 设置页有 29 片叶子，每片只挂载自己；但读写的都是同一份 store 与同一组
  * localStorage 偏好。状态集中在 `useSettingsModel`，叶子组件只消费。
+ *
+ * 渲染性能：模型拆成三段——
+ * - `state`：叶子渲染需要的纯数据（memo，只有真实数据变化才换引用）；
+ * - `actions`：全部动作（zustand action / setState / 模块级保存函数，
+ *   均为稳定引用，`confirmRemove` 也用 useCallback 固定）；
+ * - `shell`：只属于设置壳层的对话框 / 窄屏状态（删除确认、编辑挂载源、
+ *   窄屏布局）。它们变化时 SettingsView 自己重渲，但不会让 Provider 里的
+ *   叶子 context 换引用，避免「打开删除确认框 → 当前组所有叶子跟着重渲」。
+ *
+ * 叶子通过 `useSettings()` 拿到的字段名与类型与历史完全一致（state+actions
+ * 合并）；`shell` 只给 SettingsView 用。
  */
 export function useSettingsModel() {
   const sources = useAppStore((state) => state.sources)
@@ -49,7 +59,6 @@ export function useSettingsModel() {
   const scanSource = useAppStore((state) => state.scanSource)
   const rescanAll = useAppStore((state) => state.rescanAll)
   const removeSource = useAppStore((state) => state.removeSource)
-  const testSource = useAppStore((state) => state.testSource)
   const pushToast = useAppStore((state) => state.pushToast)
   const continuousScope = useAppStore((state) => state.continuousScope)
   const comicDirection = useAppStore((state) => state.comicDirection)
@@ -71,6 +80,7 @@ export function useSettingsModel() {
   const updateSettings = useAppStore((state) => state.updateSettings)
   const appTheme = useAppStore((state) => state.appTheme)
   const accentColor = useAppStore((state) => state.accentColor)
+  const themePlugin = useAppStore((state) => state.themePlugin)
   const comicWarmth = useAppStore((state) => state.comicWarmth)
   const comicBrightness = useAppStore((state) => state.comicBrightness)
   const resolvedTheme = useResolvedTheme()
@@ -78,7 +88,11 @@ export function useSettingsModel() {
   const folderNamePattern = useAppStore((state) => state.folderNamePattern)
   const [folderPatternDraft, setFolderPatternDraft] = useState(folderNamePattern)
   const [folderPatternSaved, setFolderPatternSaved] = useState(false)
-  const folderPreview = parseFolderName(FOLDER_NAME_SAMPLE, folderPatternDraft)
+  // parseFolderName 每次返回新对象，memo 住避免它让 state 引用每渲染必变。
+  const folderPreview = useMemo(
+    () => parseFolderName(FOLDER_NAME_SAMPLE, folderPatternDraft),
+    [folderPatternDraft]
+  )
 
   useEffect(() => {
     setFolderPatternDraft(folderNamePattern)
@@ -96,124 +110,208 @@ export function useSettingsModel() {
   const [pending, setPending] = useState<SourceRecord | null>(null)
   const [editing, setEditing] = useState<SourceRecord | null>(null)
   const [removing, setRemoving] = useState(false)
-  const [testingSourceId, setTestingSourceId] = useState<string | null>(null)
 
-  async function confirmRemove(): Promise<void> {
+  const confirmRemove = useCallback(async (): Promise<void> => {
     if (!pending) return
     setRemoving(true)
     await removeSource(pending.id)
     setRemoving(false)
     setPending(null)
-  }
+  }, [pending, removeSource])
 
-  async function handleTestSource(source: SourceRecord): Promise<void> {
-    if (source.kind === 'local') return
-    setTestingSourceId(source.id)
-    try {
-      const result = await testSource(source.id)
-      pushToast(
-        t('settings.connection.ok', { label: source.label, entries: result.entries, elapsedMs: result.elapsedMs }),
-        'success'
-      )
-    } catch (error) {
-      pushToast(error instanceof Error ? error.message : String(error), 'error')
-    } finally {
-      setTestingSourceId(null)
-    }
-  }
+  const state = useMemo(
+    () => ({
+      sources,
+      books,
+      scanning,
+      scanBySource,
+      pausedSources,
+      continuousScope,
+      comicDirection,
+      novelDirection,
+      novelFontSize,
+      novelTheme,
+      autoReadComicIntervalMs,
+      autoReadNovelIntervalMs,
+      coverSizeMode,
+      shelfPageSize,
+      shelfSceneQuality,
+      explodedGroupBy,
+      reduceMotion,
+      appTheme,
+      accentColor,
+      themePlugin,
+      comicWarmth,
+      comicBrightness,
+      resolvedTheme,
+      pageFilter,
+      folderNamePattern,
+      folderPatternDraft,
+      folderPatternSaved,
+      folderPreview,
+      comicSpread,
+      comicSpreadGap,
+      comicPageGap,
+      novelFlow,
+      novelPageTurn,
+      coverDisplay
+    }),
+    [
+      sources,
+      books,
+      scanning,
+      scanBySource,
+      pausedSources,
+      continuousScope,
+      comicDirection,
+      novelDirection,
+      novelFontSize,
+      novelTheme,
+      autoReadComicIntervalMs,
+      autoReadNovelIntervalMs,
+      coverSizeMode,
+      shelfPageSize,
+      shelfSceneQuality,
+      explodedGroupBy,
+      reduceMotion,
+      appTheme,
+      accentColor,
+      themePlugin,
+      comicWarmth,
+      comicBrightness,
+      resolvedTheme,
+      pageFilter,
+      folderNamePattern,
+      folderPatternDraft,
+      folderPatternSaved,
+      folderPreview,
+      comicSpread,
+      comicSpreadGap,
+      comicPageGap,
+      novelFlow,
+      novelPageTurn,
+      coverDisplay
+    ]
+  )
 
-  return {
-    sources,
-    books,
-    scanning,
-    scanBySource,
-    pausedSources,
-    pauseScan,
-    resumeScan,
-    setView,
-    pushRoute,
-    setLibraryScope,
-    scanSource,
-    rescanAll,
-    removeSource,
-    testSource,
-    pushToast,
-    continuousScope,
-    comicDirection,
-    novelDirection,
-    novelFontSize,
-    novelTheme,
-    autoReadComicIntervalMs,
-    autoReadNovelIntervalMs,
-    setAutoReadComicInterval,
-    setAutoReadNovelInterval,
-    coverSizeMode,
-    setCoverSizeMode,
-    shelfPageSize,
-    setShelfPageSize,
-    shelfSceneQuality,
-    explodedGroupBy,
-    reduceMotion,
-    setReduceMotion,
-    updateSettings,
-    appTheme,
-    accentColor,
-    comicWarmth,
-    comicBrightness,
-    resolvedTheme,
-    pageFilter,
-    folderNamePattern,
-    folderPatternDraft,
-    setFolderPatternDraft,
-    folderPatternSaved,
-    setFolderPatternSaved,
-    folderPreview,
-    comicSpread,
-    setComicSpread,
-    comicSpreadGap,
-    setComicSpreadGap,
-    comicPageGap,
-    setComicPageGap,
-    novelFlow,
-    setNovelFlow,
-    novelPageTurn,
-    setNovelPageTurn,
-    coverDisplay,
-    setCoverDisplay,
-    narrow,
-    pending,
-    setPending,
-    editing,
-    setEditing,
-    removing,
-    testingSourceId,
-    confirmRemove,
-    handleTestSource,
-    saveComicSpread,
-    saveComicSpreadGap,
-    saveComicPageGap,
-    saveNovelFlow,
-    saveNovelPageTurn,
-    saveCoverDisplayPrefs
-  }
+  const actions = useMemo(
+    () => ({
+      pauseScan,
+      resumeScan,
+      setView,
+      pushRoute,
+      setLibraryScope,
+      scanSource,
+      rescanAll,
+      removeSource,
+      pushToast,
+      setAutoReadComicInterval,
+      setAutoReadNovelInterval,
+      setCoverSizeMode,
+      setShelfPageSize,
+      setReduceMotion,
+      updateSettings,
+      setFolderPatternDraft,
+      setFolderPatternSaved,
+      setComicSpread,
+      setComicSpreadGap,
+      setComicPageGap,
+      setNovelFlow,
+      setNovelPageTurn,
+      setCoverDisplay,
+      saveComicSpread,
+      saveComicSpreadGap,
+      saveComicPageGap,
+      saveNovelFlow,
+      saveNovelPageTurn,
+      saveCoverDisplayPrefs
+    }),
+    [
+      pauseScan,
+      resumeScan,
+      setView,
+      pushRoute,
+      setLibraryScope,
+      scanSource,
+      rescanAll,
+      removeSource,
+      pushToast,
+      setAutoReadComicInterval,
+      setAutoReadNovelInterval,
+      setCoverSizeMode,
+      setShelfPageSize,
+      setReduceMotion,
+      updateSettings,
+      setFolderPatternDraft,
+      setFolderPatternSaved,
+      setComicSpread,
+      setComicSpreadGap,
+      setComicPageGap,
+      setNovelFlow,
+      setNovelPageTurn,
+      setCoverDisplay,
+      saveComicSpread,
+      saveComicSpreadGap,
+      saveComicPageGap,
+      saveNovelFlow,
+      saveNovelPageTurn,
+      saveCoverDisplayPrefs
+    ]
+  )
+
+  // 壳层状态只服务 SettingsView 的对话框 / 窄屏布局，不进叶子 context。
+  const shell = useMemo(
+    () => ({
+      narrow,
+      pending,
+      setPending,
+      editing,
+      setEditing,
+      removing,
+      confirmRemove
+    }),
+    [narrow, pending, editing, removing, confirmRemove]
+  )
+
+  return { state, actions, shell }
 }
 
 export type SettingsModel = ReturnType<typeof useSettingsModel>
+export type SettingsState = SettingsModel['state']
+export type SettingsActions = SettingsModel['actions']
+export type SettingsShell = SettingsModel['shell']
+/** 叶子通过 useSettings 拿到的扁平值：字段名 / 类型与改造前一致。 */
+export type SettingsLeafValue = SettingsState & SettingsActions
 
-const SettingsContext = createContext<SettingsModel | null>(null)
+const SettingsStateContext = createContext<SettingsState | null>(null)
+const SettingsActionsContext = createContext<SettingsActions | null>(null)
 
 export function SettingsProvider({
-  value,
+  state,
+  actions,
   children
 }: {
-  value: SettingsModel
+  state: SettingsState
+  actions: SettingsActions
   children: ReactNode
 }): JSX.Element {
-  return <SettingsContext.Provider value={value}>{children}</SettingsContext.Provider>
+  return (
+    <SettingsStateContext.Provider value={state}>
+      <SettingsActionsContext.Provider value={actions}>{children}</SettingsActionsContext.Provider>
+    </SettingsStateContext.Provider>
+  )
 }
 
-export function useSettings(): SettingsModel {
-  const value = useContext(SettingsContext)
-  if (value === null) throw new Error('useSettings must be used inside SettingsProvider')
-  return value
+export function useSettings(): SettingsLeafValue {
+  const state = useContext(SettingsStateContext)
+  const actions = useContext(SettingsActionsContext)
+  // hook 顺序必须无条件；合并结果再 memo，避免消费方拿到新对象字面量。
+  const merged = useMemo(
+    () => (state !== null && actions !== null ? { ...state, ...actions } : null),
+    [state, actions]
+  )
+  if (state === null || actions === null || merged === null) {
+    throw new Error('useSettings must be used inside SettingsProvider')
+  }
+  return merged
 }

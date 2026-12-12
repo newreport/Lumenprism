@@ -7,9 +7,11 @@ import {
   comicDisplayHeight,
   comicSplitAspect,
   comicSplitHalfHeight,
+  createZipPageSource,
   detectComicMedia,
   isComicSpread
 } from '@reader/core'
+import yazl from 'yazl'
 
 let pass = 0
 let fail = 0
@@ -96,4 +98,53 @@ function main(): void {
   if (fail > 0) process.exitCode = 1
 }
 
+/**
+ * ZIP / CBZ 里的 GIF 必须是**整页原样**的一页。
+ *
+ * 用户口径（2026-12）：「漫画要能读 zip 里的 gif，可以动」。
+ * 动图能不能动取决于两件事，缺一不可：
+ *  1. 页源把 `.gif` 列进页序（不是只认 jpg/png）；
+ *  2. 交给 `<img>` 的字节与媒体类型是原始 GIF（不被转码成 JPEG/PNG，否则只剩首帧）。
+ * 这里用真实的 ZIP 字节把两条都钉住。
+ */
+function zipGifCases(): void {
+  console.log('\n[3] ZIP 里的 GIF 页')
+  const gifBytes = gif(true)
+  const pngBytes = bytesOf(
+    [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a],
+    [0x00, 0x00, 0x00, 0x0d],
+    'IHDR',
+    [0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x06, 0x00, 0x00, 0x00]
+  )
+  const zip = new yazl.ZipFile()
+  zip.addBuffer(Buffer.from(pngBytes), '001.png')
+  zip.addBuffer(Buffer.from(gifBytes), '002.GIF')
+  zip.addBuffer(Buffer.from(pngBytes), '003.png')
+  zip.end()
+  const chunks: Buffer[] = []
+  zip.outputStream.on('data', (chunk: Buffer) => chunks.push(chunk))
+  zip.outputStream.on('end', () => {
+    const archive = Buffer.concat(chunks)
+    void (async (): Promise<void> => {
+      const source = await createZipPageSource({
+        size: archive.length,
+        range: async (offset: number, length: number) =>
+          new Uint8Array(archive.subarray(offset, offset + length))
+      })
+      equal('ZIP 页数含 GIF（3 页）', source.pageCount, 3)
+      const page = await source.getPage(1)
+      equal('ZIP 里的 GIF 页 mediaType', page.mediaType, 'image/gif')
+      const head = Buffer.from(page.data.subarray(0, 6)).toString('ascii')
+      equal('字节是原始 GIF 头', head, 'GIF89a')
+      equal('字节完整到结尾标记 0x3b', page.data[page.data.length - 1], 0x3b)
+      equal('原始字节长度不变', page.data.byteLength, gifBytes.byteLength)
+      equal('仍被判为动图', detectComicMedia(page.data, page.mediaType).animated, true)
+      await source.close()
+      console.log(`\n结果：${pass} 通过 / ${fail} 失败`)
+      if (fail > 0) process.exitCode = 1
+    })()
+  })
+}
+
 main()
+zipGifCases()

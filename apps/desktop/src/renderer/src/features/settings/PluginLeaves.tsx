@@ -1,10 +1,8 @@
 import { t } from '@/lib/i18n'
-import { Button } from '@/ui'
 import { AiDictionarySection } from '@/components/AiDictionarySection'
 import { ImageEnhanceSettings } from '@/components/ImageEnhanceSettings'
 import { PluginSettingsSection } from '@/components/PluginSettingsSection'
-import { useSettings } from './model'
-import { SettingsCard, SettingsCardTitle, SettingsDivider } from './kit'
+import { SettingsCard, SettingsCardTitle } from './kit'
 
 export function SmartAiLeaf(): JSX.Element {
   return (
@@ -36,24 +34,5 @@ export function SmartPluginsLeaf(): JSX.Element {
     <div className="flex w-full flex-col gap-4">
       <PluginSettingsSection />
     </div>
-  )
-}
-
-export function SmartExportLeaf(): JSX.Element {
-  const { pushRoute } = useSettings()
-  return (
-    <SettingsCard>
-      <SettingsCardTitle
-        title={t('settings.leaf.smart.export')}
-        description={t('settings.leaf.smart.export-note')}
-      />
-      <Button
-        variant="primary"
-        className="mt-4"
-        onClick={() => pushRoute({ name: 'notes', view: 'export' })}
-      >
-        {t('p1.notes.export-now')}
-      </Button>
-    </SettingsCard>
   )
 }

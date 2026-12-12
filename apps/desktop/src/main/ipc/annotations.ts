@@ -23,7 +23,7 @@ import {
 import type { AnnotationWithBook } from '../../shared/ipc'
 import { htmlToPdf } from '../notes/htmlPdf'
 import type { IpcContext, IpcHandle } from './shared'
-import { messageOf, requireString } from './shared'
+import { TtlInflightCache, messageOf, requireString } from './shared'
 
 function optionalNumber(value: unknown, field: string): number | null {
   if (value === undefined || value === null) return null
@@ -118,16 +118,36 @@ function fileNameFor(format: AnnotationExportFormat, bookTitle: string): string 
 }
 
 export function registerAnnotationHandlers(context: IpcContext, ipc: IpcHandle): void {
+  const { store } = context
+
+  /**
+   * annotations:all 是只读聚合：短 TTL + 同参数 in-flight 合并。
+   *
+   * 失效不依赖 TTL：
+   * - 标注增 / 删 / 改 → store 内 annotationsRevision 递增；
+   * - 书删除、扫描合并、同步合并（含书名 / 归属变化）→ booksRevision 递增；
+   * - 同步标注合并 → annotationsRevision 递增。
+   * 两个版本任一变化即重算；TTL 只兜底未挂版本的路径。
+   */
+  const allAnnotationsCache = new TtlInflightCache<string, AnnotationWithBook[]>({
+    ttlMs: 500,
+    revision: () => `${store.getBooksRevision()}:${store.getAnnotationsRevision()}`
+  })
+
   ipc.handle('annotations:list', (bookId: unknown) => {
-    return context.store.listAnnotations(requireString(bookId, 'bookId'))
+    return store.listAnnotations(requireString(bookId, 'bookId'))
   })
 
   ipc.handle('annotations:all', () => {
-    const books = new Map(context.store.listBooks().map((book) => [book.id, book.title]))
-    return sortAnnotations(context.store.listAllAnnotations()).map<AnnotationWithBook>((item) => ({
-      ...item,
-      bookTitle: books.get(item.bookId) ?? '（书已移除）'
-    }))
+    return allAnnotationsCache.get('all', () => {
+      // 书名走 O(1) 索引，不再为 1926 本书建 Map；缺失书回退「（书已移除）」。
+      const titleOf = (bookId: string): string =>
+        store.titleOf(bookId) ?? '（书已移除）'
+      return sortAnnotations(store.listAllAnnotations()).map<AnnotationWithBook>((item) => ({
+        ...item,
+        bookTitle: titleOf(item.bookId)
+      }))
+    })
   })
 
   ipc.handle('annotations:create', (value: unknown) => {
@@ -160,7 +180,7 @@ export function registerAnnotationHandlers(context: IpcContext, ipc: IpcHandle):
     }
     const rows = (bookId === null ? context.store.listAllAnnotations() : context.store.listAnnotations(bookId))
       .filter((annotation) => ids === null || ids.has(annotation.id))
-    const titleOf = (id: string): string => context.store.getBook(id)?.title ?? '（已移除）'
+    const titleOf = (id: string): string => store.titleOf(id) ?? '（已移除）'
     const entries = rows.map((annotation) => ({
       annotation,
       bookTitle: titleOf(annotation.bookId)

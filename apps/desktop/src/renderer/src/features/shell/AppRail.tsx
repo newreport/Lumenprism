@@ -11,7 +11,8 @@ interface RailItem {
   key: RailKey
   label: string
   icon: IconName
-  tint: string
+  /** 图标盘外圈的颜色环；空串 = 中性无色环（设置项） */
+  ring: string
   /** 悬停 / 聚焦时预热的 chunk；书库常驻，不需要预热 */
   chunk?: RouteChunkKey
 }
@@ -19,6 +20,13 @@ interface RailItem {
 /**
  * 一级栏：78px 图标条，固定六项，任何页面都不隐藏。
  * 每一项都是单入口：具体子页由 AppSubSidebar 与路由决定，这里不展开二级。
+ *
+ * 六色靠图标盘外圈的彩色环区分，盘本身一律「纸白底 + 主文字色」：
+ * 这是全库唯一保证前景压在底上读得清的一对令牌（浅色纸面 = 近黑字，
+ * 深色纸面 = 近白字）。早先盘用 bg-cN 彩底、图标继承按钮的
+ * text-accent-contrast / text-ink-700，换来两种翻车：选中项白底白图标，
+ * 赛博主题里霓虹彩底配浅色图标（对比度 1.1，等于看不见）。
+ * 想让盘重新上色，必须同时提供成对的 on-color，不能只换底色。
  */
 export function AppRail(): JSX.Element {
   const route = useAppStore((state) => state.route)
@@ -26,12 +34,12 @@ export function AppRail(): JSX.Element {
   const pushRoute = useAppStore((state) => state.pushRoute)
 
   const items: RailItem[] = [
-    { key: 'library', label: t('shell.rail.library'), icon: 'book', tint: 'bg-c2' },
-    { key: 'continue', label: t('shell.rail.continue'), icon: 'play', tint: 'bg-c3', chunk: 'continue' },
-    { key: 'notes', label: t('shell.rail.notes'), icon: 'note', tint: 'bg-c5', chunk: 'notes' },
-    { key: 'organize', label: t('shell.rail.organize'), icon: 'tag', tint: 'bg-c6', chunk: 'organize' },
-    { key: 'stats', label: t('shell.rail.stats'), icon: 'chart', tint: 'bg-c4', chunk: 'stats' },
-    { key: 'settings', label: t('shell.rail.settings'), icon: 'sliders', tint: 'bg-cream', chunk: 'settings' }
+    { key: 'library', label: t('shell.rail.library'), icon: 'book', ring: 'ring-c2' },
+    { key: 'continue', label: t('shell.rail.continue'), icon: 'play', ring: 'ring-c3', chunk: 'continue' },
+    { key: 'notes', label: t('shell.rail.notes'), icon: 'note', ring: 'ring-c5', chunk: 'notes' },
+    { key: 'organize', label: t('shell.rail.organize'), icon: 'tag', ring: 'ring-c6', chunk: 'organize' },
+    { key: 'stats', label: t('shell.rail.stats'), icon: 'chart', ring: 'ring-c4', chunk: 'stats' },
+    { key: 'settings', label: t('shell.rail.settings'), icon: 'sliders', ring: '', chunk: 'settings' }
   ]
 
   return (
@@ -67,9 +75,18 @@ export function AppRail(): JSX.Element {
             )}
           >
             <span
+              /*
+               * 盘底与图标色成对写死：`bg-surface` + `text-ink-900`。
+               * 选中时靠按钮的 accent 底 + 硬投影区分，未选中时靠外圈彩环区分。
+               * 别再用 accent-contrast 压 surface / paper / cream。
+               *
+               * 圆角走 `rounded-item`（不用 rounded-full）：内置 18px / 黏土 26px /
+               * Y2K 32px 在 32px 的盘上都已经是正圆，而粗野的 2px 会真的变成方块 ——
+               * 硬写 rounded-full 会让「0 圆角」主题下留一颗圆钉子。
+               */
               className={cn(
-                'grid h-8 w-8 place-items-center rounded-full border-2 border-ink-900',
-                active ? 'bg-surface' : item.tint
+                'grid h-8 w-8 place-items-center rounded-item border-2 border-ink-900 bg-surface text-ink-900',
+                active ? '' : item.ring === '' ? '' : cn('ring-2', item.ring)
               )}
             >
               <Icon name={item.icon} size={20} />

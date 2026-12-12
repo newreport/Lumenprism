@@ -4,6 +4,7 @@ import type { SyncStatus } from '../../../shared/ipc'
 import { useAppStore } from '@/store/appStore'
 import { t } from '@/lib/i18n'
 import { cn } from '@/lib/cn'
+import { useWhenVisible } from '@/lib/useWhenVisible'
 import { formatSyncTime } from './ReadingStatsDialog'
 
 const INTERVALS = [0, 5, 15, 30, 60, 120] as const
@@ -31,6 +32,8 @@ export function SyncSection(): JSX.Element {
   const [busy, setBusy] = useState<'save' | 'test' | 'run' | null>(null)
   const [message, setMessage] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  // 同步状态 IPC 延迟到叶子首次可见；表单回填与保存后的 refreshStatus 不受影响。
+  const { ref: sectionRef, visible } = useWhenVisible<HTMLDivElement>()
 
   const refreshStatus = useCallback(async () => {
     try {
@@ -41,8 +44,9 @@ export function SyncSection(): JSX.Element {
   }, [])
 
   useEffect(() => {
+    if (!visible) return
     void refreshStatus()
-  }, [refreshStatus])
+  }, [visible, refreshStatus])
 
   // 主进程里的设置被别处改过（例如同步合并了偏好）时，表单跟着回填
   useEffect(() => {
@@ -160,7 +164,7 @@ export function SyncSection(): JSX.Element {
   const counts = status?.local
 
   return (
-    <div>
+    <div ref={sectionRef}>
       <div className="flex items-start justify-between gap-3">
         <p className="text-caption leading-relaxed text-ink-400">{t('sync.section.desc')}</p>
         <span

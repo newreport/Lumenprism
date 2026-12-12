@@ -20,7 +20,7 @@ function messageOf(error: unknown): string {
 /**
  * 局域网访问：在本机起一个网页服务，局域网里的浏览器拿令牌就能读写书库。
  *
- * 写法与 `InteropSettingsSection` 的 OPDS 那组一致：本地 state 存主进程返回的
+ * 写法与 `OpdsSettingsSection` 的 OPDS 那组一致：本地 state 存主进程返回的
  * status，挂载时 `status()` 拉一次，启停走 `start()` / `stop()`，可改项走
  * `updateSettings({...})`。端口与绑定地址在**运行中禁用** —— 改了要先停服务，
  * 否则点了没反应。

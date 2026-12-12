@@ -387,8 +387,10 @@ export const BookCard = memo(function BookCard({
             <span
               data-testid="book-select-mark"
               className={cn(
-                'absolute left-1.5 top-1.5 z-20 flex h-5 w-5 items-center justify-center rounded-full border-2 border-ink-900 text-accent-contrast shadow-hard-sm',
-                selected ? 'border-accent bg-accent' : 'border-surface/80 bg-scrim/25'
+                // 勾只在选中时画：前景色跟着选中态走，不要写成「无条件浅色 + 条件背景」，
+                // 那种写法在浅色主题里会撞成同色（白勾配白底）。
+                'absolute left-1.5 top-1.5 z-20 flex h-5 w-5 items-center justify-center rounded-full border-2 border-ink-900 shadow-hard-sm',
+                selected ? 'border-accent bg-accent text-accent-contrast' : 'border-surface/80 bg-scrim/25'
               )}
             >
               {selected ? (

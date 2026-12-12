@@ -225,8 +225,17 @@ export class ComicSizeService {
     const id = this.nextId++
     return new Promise<ImageSize | null>((resolve, reject) => {
       this.pending.set(id, { resolve, reject })
-      // 只把这段头部拷成独立的 ArrayBuffer，避免把整页 Buffer 的结构化克隆带过去。
-      const copy = bytes.slice()
+      /*
+       * 必须真正拷一份再 transfer。
+       *
+       * `Buffer.prototype.slice` 是 `subarray` 的别名：返回的是**视图**，不是副本。
+       * 远程书（WebDAV / SMB 整包进内存）的页头常常是整本书那根 ArrayBuffer 上的
+       * 一段视图，直接把 `copy.buffer` 转移给 worker，会把整本书的内存 detach 掉，
+       * 之后每次 `pages:get` 都抛 "Cannot perform Construct on a detached ArrayBuffer"。
+       * `new Uint8Array(n)` + `set` 不认 Buffer 语义，拿到的一定是独立内存。
+       */
+      const copy = new Uint8Array(bytes.byteLength)
+      copy.set(bytes)
       worker.postMessage({ id, bytes: copy.buffer }, [copy.buffer])
     })
   }

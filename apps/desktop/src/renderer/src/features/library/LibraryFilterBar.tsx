@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { memo, useMemo, useState } from 'react'
 import type { BookFormat } from '@reader/core'
 import type { AnchorPoint, MenuItem } from '@/ui'
 import { t } from '@/lib/i18n'
@@ -36,7 +36,7 @@ const KINDS: Array<{ key: KindFilter; label: string }> = [
  * 筛选条：类型 / 标签 / 合集 / 格式四个胶囊 + 已选 token。
  * v2.2：书源由二级栏决定，这里没有「书源」胶囊；标签 / 合集只是筛选条件。
  */
-export function LibraryFilterBar({
+export const LibraryFilterBar = memo(function LibraryFilterBar({
   kindCounts,
   tags,
   formatCounts,
@@ -214,7 +214,7 @@ export function LibraryFilterBar({
       />
     </div>
   )
-}
+})
 
 /** 供静态断言与空态复用：当前格式筛选是否命中。 */
 export { matchesFormatFilter }

@@ -1,17 +1,41 @@
 import type { SVGProps } from 'react'
 import { cn } from '@/lib/cn'
 import { useT } from '@/lib/i18n'
-import { BookIcon, FolderTreeIcon, GridIcon, NetworkIcon, ServerIcon, SparkIcon } from './icons'
+import { BookIcon, FolderTreeIcon, GridIcon, ImportIcon, InfoIcon, NetworkIcon, ServerIcon, SparkIcon } from './icons'
 
 /**
  * 设置页一级栏目的 key。
  *
- * 顺序即渲染顺序，是对外契约：`data-dock-key` 的取值集合由 GUI 冒烟断言锁定，
- * 新增栏目只能往后追加，不能重排或改名。
+ * 顺序即渲染顺序，是对外契约：`data-dock-key` 的取值集合由 GUI 冒烟断言锁定。
+ *
+ * 2026-12 重排：挂载源不再是设置里的一栏（书库 → 管理书源统一管理，本地 / 远程 /
+ * 网络书库都在那里）；「共享服务」拆开，OPDS 归到局域网，笔记导出与备份/恢复
+ * 合成「导入与导出」；「关于 / 更新 / 运行日志 / 应用锁」合成「关于与更新」。
+ * 第三批重排（用户口径）：「数据与缓存」改名「存储」并前移到插件之后，
+ * 「多设备同步」从存储搬到导入与导出 ——
+ * 「看长相 → 怎么翻 → 装什么 → 存在哪 → 怎么连 → 进什么出什么 → 关于」。
  */
-export type SettingsDockKey = 'appearance' | 'reading' | 'plugins' | 'sources' | 'data' | 'lan'
+export type SettingsDockKey =
+  | 'appearance'
+  | 'reading'
+  | 'plugins'
+  | 'data'
+  | 'lan'
+  | 'transfer'
+  | 'about'
 
-/** P1 的 29 个设置叶子；id 以 `组.项` 命名，是规格 4.10.2 的对外契约。 */
+/**
+ * 26 个设置叶子；id 以 `组.项` 命名，是规格 4.10.2 的对外契约。
+ *
+ * 2026-12 删掉的叶子：`read.pdf`（无任何可改项）、`lib.scan` / `lib.net` /
+ * `lib.files`（与书库 → 管理书源重复，或只有一段说明没有控件）、
+ * `lib.share`（拆成 transfer.io + lan.opds）、`smart.export`（与 transfer.io 重复
+ * 的笔记导出跳转）、`data.backup` / `data.lock` / `data.logs` / `data.about`
+ * （分别搬到 transfer.backup 与 about.*）。
+ *
+ * 第三批：`data.sync` 迁出存储组，改名 `transfer.sync` —— 它与「备份与恢复」
+ * 里的 WebDAV 快照是两条互补的链路（见 transfer 组注释），放在一起才讲得清。
+ */
 export type SettingsLeafKey =
   | 'look.theme'
   | 'look.font'
@@ -20,7 +44,6 @@ export type SettingsLeafKey =
   | 'read.common'
   | 'read.comic'
   | 'read.novel'
-  | 'read.pdf'
   | 'read.audio'
   | 'read.auto'
   | 'read.aids'
@@ -29,19 +52,17 @@ export type SettingsLeafKey =
   | 'smart.img'
   | 'smart.ocr'
   | 'smart.plugins'
-  | 'smart.export'
-  | 'lib.scan'
-  | 'lib.net'
-  | 'lib.share'
-  | 'lib.files'
   | 'data.loc'
   | 'data.cache'
-  | 'data.backup'
-  | 'data.sync'
-  | 'data.lock'
-  | 'data.logs'
-  | 'data.about'
+  | 'transfer.io'
+  | 'transfer.backup'
+  | 'transfer.sync'
   | 'lan.access'
+  | 'lan.opds'
+  | 'about.info'
+  | 'about.update'
+  | 'about.logs'
+  | 'about.lock'
 
 export interface SettingsLeafItem {
   key: SettingsLeafKey
@@ -76,7 +97,6 @@ export const SETTINGS_LEAF_GROUPS: readonly SettingsLeafGroup[] = [
       { key: 'read.common', labelKey: 'settings.leaf.read.common' },
       { key: 'read.comic', labelKey: 'settings.leaf.read.comic' },
       { key: 'read.novel', labelKey: 'settings.leaf.read.novel' },
-      { key: 'read.pdf', labelKey: 'settings.leaf.read.pdf' },
       { key: 'read.audio', labelKey: 'settings.leaf.read.audio' },
       { key: 'read.auto', labelKey: 'settings.leaf.read.auto' },
       { key: 'read.aids', labelKey: 'settings.leaf.read.aids' },
@@ -90,18 +110,7 @@ export const SETTINGS_LEAF_GROUPS: readonly SettingsLeafGroup[] = [
       { key: 'smart.ai', labelKey: 'settings.leaf.smart.ai' },
       { key: 'smart.img', labelKey: 'settings.leaf.smart.img' },
       { key: 'smart.ocr', labelKey: 'settings.leaf.smart.ocr' },
-      { key: 'smart.plugins', labelKey: 'settings.leaf.smart.plugins' },
-      { key: 'smart.export', labelKey: 'settings.leaf.smart.export' }
-    ]
-  },
-  {
-    key: 'sources',
-    labelKey: 'settings.dock.sources',
-    leaves: [
-      { key: 'lib.scan', labelKey: 'settings.leaf.lib.scan' },
-      { key: 'lib.net', labelKey: 'settings.leaf.lib.net' },
-      { key: 'lib.share', labelKey: 'settings.leaf.lib.share' },
-      { key: 'lib.files', labelKey: 'settings.leaf.lib.files' }
+      { key: 'smart.plugins', labelKey: 'settings.leaf.smart.plugins' }
     ]
   },
   {
@@ -109,25 +118,47 @@ export const SETTINGS_LEAF_GROUPS: readonly SettingsLeafGroup[] = [
     labelKey: 'settings.dock.data',
     leaves: [
       { key: 'data.loc', labelKey: 'settings.leaf.data.loc' },
-      { key: 'data.cache', labelKey: 'settings.leaf.data.cache' },
-      { key: 'data.backup', labelKey: 'settings.leaf.data.backup' },
-      { key: 'data.sync', labelKey: 'settings.leaf.data.sync' },
-      { key: 'data.lock', labelKey: 'settings.leaf.data.lock' },
-      { key: 'data.logs', labelKey: 'settings.leaf.data.logs' },
-      { key: 'data.about', labelKey: 'settings.leaf.data.about' }
+      { key: 'data.cache', labelKey: 'settings.leaf.data.cache' }
     ]
   },
   {
     key: 'lan',
     labelKey: 'settings.dock.lan',
-    leaves: [{ key: 'lan.access', labelKey: 'settings.web.title' }]
+    leaves: [
+      { key: 'lan.access', labelKey: 'settings.web.title' },
+      { key: 'lan.opds', labelKey: 'settings.leaf.lan.opds' }
+    ]
+  },
+  /*
+   * 导入与导出：出（笔记导出）→ 整库回滚（备份与恢复）→ 日常增量（多设备同步）。
+   *
+   * 为什么「备份与恢复」和「多设备同步」放在同一组：两者共用同一套 WebDAV 地址与
+   * 凭据，但**不是同一件事**，也不互相替代 ——
+   *   · 备份与恢复 = 整库时间点快照，用来「退回到某一天」，会替换整个数据库；
+   *   · 多设备同步 = 阅读状态（进度 / 书签 / 标注 / 会话 / 设置）按实体合并，
+   *     只补差量、不覆盖全库，用来「两台机器读同一本书」。
+   * 放一起是为了让用户在一屏里看清分工，而不是让它们合成一个功能。
+   */
+  {
+    key: 'transfer',
+    labelKey: 'settings.dock.transfer',
+    leaves: [
+      { key: 'transfer.io', labelKey: 'settings.leaf.transfer.io' },
+      { key: 'transfer.backup', labelKey: 'settings.leaf.transfer.backup' },
+      { key: 'transfer.sync', labelKey: 'settings.leaf.transfer.sync' }
+    ]
+  },
+  {
+    key: 'about',
+    labelKey: 'settings.dock.about',
+    leaves: [
+      { key: 'about.lock', labelKey: 'settings.leaf.about.lock' },
+      { key: 'about.logs', labelKey: 'settings.leaf.about.logs' },
+      { key: 'about.update', labelKey: 'settings.leaf.about.update' },
+      { key: 'about.info', labelKey: 'settings.leaf.about.info' }
+    ]
   }
 ]
-
-/** 组的默认叶子 = 第一项。 */
-export function defaultLeafOf(group: SettingsDockKey): SettingsLeafKey {
-  return SETTINGS_LEAF_GROUPS.find((item) => item.key === group)?.leaves[0]?.key ?? 'look.theme'
-}
 
 /** 叶子 id 反查所在组；旧 QA 传组 key 时也能回退到默认叶子。 */
 export function groupOfLeaf(leaf: string): SettingsDockKey | null {
@@ -148,7 +179,7 @@ export interface SettingsDockItem {
 }
 
 /**
- * 六个一级栏目。顺序固定（外观 → 阅读 → 插件 → 挂载源 → 数据 → 局域网）。
+ * 七个一级栏目。顺序固定（外观 → 阅读 → 插件 → 存储 → 局域网 → 导入与导出 → 关于与更新）。
  *
  * 存的是**词条 key 而不是译文**：模块级的常量数组在 import 时就求值了，
  * 那时候界面语言可能还没从 settings.json 读回来 —— 存译文会永久钉死在启动语言上。
@@ -176,12 +207,6 @@ export const SETTINGS_DOCK_ITEMS: readonly SettingsDockItem[] = [
     icon: SparkIcon
   },
   {
-    key: 'sources',
-    labelKey: 'settings.dock.sources',
-    hintKey: 'settings.dock.sources-hint',
-    icon: FolderTreeIcon
-  },
-  {
     key: 'data',
     labelKey: 'settings.dock.data',
     hintKey: 'settings.dock.data-hint',
@@ -192,62 +217,20 @@ export const SETTINGS_DOCK_ITEMS: readonly SettingsDockItem[] = [
     labelKey: 'settings.dock.lan',
     hintKey: 'settings.dock.lan-hint',
     icon: NetworkIcon
+  },
+  {
+    key: 'transfer',
+    labelKey: 'settings.dock.transfer',
+    hintKey: 'settings.dock.transfer-hint',
+    icon: ImportIcon
+  },
+  {
+    key: 'about',
+    labelKey: 'settings.dock.about',
+    hintKey: 'settings.dock.about-hint',
+    icon: InfoIcon
   }
 ]
-
-export interface SettingsLeafNavProps {
-  group: SettingsDockKey
-  active: SettingsLeafKey
-  onChange: (leaf: SettingsLeafKey) => void
-  narrow: boolean
-}
-
-/** 当前组的叶子列表；非当前组不渲染，保证同一时刻只有一棵可见的设置树。 */
-export function SettingsLeafNav({ group, active, onChange, narrow }: SettingsLeafNavProps): JSX.Element {
-  const t = useT()
-  const leaves = SETTINGS_LEAF_GROUPS.find((item) => item.key === group)?.leaves ?? []
-  return (
-    <nav
-      aria-label={t('settings.leaf.aria-label')}
-      data-testid="settings-leaves"
-      className={cn(
-        narrow
-          ? 'flex w-full max-w-full items-center gap-1.5 overflow-x-auto whitespace-nowrap pb-1'
-          : 'flex w-[176px] shrink-0 flex-col gap-1 pt-1'
-      )}
-    >
-      {leaves.map((leaf) => {
-        const selected = active === leaf.key
-        return (
-          <button
-            key={leaf.key}
-            type="button"
-            data-testid="settings-leaf-item"
-            data-leaf-key={leaf.key}
-            aria-current={selected ? 'page' : undefined}
-            onClick={() => onChange(leaf.key)}
-            className={cn(
-              'shrink-0 text-left text-footnote transition-colors',
-              narrow
-                ? cn(
-                    'h-8 rounded-full border-2 px-3',
-                    selected ? 'border-accent bg-accent-soft font-semibold text-accent-deep' : 'border-transparent text-ink-500'
-                  )
-                : cn(
-                    'border-l-2 py-1.5 pl-3 pr-2',
-                    selected
-                      ? 'border-ink-900 font-semibold text-ink-900'
-                      : 'border-transparent text-ink-500 hover:text-ink-900'
-                  )
-            )}
-          >
-            {t(leaf.labelKey)}
-          </button>
-        )
-      })}
-    </nav>
-  )
-}
 
 export interface SettingsDockProps {
   /** 当前选中的栏目 key */

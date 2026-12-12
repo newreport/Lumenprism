@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { createContext, useContext, useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import type { HealthBook, LibraryHealthReport, MetadataGap } from '@reader/core'
@@ -7,6 +7,14 @@ import { formatBytes, formatFormat } from '@/lib/format'
 import { t } from '@/lib/i18n'
 import { useAppStore } from '@/store/appStore'
 import { ConfirmDialog } from './ConfirmDialog'
+
+/**
+ * 每行「所在目录」的定位回调。
+ *
+ * 用 context 而不是逐层传 prop：BookRow 出现在 5 个列表里（重复 / 缺文件 /
+ * 元数据 / 不支持 / 空文件），一路透传只会让调用点更吵。
+ */
+const RevealContext = createContext<((book: HealthBook) => void) | null>(null)
 
 interface LibraryHealthDialogProps {
   onClose(): void
@@ -41,6 +49,7 @@ function BookRow({
   selected?: boolean
   onToggle?(bookId: string): void
 }): JSX.Element {
+  const onReveal = useContext(RevealContext)
   return (
     <div className="flex w-full items-center gap-2 rounded-control px-1 py-0.5 transition-colors hover:bg-ink-900/[0.04]">
       {onToggle !== undefined ? (
@@ -82,6 +91,17 @@ function BookRow({
           {formatBytes(book.sizeBytes)}
         </span>
       </button>
+      {onReveal !== null ? (
+        <button
+          type="button"
+          data-testid={`health-reveal-${book.id}`}
+          title={t('health.reveal')}
+          onClick={() => onReveal(book)}
+          className="shrink-0 rounded-control border-2 border-transparent px-2 py-1 text-caption text-ink-500 transition-colors hover:border-ink-900 hover:text-ink-900"
+        >
+          {t('health.reveal')}
+        </button>
+      ) : null}
     </div>
   )
 }
@@ -177,6 +197,13 @@ export function LibraryHealthDialog({
 
   const summary = report?.summary
 
+  /** 定位到这一本书所在的目录：用户要的是「打开这本书的父目录」，不是书库根目录。 */
+  const revealBook = (book: HealthBook): void => {
+    void window.reader.library.revealBook(book.id).catch((reason: unknown) => {
+      pushToast(reason instanceof Error ? reason.message : String(reason), 'error')
+    })
+  }
+
   const toggle = (bookId: string): void => {
     setSelected((current) => {
       const next = new Set(current)
@@ -240,15 +267,17 @@ export function LibraryHealthDialog({
           <h2 className="text-title-3 font-semibold tracking-tight text-ink-900">{t('health.title')}</h2>
           <p className="mt-0.5 text-caption text-ink-400">{t('health.subtitle')}</p>
         </div>
-        {isPage ? null : (
-          <button
-            type="button"
-            onClick={onClose}
-            className="lp-pressable h-8 rounded-control px-3 text-footnote text-ink-500 transition-colors hover:bg-ink-900/[0.05] hover:text-ink-900"
-          >
-            {t('common.close')}
-          </button>
-        )}
+        <div className="flex items-center gap-2">
+          {isPage ? null : (
+            <button
+              type="button"
+              onClick={onClose}
+              className="lp-pressable h-8 rounded-control px-3 text-footnote text-ink-500 transition-colors hover:bg-ink-900/[0.05] hover:text-ink-900"
+            >
+              {t('common.close')}
+            </button>
+          )}
+        </div>
       </div>
 
       <div className={cn('min-h-0 flex-1 overflow-y-auto px-5 py-4', isPage && 'flex-none overflow-visible')}>
@@ -424,24 +453,30 @@ export function LibraryHealthDialog({
     </div>
   )
 
+  const withReveal = (node: JSX.Element): JSX.Element => (
+    <RevealContext.Provider value={revealBook}>{node}</RevealContext.Provider>
+  )
+
   if (isPage) {
-    return (
+    return withReveal(
       <div className="h-full overflow-y-auto bg-paper-50">
         <div className="mx-auto w-full max-w-[1000px] px-8 py-8">{panel}</div>
       </div>
     )
   }
 
-  return createPortal(
-    <div
-      className="fixed inset-0 z-[120] flex items-center justify-center bg-scrim/25 px-6 "
-      role="presentation"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onClose()
-      }}
-    >
-      {panel}
-    </div>,
-    document.body
+  return withReveal(
+    createPortal(
+      <div
+        className="fixed inset-0 z-[120] flex items-center justify-center bg-scrim/25 px-6 "
+        role="presentation"
+        onMouseDown={(event) => {
+          if (event.target === event.currentTarget) onClose()
+        }}
+      >
+        {panel}
+      </div>,
+      document.body
+    )
   )
 }

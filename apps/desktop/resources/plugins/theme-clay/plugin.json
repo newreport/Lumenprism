@@ -1,0 +1,112 @@
+{
+  "id": "theme-clay",
+  "name": { "zh-Hans": "黏土拟态主题", "zh-Hant": "黏土擬態主題", "en": "Claymorphism Theme", "ja": "クレイモーフィズムテーマ" },
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "type": "theme",
+  "description": {
+    "zh-Hans": "整套黏土拟态风格：圆胖图标集、更大圆角、左上高光 + 右下暗部的内外双阴影、没有硬描边、低对比粉彩与偏大的标题字形，界面像一排鼓起来的气泡（黏土浅 / 黏土夜两套配色）。",
+    "zh-Hant": "整套黏土擬態風格：圓胖圖示集、更大的圓角、左上高光＋右下暗部的內外雙陰影、沒有硬描邊、低對比粉彩與偏大的標題字形，介面像一排鼓起來的氣泡（黏土淺／黏土夜兩套配色）。",
+    "en": "A full claymorphism look: chubby icon set, larger radii, dual inner/outer shadows (top-left highlight, bottom-right shade), no hard outlines, low-contrast pastels and slightly larger headings — every element puffed up like a clay bubble (clay light / clay night).",
+    "ja": "クレイモーフィズムの全体スタイル：丸くて太いアイコン、より大きな角丸、左上のハイライトと右下の影による内外二重の影、硬い輪郭線なし、低コントラストのパステル、少し大きめの見出し。要素がクレイの泡のように膨らみます（クレイ昼／クレイ夜）。"
+  },
+  "author": "lumenprism",
+  "main": "index.cjs",
+  "permissions": [],
+  "contributes": {
+    "themes": [
+      {
+        "id": "clay-light",
+        "name": { "zh-Hans": "黏土 · 浅", "zh-Hant": "黏土 · 淺", "en": "Clay Light", "ja": "クレイ・昼" },
+        "description": {
+          "zh-Hans": "丁香紫粉彩底 + 淡紫强调，白天的软陶工作台。",
+          "zh-Hant": "丁香紫粉彩底 + 淡紫強調，白天的軟陶工作台。",
+          "en": "Lilac pastels with a soft violet accent — a clay workbench in daylight.",
+          "ja": "ライラックのパステルに淡い紫のアクセント。昼間の粘土作業台。"
+        },
+        "base": "light",
+        "decor": "none",
+        "style": {
+          "iconSet": "clay",
+          "radius": "clay",
+          "border": "none",
+          "shadow": "clay",
+          "fontSans": "'Segoe UI Variable Text', 'Microsoft YaHei UI', 'PingFang SC', sans-serif",
+          "fontDisplay": "'Segoe UI Variable Display', 'Microsoft YaHei UI', sans-serif"
+        },
+        "tokens": {
+          "paper-50": "243 238 250",
+          "paper-100": "251 248 255",
+          "paper-200": "233 226 245",
+          "surface": "253 251 255",
+          "ink-900": "62 55 84",
+          "ink-700": "92 84 116",
+          "ink-500": "124 116 148",
+          "ink-400": "158 150 180",
+          "ink-300": "196 190 214",
+          "ink-100": "230 225 242",
+          "accent": "165 130 250",
+          "accent-deep": "106 74 190",
+          "accent-soft": "235 228 255",
+          "accent-tint": "243 239 255",
+          "accent-contrast": "40 30 72",
+          "lp-memphis-bg": "243 238 250",
+          "lp-memphis-cream": "233 226 245",
+          "lp-memphis-dash": "216 208 236",
+          "lp-c1": "255 178 178",
+          "lp-c2": "255 226 158",
+          "lp-c3": "162 228 200",
+          "lp-c4": "176 200 255",
+          "lp-c5": "255 190 220",
+          "lp-c6": "255 206 160"
+        }
+      },
+      {
+        "id": "clay-night",
+        "name": { "zh-Hans": "黏土 · 夜", "zh-Hant": "黏土 · 夜", "en": "Clay Night", "ja": "クレイ・夜" },
+        "description": {
+          "zh-Hans": "紫灰软陶底 + 亮紫强调，夜里也能看清的粉彩。",
+          "zh-Hant": "紫灰軟陶底 + 亮紫強調，夜裡也能看清的粉彩。",
+          "en": "Plum-grey clay with a bright violet accent — pastels that still read at night.",
+          "ja": "紫がかったグレーの粘土に明るい紫のアクセント。夜でも読めるパステル。"
+        },
+        "base": "dark",
+        "decor": "none",
+        "style": {
+          "iconSet": "clay",
+          "radius": "clay",
+          "border": "none",
+          "shadow": "clay",
+          "fontSans": "'Segoe UI Variable Text', 'Microsoft YaHei UI', 'PingFang SC', sans-serif",
+          "fontDisplay": "'Segoe UI Variable Display', 'Microsoft YaHei UI', sans-serif"
+        },
+        "tokens": {
+          "paper-50": "44 40 58",
+          "paper-100": "53 48 68",
+          "paper-200": "37 33 50",
+          "surface": "50 45 64",
+          "ink-900": "240 235 250",
+          "ink-700": "212 206 228",
+          "ink-500": "178 172 200",
+          "ink-400": "142 136 164",
+          "ink-300": "108 102 130",
+          "ink-100": "68 62 86",
+          "accent": "186 156 255",
+          "accent-deep": "214 192 255",
+          "accent-soft": "66 56 92",
+          "accent-tint": "58 50 82",
+          "accent-contrast": "38 28 66",
+          "lp-memphis-bg": "44 40 58",
+          "lp-memphis-cream": "37 33 50",
+          "lp-memphis-dash": "70 62 92",
+          "lp-c1": "236 150 150",
+          "lp-c2": "240 208 130",
+          "lp-c3": "130 210 180",
+          "lp-c4": "150 178 240",
+          "lp-c5": "240 160 200",
+          "lp-c6": "240 186 130"
+        }
+      }
+    ]
+  }
+}

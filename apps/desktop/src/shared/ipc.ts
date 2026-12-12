@@ -56,6 +56,7 @@ import type {
   PluginListItem,
   PluginPermission
 } from './pluginApi'
+import type { PluginThemeEntry } from './pluginApi/theme'
 
 /** 批量文件操作里单本失败的原因；title 是给用户看的书名，不是 id。 */
 export interface BatchFileOpFailure {
@@ -101,6 +102,8 @@ export const IPC = {
   librarySaveProgress: 'library:save-progress',
   libraryGet: 'library:get',
   libraryHealth: 'library:health',
+  /** 在资源管理器里定位单本书（体检页每行「所在目录」） */
+  libraryRevealBook: 'library:reveal-book',
   libraryRescanAll: 'library:rescan-all',
   libraryDeleteBook: 'library:delete-book',
   libraryDeleteBooks: 'library:delete-books',
@@ -277,6 +280,10 @@ export const IPC = {
   logClear: 'log:clear',
   logDir: 'log:dir',
   logWrite: 'log:write',
+  /** 关于与更新：查 GitHub Releases（公开接口）/ 打开发布页 / 读产品版本 */
+  appVersion: 'app:version',
+  updateCheck: 'update:check',
+  updateOpenReleases: 'update:open-releases',
 
   syncStatus: 'sync:status',
   syncRun: 'sync:run',
@@ -309,6 +316,7 @@ export const IPC = {
     acknowledgeTrust: 'plugins:acknowledge-trust',
     invoke: 'plugins:invoke',
     catalogSources: 'plugins:catalog-sources',
+    themes: 'plugins:themes',
     openDir: 'plugins:open-dir'
   },
 
@@ -856,6 +864,30 @@ export interface BackupCreateResult {
   skippedCovers: number
 }
 
+/**
+ * 检查更新的结果。
+ *
+ * `status`：
+ * - `up-to-date` 已是最新
+ * - `outdated`   有更新的正式版本
+ * - `unavailable` 查不到（仓库私有 / 还没有 Release / 网络不通），`message` 里说明原因
+ */
+export interface UpdateCheckResult {
+  status: 'up-to-date' | 'outdated' | 'unavailable'
+  currentVersion: string
+  latestVersion?: string
+  tagName?: string
+  publishedAt?: string
+  /** 发布说明（Markdown 原文，界面按纯文本截断展示） */
+  notes?: string
+  /** 发布页地址；渲染层只能经 `update.openReleases()` 打开，不能直接跳任意 URL */
+  releasesUrl: string
+  /** 查不到时的原因分类，界面按语言包翻译；`message` 放原始细节（如 HTTP 状态） */
+  reason?: 'private' | 'http' | 'network'
+  message?: string
+  checkedAt: string
+}
+
 export interface RestoreStageResult {
   /** 已解压并校验通过，等待下次启动替换。 */
   staged: boolean
@@ -899,6 +931,13 @@ export interface PluginsApi {
   invoke(id: string, command: string, payload: unknown): Promise<PluginInvokeResult>
   /** 当前启用中的订阅源声明；目录弹窗用它决定可添加哪些来源。 */
   catalogSources(): Promise<PluginCatalogSource[]>
+  /**
+   * 当前启用中的主题声明；设置页「外观 → 主题」用它列出可切换的插件主题。
+   *
+   * 只含 `type === 'theme'` 且状态为 active 的插件：禁用/加载失败的主题不该出现在
+   * 选择列表里，否则用户选了它只会落回内置主题，看起来像「选了没反应」。
+   */
+  themes(): Promise<PluginThemeEntry[]>
   /**
    * 在系统文件管理器里打开插件根目录（`<数据目录>/plugins`）。
    *
@@ -1220,6 +1259,8 @@ export interface ReaderApi {
     get(bookId: string): Promise<BookItem | null>
     /** 书库体检：重复 / 缺文件 / 元数据缺口 / 空文件 / 不支持项；只报告不删除 */
     health(): Promise<LibraryHealthReport>
+    /** 在资源管理器里定位单本本地书（远程书没有本地目录，会明确报错） */
+    revealBook(bookId: string): Promise<string>
     /** 人工改判，写入覆盖表，此后自动判定不再覆盖 */
     setKind(bookId: string, kind: BookKind): Promise<BookItem | null>
     /** 批量改判：书架多选后一次写成，避免 N 本发 N 次 IPC */
@@ -1526,6 +1567,14 @@ export interface ReaderApi {
     relaunch(): Promise<void>
     onMigrationProgress(listener: (progress: MigrationProgress) => void): () => void
   }
+  /** 关于与更新：查 GitHub Releases（公开接口，私有仓库会明确说明查不到） */
+  update: {
+    check(): Promise<UpdateCheckResult>
+    /** 在默认浏览器里打开发布页（URL 由主进程固定，渲染层不传） */
+    openReleases(): Promise<void>
+    /** 产品版本号（`0.1.0`）；渲染层不自己写死，dev 下也不会串成 Electron 版本 */
+    version(): Promise<string>
+  }
   /** 封面图 URL：注册的 lpcover:// 协议，直接塞 <img src> */
   coverUrl(bookId: string): string
   system: {
@@ -1671,6 +1720,11 @@ export interface AppSettingsPayload {
   appTheme: AppTheme
   /** 主题色预设 id（core 的 ACCENTS，共 10 套） */
   accentColor: AccentId
+  /**
+   * 主题插件引用 `pluginId::themeId`；空串 = 内置主题（跟随 appTheme）。
+   * 插件被禁用/卸载后指不到时，渲染层回落内置主题，不改写这个值。
+   */
+  themePlugin: string
   /** 漫画暖色滤镜强度 0–100；0 = 不滤镜 */
   comicWarmth: number
   /** 漫画亮度百分比 60–100 */

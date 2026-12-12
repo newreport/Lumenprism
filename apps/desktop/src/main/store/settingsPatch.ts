@@ -85,6 +85,9 @@ export function pickSettingsPatch(patchArg: unknown): Partial<AppSettingsPayload
   if ('accentColor' in raw) {
     patch.accentColor = raw['accentColor'] as AppSettingsPayload['accentColor']
   }
+  if ('themePlugin' in raw) {
+    patch.themePlugin = raw['themePlugin'] as AppSettingsPayload['themePlugin']
+  }
   if ('comicWarmth' in raw) patch.comicWarmth = raw['comicWarmth'] as number
   if ('comicBrightness' in raw) patch.comicBrightness = raw['comicBrightness'] as number
   if ('syncEnabled' in raw) patch.syncEnabled = raw['syncEnabled'] === true
@@ -165,6 +168,7 @@ export const SETTINGS_PATCH_KEYS: ReadonlyArray<keyof AppSettingsPayload> = [
   'readerTextRules',
   'appTheme',
   'accentColor',
+  'themePlugin',
   'comicWarmth',
   'comicBrightness',
   'syncEnabled',

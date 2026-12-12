@@ -263,17 +263,6 @@ export function ReadNovelLeaf(): JSX.Element {
   )
 }
 
-export function ReadPdfLeaf(): JSX.Element {
-  return (
-    <SettingsCard>
-      <SettingsCardTitle
-        title={t('settings.leaf.read.pdf')}
-        description={t('settings.leaf.read.pdf-note')}
-      />
-    </SettingsCard>
-  )
-}
-
 export function ReadAutoLeaf(): JSX.Element {
   const {
     autoReadComicIntervalMs,

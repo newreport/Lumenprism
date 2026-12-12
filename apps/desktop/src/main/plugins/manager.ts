@@ -29,6 +29,7 @@ import type {
   PluginSettingValue,
   PluginStatus,
 } from '../../shared/pluginApi'
+import type { PluginThemeEntry } from '../../shared/pluginApi/theme'
 import { PLUGIN_PERMISSIONS } from './manifest'
 import { scanPlugins, type PluginRecord } from './registry'
 import { loadD1Module, PluginHostError, PluginPermissionError, type PluginModuleInstance } from './sandbox'
@@ -299,6 +300,27 @@ export class PluginManager {
           pluginId: manifest.id,
           pluginName: manifest.name,
         })
+      }
+    }
+    return out
+  }
+
+  /**
+   * 当前启用中的主题声明（设置页「外观 → 主题」用）。
+   *
+   * 只列 `status === 'active'` 的 theme 插件。与订阅源不同，这里**不去重**：
+   * 两个插件各自提供同名主题也能共存 —— 设置里存的是 `pluginId::themeId`，
+   * 天然区分来源，用户看到的是两组选项而不是被悄悄吃掉一组。
+   */
+  themes(): PluginThemeEntry[] {
+    const out: PluginThemeEntry[] = []
+    const runtimes = [...this.runtimes.values()]
+      .filter((runtime) => runtime.status === 'active' && runtime.record.manifest.type === 'theme')
+      .sort((left, right) => (left.record.id < right.record.id ? -1 : left.record.id > right.record.id ? 1 : 0))
+    for (const runtime of runtimes) {
+      const manifest = runtime.record.manifest
+      for (const theme of manifest.contributes?.themes ?? []) {
+        out.push({ ...theme, pluginId: manifest.id, pluginName: manifest.name })
       }
     }
     return out

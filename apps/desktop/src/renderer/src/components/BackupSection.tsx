@@ -3,6 +3,7 @@ import type { BackupListItem, WebdavSnapshotItem } from '../../../shared/ipc'
 import { formatBytes } from '@/lib/format'
 import { useAppStore } from '@/store/appStore'
 import { cn } from '@/lib/cn'
+import { useWhenVisible } from '@/lib/useWhenVisible'
 import { readableError } from '../reader/shared/hooks'
 import { t } from '@/lib/i18n'
 import { InfoIcon, RefreshIcon, TrashIcon } from './icons'
@@ -35,6 +36,8 @@ export function BackupSection(): JSX.Element {
   const [remote, setRemote] = useState<WebdavSnapshotItem[]>([])
   const [remoteError, setRemoteError] = useState<string | null>(null)
   const [keep, setKeep] = useState<number>(5)
+  // 本地备份列表延迟到叶子首次可见；创建 / 恢复 / 删除后的 refresh 不受影响。
+  const { ref: sectionRef, visible } = useWhenVisible<HTMLDivElement>()
 
   const refresh = useCallback(async (): Promise<void> => {
     setLoading(true)
@@ -48,8 +51,9 @@ export function BackupSection(): JSX.Element {
   }, [pushToast])
 
   useEffect(() => {
+    if (!visible) return
     void refresh()
-  }, [refresh])
+  }, [visible, refresh])
 
   const create = async (): Promise<void> => {
     if (busy !== null) return
@@ -147,7 +151,7 @@ export function BackupSection(): JSX.Element {
   }
 
   return (
-    <div data-testid="backup-section">
+    <div ref={sectionRef} data-testid="backup-section">
       <p className="px-1 text-footnote text-ink-500">{t('backup.subtitle')}</p>
 
       <div className="mt-2 rounded-card border-2 border-ink-900 bg-surface p-card shadow-hard ">

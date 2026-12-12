@@ -36,6 +36,7 @@ import { ComicScrollReader } from '@/reader/comic/ComicScrollReader'
 import { ComicPagerReader } from '@/reader/comic/ComicPagerReader'
 import { ReaderTopBar } from './ReaderTopBar'
 import { ReaderBottomBar } from './ReaderBottomBar'
+import { ReaderHudBar } from './ReaderHudBar'
 import { ReaderPanelHost } from './ReaderPanelHost'
 import { ReaderMoreMenu, type ReaderMoreItem } from './ReaderMoreMenu'
 import { ComicThumbGrid } from './ComicThumbGrid'
@@ -69,6 +70,7 @@ import {
 import type { ReaderHandle } from '@/reader/shared/types'
 import { useElementWidth, readableError } from '@/reader/shared/hooks'
 import { t } from '@/lib/i18n'
+import { useThemeStyleValue } from '@/lib/themeStyle'
 
 /*
  * ── 缩放为什么用「整数百分比」而不是「倍率」 ──────────────────────────
@@ -201,6 +203,9 @@ export function ReaderShell({
   onExit(): void
 }): JSX.Element {
   const { book, open } = session
+  // 主题插件 v2：hud 时用一条 HUD 指令条取代顶栏 + 底部工具条；
+  // 未写 / 写错 / classic 一律走原结构。
+  const readerMenu = useThemeStyleValue('readerMenu')
   // 文件身份进 lpcomic 地址：书被替换后地址换一代，原图缓存与页尺寸都能立刻失效。
   const comicFileRevision = comicRevision(book.sizeBytes, book.mtime, book.pageCount)
   // PDF 的真实页数要等文档解析完才知道；open.pageCount 只是扫描估算（可能为 0），
@@ -748,25 +753,7 @@ export function ReaderShell({
   const fullScreenRef = useRef(false)
   fullScreenRef.current = fullScreen
 
-  /* ---------- 漫画布局菜单：把会随方向增删的控件收进一个固定入口 ---------- */
-  const [comicLayoutOpen, setComicLayoutOpen] = useState(false)
-  const comicLayoutRef = useRef<HTMLDivElement | null>(null)
-  useEffect(() => {
-    if (!comicLayoutOpen) return undefined
-    const onPointerDown = (event: PointerEvent): void => {
-      const node = comicLayoutRef.current
-      if (node !== null && !node.contains(event.target as Node)) setComicLayoutOpen(false)
-    }
-    const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape') setComicLayoutOpen(false)
-    }
-    window.addEventListener('pointerdown', onPointerDown, true)
-    window.addEventListener('keydown', onKeyDown)
-    return () => {
-      window.removeEventListener('pointerdown', onPointerDown, true)
-      window.removeEventListener('keydown', onKeyDown)
-    }
-  }, [comicLayoutOpen])
+  /* ---------- 漫画显示面板：布局控件直接摊开，不再有折叠菜单 ---------- */
 
   useEffect(() => {
     // Web 模式没有 Electron 窗口：全屏走浏览器 Fullscreen API，状态跟 fullscreenchange。
@@ -1153,6 +1140,18 @@ export function ReaderShell({
       }
     },
     [autoRead.notifyUserAction, bumpChrome, semantics, leftPanelOpen, rightPanelOpen, moreOpen, pinnedRight]
+  )
+
+  /* ---------- HUD 指令条上的显式上一页 / 下一页（阅读顺序，rtl 由内核处理） ---------- */
+  const turnPage = useCallback(
+    (direction: 'prev' | 'next') => {
+      // 与键盘翻页一致：手动翻页立即暂停自动阅读，并不再自动恢复。
+      autoRead.notifyUserAction()
+      if (direction === 'next') readerRef.current?.next()
+      else readerRef.current?.prev()
+      bumpChrome()
+    },
+    [autoRead.notifyUserAction, bumpChrome]
   )
 
   /* ---------- 底部进度条拖拽跳页 ---------- */
@@ -1573,33 +1572,17 @@ export function ReaderShell({
       </div>
     )
 
+  /*
+   * 显示页签直接把布局控件摊开。
+   *
+   * 2026-12 用户口径：「显示里不需要『布局』这个菜单，单页 / 双页应该直接能调」。
+   * 之前这里套了一层可折叠的「布局」按钮，点开才能碰到单双页、中缝、页间距 ——
+   * 多一次点击换来的信息节省并不存在，反而让最常用的单双页藏起来了。
+   */
   const comicPanelBody = (
     <>
-      <div ref={comicLayoutRef} className="relative">
-        <Button
-          variant="secondary"
-          size="sm"
-          icon="grid"
-          trailingIcon="chevron-down"
-          aria-expanded={comicLayoutOpen}
-          aria-controls="comic-layout-menu"
-          data-testid="comic-layout-toggle"
-          title={t('reader.comic.layout-hint')}
-          className="w-full"
-          onClick={() => setComicLayoutOpen((value) => !value)}
-        >
-          {t('reader.comic.layout')}
-        </Button>
-        <div
-          id="comic-layout-menu"
-          data-testid="comic-layout-menu"
-          className={cn(
-            comicLayoutOpen ? 'flex' : 'hidden',
-            'mt-2 flex-col gap-3 rounded-sub border-2 border-ink-900 bg-cream p-3'
-          )}
-        >
-          {comicLayoutBody}
-        </div>
+      <div data-testid="comic-panel-layout" className="flex flex-col gap-3">
+        {comicLayoutBody}
       </div>
 
       <div className="mt-3 border-t-2 border-ink-900/15 pt-3">
@@ -1635,6 +1618,287 @@ export function ReaderShell({
     { key: 'enhance', get label() { return t('reader.panel.enhance') }, testId: 'comic-right-tab-enhance' }
   ]
 
+  /*
+   * 顶栏 / 底栏与 HUD 指令条共用的节点。
+   * 抽成变量只是为了让 classic 与 hud 两条渲染分支复用同一份 JSX、
+   * 同一批 ref / handler / state；classic 分支的 DOM 与行为不变。
+   */
+  const topExtra = (
+    <span className="flex items-center gap-1">
+      {open.kind === 'comic' ? (
+        <SegmentedControl
+          label={t('reader.comic.direction')}
+          testId="comic-direction-inline"
+          value={comicDirection}
+          size="sm"
+          className="shrink-0"
+          options={[
+            { value: 'ttb', label: t('reader.comic.direction-ttb'), title: t('reader.comic.direction-ttb-hint') },
+            { value: 'ltr', label: t('reader.comic.direction-ltr'), title: t('reader.comic.direction-ltr-hint') },
+            { value: 'rtl', label: t('reader.comic.direction-rtl'), title: t('reader.comic.direction-rtl-hint') }
+          ]}
+          itemData={(value) => ({ 'data-testid': `comic-direction-inline-${value}` })}
+          onChange={(next) => {
+            updateSettings({ comicDirection: next })
+            bumpChrome()
+          }}
+        />
+      ) : null}
+      {open.kind === 'comic' ? (
+        /* 写页批注：从「更多」菜单提到顶栏，漫画里随手记一句不用再点两层 */
+        <IconButton
+          icon="edit"
+          label={t('page-note.open')}
+          title={t('page-note.open')}
+          variant="solid"
+          active={pageNoteOpen}
+          data-testid="reader-page-note"
+          onClick={() => {
+            setLeftPanelOpen(false)
+            setRightPanelOpen(false)
+            setMoreOpen(false)
+            setChrome(true)
+            setPageNoteOpen(true)
+          }}
+        />
+      ) : null}
+      <IconButton
+        icon={fullScreen ? 'fullscreen-exit' : 'fullscreen'}
+        label={fullScreen ? t('reader.fullscreen.exit') : t('reader.fullscreen.enter')}
+        title={fullScreen ? t('reader.fullscreen.exit-hint') : t('reader.fullscreen.enter-hint')}
+        aria-pressed={fullScreen}
+        data-testid="reader-fullscreen-toggle"
+        data-fullscreen={fullScreen ? 'true' : 'false'}
+        active={fullScreen}
+        variant="solid"
+        onClick={toggleFullScreen}
+      />
+    </span>
+  )
+
+  const moreMenu = (
+    <ReaderMoreMenu
+      items={[
+        {
+          key: 'immersive',
+          label: t('reader.immersive'),
+          icon: 'immersive' as const,
+          onSelect: () => {
+            setMoreOpen(false)
+            setChrome(false)
+          }
+        }
+      ]}
+    />
+  )
+
+  const autoReadControl = open.kind === 'comic' ? (
+    <AutoReadControl
+      variant="bar"
+      enabled={autoRead.enabled}
+      running={autoRead.running}
+      paused={autoRead.paused}
+      stopped={autoRead.stopped}
+      stopReason={autoRead.stopReason}
+      intervalMs={autoRead.intervalMs}
+      animating={autoAnimating}
+      onToggle={autoRead.toggle}
+      onResume={autoRead.resume}
+      onIntervalChange={autoRead.changeInterval}
+    />
+  ) : null
+
+  const pageIndicator = (
+    <>
+      <div
+        className="flex shrink-0 flex-col items-center justify-center leading-none"
+        title={t('reader.page-progress', { pageIndex: pageIndex + 1, pageCount: pageCount })}
+      >
+        <span className="text-callout font-semibold tabular-nums text-ink-900">
+          {pageIndex + 1}
+        </span>
+        <span className="mt-0.5 text-caption tabular-nums text-ink-400">/ {pageCount}</span>
+      </div>
+      <span className="w-9 shrink-0 text-caption font-semibold tabular-nums text-ink-500">
+        {percent}%
+      </span>
+    </>
+  )
+
+  const progressSlider = (
+    <div
+      ref={barRef}
+      role="slider"
+      aria-label={t('reader.progress')}
+      aria-valuemin={1}
+      aria-valuemax={pageCount}
+      aria-valuenow={pageIndex + 1}
+      tabIndex={0}
+      onPointerDown={(event) => {
+        event.currentTarget.setPointerCapture(event.pointerId)
+        scrubbingRef.current = true
+        setScrubbing(true)
+        seek(event.clientX)
+      }}
+      onPointerMove={(event) => {
+        if (scrubbingRef.current) seek(event.clientX)
+      }}
+      onPointerUp={() => {
+        scrubbingRef.current = false
+        setScrubbing(false)
+      }}
+      onPointerCancel={() => {
+        scrubbingRef.current = false
+        setScrubbing(false)
+      }}
+      onKeyDown={(event) => {
+        if (event.key === 'ArrowRight') readerRef.current?.next()
+        if (event.key === 'ArrowLeft') readerRef.current?.prev()
+      }}
+      className="group relative h-9 flex-1 cursor-pointer touch-none select-none"
+    >
+      <span className="absolute inset-x-0 top-1/2 h-[5px] -translate-y-1/2 rounded-pill bg-cream" />
+      <span
+        className="absolute left-0 top-1/2 h-[5px] -translate-y-1/2 rounded-pill bg-accent transition-[width] duration-150"
+        style={{ width: `${pageCount > 1 ? Math.max(1.5, percent) : 100}%` }}
+      />
+      <span
+        className={cn(
+          'absolute top-1/2 h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rounded-pill border-2 border-ink-900 bg-surface transition-[opacity,transform] duration-150',
+          scrubbing ? 'scale-110 opacity-100' : 'opacity-0 group-hover:opacity-100'
+        )}
+        style={{ left: `${pageCount > 1 ? percent : 100}%` }}
+      />
+    </div>
+  )
+
+  const zoomControl = (
+    <div
+      ref={zoomControlRef}
+      role="slider"
+      data-testid="zoom-slider"
+      data-zoom={zoomPercent}
+      aria-label={t('reader.zoom')}
+      aria-valuemin={ZOOM_MIN_PERCENT}
+      aria-valuemax={ZOOM_MAX_PERCENT}
+      aria-valuenow={zoomPercent}
+      aria-valuetext={`${zoomPercent}%`}
+      tabIndex={0}
+      title={t('reader.zoom.hint')}
+      onKeyDown={(event) => {
+        if (event.key === 'ArrowLeft' || event.key === 'ArrowDown') {
+          event.preventDefault()
+          // 阻止冒泡：ReaderShell 的 window 监听器会把 ← / → 当成翻页
+          event.stopPropagation()
+          applyZoomPercent(zoomPercentRef.current - ZOOM_PERCENT_STEP)
+          persistZoomNow()
+          return
+        }
+        if (event.key === 'ArrowRight' || event.key === 'ArrowUp') {
+          event.preventDefault()
+          event.stopPropagation()
+          applyZoomPercent(zoomPercentRef.current + ZOOM_PERCENT_STEP)
+          persistZoomNow()
+          return
+        }
+        if (event.key === 'Home') {
+          event.preventDefault()
+          event.stopPropagation()
+          applyZoomPercent(ZOOM_MIN_PERCENT)
+          persistZoomNow()
+          return
+        }
+        if (event.key === 'End') {
+          event.preventDefault()
+          event.stopPropagation()
+          applyZoomPercent(ZOOM_MAX_PERCENT)
+          persistZoomNow()
+        }
+      }}
+      className="relative flex h-9 shrink-0 items-center gap-1 rounded-pill border-2 border-ink-900 bg-surface px-1 text-ink-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+    >
+      <IconButton
+        icon="minus"
+        label={t('reader.zoom.out')}
+        size="md"
+        variant="solid"
+        className="border-transparent"
+        data-testid="reader-zoom-decrease"
+        disabled={zoomPercent <= ZOOM_MIN_PERCENT}
+        onClick={() => {
+          applyZoomPercent(zoomPercentRef.current - ZOOM_BUTTON_STEP)
+          persistZoomNow()
+          bumpChrome()
+        }}
+      />
+
+      {zoomEditing ? (
+        <input
+          ref={zoomInputRef}
+          data-testid="zoom-input"
+          type="text"
+          inputMode="numeric"
+          aria-label={t('reader.zoom.percent')}
+          value={zoomDraft}
+          onChange={(event) => setZoomDraft(event.target.value)}
+          onBlur={commitZoomDraft}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') {
+              event.preventDefault()
+              commitZoomDraft()
+              return
+            }
+            if (event.key === 'Escape') {
+              // Esc = 取消，还原到编辑前的值（REQ-10.3）
+              event.preventDefault()
+              event.stopPropagation()
+              setZoomEditing(false)
+            }
+          }}
+          className="w-[44px] rounded-pill border-2 border-ink-900 bg-cream px-1 text-center text-caption font-semibold tabular-nums text-ink-900 outline-none"
+        />
+      ) : (
+        <span
+          data-testid="zoom-value"
+          onPointerDown={handleZoomPointerDown}
+          onPointerMove={handleZoomPointerMove}
+          onPointerUp={endZoomDrag}
+          onPointerCancel={endZoomDrag}
+          onDoubleClick={() => {
+            applyZoomPercent(100)
+            persistZoomNow()
+          }}
+          className={cn(
+            'min-w-[44px] cursor-ew-resize touch-none select-none text-center text-caption font-semibold tabular-nums text-ink-700 transition-colors hover:text-ink-900',
+            zoomDragging && 'text-ink-900'
+          )}
+        >
+          {zoomPercent}%
+        </span>
+      )}
+
+      {zoomDragging ? (
+        <span className="pointer-events-none absolute -top-8 left-1/2 -translate-x-1/2 rounded-pill border-2 border-ink-900 bg-surface px-2 py-0.5 text-caption font-semibold tabular-nums text-ink-900 shadow-hard-sm">
+          {zoomPercent}%
+        </span>
+      ) : null}
+
+      <IconButton
+        icon="plus"
+        label={t('reader.zoom.in')}
+        size="md"
+        variant="solid"
+        className="border-transparent"
+        data-testid="reader-zoom-increase"
+        disabled={zoomPercent >= ZOOM_MAX_PERCENT}
+        onClick={() => {
+          applyZoomPercent(zoomPercentRef.current + ZOOM_BUTTON_STEP)
+          persistZoomNow()
+          bumpChrome()
+        }}
+      />
+    </div>
+  )
 
   return (
     <div
@@ -1655,6 +1919,7 @@ export function ReaderShell({
       data-lp-auto-preload="none"
       data-lp-seamless-cut={seamlessCut ? '1' : '0'}
     >
+      {readerMenu === 'hud' ? null : (
       <ReaderTopBar
         className={cn(!chrome && 'hidden')}
         title={book.title}
@@ -1692,76 +1957,26 @@ export function ReaderShell({
         }}
         moreOpen={moreOpen}
         moreLabel={t('reader.more')}
-        onToggleMore={() => {
-          setLeftPanelOpen(false)
-          setRightPanelOpen(false)
-          setChrome(true)
-          setMoreOpen((value) => !value)
-        }}
-        extra={
-          <span className="flex items-center gap-1">
-            {open.kind === 'comic' ? (
-              <SegmentedControl
-                label={t('reader.comic.direction')}
-                testId="comic-direction-inline"
-                value={comicDirection}
-                size="sm"
-                className="shrink-0"
-                options={[
-                  { value: 'ttb', label: t('reader.comic.direction-ttb'), title: t('reader.comic.direction-ttb-hint') },
-                  { value: 'ltr', label: t('reader.comic.direction-ltr'), title: t('reader.comic.direction-ltr-hint') },
-                  { value: 'rtl', label: t('reader.comic.direction-rtl'), title: t('reader.comic.direction-rtl-hint') }
-                ]}
-                itemData={(value) => ({ 'data-testid': `comic-direction-inline-${value}` })}
-                onChange={(next) => {
-                  updateSettings({ comicDirection: next })
-                  bumpChrome()
-                }}
-              />
-            ) : null}
-            <IconButton
-              icon={fullScreen ? 'fullscreen-exit' : 'fullscreen'}
-              label={fullScreen ? t('reader.fullscreen.exit') : t('reader.fullscreen.enter')}
-              title={fullScreen ? t('reader.fullscreen.exit-hint') : t('reader.fullscreen.enter-hint')}
-              aria-pressed={fullScreen}
-              data-testid="reader-fullscreen-toggle"
-              data-fullscreen={fullScreen ? 'true' : 'false'}
-              active={fullScreen}
-              variant="solid"
-              onClick={toggleFullScreen}
-            />
-          </span>
-        }
-        more={
-          <ReaderMoreMenu
-            items={[
-              ...(open.kind === 'comic'
-                ? [
-                    {
-                      key: 'page-note',
-                      label: t('page-note.open'),
-                      icon: 'edit' as const,
-                      testId: 'reader-page-note',
-                      onSelect: () => {
-                        setPageNoteOpen(true)
-                        setMoreOpen(false)
-                      }
-                    }
-                  ]
-                : []),
-              {
-                key: 'immersive',
-                label: t('reader.immersive'),
-                icon: 'immersive' as const,
-                onSelect: () => {
-                  setMoreOpen(false)
-                  setChrome(false)
-                }
+        onToggleMore={
+          /*
+           * 漫画不再有「更多」菜单：里面原来只有「写页批注」和「沉浸模式」两条，
+           * 前者现在直接是顶栏按钮，后者的效果（收起外壳）已经由「显示 → 全景」
+           * 开关和「点画面中间」承担 —— 同一件事不该有两个入口（2026-12 用户口径）。
+           * PDF 仍保留：它的「沉浸」是唯一入口。
+           */
+          open.kind === 'comic'
+            ? undefined
+            : () => {
+                setLeftPanelOpen(false)
+                setRightPanelOpen(false)
+                setChrome(true)
+                setMoreOpen((value) => !value)
               }
-            ]}
-          />
         }
+        extra={topExtra}
+        more={moreMenu}
       />
+      )}
 
 
       {open.format === 'pdf' ? (
@@ -1823,226 +2038,84 @@ export function ReaderShell({
         ) : null}
       </div>
 
+      {readerMenu === 'hud' ? (
+        <ReaderHudBar
+          className={cn(!chrome && 'hidden')}
+          title={book.title}
+          subtitle={
+            pageCount > 0
+              ? `${pageIndex + 1} / ${pageCount} · ${percent}%`
+              : t('reader.loading')
+          }
+          onBack={exit}
+          backLabel={t('shelf.title')}
+          bookId={book.id}
+          leftLabel={open.format === 'pdf' ? t('reader.panel.toc') : t('reader.panel.thumbnails')}
+          rightLabel={open.format === 'pdf' ? t('reader.panel.display') : t('reader.settings')}
+          leftActive={open.format === 'pdf' ? pdfPanel !== null : leftPanelOpen}
+          rightActive={open.format === 'pdf' ? false : rightPanelOpen}
+          onToggleLeft={() => {
+            setMoreOpen(false)
+            setRightPanelOpen(false)
+            setChrome(true)
+            if (open.format === 'pdf') {
+              setPdfPanel((current) => (current === 'outline' ? null : 'outline'))
+            } else {
+              setLeftPanelOpen((value) => !value)
+            }
+          }}
+          onToggleRight={() => {
+            setMoreOpen(false)
+            setLeftPanelOpen(false)
+            setChrome(true)
+            if (open.format === 'pdf') {
+              readerRef.current?.togglePanel?.('right')
+            } else {
+              setRightPanelOpen((value) => !value)
+            }
+          }}
+          moreOpen={moreOpen}
+          moreLabel={t('reader.more')}
+          onToggleMore={
+            /*
+             * 漫画不再有「更多」菜单：里面原来只有「写页批注」和「沉浸模式」两条，
+             * 前者现在直接是顶栏按钮，后者的效果（收起外壳）已经由「显示 → 全景」
+             * 开关和「点画面中间」承担 —— 同一件事不该有两个入口（2026-12 用户口径）。
+             * PDF 仍保留：它的「沉浸」是唯一入口。
+             */
+            open.kind === 'comic'
+              ? undefined
+              : () => {
+                  setLeftPanelOpen(false)
+                  setRightPanelOpen(false)
+                  setChrome(true)
+                  setMoreOpen((value) => !value)
+                }
+          }
+          more={moreMenu}
+          extra={topExtra}
+          autoRead={autoReadControl}
+          pageIndicator={pageIndicator}
+          progressSlider={progressSlider}
+          zoomControl={zoomControl}
+          onPrevPage={() => turnPage('prev')}
+          onNextPage={() => turnPage('next')}
+          reversed={semantics.reversed}
+        />
+      ) : (
       <ReaderBottomBar className={cn(!chrome && 'hidden')}>
-          {open.kind === 'comic' ? (
-            <AutoReadControl
-              variant="bar"
-              enabled={autoRead.enabled}
-              running={autoRead.running}
-              paused={autoRead.paused}
-              stopped={autoRead.stopped}
-              stopReason={autoRead.stopReason}
-              intervalMs={autoRead.intervalMs}
-              animating={autoAnimating}
-              onToggle={autoRead.toggle}
-              onResume={autoRead.resume}
-              onIntervalChange={autoRead.changeInterval}
-            />
-          ) : null}
-
-          <div
-            className="flex shrink-0 flex-col items-center justify-center leading-none"
-            title={t('reader.page-progress', { pageIndex: pageIndex + 1, pageCount: pageCount })}
-          >
-            <span className="text-callout font-semibold tabular-nums text-ink-900">
-              {pageIndex + 1}
-            </span>
-            <span className="mt-0.5 text-caption tabular-nums text-ink-400">/ {pageCount}</span>
-          </div>
-          <span className="w-9 shrink-0 text-caption font-semibold tabular-nums text-ink-500">
-            {percent}%
-          </span>
-
-          <div
-            ref={barRef}
-            role="slider"
-            aria-label={t('reader.progress')}
-            aria-valuemin={1}
-            aria-valuemax={pageCount}
-            aria-valuenow={pageIndex + 1}
-            tabIndex={0}
-            onPointerDown={(event) => {
-              event.currentTarget.setPointerCapture(event.pointerId)
-              scrubbingRef.current = true
-              setScrubbing(true)
-              seek(event.clientX)
-            }}
-            onPointerMove={(event) => {
-              if (scrubbingRef.current) seek(event.clientX)
-            }}
-            onPointerUp={() => {
-              scrubbingRef.current = false
-              setScrubbing(false)
-            }}
-            onPointerCancel={() => {
-              scrubbingRef.current = false
-              setScrubbing(false)
-            }}
-            onKeyDown={(event) => {
-              if (event.key === 'ArrowRight') readerRef.current?.next()
-              if (event.key === 'ArrowLeft') readerRef.current?.prev()
-            }}
-            className="group relative h-9 flex-1 cursor-pointer touch-none select-none"
-          >
-            <span className="absolute inset-x-0 top-1/2 h-[5px] -translate-y-1/2 rounded-pill bg-cream" />
-            <span
-              className="absolute left-0 top-1/2 h-[5px] -translate-y-1/2 rounded-pill bg-accent transition-[width] duration-150"
-              style={{ width: `${pageCount > 1 ? Math.max(1.5, percent) : 100}%` }}
-            />
-            <span
-              className={cn(
-                'absolute top-1/2 h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rounded-pill border-2 border-ink-900 bg-surface transition-[opacity,transform] duration-150',
-                scrubbing ? 'scale-110 opacity-100' : 'opacity-0 group-hover:opacity-100'
-              )}
-              style={{ left: `${pageCount > 1 ? percent : 100}%` }}
-            />
-          </div>
-
-          {/*
-            缩放控件（REQ-10.1 ~ 10.8）。
-
-            容器同时是 slider：`role="slider"` + aria-valuemin/max/now 让读屏与
-            `data-zoom` 断言读同一份整数百分比（**不要**去解析 `137%` 文案）。
-            四条交互通道：
-              - 悬停滚轮 ±1%（REQ-10.1，原生 passive:false 监听器在上面的 effect 里）
-              - 按住左右拖动，4px = 1%（REQ-10.2）
-              - 单击 → 输入框全选，输入 `137` + Enter → 137%（REQ-10.3）
-              - ± 按钮每次 1%（REQ-10.5）
-              - ← / → 键 ±1%（REQ-10.7）
-              双击 = 恢复 100%（本批裁决：单击让位给「进入编辑」，REQ-10.3 是 P0，
-              「点击重置」没有需求依据，但保留成双击，省得老用户找不到重置入口）。
-          */}
-          <div
-            ref={zoomControlRef}
-            role="slider"
-            data-testid="zoom-slider"
-            data-zoom={zoomPercent}
-            aria-label={t('reader.zoom')}
-            aria-valuemin={ZOOM_MIN_PERCENT}
-            aria-valuemax={ZOOM_MAX_PERCENT}
-            aria-valuenow={zoomPercent}
-            aria-valuetext={`${zoomPercent}%`}
-            tabIndex={0}
-            title={t('reader.zoom.hint')}
-            onKeyDown={(event) => {
-              if (event.key === 'ArrowLeft' || event.key === 'ArrowDown') {
-                event.preventDefault()
-                // 阻止冒泡：ReaderShell 的 window 监听器会把 ← / → 当成翻页
-                event.stopPropagation()
-                applyZoomPercent(zoomPercentRef.current - ZOOM_PERCENT_STEP)
-                persistZoomNow()
-                return
-              }
-              if (event.key === 'ArrowRight' || event.key === 'ArrowUp') {
-                event.preventDefault()
-                event.stopPropagation()
-                applyZoomPercent(zoomPercentRef.current + ZOOM_PERCENT_STEP)
-                persistZoomNow()
-                return
-              }
-              if (event.key === 'Home') {
-                event.preventDefault()
-                event.stopPropagation()
-                applyZoomPercent(ZOOM_MIN_PERCENT)
-                persistZoomNow()
-                return
-              }
-              if (event.key === 'End') {
-                event.preventDefault()
-                event.stopPropagation()
-                applyZoomPercent(ZOOM_MAX_PERCENT)
-                persistZoomNow()
-              }
-            }}
-            className="relative flex h-9 shrink-0 items-center gap-1 rounded-pill border-2 border-ink-900 bg-surface px-1 text-ink-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-          >
-            <IconButton
-              icon="minus"
-              label={t('reader.zoom.out')}
-              size="md"
-              variant="solid"
-              className="border-transparent"
-              data-testid="reader-zoom-decrease"
-              disabled={zoomPercent <= ZOOM_MIN_PERCENT}
-              onClick={() => {
-                applyZoomPercent(zoomPercentRef.current - ZOOM_BUTTON_STEP)
-                persistZoomNow()
-                bumpChrome()
-              }}
-            />
-
-            {zoomEditing ? (
-              <input
-                ref={zoomInputRef}
-                data-testid="zoom-input"
-                type="text"
-                inputMode="numeric"
-                aria-label={t('reader.zoom.percent')}
-                value={zoomDraft}
-                onChange={(event) => setZoomDraft(event.target.value)}
-                onBlur={commitZoomDraft}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter') {
-                    event.preventDefault()
-                    commitZoomDraft()
-                    return
-                  }
-                  if (event.key === 'Escape') {
-                    // Esc = 取消，还原到编辑前的值（REQ-10.3）
-                    event.preventDefault()
-                    event.stopPropagation()
-                    setZoomEditing(false)
-                  }
-                }}
-                className="w-[44px] rounded-pill border-2 border-ink-900 bg-cream px-1 text-center text-caption font-semibold tabular-nums text-ink-900 outline-none"
-              />
-            ) : (
-              <span
-                data-testid="zoom-value"
-                onPointerDown={handleZoomPointerDown}
-                onPointerMove={handleZoomPointerMove}
-                onPointerUp={endZoomDrag}
-                onPointerCancel={endZoomDrag}
-                onDoubleClick={() => {
-                  applyZoomPercent(100)
-                  persistZoomNow()
-                }}
-                className={cn(
-                  'min-w-[44px] cursor-ew-resize touch-none select-none text-center text-caption font-semibold tabular-nums text-ink-700 transition-colors hover:text-ink-900',
-                  zoomDragging && 'text-ink-900'
-                )}
-              >
-                {zoomPercent}%
-              </span>
-            )}
-
-            {zoomDragging ? (
-              <span className="pointer-events-none absolute -top-8 left-1/2 -translate-x-1/2 rounded-pill border-2 border-ink-900 bg-surface px-2 py-0.5 text-caption font-semibold tabular-nums text-ink-900 shadow-hard-sm">
-                {zoomPercent}%
-              </span>
-            ) : null}
-
-            <IconButton
-              icon="plus"
-              label={t('reader.zoom.in')}
-              size="md"
-              variant="solid"
-              className="border-transparent"
-              data-testid="reader-zoom-increase"
-              disabled={zoomPercent >= ZOOM_MAX_PERCENT}
-              onClick={() => {
-                applyZoomPercent(zoomPercentRef.current + ZOOM_BUTTON_STEP)
-                persistZoomNow()
-                bumpChrome()
-              }}
-            />
-          </div>
+          {autoReadControl}
+          {pageIndicator}
+          {progressSlider}
+          {zoomControl}
       </ReaderBottomBar>
+      )}
 
 
       <div
         className={cn(
-          'pointer-events-none absolute inset-x-0 bottom-14 z-20 flex justify-center px-6',
+          'pointer-events-none absolute inset-x-0 z-20 flex justify-center px-6',
+          readerMenu === 'hud' ? 'bottom-16' : 'bottom-14',
           'lp-reader-toolbar-fade transition-opacity',
           hintVisible ? 'opacity-100' : 'opacity-0'
         )}

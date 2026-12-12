@@ -252,18 +252,33 @@ function isVisibleOnSomeDisplay(state: WindowState): boolean {
 
 // ── 封面协议 ────────────────────────────────────────────────────────────
 
+/** 命中的封面源文件及其身份信息（mtime/size 用于显示档缓存失效）。 */
+interface CoverSource {
+  path: string
+  /** custom=用户自定义封面；local=本地扫描封面；remote=远程第一页缓存 */
+  kind: 'custom' | 'local' | 'remote'
+  mtimeMs: number
+  size: number
+}
+
 /**
  * 在一个目录里找 `<bookId>.<ext>`。
  *
  * 本地封面与远程源的第一页缓存用同一套命名规则，所以查法一样，
  * 只是目录不同。
  */
-async function findCoverFile(dir: string, bookId: string): Promise<string | null> {
+async function findCoverFile(
+  dir: string,
+  bookId: string,
+  kind: CoverSource['kind']
+): Promise<CoverSource | null> {
   for (const extension of COVER_EXTENSIONS) {
     const candidate = path.join(dir, `${bookId}.${extension}`)
     try {
       const stats = await fsp.stat(candidate)
-      if (stats.isFile()) return candidate
+      if (stats.isFile()) {
+        return { path: candidate, kind, mtimeMs: stats.mtimeMs, size: stats.size }
+      }
     } catch {
       // 继续试下一个扩展名
     }
@@ -278,7 +293,9 @@ async function findCoverFile(dir: string, bookId: string): Promise<string | null
  * 才是内存大头。切网格/列表会整批重挂载 → 每张图重新解码 → 用户看到「切换卡」。
  *
  * 这里按 URL query（`w` 显示宽度、`kb` 单张体积上限）压一档，落盘到
- * `<coversDir>/.display/<id>_<w>_<kb>.jpg`。第一次编码，之后直接读文件。
+ * `<coversDir>/.display/<id>_<w>_<kb>_<version>.jpg`。第一次编码，之后直接读文件。
+ * `version` 由源文件身份（自定义/本地/远程标记 + mtime + size）组成：
+ * 用户换自定义封面、封面被重新写入后，文件名自然变化，不会命中旧图；
  * 所有参数都夹在安全区间，id 也走同一套字符白名单，不引入新的路径穿越面。
  */
 async function displayCoverFile(
@@ -286,10 +303,11 @@ async function displayCoverFile(
   sourceFile: string,
   bookId: string,
   width: number,
-  maxKb: number
+  maxKb: number,
+  version: string
 ): Promise<string | null> {
   const dir = path.join(coversDir, '.display')
-  const target = path.join(dir, `${bookId}_${width}_${maxKb}.jpg`)
+  const target = path.join(dir, `${bookId}_${width}_${maxKb}_${version}.jpg`)
   try {
     const stat = await fsp.stat(target)
     if (stat.isFile() && stat.size > 0) return target
@@ -311,6 +329,12 @@ async function displayCoverFile(
         const temp = `${target}.${process.pid}.${Date.now()}.tmp`
         await fsp.writeFile(temp, bytes)
         await fsp.rename(temp, target)
+        // 旧版无身份后缀的显示档（<id>_<w>_<kb>.jpg）在新版本首次落盘后顺手清掉，
+        // 避免每次换封面都留下一个再也不会被读取的旧文件。
+        const legacyTarget = path.join(dir, `${bookId}_${width}_${maxKb}.jpg`)
+        if (legacyTarget !== target) {
+          await fsp.unlink(legacyTarget).catch(() => undefined)
+        }
       } catch (error) {
         console.error('[cover] 写入显示档失败：', error)
         return sourceFile
@@ -319,6 +343,44 @@ async function displayCoverFile(
     }
   }
   return sourceFile
+}
+
+/**
+ * 显示档生成的 in-flight 合并表。
+ *
+ * 同一「书 + 宽度 + 体积档 + 源文件版本」的并发请求（书架多卡片 / 多帧 /
+ * 多窗口同时挂 `<img>`）只解码编码一次，其余请求等同一个 Promise；
+ * 落盘后后续请求直接走文件命中。键里带自定义标记与 mtime/size，
+ * 换封面后旧 Promise 与新请求不会串结果。
+ */
+const displayInflight = new Map<string, Promise<string | null>>()
+
+function displayCacheKey(
+  bookId: string,
+  width: number,
+  maxKb: number,
+  version: string
+): string {
+  return `${bookId}\u0000${width}\u0000${maxKb}\u0000${version}`
+}
+
+async function getDisplayCover(
+  coversDir: string,
+  sourceFile: string,
+  bookId: string,
+  width: number,
+  maxKb: number,
+  version: string
+): Promise<string | null> {
+  const key = displayCacheKey(bookId, width, maxKb, version)
+  const running = displayInflight.get(key)
+  if (running !== undefined) return running
+  const task = displayCoverFile(coversDir, sourceFile, bookId, width, maxKb, version).finally(() => {
+    // 只删自己这一代：若键已被更新的封面版本接管，不能误删新任务。
+    if (displayInflight.get(key) === task) displayInflight.delete(key)
+  })
+  displayInflight.set(key, task)
+  return task
 }
 
 /**
@@ -622,18 +684,32 @@ export async function handleCoverRequest(
       if (!/^[A-Za-z0-9_-]{1,64}$/.test(bookId)) return new Response('Bad Request', { status: 400 })
 
       // 自定义封面 `<id>.custom.<ext>` 优先于原封面；找不到再回落到本地 / 远程缓存
-      let file =
-        (await findCoverFile(coversDir, `${bookId}.custom`)) ??
-        (await findCoverFile(coversDir, bookId)) ??
-        (await findCoverFile(remoteDir, bookId))
-      if (file === null) return new Response('Not Found', { status: 404 })
+      const source =
+        (await findCoverFile(coversDir, `${bookId}.custom`, 'custom')) ??
+        (await findCoverFile(coversDir, bookId, 'local')) ??
+        (await findCoverFile(remoteDir, bookId, 'remote'))
+      if (source === null) return new Response('Not Found', { status: 404 })
+      let file = source.path
 
       const rawWidth = Number.parseInt(url.searchParams.get('w') ?? '', 10)
       const rawKb = Number.parseInt(url.searchParams.get('kb') ?? '', 10)
       if (Number.isFinite(rawWidth) && Number.isFinite(rawKb)) {
         const width = Math.min(480, Math.max(160, rawWidth))
         const maxKb = Math.min(300, Math.max(30, rawKb))
-        const display = await displayCoverFile(coversDir, file, bookId, width, maxKb)
+        // 显示档版本：来源标记（c 自定义 / l 本地 / r 远程）+ 源文件 mtime + size。
+        // 用户换自定义封面、封面被重新写入（如 PDF 首页回存）后版本变化，
+        // 并发请求也按这个键合并成一次编码。
+        const version = `${source.kind === 'custom' ? 'c' : source.kind === 'remote' ? 'r' : 'l'}-${Math.round(
+          source.mtimeMs
+        )}-${source.size}`
+        const display = await getDisplayCover(
+          coversDir,
+          source.path,
+          bookId,
+          width,
+          maxKb,
+          version
+        )
         if (display !== null) file = display
       }
       return await net.fetch(pathToFileURL(file).toString())

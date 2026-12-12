@@ -147,14 +147,18 @@ export function SourcesScreen(): JSX.Element {
                   >
                     {t('p1.sources.browse')}
                   </Button>
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    loading={busy === `test:${source.id}`}
-                    onClick={() => void test(source)}
-                  >
-                    {t('p1.sources.test')}
-                  </Button>
+                  {/* 本地目录没有「连接」可测：那只是 fs.stat，点了只会让人以为挂载是网络连接 */}
+                  {source.kind === 'local' ? null : (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      data-testid={`source-test-${source.id}`}
+                      loading={busy === `test:${source.id}`}
+                      onClick={() => void test(source)}
+                    >
+                      {t('p1.sources.test')}
+                    </Button>
+                  )}
                   <Button
                     variant="secondary"
                     size="sm"

@@ -53,6 +53,7 @@ import type {
   DataLocationInfo,
   DictionaryLookupResult,
   DictionaryStatus,
+  UpdateCheckResult,
   DownloadJob,
   DownloadProgress,
   DownloadRequest,
@@ -103,6 +104,7 @@ import type {
   PluginListItem,
   PluginPermission,
 } from '../shared/pluginApi'
+import type { PluginThemeEntry } from '../shared/pluginApi/theme'
 
 /** 与主进程约定的私有通道：无边框窗口最大化状态变化（见 main/index.ts） */
 const WINDOW_MAXIMIZED_CHANNEL = 'lp:window-maximized'
@@ -267,6 +269,9 @@ const api: ReaderApi = {
     },
     health() {
       return ipcRenderer.invoke(IPC.libraryHealth)
+    },
+    revealBook(bookId: string) {
+      return ipcRenderer.invoke(IPC.libraryRevealBook, bookId) as Promise<string>
     },
     setKind(bookId: string, kind: BookKind) {
       return ipcRenderer.invoke(IPC.librarySetKind, bookId, kind)
@@ -814,6 +819,18 @@ const api: ReaderApi = {
     return `lpcover://cover/${encodeURIComponent(bookId)}`
   },
 
+  update: {
+    check() {
+      return ipcRenderer.invoke(IPC.updateCheck) as Promise<UpdateCheckResult>
+    },
+    openReleases() {
+      return ipcRenderer.invoke(IPC.updateOpenReleases) as Promise<void>
+    },
+    version() {
+      return ipcRenderer.invoke(IPC.appVersion) as Promise<string>
+    },
+  },
+
   system: {
     openFolder(path: string): Promise<void> {
       return ipcRenderer.invoke(IPC.openFolder, path) as Promise<void>
@@ -916,6 +933,10 @@ const api: ReaderApi = {
     },
     catalogSources(): Promise<PluginCatalogSource[]> {
       return ipcRenderer.invoke(IPC.plugins.catalogSources) as Promise<PluginCatalogSource[]>
+    },
+    themes(): Promise<PluginThemeEntry[]> {
+      // 只返回启用中的 theme 插件声明；渲染层负责把它们渲染成「外观 → 主题」里的选项
+      return ipcRenderer.invoke(IPC.plugins.themes) as Promise<PluginThemeEntry[]>
     },
     openDir(): Promise<PluginOpenDirResult> {
       // 不带任何参数：目录由主进程自己决定，渲染层没有"指定一个目录"的能力（见 shared/ipc.ts）

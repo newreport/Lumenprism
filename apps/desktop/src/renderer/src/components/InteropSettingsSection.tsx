@@ -267,8 +267,13 @@ export function TtsSettingsSection(): JSX.Element {
   )
 }
 
-/** 互操作：只读 OPDS 服务端、笔记导出。 */
-export function InteropSettingsSection(): JSX.Element {
+/**
+ * OPDS 只读服务端：局域网订阅。
+ *
+ * 用户口径：「OPDS 是局域网订阅功能吗，移动到局域网里」—— 它确实是让手机 / 平板
+ * 用阅读器订阅这个书库，归到「局域网」才和 Web 访问放在一起能讲通。
+ */
+export function OpdsSettingsSection(): JSX.Element {
   const settings = useAppStore((state) => state)
   const updateSettings = useAppStore((state) => state.updateSettings)
   const pushToast = useAppStore((state) => state.pushToast)
@@ -276,9 +281,6 @@ export function InteropSettingsSection(): JSX.Element {
   const [opds, setOpds] = useState<OpdsServerStatus | null>(null)
   const [opdsPassword, setOpdsPassword] = useState('')
   const [opdsBusy, setOpdsBusy] = useState(false)
-
-  const [notionToken, setNotionToken] = useState('')
-  const [notesBusy, setNotesBusy] = useState(false)
 
   const refresh = useCallback(async () => {
     try {
@@ -320,6 +322,95 @@ export function InteropSettingsSection(): JSX.Element {
     }
   }
 
+  return (
+    <section className="space-y-2" data-testid="opds-settings-section">
+      <p className="px-1 text-caption leading-relaxed text-ink-400">{t('settings.opds.desc')}</p>
+      <Card>
+        <Check
+          checked={settings.opdsServerEnabled}
+          onChange={(value) => void updateSettings({ opdsServerEnabled: value })}
+          label={t('settings.opds.enable')}
+        />
+        <div className="grid grid-cols-2 gap-2">
+          <Field label={t('settings.opds.bind')}>
+            <select
+              value={settings.opdsBind}
+              onChange={(event) => void updateSettings({ opdsBind: event.target.value as '127.0.0.1' | '0.0.0.0' })}
+              className="h-8 w-full rounded-control border-2 border-ink-900 bg-paper-50 px-2 text-footnote text-ink-700"
+            >
+              <option value="127.0.0.1">127.0.0.1</option>
+              <option value="0.0.0.0">0.0.0.0</option>
+            </select>
+          </Field>
+          <Field label={t('settings.opds.port')}>
+            <TextInput
+              type="number"
+              min={1024}
+              max={65535}
+              value={settings.opdsPort}
+              onChange={(event) => void updateSettings({ opdsPort: Number(event.target.value) })}
+            />
+          </Field>
+        </div>
+        <Field label={t('settings.opds.user')}>
+          <TextInput
+            value={settings.opdsUser}
+            onChange={(event) => void updateSettings({ opdsUser: event.target.value })}
+          />
+        </Field>
+        <Field
+          label={t('settings.opds.password')}
+          hint={opds?.hasPassword ? t('settings.opds.password-set') : t('settings.opds.password-missing')}
+        >
+          <div className="flex gap-2">
+            <TextInput
+              type="password"
+              value={opdsPassword}
+              placeholder={opds?.hasPassword ? '••••••' : ''}
+              onChange={(event) => setOpdsPassword(event.target.value)}
+            />
+            <Button onClick={() => void saveOpdsPassword()} disabled={opdsBusy} tone="primary">
+              {t('common.save')}
+            </Button>
+            <Button
+              onClick={() => {
+                void window.reader.opdsServer.clearPassword().then((next) => {
+                  setOpds(next)
+                  void updateSettings({ opdsRequireAuth: false })
+                })
+              }}
+            >
+              {t('common.clear')}
+            </Button>
+          </div>
+        </Field>
+        <p className="mt-2 text-footnote leading-relaxed text-ink-500">{t('settings.opds.bind-hint')}</p>
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <Button onClick={() => void applyOpds(true)} disabled={opdsBusy} tone="primary">
+            {t('settings.opds.start')}
+          </Button>
+          <Button onClick={() => void applyOpds(false)} disabled={opdsBusy}>
+            {t('settings.opds.stop')}
+          </Button>
+          <span className={cn('text-caption', opds?.running ? 'text-emerald-600' : 'text-ink-500')}>
+            {opds?.running ? t('settings.opds.running', { url: opds.url, count: opds.bookCount }) : t('settings.opds.stopped')}
+          </span>
+        </div>
+        {opds?.lastError != null ? <p className="mt-2 text-caption text-rose-deep">{opds.lastError}</p> : null}
+      </Card>
+    </section>
+  )
+}
+
+/** 笔记导出：Obsidian（选目录后导出）/ Notion（父页面 + 令牌）。 */
+export function NotesExportSection(): JSX.Element {
+  const settings = useAppStore((state) => state)
+  const updateSettings = useAppStore((state) => state.updateSettings)
+  const pushToast = useAppStore((state) => state.pushToast)
+
+  const [notionToken, setNotionToken] = useState('')
+  const [notesBusy, setNotesBusy] = useState(false)
+
   async function exportNotes(target: 'obsidian' | 'notion'): Promise<void> {
     setNotesBusy(true)
     try {
@@ -338,95 +429,13 @@ export function InteropSettingsSection(): JSX.Element {
   }
 
   return (
-    <>
-      <section className="space-y-2">
-        <h2 className="px-1 text-title-3 text-ink-900">
-          {t('settings.opds.title')}
-        </h2>
-        <p className="px-1 text-caption leading-relaxed text-ink-400">{t('settings.opds.desc')}</p>
-        <Card>
-          <Check
-            checked={settings.opdsServerEnabled}
-            onChange={(value) => void updateSettings({ opdsServerEnabled: value })}
-            label={t('settings.opds.enable')}
-          />
-          <div className="grid grid-cols-2 gap-2">
-            <Field label={t('settings.opds.bind')}>
-              <select
-                value={settings.opdsBind}
-                onChange={(event) => void updateSettings({ opdsBind: event.target.value as '127.0.0.1' | '0.0.0.0' })}
-                className="h-8 w-full rounded-control border-2 border-ink-900 bg-paper-50 px-2 text-footnote text-ink-700"
-              >
-                <option value="127.0.0.1">127.0.0.1</option>
-                <option value="0.0.0.0">0.0.0.0</option>
-              </select>
-            </Field>
-            <Field label={t('settings.opds.port')}>
-              <TextInput
-                type="number"
-                min={1024}
-                max={65535}
-                value={settings.opdsPort}
-                onChange={(event) => void updateSettings({ opdsPort: Number(event.target.value) })}
-              />
-            </Field>
-          </div>
-          <Field label={t('settings.opds.user')}>
-            <TextInput
-              value={settings.opdsUser}
-              onChange={(event) => void updateSettings({ opdsUser: event.target.value })}
-            />
-          </Field>
-          <Field
-            label={t('settings.opds.password')}
-            hint={opds?.hasPassword ? t('settings.opds.password-set') : t('settings.opds.password-missing')}
-          >
-            <div className="flex gap-2">
-              <TextInput
-                type="password"
-                value={opdsPassword}
-                placeholder={opds?.hasPassword ? '••••••' : ''}
-                onChange={(event) => setOpdsPassword(event.target.value)}
-              />
-              <Button onClick={() => void saveOpdsPassword()} disabled={opdsBusy} tone="primary">
-                {t('common.save')}
-              </Button>
-              <Button
-                onClick={() => {
-                  void window.reader.opdsServer.clearPassword().then((next) => {
-                    setOpds(next)
-                    void updateSettings({ opdsRequireAuth: false })
-                  })
-                }}
-              >
-                {t('common.clear')}
-              </Button>
-            </div>
-          </Field>
-          <p className="mt-2 text-footnote leading-relaxed text-ink-500">{t('settings.opds.bind-hint')}</p>
-          <div className="mt-3 flex flex-wrap items-center gap-2">
-            <Button onClick={() => void applyOpds(true)} disabled={opdsBusy} tone="primary">
-              {t('settings.opds.start')}
-            </Button>
-            <Button onClick={() => void applyOpds(false)} disabled={opdsBusy}>
-              {t('settings.opds.stop')}
-            </Button>
-            <span className={cn('text-caption', opds?.running ? 'text-emerald-600' : 'text-ink-500')}>
-              {opds?.running ? t('settings.opds.running', { url: opds.url, count: opds.bookCount }) : t('settings.opds.stopped')}
-            </span>
-          </div>
-          {opds?.lastError != null ? <p className="mt-2 text-caption text-rose-deep">{opds.lastError}</p> : null}
-        </Card>
-      </section>
-
-      <section className="space-y-2">
-        <h2 className="px-1 text-title-3 text-ink-900">
-          {t('settings.notes.title')}
-        </h2>
-        <Card>
-          <Field label={t('settings.notes.obsidian-dir')}>
-            <div className="flex gap-2">
-              <TextInput readOnly value={settings.notesObsidianDir} placeholder={t('settings.notes.not-set')} />
+    <section className="space-y-2" data-testid="notes-export-section">
+      <p className="px-1 text-caption leading-relaxed text-ink-400">{t('settings.notes.io-desc')}</p>
+      <Card>
+        <Field label={t('settings.notes.obsidian-dir')}>
+          <div className="flex gap-2">
+            <TextInput readOnly value={settings.notesObsidianDir} placeholder={t('settings.notes.not-set')} />
+            <span className="shrink-0">
               <Button
                 onClick={() => {
                   const request = window.reader.notes.chooseObsidianDir()
@@ -446,37 +455,39 @@ export function InteropSettingsSection(): JSX.Element {
               >
                 {t('settings.notes.choose')}
               </Button>
-            </div>
-          </Field>
-          <div className="mt-3">
-            <Button
-              onClick={() => void exportNotes('obsidian')}
-              disabled={notesBusy || settings.notesObsidianDir.length === 0}
-            >
-              {t('settings.notes.export-obsidian')}
-            </Button>
+            </span>
           </div>
+        </Field>
+        <div className="mt-3">
+          <Button
+            onClick={() => void exportNotes('obsidian')}
+            disabled={notesBusy || settings.notesObsidianDir.length === 0}
+          >
+            {t('settings.notes.export-obsidian')}
+          </Button>
+        </div>
 
-          <div className="mt-4 h-px bg-ink-100/80" />
-          <Check
-            checked={settings.notesNotionEnabled}
-            onChange={(value) => void updateSettings({ notesNotionEnabled: value })}
-            label={t('settings.notes.notion-enable')}
+        <div className="mt-4 h-px bg-ink-100/80" />
+        <Check
+          checked={settings.notesNotionEnabled}
+          onChange={(value) => void updateSettings({ notesNotionEnabled: value })}
+          label={t('settings.notes.notion-enable')}
+        />
+        <Field label={t('settings.notes.notion-parent')} hint={t('settings.notes.notion-parent-hint')}>
+          <TextInput
+            value={settings.notesNotionParentId}
+            onChange={(event) => void updateSettings({ notesNotionParentId: event.target.value })}
           />
-          <Field label={t('settings.notes.notion-parent')} hint={t('settings.notes.notion-parent-hint')}>
+        </Field>
+        <Field label={t('settings.notes.notion-token')}>
+          <div className="flex gap-2">
             <TextInput
-              value={settings.notesNotionParentId}
-              onChange={(event) => void updateSettings({ notesNotionParentId: event.target.value })}
+              type="password"
+              value={notionToken}
+              placeholder="secret_…"
+              onChange={(event) => setNotionToken(event.target.value)}
             />
-          </Field>
-          <Field label={t('settings.notes.notion-token')}>
-            <div className="flex gap-2">
-              <TextInput
-                type="password"
-                value={notionToken}
-                placeholder="secret_…"
-                onChange={(event) => setNotionToken(event.target.value)}
-              />
+            <span className="flex shrink-0 gap-2">
               <Button
                 onClick={() => {
                   void window.reader.notes.setNotionToken(notionToken.trim()).then((ok) => {
@@ -492,15 +503,15 @@ export function InteropSettingsSection(): JSX.Element {
                 {t('common.save')}
               </Button>
               <Button onClick={() => void window.reader.notes.clearNotionToken()}>{t('common.clear')}</Button>
-            </div>
-          </Field>
-          <div className="mt-3">
-            <Button onClick={() => void exportNotes('notion')} disabled={notesBusy || !settings.notesNotionEnabled}>
-              {t('settings.notes.export-notion')}
-            </Button>
+            </span>
           </div>
-        </Card>
-      </section>
-    </>
+        </Field>
+        <div className="mt-3">
+          <Button onClick={() => void exportNotes('notion')} disabled={notesBusy || !settings.notesNotionEnabled}>
+            {t('settings.notes.export-notion')}
+          </Button>
+        </div>
+      </Card>
+    </section>
   )
 }
