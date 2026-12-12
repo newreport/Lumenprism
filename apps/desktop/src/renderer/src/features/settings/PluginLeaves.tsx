@@ -4,7 +4,7 @@ import { AiDictionarySection } from '@/components/AiDictionarySection'
 import { ImageEnhanceSettings } from '@/components/ImageEnhanceSettings'
 import { PluginSettingsSection } from '@/components/PluginSettingsSection'
 import { useSettings } from './model'
-import { SettingsCard, SettingsCardTitle, SettingsDivider, SettingsSection } from './kit'
+import { SettingsCard, SettingsCardTitle, SettingsDivider } from './kit'
 
 export function SmartAiLeaf(): JSX.Element {
   return (
@@ -33,9 +33,9 @@ export function SmartOcrLeaf(): JSX.Element {
 
 export function SmartPluginsLeaf(): JSX.Element {
   return (
-    <SettingsSection title={t('settings.dock.plugins')}>
+    <div className="flex w-full flex-col gap-4">
       <PluginSettingsSection />
-    </SettingsSection>
+    </div>
   )
 }
 

@@ -99,10 +99,8 @@ export function CacheSection({ embedded = false }: { embedded?: boolean }): JSX.
 
   if (loading) {
     return (
-      <div data-testid="cache-section" className={embedded ? 'mt-4 border-t-2 border-dashed border-dash pt-4' : 'mt-8'}>
-        <h2 className="px-1 text-title-3 text-ink-900">
-          {t('cache.title')}</h2>
-        <div className={embedded ? 'mt-2 animate-pulse' : 'mt-2 animate-pulse rounded-card border-2 border-ink-900 bg-surface p-card shadow-hard '}>
+      <div data-testid="cache-section" className={embedded ? 'mt-4 border-t-2 border-dashed border-dash pt-4' : ''}>
+        <div className={embedded ? 'mt-2 animate-pulse' : 'animate-pulse rounded-card border-2 border-ink-900 bg-surface p-card shadow-hard '}>
           <div className="h-3 w-20 rounded-full bg-paper-200" />
           <div className="mt-3 h-6 w-full rounded-control bg-paper-100" />
           <div className="mt-2 h-3 w-2/5 rounded-full bg-paper-100" />
@@ -114,10 +112,9 @@ export function CacheSection({ embedded = false }: { embedded?: boolean }): JSX.
   return (
     <div
       data-testid="cache-section"
-      className={embedded ? 'mt-4 border-t-2 border-dashed border-dash pt-4' : 'mt-8'}
+      className={embedded ? 'mt-4 border-t-2 border-dashed border-dash pt-4' : ''}
     >
-      <div className="flex items-baseline justify-between px-1">
-        <h2 className="text-title-3 text-ink-900">{t('cache.title')}</h2>
+      <div className="flex justify-end px-1">
         <span className="text-footnote text-ink-500">
           {info !== null ? t('cache.stat', { fileCount: info.fileCount, totalBytes: formatBytes(info.totalBytes) }) : ''}
         </span>

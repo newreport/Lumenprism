@@ -25,6 +25,7 @@ import {
   SparkIcon
 } from '@/components/icons'
 import { t } from '@/lib/i18n'
+import { Switch } from '@/ui'
 
 /** `order` 缺省时排到最后（声明顺序在它之前）。 */
 const ORDER_LAST = Number.MAX_SAFE_INTEGER
@@ -149,7 +150,7 @@ function groupSettings(detail: PluginDetail): RenderGroup[] {
 
 /* ────────────────────────────── 单个设置项 ────────────────────────────── */
 
-/** 小开关（布尔设置项）。与 ImageEnhanceSettings 的开关同一套视觉。 */
+/** 小开关（布尔设置项）：绑定与插件列表共用同一个 `Switch` 几何。 */
 function ToggleSwitch({
   checked,
   disabled,
@@ -162,25 +163,12 @@ function ToggleSwitch({
   onClick(): void
 }): JSX.Element {
   return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={checked}
-      aria-label={label}
+    <Switch
+      checked={checked}
+      onChange={onClick}
+      label={label}
       disabled={disabled}
-      onClick={onClick}
-      className={cn(
-        'relative h-6 w-11 shrink-0 rounded-full border-2 transition-colors disabled:cursor-not-allowed disabled:opacity-40',
-        checked ? 'border-ink-900 bg-ink-900' : 'border-ink-900 bg-paper-100 hover:border-accent'
-      )}
-    >
-      <span
-        className={cn(
-          'absolute top-[3px] h-4 w-4 rounded-full bg-surface shadow-hard-sm transition-all',
-          checked ? 'left-[25px]' : 'left-[3px]'
-        )}
-      />
-    </button>
+    />
   )
 }
 
@@ -749,29 +737,14 @@ export function PluginSettingsSection(): JSX.Element {
                         )}
                       />
                     </button>
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-checked={item.status === 'active'}
-                      aria-label={`${item.status === 'active' ? t('plugins.disable') : t('plugins.enable')}${name}`}
-                      data-testid="plugin-enable"
-                      data-plugin-id={item.id}
+                    <Switch
+                      checked={item.status === 'active'}
+                      onChange={() => void handleToggle(item)}
+                      label={`${item.status === 'active' ? t('plugins.disable') : t('plugins.enable')}${name}`}
                       disabled={busy}
-                      onClick={() => void handleToggle(item)}
-                      className={cn(
-                        'relative h-6 w-11 shrink-0 rounded-full border-2 transition-colors disabled:cursor-not-allowed disabled:opacity-40',
-                        item.status === 'active'
-                          ? 'border-ink-900 bg-ink-900'
-                          : 'border-ink-900 bg-paper-100 hover:border-accent'
-                      )}
-                    >
-                      <span
-                        className={cn(
-                          'absolute top-[3px] h-4 w-4 rounded-full bg-surface shadow-hard-sm transition-all',
-                          item.status === 'active' ? 'left-[25px]' : 'left-[3px]'
-                        )}
-                      />
-                    </button>
+                      testId="plugin-enable"
+                      buttonData={{ 'data-plugin-id': item.id }}
+                    />
                   </div>
 
                   {/* 首次启用前的行内信任确认（不用 window.confirm：那是阻塞式系统弹窗，

@@ -147,15 +147,10 @@ export function BackupSection(): JSX.Element {
   }
 
   return (
-    <section className="space-y-3" data-testid="backup-section">
-      <div className="flex items-baseline justify-between px-1">
-        <h2 className="text-title-3 text-ink-900">
-          {t('backup.title')}
-        </h2>
-        <span className="text-footnote text-ink-500">{t('backup.subtitle')}</span>
-      </div>
+    <div data-testid="backup-section">
+      <p className="px-1 text-footnote text-ink-500">{t('backup.subtitle')}</p>
 
-      <div className="rounded-card border-2 border-ink-900 bg-surface p-card shadow-hard ">
+      <div className="mt-2 rounded-card border-2 border-ink-900 bg-surface p-card shadow-hard ">
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
@@ -357,6 +352,6 @@ export function BackupSection(): JSX.Element {
           </>
         ) : null}
       </div>
-    </section>
+    </div>
   )
 }

@@ -23,7 +23,7 @@ import { Select } from '@/ui/Select'
 import { FontLibrarySection } from '@/components/FontLibrarySection'
 import { LanguageSection } from '@/components/LanguageSection'
 import { useSettings } from './model'
-import { SettingsCard, SettingsCardTitle, SettingsDivider, SettingsSection } from './kit'
+import { SettingsCard, SettingsCardTitle, SettingsDivider } from './kit'
 
 const THEME_OPTIONS: Array<{ value: AppTheme; label: string }> = [
   { value: 'light', get label() { return t('theme.light') } },
@@ -166,8 +166,6 @@ export function LookShelfLeaf(): JSX.Element {
     setCoverSizeMode,
     shelfPageSize,
     setShelfPageSize,
-    reduceMotion,
-    setReduceMotion,
     coverDisplay,
     setCoverDisplay,
     shelfSceneQuality,
@@ -191,146 +189,126 @@ export function LookShelfLeaf(): JSX.Element {
 
   return (
     <div className="flex w-full flex-col gap-4">
-      <SettingsSection title={t('settings.cover.title')}>
-        <SettingsCard>
-          <SettingsCardTitle title={t('settings.cover.title')} description={t('settings.cover.desc')} />
-          <SegmentedControl
-            value={coverSizeMode}
-            options={[
-              { value: 'uniform', label: t('settings.cover.uniform') },
-              { value: 'firstPage', label: t('settings.cover.first-page') }
-            ]}
-            onChange={setCoverSizeMode}
-            label={t('settings.cover.title')}
-            testId="cover-size-mode"
-            itemData={(value) => ({
-              'data-testid': value === 'uniform' ? 'cover-size-uniform' : 'cover-size-first-page',
-              title: value === 'uniform' ? t('settings.cover.uniform-hint') : t('settings.cover.first-page-hint')
-            })}
-            className="mt-4"
-          />
-          <p className="mt-3 text-footnote leading-relaxed text-ink-400">
-            {coverSizeMode === 'uniform'
-              ? t('settings.cover.summary-uniform')
-              : t('settings.cover.summary-first-page')}
-          </p>
-        </SettingsCard>
-      </SettingsSection>
-
-      <SettingsSection title={t('settings.shelf-page.title')}>
-        <SettingsCard>
-          <SettingsCardTitle
-            title={t('settings.shelf-page.title')}
-            description={t('settings.shelf-page.desc')}
-          />
-          <SegmentedControl
-            value={String(shelfPageSize)}
-            options={['20', '50', '100'].map((value) => ({
-              value,
-              label: t('settings.shelf-page.option', { count: Number(value) })
-            }))}
-            onChange={(value) => setShelfPageSize(Number(value) as 20 | 50 | 100)}
-            label={t('settings.shelf-page.title')}
-            testId="shelf-page-size"
-            itemData={(value) => ({ 'data-testid': `shelf-page-size-${value}` })}
-            className="mt-4"
-          />
-          <p className="mt-3 text-footnote leading-relaxed text-ink-400">
-            {t('settings.shelf-page.hint')}
-          </p>
-        </SettingsCard>
-      </SettingsSection>
-
-      <SettingsSection title={t('settings.cover.quality')}>
-        <SettingsCard>
-          <SettingsCardTitle
-            title={t('settings.cover.quality')}
-            description={t('settings.cover.quality-desc')}
-          />
-          <div className="mt-4 grid gap-4 lg:grid-cols-2">
-            <Slider
-              label={t('settings.cover.width')}
-              testId="cover-display-width"
-              min={COVER_WIDTH_MIN}
-              max={COVER_WIDTH_MAX}
-              step={20}
-              value={coverDisplay.maxWidth}
-              format={(value) => `${String(value)}px`}
-              onChange={(value) => setCoverDisplay(saveCoverDisplayPrefs({ maxWidth: value }))}
-            />
-            <Slider
-              label={t('settings.cover.bytes')}
-              testId="cover-display-kb"
-              min={COVER_KB_MIN}
-              max={COVER_KB_MAX}
-              step={10}
-              value={coverDisplay.maxKb}
-              format={(value) => `${String(value)}KB`}
-              onChange={(value) => setCoverDisplay(saveCoverDisplayPrefs({ maxKb: value }))}
-            />
-          </div>
-          <p className="mt-3 text-footnote leading-relaxed text-ink-400">
-            {t('settings.cover.quality-hint')}
-          </p>
-        </SettingsCard>
-      </SettingsSection>
-
-      <SettingsSection title={t('settings.shelf-scene.title')}>
-        <SettingsCard>
-          <SettingsCardTitle
-            title={t('settings.shelf-scene.title')}
-            description={t('settings.shelf-scene.desc')}
-          />
-          <div className="mt-4 grid gap-4 lg:grid-cols-2">
-            <label className="flex flex-col gap-2 text-footnote font-semibold text-ink-700">
-              <span>{t('settings.shelf-scene.quality')}</span>
-              <Select
-                label={t('settings.shelf-scene.quality')}
-                value={shelfSceneQuality}
-                options={qualityOptions}
-                onChange={(value) =>
-                  void updateSettings({ shelfSceneQuality: value as ShelfSceneQuality })
-                }
-                data-testid="shelf-scene-quality"
-              />
-            </label>
-            <label className="flex flex-col gap-2 text-footnote font-semibold text-ink-700">
-              <span>{t('settings.shelf-scene.group')}</span>
-              <Select
-                label={t('settings.shelf-scene.group')}
-                value={explodedGroupBy}
-                options={groupOptions}
-                onChange={(value) => void updateSettings({ explodedGroupBy: value as ExplodedGroupBy })}
-                data-testid="exploded-group-by"
-              />
-            </label>
-          </div>
-          <p className="mt-3 text-footnote leading-relaxed text-ink-400">
-            {t('settings.shelf-scene.hint')}
-          </p>
-        </SettingsCard>
-      </SettingsSection>
-
-      <SettingsSection title={t('settings.shelf-cards.title')}>
-        <SettingsCard>
-          <SettingsCardTitle
-            title={t('settings.shelf-cards.size')}
-            description={t('settings.shelf-cards.desc')}
-          />
-          <p className="mt-2 text-footnote leading-relaxed text-ink-400">
-            {t('settings.shelf-cards.hint')}
-          </p>
-        </SettingsCard>
-      </SettingsSection>
+      <SettingsCard>
+        <SettingsCardTitle title={t('settings.cover.title')} description={t('settings.cover.desc')} />
+        <SegmentedControl
+          value={coverSizeMode}
+          options={[
+            { value: 'uniform', label: t('settings.cover.uniform') },
+            { value: 'firstPage', label: t('settings.cover.first-page') }
+          ]}
+          onChange={setCoverSizeMode}
+          label={t('settings.cover.title')}
+          testId="cover-size-mode"
+          itemData={(value) => ({
+            'data-testid': value === 'uniform' ? 'cover-size-uniform' : 'cover-size-first-page',
+            title: value === 'uniform' ? t('settings.cover.uniform-hint') : t('settings.cover.first-page-hint')
+          })}
+          className="mt-4"
+        />
+        <p className="mt-3 text-footnote leading-relaxed text-ink-400">
+          {coverSizeMode === 'uniform'
+            ? t('settings.cover.summary-uniform')
+            : t('settings.cover.summary-first-page')}
+        </p>
+      </SettingsCard>
 
       <SettingsCard>
-        <Toggle
-          checked={reduceMotion}
-          onChange={setReduceMotion}
-          label={t('settings.motion.reduce')}
-          description={t('settings.motion.reduce-desc')}
-          testId="reduce-motion-toggle"
+        <SettingsCardTitle
+          title={t('settings.shelf-page.title')}
+          description={t('settings.shelf-page.desc')}
         />
+        <SegmentedControl
+          value={String(shelfPageSize)}
+          options={['20', '50', '100'].map((value) => ({
+            value,
+            label: t('settings.shelf-page.option', { count: Number(value) })
+          }))}
+          onChange={(value) => setShelfPageSize(Number(value) as 20 | 50 | 100)}
+          label={t('settings.shelf-page.title')}
+          testId="shelf-page-size"
+          itemData={(value) => ({ 'data-testid': `shelf-page-size-${value}` })}
+          className="mt-4"
+        />
+        <p className="mt-3 text-footnote leading-relaxed text-ink-400">
+          {t('settings.shelf-page.hint')}
+        </p>
+      </SettingsCard>
+
+      <SettingsCard>
+        <SettingsCardTitle
+          title={t('settings.cover.quality')}
+          description={t('settings.cover.quality-desc')}
+        />
+        <div className="mt-4 grid gap-4 lg:grid-cols-2">
+          <Slider
+            label={t('settings.cover.width')}
+            testId="cover-display-width"
+            min={COVER_WIDTH_MIN}
+            max={COVER_WIDTH_MAX}
+            step={20}
+            value={coverDisplay.maxWidth}
+            format={(value) => `${String(value)}px`}
+            onChange={(value) => setCoverDisplay(saveCoverDisplayPrefs({ maxWidth: value }))}
+          />
+          <Slider
+            label={t('settings.cover.bytes')}
+            testId="cover-display-kb"
+            min={COVER_KB_MIN}
+            max={COVER_KB_MAX}
+            step={10}
+            value={coverDisplay.maxKb}
+            format={(value) => `${String(value)}KB`}
+            onChange={(value) => setCoverDisplay(saveCoverDisplayPrefs({ maxKb: value }))}
+          />
+        </div>
+        <p className="mt-3 text-footnote leading-relaxed text-ink-400">
+          {t('settings.cover.quality-hint')}
+        </p>
+      </SettingsCard>
+
+      <SettingsCard>
+        <SettingsCardTitle
+          title={t('settings.shelf-scene.title')}
+          description={t('settings.shelf-scene.desc')}
+        />
+        <div className="mt-4 grid gap-4 lg:grid-cols-2">
+          <label className="flex flex-col gap-2 text-footnote font-semibold text-ink-700">
+            <span>{t('settings.shelf-scene.quality')}</span>
+            <Select
+              label={t('settings.shelf-scene.quality')}
+              value={shelfSceneQuality}
+              options={qualityOptions}
+              onChange={(value) =>
+                void updateSettings({ shelfSceneQuality: value as ShelfSceneQuality })
+              }
+              data-testid="shelf-scene-quality"
+            />
+          </label>
+          <label className="flex flex-col gap-2 text-footnote font-semibold text-ink-700">
+            <span>{t('settings.shelf-scene.group')}</span>
+            <Select
+              label={t('settings.shelf-scene.group')}
+              value={explodedGroupBy}
+              options={groupOptions}
+              onChange={(value) => void updateSettings({ explodedGroupBy: value as ExplodedGroupBy })}
+              data-testid="exploded-group-by"
+            />
+          </label>
+        </div>
+        <p className="mt-3 text-footnote leading-relaxed text-ink-400">
+          {t('settings.shelf-scene.hint')}
+        </p>
+      </SettingsCard>
+
+      <SettingsCard>
+        <SettingsCardTitle
+          title={t('settings.shelf-cards.size')}
+          description={t('settings.shelf-cards.desc')}
+        />
+        <p className="mt-2 text-footnote leading-relaxed text-ink-400">
+          {t('settings.shelf-cards.hint')}
+        </p>
       </SettingsCard>
     </div>
   )

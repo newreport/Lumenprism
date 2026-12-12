@@ -271,17 +271,15 @@ export function DataSection({ part = 'all' }: { part?: DataSectionPart } = {}): 
 
   return (
     <>
-      <section className="mt-8">
-      <div className="flex items-baseline justify-between px-1">
-        <h2 className="text-title-3 text-ink-900">
-          {t('data.section.local')}</h2>
-        {pendingRestart ? (
+      <div>
+      {pendingRestart ? (
+        <div className="flex justify-end px-1">
           <span className="rounded-full bg-amber-50 px-2 py-[2px] text-caption text-amber-600">
             {t('data.restart-to-apply')}</span>
-        ) : null}
-      </div>
+        </div>
+      ) : null}
 
-      <div className="mt-2 rounded-card border-2 border-ink-900 bg-surface p-card shadow-hard ">
+      <div className={pendingRestart ? 'mt-2 rounded-card border-2 border-ink-900 bg-surface p-card shadow-hard ' : 'rounded-card border-2 border-ink-900 bg-surface p-card shadow-hard '}>
         {loadingInfo ? (
           <InfoSkeleton />
         ) : infoError ? (
@@ -304,7 +302,7 @@ export function DataSection({ part = 'all' }: { part?: DataSectionPart } = {}): 
                 </span>
                 <div className="min-w-0">
                   <p className="flex items-center gap-1.5 text-callout font-medium text-ink-900">
-                    {t('data.location.title')}<span className="inline-flex items-center gap-1 rounded-full bg-paper-100 px-1.5 py-[1px] text-caption font-normal text-ink-500">
+                    {t('data.location.current')}<span className="inline-flex items-center gap-1 rounded-full bg-paper-100 px-1.5 py-[1px] text-caption font-normal text-ink-500">
                       <InfoIcon size={10} />
                       {locationBadge(info)}
                     </span>
@@ -634,7 +632,7 @@ export function DataSection({ part = 'all' }: { part?: DataSectionPart } = {}): 
           </motion.div>
         ) : null}
       </AnimatePresence>
-      </section>
+      </div>
       {part === 'all' ? (
         <>
           <BackupSection />

@@ -10,6 +10,7 @@ import type { AiProvider, AiStatus, DictionaryStatus } from '../../../shared/ipc
 import { useAppStore } from '@/store/appStore'
 import { cn } from '@/lib/cn'
 import { FolderIcon, RefreshIcon, SparkIcon } from '@/components/icons'
+import { Switch } from '@/ui'
 import { t } from '@/lib/i18n'
 
 const INPUT_CLASS =
@@ -154,7 +155,7 @@ export function AiDictionarySection({ showDictionary = true }: { showDictionary?
       <div className="flex items-center justify-between gap-4">
         <p className="flex min-w-0 items-center gap-1.5 text-headline text-ink-900">
           <SparkIcon size={16} />
-          {t('settings.ai.title')}
+          {t('settings.ai.card-title')}
         </p>
         <div className="flex shrink-0 items-center gap-3">
           <span
@@ -164,24 +165,12 @@ export function AiDictionarySection({ showDictionary = true }: { showDictionary?
           >
             {configured ? t('settings.ai.configured') : t('settings.ai.not-configured')}
           </span>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={aiEnabled}
-            data-testid="settings-ai-enabled"
-            onClick={() => void updateSettings({ aiEnabled: !aiEnabled })}
-            className={cn(
-              'relative h-6 w-11 shrink-0 rounded-full transition-colors',
-              aiEnabled ? 'bg-ink-900' : 'bg-ink-100'
-            )}
-          >
-            <span
-              className={cn(
-                'absolute top-0.5 h-5 w-5 rounded-full bg-surface shadow transition-transform',
-                aiEnabled ? 'translate-x-5' : 'translate-x-0.5'
-              )}
-            />
-          </button>
+          <Switch
+            checked={aiEnabled}
+            onChange={(next) => void updateSettings({ aiEnabled: next })}
+            label={t('settings.ai.title')}
+            testId="settings-ai-enabled"
+          />
         </div>
       </div>
       <p className="mt-1 text-caption leading-relaxed text-ink-500">
@@ -421,64 +410,57 @@ export function DictionarySettingsSection(): JSX.Element {
   }
 
   return (
-    <section className="space-y-2">
-      <div className="flex items-baseline justify-between px-1">
-        <h2 className="text-title-3 text-ink-900">
+    <div className="rounded-card border-2 border-ink-900 bg-surface p-5 shadow-hard">
+      <div className="flex items-center justify-between gap-4">
+        <p className="min-w-0 text-callout font-semibold tracking-tight text-ink-900">
           {t('settings.dictionary.title')}
-        </h2>
-      </div>
-      <div className="rounded-card border-2 border-ink-900 bg-surface p-5 shadow-hard">
-        <div className="flex items-center justify-between gap-4">
-          <p className="min-w-0 text-callout font-semibold tracking-tight text-ink-900">
-            {t('settings.dictionary.title')}
-          </p>
-          <div className="flex shrink-0 gap-2">
-            <button
-              type="button"
-              data-testid="settings-dictionary-choose"
-              disabled={busy}
-              onClick={() => void chooseDictionaryDir()}
-              className="flex h-8 items-center gap-1 rounded-full border-2 border-ink-900 px-2.5 text-caption text-ink-700 hover:border-accent disabled:opacity-45"
-            >
-              <FolderIcon size={12} />
-              {t('settings.dictionary.choose')}
-            </button>
-            <button
-              type="button"
-              data-testid="settings-dictionary-refresh"
-              disabled={busy || dictionaryDir.trim().length === 0}
-              aria-label={t('settings.dictionary.refresh')}
-              title={t('settings.dictionary.refresh')}
-              onClick={() => void refreshDictionary()}
-              className="flex h-8 w-8 items-center justify-center rounded-full border-2 border-ink-900 text-ink-500 hover:border-accent disabled:opacity-45"
-            >
-              <RefreshIcon size={12} />
-            </button>
-          </div>
-        </div>
-        <p className="mt-1 text-caption leading-relaxed text-ink-500">{t('settings.dictionary.desc')}</p>
-        <p
-          data-testid="settings-dictionary-status"
-          data-count={dictionary?.dictionaries.length ?? 0}
-          className="mt-2 truncate text-footnote text-ink-500"
-          title={dictionaryDir}
-        >
-          {dictionaryDir.trim().length === 0
-            ? t('settings.dictionary.empty')
-            : dictionary === null
-              ? t('settings.dictionary.loading')
-              : t('settings.dictionary.loaded', {
-                  count: dictionary.dictionaries.length,
-                  words: dictionary.totalWords
-                })}
         </p>
-        {dictionary !== null && dictionary.errors.length > 0 ? (
-          <p className="mt-1 line-clamp-2 text-caption text-amber-600">
-            {t('settings.dictionary.errors', { count: dictionary.errors.length })}
-          </p>
-        ) : null}
-        {message !== null ? <p className="mt-3 text-caption text-ink-500">{message}</p> : null}
+        <div className="flex shrink-0 gap-2">
+          <button
+            type="button"
+            data-testid="settings-dictionary-choose"
+            disabled={busy}
+            onClick={() => void chooseDictionaryDir()}
+            className="flex h-8 items-center gap-1 rounded-full border-2 border-ink-900 px-2.5 text-caption text-ink-700 hover:border-accent disabled:opacity-45"
+          >
+            <FolderIcon size={12} />
+            {t('settings.dictionary.choose')}
+          </button>
+          <button
+            type="button"
+            data-testid="settings-dictionary-refresh"
+            disabled={busy || dictionaryDir.trim().length === 0}
+            aria-label={t('settings.dictionary.refresh')}
+            title={t('settings.dictionary.refresh')}
+            onClick={() => void refreshDictionary()}
+            className="flex h-8 w-8 items-center justify-center rounded-full border-2 border-ink-900 text-ink-500 hover:border-accent disabled:opacity-45"
+          >
+            <RefreshIcon size={12} />
+          </button>
+        </div>
       </div>
-    </section>
+      <p className="mt-1 text-caption leading-relaxed text-ink-500">{t('settings.dictionary.desc')}</p>
+      <p
+        data-testid="settings-dictionary-status"
+        data-count={dictionary?.dictionaries.length ?? 0}
+        className="mt-2 truncate text-footnote text-ink-500"
+        title={dictionaryDir}
+      >
+        {dictionaryDir.trim().length === 0
+          ? t('settings.dictionary.empty')
+          : dictionary === null
+            ? t('settings.dictionary.loading')
+            : t('settings.dictionary.loaded', {
+                count: dictionary.dictionaries.length,
+                words: dictionary.totalWords
+              })}
+      </p>
+      {dictionary !== null && dictionary.errors.length > 0 ? (
+        <p className="mt-1 line-clamp-2 text-caption text-amber-600">
+          {t('settings.dictionary.errors', { count: dictionary.errors.length })}
+        </p>
+      ) : null}
+      {message !== null ? <p className="mt-3 text-caption text-ink-500">{message}</p> : null}
+    </div>
   )
 }

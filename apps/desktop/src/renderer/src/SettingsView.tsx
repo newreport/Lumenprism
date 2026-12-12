@@ -26,8 +26,8 @@ function groupOfLeaf(leaf: SettingsLeafKey): SettingsDockKey {
   )
 }
 
-/** 设置页卸载后仍记住上次停留的叶子；Ctrl+, 再次打开时直接回到那里。 */
-let lastSettingsLeaf: SettingsLeafKey = defaultLeafOf('reading')
+/** 设置页每次打开都落在「阅读」：这是导航契约，不跨次记忆上次停留的叶子。 */
+const DEFAULT_SETTINGS_LEAF: SettingsLeafKey = defaultLeafOf('reading')
 
 /**
  * 设置页壳层。
@@ -38,8 +38,8 @@ let lastSettingsLeaf: SettingsLeafKey = defaultLeafOf('reading')
  */
 export function SettingsView(): JSX.Element {
   const model = useSettingsModel()
-  const [active, setActive] = useState<SettingsDockKey>(() => groupOfLeaf(lastSettingsLeaf))
-  const [leaf, setLeaf] = useState<SettingsLeafKey>(lastSettingsLeaf)
+  const [active, setActive] = useState<SettingsDockKey>(() => groupOfLeaf(DEFAULT_SETTINGS_LEAF))
+  const [leaf, setLeaf] = useState<SettingsLeafKey>(DEFAULT_SETTINGS_LEAF)
   const { narrow, pending, setPending, editing, setEditing, removing, confirmRemove } = model
   const scrollRef = useRef<HTMLDivElement>(null)
   const contentRef = useRef<HTMLDivElement>(null)
@@ -54,10 +54,6 @@ export function SettingsView(): JSX.Element {
   const group = SETTINGS_LEAF_GROUPS.find((item) => item.key === active)
   const groupLabel = t(group?.labelKey ?? 'common.settings')
   const activeLeafLabel = leafLabelOf(active, leaf)
-
-  useEffect(() => {
-    lastSettingsLeaf = leaf
-  }, [leaf])
 
   function anchorOffsetOf(node: HTMLElement): number {
     const content = contentRef.current
@@ -181,7 +177,7 @@ export function SettingsView(): JSX.Element {
       // 既有契约默认落在「阅读」：瀑布流从顶部开始会让滚动检测把外观判成当前组，
       // 所以首帧把阅读组滚到顶部，再交给滚动检测接管。
       didInitRef.current = true
-      pinGroup(groupOfLeaf(lastSettingsLeaf))
+      pinGroup(groupOfLeaf(DEFAULT_SETTINGS_LEAF))
     } else {
       update()
     }
@@ -205,9 +201,9 @@ export function SettingsView(): JSX.Element {
           <div className="mx-auto flex w-full max-w-[1180px] flex-wrap items-end justify-between gap-3">
             <div className="min-w-[10rem] flex-1">
               <h1 className="text-large-title text-ink-900">
-                {narrow ? activeLeafLabel : groupLabel}
+                {narrow ? activeLeafLabel : t('shell.rail.settings')}
               </h1>
-              <p className="mt-1 text-callout text-ink-500">{narrow ? groupLabel : activeLeafLabel}</p>
+              {narrow ? <p className="mt-1 text-callout text-ink-500">{groupLabel}</p> : null}
             </div>
             {narrow ? (
               <div className="flex w-full flex-col gap-2">

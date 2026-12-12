@@ -5,7 +5,7 @@ import { ReaderTextRulesSection } from '@/components/ReaderTextRulesSection'
 import { TtsSettingsSection } from '@/components/InteropSettingsSection'
 import { DictionarySettingsSection } from '@/components/AiDictionarySection'
 import { FOLDER_NAME_SAMPLE, FOLDER_NAME_SAMPLE_PATTERN, useSettings } from './model'
-import { SettingsCard, SettingsCardTitle, SettingsDivider, SettingsSection } from './kit'
+import { SettingsCard, SettingsCardTitle, SettingsDivider } from './kit'
 
 export function ReadCommonLeaf(): JSX.Element {
   const { continuousScope, updateSettings } = useSettings()
@@ -430,16 +430,16 @@ export function ReadRulesLeaf(): JSX.Element {
 
 export function ReadAudioLeaf(): JSX.Element {
   return (
-    <SettingsSection title={t('settings.leaf.read.audio')}>
+    <div className="flex w-full flex-col gap-4">
       <TtsSettingsSection />
-    </SettingsSection>
+    </div>
   )
 }
 
 export function ReadAidsLeaf(): JSX.Element {
   return (
-    <SettingsSection title={t('settings.leaf.read.aids')}>
+    <div className="flex w-full flex-col gap-4">
       <DictionarySettingsSection />
-    </SettingsSection>
+    </div>
   )
 }

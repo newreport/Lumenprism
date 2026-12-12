@@ -126,36 +126,32 @@ export function AppLockSection(): JSX.Element {
   const needsSetup = status?.needsSetup === true
 
   return (
-    <section className="space-y-2">
-      <div className="flex items-baseline justify-between px-1">
-        <h2 className="text-title-3 text-ink-900">
-          {t('settings.section.app-lock')}
-        </h2>
-        <span
-          data-testid="app-lock-status"
-          data-enabled={enabled ? 'true' : 'false'}
-          className={cn('text-caption', enabled ? 'text-emerald-600' : 'text-ink-500')}
-        >
-          {enabled ? t('settings.app-lock.on') : t('settings.app-lock.off')}
-        </span>
-      </div>
-
+    <div className="space-y-2">
       <div
         data-testid="app-lock-card"
         className="rounded-card border-2 border-ink-900 bg-surface p-card shadow-hard "
       >
-        <div className="flex items-start gap-3">
-          <span className="mt-0.5 text-ink-400">
-            <LockIcon size={18} />
-          </span>
-          <div className="min-w-0">
-            <p className="text-callout font-semibold tracking-tight text-ink-900">
-              {t('settings.app-lock.title')}
-            </p>
-            <p className="mt-1 text-caption leading-relaxed text-ink-500">
-              {t('settings.app-lock.desc')}
-            </p>
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex min-w-0 items-start gap-3">
+            <span className="mt-0.5 text-ink-400">
+              <LockIcon size={18} />
+            </span>
+            <div className="min-w-0">
+              <p className="text-callout font-semibold tracking-tight text-ink-900">
+                {t('settings.app-lock.title')}
+              </p>
+              <p className="mt-1 text-caption leading-relaxed text-ink-500">
+                {t('settings.app-lock.desc')}
+              </p>
+            </div>
           </div>
+          <span
+            data-testid="app-lock-status"
+            data-enabled={enabled ? 'true' : 'false'}
+            className={cn('shrink-0 text-caption', enabled ? 'text-emerald-600' : 'text-ink-500')}
+          >
+            {enabled ? t('settings.app-lock.on') : t('settings.app-lock.off')}
+          </span>
         </div>
 
         {needsSetup ? (
@@ -313,6 +309,6 @@ export function AppLockSection(): JSX.Element {
           ) : null}
         </div>
       </div>
-    </section>
+    </div>
   )
 }

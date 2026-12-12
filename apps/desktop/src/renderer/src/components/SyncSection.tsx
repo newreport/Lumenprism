@@ -160,14 +160,9 @@ export function SyncSection(): JSX.Element {
   const counts = status?.local
 
   return (
-    <section className="mt-8">
-      <div className="flex items-end justify-between gap-3">
-        <div>
-          <h2 className="text-title-3 font-semibold tracking-tight text-ink-900">
-            {t('sync.section.title')}
-          </h2>
-          <p className="mt-1 text-caption leading-relaxed text-ink-400">{t('sync.section.desc')}</p>
-        </div>
+    <div>
+      <div className="flex items-start justify-between gap-3">
+        <p className="text-caption leading-relaxed text-ink-400">{t('sync.section.desc')}</p>
         <span
           className={cn(
             'shrink-0 rounded-full px-2 py-0.5 text-caption',
@@ -314,7 +309,7 @@ export function SyncSection(): JSX.Element {
 
         <p className="mt-3 text-footnote leading-relaxed text-ink-500">{t('sync.note')}</p>
       </div>
-    </section>
+    </div>
   )
 }
 

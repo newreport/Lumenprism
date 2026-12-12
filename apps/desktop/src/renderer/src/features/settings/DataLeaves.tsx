@@ -5,7 +5,7 @@ import { BackupSection } from '@/components/BackupSection'
 import { SyncSection } from '@/components/SyncSection'
 import { AppLockSection } from '@/components/AppLockSection'
 import { LogSection } from '@/components/LogSection'
-import { SettingsCard, SettingsCardTitle, SettingsDivider, SettingsSection } from './kit'
+import { SettingsCard, SettingsCardTitle, SettingsDivider } from './kit'
 
 const APP_VERSION = '0.1.0'
 
@@ -36,21 +36,19 @@ export function DataLogsLeaf(): JSX.Element {
 export function DataAboutLeaf(): JSX.Element {
   return (
     <div className="flex w-full flex-col gap-4">
-      <SettingsSection title={t('settings.about.title')}>
-        <SettingsCard>
-          <SettingsCardTitle
-            title={t('app.title')}
-            description={t('settings.about.version', { APP_VERSION })}
-          />
-          <SettingsDivider />
-          <ul className="space-y-2 text-callout leading-relaxed text-ink-500">
-            <li className="flex items-center gap-2">
-              <span className="h-2 w-2 shrink-0 rounded-full bg-emerald-400" />
-              {t('settings.about.s0')}
-            </li>
-          </ul>
-        </SettingsCard>
-      </SettingsSection>
+      <SettingsCard>
+        <SettingsCardTitle
+          title={t('app.title')}
+          description={t('settings.about.version', { APP_VERSION })}
+        />
+        <SettingsDivider />
+        <ul className="space-y-2 text-callout leading-relaxed text-ink-500">
+          <li className="flex items-center gap-2">
+            <span className="h-2 w-2 shrink-0 rounded-full bg-emerald-400" />
+            {t('settings.about.s0')}
+          </li>
+        </ul>
+      </SettingsCard>
       <p className="text-center text-caption leading-relaxed text-ink-400">
         {t('settings.about.security')}
       </p>

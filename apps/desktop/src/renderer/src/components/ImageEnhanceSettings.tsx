@@ -3,6 +3,7 @@ import { useAppStore } from '@/store/appStore'
 import { cn } from '@/lib/cn'
 import { readableError } from '@/reader/shared/hooks'
 import { t } from '@/lib/i18n'
+import { Switch } from '@/ui'
 
 interface EnhanceCompare {
   originalUrl: string
@@ -320,28 +321,13 @@ export function ImageEnhanceSettings({
               <p className="mt-0.5 text-footnote leading-relaxed text-ink-500">
                 {t('enhance.enable-hint')}</p>
             </div>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={enhance.enabled}
-              aria-label={t('enhance.enable')}
-              data-testid="enhance-enabled"
+            <Switch
+              checked={enhance.enabled}
+              onChange={(next) => void setEnhance({ enabled: next })}
+              label={t('enhance.enable')}
               disabled={controlsDisabled}
-              onClick={() => void setEnhance({ enabled: !enhance.enabled })}
-              className={cn(
-                'relative h-6 w-11 shrink-0 rounded-full border-2 transition-colors disabled:opacity-40',
-                enhance.enabled
-                  ? 'border-ink-900 bg-ink-900'
-                  : 'border-ink-900 bg-paper-100 hover:border-accent'
-              )}
-            >
-              <span
-                className={cn(
-                  'absolute top-[3px] h-4 w-4 rounded-full bg-surface shadow-hard-sm transition-all',
-                  enhance.enabled ? 'left-[25px]' : 'left-[3px]'
-                )}
-              />
-            </button>
+              testId="enhance-enabled"
+            />
           </div>
 
           {/* 增强模式（scale 是 select：落盘是字符串 '1' / '2'，store 里是数字） */}
@@ -538,27 +524,12 @@ export function ImageEnhanceSettings({
             <p className="mt-0.5 text-footnote leading-relaxed text-ink-500">
               {t('enhance.ocr.desc')}</p>
           </div>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={comicOcrEnabled}
-            aria-label={t('enhance.ocr.title')}
-            data-testid="comic-ocr-enabled"
-            onClick={() => void updateSettings({ comicOcrEnabled: !comicOcrEnabled })}
-            className={cn(
-              'relative h-6 w-11 shrink-0 rounded-full border-2 transition-colors',
-              comicOcrEnabled
-                ? 'border-ink-900 bg-ink-900'
-                : 'border-ink-900 bg-paper-100 hover:border-accent'
-            )}
-          >
-            <span
-              className={cn(
-                'absolute top-[3px] h-4 w-4 rounded-full bg-surface shadow-hard-sm transition-all',
-                comicOcrEnabled ? 'left-[25px]' : 'left-[3px]'
-              )}
-            />
-          </button>
+          <Switch
+            checked={comicOcrEnabled}
+            onChange={(next) => void updateSettings({ comicOcrEnabled: next })}
+            label={t('enhance.ocr.title')}
+            testId="comic-ocr-enabled"
+          />
         </div>
         {comicOcrEnabled ? (
           <label className="mt-3 flex items-center gap-2">

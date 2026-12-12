@@ -106,9 +106,8 @@ export function LogSection(): JSX.Element {
   const warningCount = lines?.filter((line) => levelOfLine(line) !== 'info' && levelOfLine(line) !== 'other').length ?? 0
 
   return (
-    <section className="mt-8" data-testid="log-section">
-      <div className="flex items-baseline justify-between px-1">
-        <h2 className="text-title-3 text-ink-900">{t('logs.title')}</h2>
+    <div data-testid="log-section">
+      <div className="flex justify-end px-1">
         <span className="text-footnote text-ink-500" data-testid="log-summary">
           {lines === null ? t('logs.reading') : t('logs.summary-lines', { lineCount: lines.length, warningCount: warningCount > 0 ? t('logs.warning-suffix', { count: warningCount }) : '' })}
         </span>
@@ -256,6 +255,6 @@ export function LogSection(): JSX.Element {
           </motion.div>
         ) : null}
       </AnimatePresence>
-    </section>
+    </div>
   )
 }
