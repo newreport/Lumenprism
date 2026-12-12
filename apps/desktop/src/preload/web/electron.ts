@@ -21,9 +21,11 @@
  */
 
 import { IPC } from '../../shared/ipc'
+import { detectLocaleFrom } from '../../shared/i18n/locale'
+import { isLocale, type Locale } from '../../shared/i18n/types'
 import { decodeValue, encodeValue } from './codec'
 import { getGlobals, installDomUrlRewrite, type LpEventSource, type LpResponse } from './dom'
-import { rewriteProtocolUrl, rewriteProtocolUrls } from './rewrite'
+import { LP_WEB_PREFIX, rewriteProtocolUrl, rewriteProtocolUrls } from './rewrite'
 
 /** preload 侧的私有事件通道（见 src/preload/index.ts 的同名字面量，主进程不参与） */
 const WINDOW_MAXIMIZED_CHANNEL = 'lp:window-maximized'
@@ -242,6 +244,59 @@ function isFullScreen(): boolean {
   return doc.fullscreenElement !== null && doc.fullscreenElement !== undefined
 }
 
+/* ── 协议资源加载失败 → 探测登录态 ─────────────────────────────────────── */
+
+/**
+ * 会话失效时 `/__lp/*`（封面 / 漫画页 / 字体 / 音频）回的是 **401 纯文本**，
+ * `<img>` 只会显示破图，**不会**经过 `ipcRenderer.invoke`，所以桥原有的失效检测
+ * （invoke / send / SSE）一个都触发不了 —— 页面会停在一屏破图上。
+ *
+ * 这里补一条：资源加载失败时探一次 `/__ipc/health`，确认是掉登录就整页跳登录页。
+ * 探测靠 `health` 区分「掉登录」与「单纯的破图 / 掉线」，所以正常缺封面不会误跳。
+ */
+const RESOURCE_PROBE_INTERVAL_MS = 2000
+let lastResourceProbeAt = 0
+let resourceProbeInFlight = false
+
+/** 目标是否是我们自己的协议资源（改写后是同源的 `/__lp/...`）。 */
+function isProtocolResource(target: unknown): boolean {
+  if (target === null || typeof target !== 'object') return false
+  const node = target as { currentSrc?: unknown; src?: unknown }
+  for (const value of [node.currentSrc, node.src]) {
+    if (typeof value !== 'string' || value.length === 0) continue
+    if (value.startsWith(LP_WEB_PREFIX)) return true
+    try {
+      // 访问器读到的是绝对 URL（http://host/__lp/...），按 pathname 判
+      if (new URL(value, 'http://localhost/').pathname.startsWith(LP_WEB_PREFIX)) return true
+    } catch {
+      // 不是 URL：继续看下一个候选
+    }
+  }
+  return false
+}
+
+function handleResourceError(event: unknown): void {
+  if (stopped || unauthorized) return
+  const target = (event as { target?: unknown } | null | undefined)?.target
+  if (!isProtocolResource(target)) return
+  const now = Date.now()
+  // 一屏封面同时失败会触发几十个 error 事件：只放一个探测在途，且限频
+  if (resourceProbeInFlight || now - lastResourceProbeAt < RESOURCE_PROBE_INTERVAL_MS) return
+  resourceProbeInFlight = true
+  lastResourceProbeAt = now
+  void probeUnauthorized().then((expired) => {
+    resourceProbeInFlight = false
+    if (expired) enterUnauthorized()
+  })
+}
+
+function installResourceFailureWatch(): void {
+  const doc = getGlobals().document
+  if (doc === undefined || typeof doc.addEventListener !== 'function') return
+  // 捕获阶段：`error` 事件不冒泡
+  doc.addEventListener('error', handleResourceError, true)
+}
+
 /* ── 启动副作用（app 脚本之前执行）───────────────────────────────────────── */
 
 function bootstrap(): void {
@@ -264,6 +319,7 @@ function bootstrap(): void {
     })
   }
 
+  installResourceFailureWatch()
   installDomUrlRewrite()
 }
 
@@ -304,14 +360,48 @@ function webError(message: string, code?: string): LpWebError {
 }
 
 /**
+ * 掉线文案（四语）。
+ *
+ * 为什么不直接 import 语言包：`shared/i18n/runtime` 静态 import 四份 JSON（约 530KB），
+ * 会把 `out/web/bridge.js` 从 52KB 撑到近 600KB，而桥在 app 脚本之前加载、且 `no-store`
+ * 每次都要重下。所以这里只带这一条词条，**自检断言它与语言包的 `web.offline` 逐字一致**，
+ * 漂移了会当场判红。
+ */
+export const OFFLINE_TEXT: Record<Locale, string> = {
+  en: 'Network connection lost. Please try again.',
+  'zh-Hans': '网络连接中断，请稍后重试',
+  'zh-Hant': '網路連線中斷，請稍後重試',
+  ja: 'ネットワーク接続が切断されました。もう一度お試しください。'
+}
+
+/**
+ * 当前界面语言。
+ *
+ * 渲染层的 `applyLocale()` 会把语言写进 `<html lang>` 与 `<html data-locale>`，
+ * 桥读它就能和界面保持同一种语言（桥与渲染层是两份 bundle，模块状态不共享）。
+ * 取不到就按 `navigator.language` 猜，再取不到退回 en —— 与 i18n 运行时一致。
+ */
+function currentLocale(): Locale {
+  const g = getGlobals()
+  const root = g.document?.documentElement
+  const tagged = root?.dataset?.['locale'] ?? root?.lang
+  if (isLocale(tagged)) return tagged
+  if (typeof tagged === 'string' && tagged.length > 0) return detectLocaleFrom(tagged)
+  const nav = (g as { navigator?: { language?: unknown } }).navigator
+  const language = nav?.language
+  if (typeof language === 'string' && language.length > 0) return detectLocaleFrom(language)
+  return 'en'
+}
+
+/**
  * 网络层面的失败：请求没到主进程（`fetch` 抛错，或读 body 时断线）。
  *
- * `message` 保留浏览器原始文案（`Failed to fetch` 之类，英文技术文案），
- * 渲染层要展示人话请按 `code === 'LP_WEB_OFFLINE'` 走自己的文案。
+ * `message` 直接给**当前语言的可读文案**，而不是浏览器原文（`Failed to fetch` 这类英文
+ * 技术文案）：渲染层有二十多处直接展示 `error.message`，只靠 `code` 映射覆盖不全。
+ * 原始异常保留在 `cause` 里，排查仍然拿得到。
  */
 function offlineError(cause: unknown): LpWebError {
-  const message = cause instanceof Error && cause.message.length > 0 ? cause.message : '网络不可用'
-  const error = webError(message, LP_WEB_ERROR_CODES.offline)
+  const error = webError(OFFLINE_TEXT[currentLocale()], LP_WEB_ERROR_CODES.offline)
   error.cause = cause
   return error
 }
@@ -467,3 +557,17 @@ export const __LP_WEB_CHANNELS = {
   maximized: WINDOW_MAXIMIZED_CHANNEL,
   fullscreen: WINDOW_FULLSCREEN_CHANNEL
 } as const
+
+/**
+ * 仅供自检脚本：把「登录失效」的终态复位。
+ *
+ * 失效是**终态**（停流、不再发请求、只跳一次），自检要单独验证「资源失败 → 探测 →
+ * 跳登录」这条路径，就必须在已有的 401 用例之后把状态拨回去。生产路径不调用它。
+ */
+export function __LP_WEB_RESET__(): void {
+  unauthorized = false
+  stopped = false
+  streamErrors = 0
+  lastResourceProbeAt = 0
+  resourceProbeInFlight = false
+}

@@ -14,15 +14,26 @@ import {
   FakeEventSource,
   FakeImage,
   FakeXhr,
+  documentRegistrations,
   fakeDocument,
   fakeWindow,
+  fireDocument,
   makeResponse,
   navigations,
   net
 } from './selfcheck-env'
 import { base64ToBytes, bytesToBase64, decodeValue, encodeValue } from './codec'
 import { rewriteProtocolUrl, rewriteProtocolUrls } from './rewrite'
-import { ipcRenderer, webUtils, LP_WEB_ERROR_CODES, type LpWebError } from './electron'
+import {
+  ipcRenderer,
+  webUtils,
+  LP_WEB_ERROR_CODES,
+  OFFLINE_TEXT,
+  __LP_WEB_RESET__,
+  type LpWebError
+} from './electron'
+import { CATALOGS } from '../../shared/i18n/runtime'
+import { LOCALES } from '../../shared/i18n/types'
 // 真实 preload：走 alias 把 electron 换成桥，验证「渲染层 / preload 一行不改」也能跑起来
 import '../index'
 
@@ -417,8 +428,15 @@ await checkAsync('invoke：降级通道 403 → reject(message) 且 code = LP_WE
   net.handler = async () => jsonResponse({ ok: true, value: null })
 })
 
-await checkAsync('invoke：网络失败 → code = LP_WEB_OFFLINE，保留原始 message 与 cause', async () => {
-  // 请求根本没发出去 / 连接断了：浏览器给的是 TypeError: Failed to fetch（英文技术文案）
+check('掉线文案：桥内四语与语言包 web.offline 逐字一致（防漂移）', () => {
+  for (const locale of LOCALES) {
+    assert.equal(OFFLINE_TEXT[locale], CATALOGS[locale]['web.offline'], locale)
+  }
+})
+
+await checkAsync('invoke：网络失败 → code = LP_WEB_OFFLINE，可读文案 + 保留 cause', async () => {
+  // 请求根本没发出去 / 连接断了：浏览器给的是 TypeError: Failed to fetch（英文技术文案），
+  // 桥把它换成当前语言的可读文案（渲染层有二十多处直接展示 error.message）
   const original = new TypeError('Failed to fetch')
   net.handler = async () => {
     throw original
@@ -427,22 +445,39 @@ await checkAsync('invoke：网络失败 → code = LP_WEB_OFFLINE，保留原始
     .invoke('library:list')
     .catch((e: LpWebError) => e)) as LpWebError
   assert.equal(error.code, LP_WEB_ERROR_CODES.offline)
-  assert.equal(error.message, 'Failed to fetch')
+  assert.equal(error.message, OFFLINE_TEXT['zh-Hans'])
   assert.equal(error.cause, original)
 
+  // 文案跟着界面语言走（<html data-locale> 由渲染层 applyLocale 同步）
+  fakeDocument.documentElement.dataset.locale = 'ja'
+  fakeDocument.documentElement.lang = 'ja'
+  const ja = (await ipcRenderer.invoke('library:list').catch((e: LpWebError) => e)) as LpWebError
+  assert.equal(ja.message, OFFLINE_TEXT.ja)
+
+  // 只有 lang 没有 data-locale 时按 lang 归一
+  fakeDocument.documentElement.dataset.locale = undefined
+  fakeDocument.documentElement.lang = 'zh-Hant'
+  const hant = (await ipcRenderer.invoke('library:list').catch((e: LpWebError) => e)) as LpWebError
+  assert.equal(hant.message, OFFLINE_TEXT['zh-Hant'])
+
+  fakeDocument.documentElement.dataset.locale = 'zh-Hans'
+  fakeDocument.documentElement.lang = 'zh-Hans'
+
   // 响应头到了但 body 没读完（中途断线）同样算掉线
+  const bodyError = new TypeError('network error')
   net.handler = async () => ({
     ok: true,
     status: 200,
     url: 'http://192.168.1.10:8080/__ipc/invoke',
     redirected: false,
-    text: () => Promise.reject(new TypeError('network error'))
+    text: () => Promise.reject(bodyError)
   })
   const mid = (await ipcRenderer
     .invoke('library:list')
     .catch((e: LpWebError) => e)) as LpWebError
   assert.equal(mid.code, LP_WEB_ERROR_CODES.offline)
-  assert.equal(mid.message, 'network error')
+  assert.equal(mid.message, OFFLINE_TEXT['zh-Hans'])
+  assert.equal(mid.cause, bodyError)
 
   // 掉线不是终态：网络恢复后照常可用（与 401 终态相反）
   net.handler = async () => jsonResponse({ ok: true, value: 42 })
@@ -644,6 +679,74 @@ await checkAsync('401：透出主进程 message + code = LP_WEB_UNAUTHORIZED + �
   ipcRenderer.send('logs:write', 'info', 'x')
   assert.equal(net.calls.length, 0)
   assert.deepEqual(navigations, ['/login'])
+})
+
+/* ── 10. 协议资源加载失败 → 探测 → 跳登录（复位后单独验证）────────────── */
+
+function settle(): Promise<void> {
+  return new Promise((resolve) => setTimeout(() => setTimeout(resolve, 0), 0))
+}
+
+await checkAsync('资源失败：/__lp/ 加载失败 → 探活；掉登录跳 /login，缺资源不跳，限频', async () => {
+  __LP_WEB_RESET__()
+  // 上一个用例把假窗口留在了 /login；桥在登录页路径上不会再跳（防循环），这里拨回正文页
+  fakeWindow.location.pathname = '/library'
+  fakeWindow.location.href = 'http://192.168.1.10:8080/library'
+  navigations.length = 0
+  fakeWindow.__LP_WEB_UNAUTHORIZED__ = false
+  const healthCalls = (): number => net.calls.filter((call) => call.url === '/__ipc/health').length
+
+  // error 事件不冒泡：必须注册在捕获阶段，否则一个都收不到
+  assert.ok(
+    documentRegistrations.some((entry) => entry.type === 'error' && entry.options === true),
+    'error 监听没有注册在捕获阶段'
+  )
+
+  // 非协议资源（普通静态图）失败：不探活、不跳转
+  net.calls.length = 0
+  net.handler = async () =>
+    makeResponse(200, 'http://192.168.1.10:8080/__ipc/health', '{"ok":true}')
+  fireDocument('error', { target: { src: 'http://192.168.1.10:8080/assets/a.png' } })
+  await settle()
+  assert.equal(healthCalls(), 0)
+  assert.deepEqual(navigations, [])
+
+  // 协议资源失败但会话还在（health 200）：探一次活但不跳 —— 单纯缺封面不该把用户踢去登录
+  fireDocument('error', { target: { src: 'http://192.168.1.10:8080/__lp/lpcover/cover/x' } })
+  await settle()
+  assert.equal(healthCalls(), 1)
+  assert.deepEqual(navigations, [])
+
+  // 限频：一屏封面同时失败只探一次
+  fireDocument('error', { target: { currentSrc: '/__lp/lpcover/cover/y' } })
+  await settle()
+  assert.equal(healthCalls(), 1)
+
+  // 换成掉登录（health 401）：整页跳登录页
+  __LP_WEB_RESET__()
+  navigations.length = 0
+  fakeWindow.__LP_WEB_UNAUTHORIZED__ = false
+  net.calls.length = 0
+  net.handler = async () =>
+    makeResponse(
+      401,
+      'http://192.168.1.10:8080/__ipc/health',
+      '{"ok":false,"message":"未登录"}'
+    )
+  fireDocument('error', { target: { src: 'http://192.168.1.10:8080/__lp/lpcomic/page/b/0' } })
+  await settle()
+  assert.equal(healthCalls(), 1)
+  assert.deepEqual(navigations, ['/login'])
+  assert.equal(fakeWindow.__LP_WEB_UNAUTHORIZED__, true)
+
+  // 终态：失效后不再探活、不再跳
+  net.calls.length = 0
+  fireDocument('error', { target: { src: '/__lp/lpcover/cover/z' } })
+  await settle()
+  assert.equal(healthCalls(), 0)
+  assert.deepEqual(navigations, ['/login'])
+
+  net.handler = async () => jsonResponse({ ok: true, value: null })
 })
 
 console.log(`\nweb-bridge 自检全部通过：${passed} 项`)

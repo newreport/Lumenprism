@@ -45,14 +45,26 @@ export type LpEventSourceCtor = new (url: string) => LpEventSource
 
 export interface LpFullscreenElement {
   requestFullscreen(): Promise<void>
+  /**
+   * 渲染层 `applyLocale()` 会把当前语言同步到 `<html lang>` / `<html data-locale>`，
+   * 桥按它挑离线文案（桥自己不带语言包，见 `electron.ts` 的 `currentLocale()`）。
+   */
+  readonly lang?: string
+  readonly dataset?: Record<string, string | undefined>
 }
 
 export interface LpDocument {
   readonly fullscreenElement: unknown
   readonly documentElement: LpFullscreenElement
   exitFullscreen(): Promise<void>
-  addEventListener(type: string, listener: () => void): void
-  removeEventListener(type: string, listener: () => void): void
+  /**
+   * 监听器收事件对象，`options` 原样透传给宿主。
+   *
+   * 桥要用**捕获阶段**（`true`）监听 `error`：`<img>` / `<audio>` 的加载失败事件
+   * 不冒泡，只在捕获阶段才拿得到。
+   */
+  addEventListener(type: string, listener: (event?: unknown) => void, options?: unknown): void
+  removeEventListener(type: string, listener: (event?: unknown) => void): void
 }
 
 export interface LpLocation {

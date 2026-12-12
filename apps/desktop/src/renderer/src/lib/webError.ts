@@ -4,9 +4,12 @@ import { isWebMode } from './webMode'
 /**
  * Web 模式下把桥打标的网络失败换成可读文案。
  *
- * 浏览器里 `fetch` 失败时 `error.message` 是 `Failed to fetch` 这类英文技术文案，
- * 直接展示给用户等于没解释；桥给它打了 `error.code = 'LP_WEB_OFFLINE'`（常量出处
- * 在 `apps/desktop/src/preload/web/electron.ts` 的 `LP_WEB_ERROR_CODES`，渲染层
+ * 桥现在**已经**把 `error.message` 换成了可读文案（按 `<html data-locale>` 取语言），
+ * 所以渲染层直接展示 `error.message` 的那二十多处不用再逐个改造。这里保留按 `code`
+ * 兜底映射：文案以渲染层自己的语言包为准（`t()` 走当前语言），与界面语言必然一致。
+ *
+ * 桥打标用的是 `error.code = 'LP_WEB_OFFLINE'`（常量出处在
+ * `apps/desktop/src/preload/web/electron.ts` 的 `LP_WEB_ERROR_CODES`，渲染层
  * 不能 import preload，所以这里硬编码字面量）。
  *
  * 桌面端永远拿不到这个 code，`isWebMode()` 也为 false —— 桌面行为不变。

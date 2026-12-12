@@ -38,13 +38,19 @@ export const net = {
   ) => Promise<FakeResponse>
 }
 
-type DomHandler = () => void
+type DomHandler = (event?: unknown) => void
 
 const docHandlers = new Map<string, Set<DomHandler>>()
+
+/** 记下每次注册（类型 + options），自检用它断言「error 监听走捕获阶段」。 */
+export const documentRegistrations: Array<{ type: string; options?: unknown }> = []
 
 export const fakeDocument = {
   fullscreenElement: null as unknown,
   documentElement: {
+    /** 渲染层 applyLocale() 会同步语言；自检靠它验证桥的离线文案跟着界面走。 */
+    lang: 'zh-Hans',
+    dataset: { locale: 'zh-Hans' } as Record<string, string | undefined>,
     async requestFullscreen(): Promise<void> {
       fakeDocument.fullscreenElement = { tag: 'root' }
       fireDocument('fullscreenchange')
@@ -54,7 +60,8 @@ export const fakeDocument = {
     fakeDocument.fullscreenElement = null
     fireDocument('fullscreenchange')
   },
-  addEventListener(type: string, listener: DomHandler): void {
+  addEventListener(type: string, listener: DomHandler, options?: unknown): void {
+    documentRegistrations.push({ type, options })
     let set = docHandlers.get(type)
     if (set === undefined) {
       set = new Set<DomHandler>()
@@ -67,10 +74,10 @@ export const fakeDocument = {
   }
 }
 
-export function fireDocument(type: string): void {
+export function fireDocument(type: string, event?: unknown): void {
   const set = docHandlers.get(type)
   if (set === undefined) return
-  for (const handler of Array.from(set)) handler()
+  for (const handler of Array.from(set)) handler(event)
 }
 
 export const navigations: string[] = []
