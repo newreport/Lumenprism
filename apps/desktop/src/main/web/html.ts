@@ -122,7 +122,7 @@ export function loginPageHtml(options: { error?: string | null; next?: string | 
   <body>
     <form class="card" method="post" action="/__auth/login" autocomplete="off">
       <h1>棱光 · 局域网访问</h1>
-      <p class="hint">在桌面端「设置 → 数据与安全 → 局域网 Web 访问」里复制访问令牌，粘贴到这里。</p>
+      <p class="hint">在桌面端「设置 → 局域网」里复制访问令牌，粘贴到这里。</p>
       ${error === null ? '' : `<p class="error">${escapeHtml(error)}</p>`}
       ${next === null ? '' : `<input type="hidden" name="next" value="${escapeAttribute(next)}" />`}
       <label for="token">访问令牌</label>

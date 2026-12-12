@@ -26,6 +26,7 @@ import {
   SmartPluginsLeaf
 } from './PluginLeaves'
 import { LibFilesLeaf, LibNetLeaf, LibScanLeaf, LibShareLeaf } from './SourceLeaves'
+import { LanAccessLeaf } from './LanLeaves'
 import {
   DataAboutLeaf,
   DataBackupLeaf,
@@ -99,6 +100,8 @@ export function SettingsLeafPane({ leaf }: { leaf: SettingsLeafKey }): JSX.Eleme
       return <DataLogsLeaf />
     case 'data.about':
       return <DataAboutLeaf />
+    case 'lan.access':
+      return <LanAccessLeaf />
   }
 }
 

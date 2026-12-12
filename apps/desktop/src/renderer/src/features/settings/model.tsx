@@ -32,7 +32,7 @@ export const FOLDER_NAME_SAMPLE_PATTERN =
 /**
  * 设置页共享模型。
  *
- * 设置页有 28 片叶子，每片只挂载自己；但读写的都是同一份 store 与同一组
+ * 设置页有 29 片叶子，每片只挂载自己；但读写的都是同一份 store 与同一组
  * localStorage 偏好。状态集中在 `useSettingsModel`，叶子组件只消费。
  */
 export function useSettingsModel() {

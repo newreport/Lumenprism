@@ -1,7 +1,7 @@
 import type { SVGProps } from 'react'
 import { cn } from '@/lib/cn'
 import { useT } from '@/lib/i18n'
-import { BookIcon, FolderTreeIcon, GridIcon, ServerIcon, SparkIcon } from './icons'
+import { BookIcon, FolderTreeIcon, GridIcon, NetworkIcon, ServerIcon, SparkIcon } from './icons'
 
 /**
  * 设置页一级栏目的 key。
@@ -9,9 +9,9 @@ import { BookIcon, FolderTreeIcon, GridIcon, ServerIcon, SparkIcon } from './ico
  * 顺序即渲染顺序，是对外契约：`data-dock-key` 的取值集合由 GUI 冒烟断言锁定，
  * 新增栏目只能往后追加，不能重排或改名。
  */
-export type SettingsDockKey = 'appearance' | 'reading' | 'plugins' | 'sources' | 'data'
+export type SettingsDockKey = 'appearance' | 'reading' | 'plugins' | 'sources' | 'data' | 'lan'
 
-/** P1 的 28 个设置叶子；id 以 `组.项` 命名，是规格 4.10.2 的对外契约。 */
+/** P1 的 29 个设置叶子；id 以 `组.项` 命名，是规格 4.10.2 的对外契约。 */
 export type SettingsLeafKey =
   | 'look.theme'
   | 'look.font'
@@ -41,6 +41,7 @@ export type SettingsLeafKey =
   | 'data.lock'
   | 'data.logs'
   | 'data.about'
+  | 'lan.access'
 
 export interface SettingsLeafItem {
   key: SettingsLeafKey
@@ -115,6 +116,11 @@ export const SETTINGS_LEAF_GROUPS: readonly SettingsLeafGroup[] = [
       { key: 'data.logs', labelKey: 'settings.leaf.data.logs' },
       { key: 'data.about', labelKey: 'settings.leaf.data.about' }
     ]
+  },
+  {
+    key: 'lan',
+    labelKey: 'settings.dock.lan',
+    leaves: [{ key: 'lan.access', labelKey: 'settings.web.title' }]
   }
 ]
 
@@ -142,7 +148,7 @@ export interface SettingsDockItem {
 }
 
 /**
- * 五个一级栏目。顺序固定（外观 → 阅读 → 插件 → 挂载源 → 数据）。
+ * 六个一级栏目。顺序固定（外观 → 阅读 → 插件 → 挂载源 → 数据 → 局域网）。
  *
  * 存的是**词条 key 而不是译文**：模块级的常量数组在 import 时就求值了，
  * 那时候界面语言可能还没从 settings.json 读回来 —— 存译文会永久钉死在启动语言上。
@@ -180,6 +186,12 @@ export const SETTINGS_DOCK_ITEMS: readonly SettingsDockItem[] = [
     labelKey: 'settings.dock.data',
     hintKey: 'settings.dock.data-hint',
     icon: ServerIcon
+  },
+  {
+    key: 'lan',
+    labelKey: 'settings.dock.lan',
+    hintKey: 'settings.dock.lan-hint',
+    icon: NetworkIcon
   }
 ]
 

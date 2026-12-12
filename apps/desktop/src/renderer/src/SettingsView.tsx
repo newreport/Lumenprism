@@ -32,7 +32,7 @@ const DEFAULT_SETTINGS_LEAF: SettingsLeafKey = defaultLeafOf('reading')
 /**
  * 设置页壳层。
  *
- * 桌面：左侧 168px 一级 dock 固定，右侧把 5 组 28 片叶子按组纵向铺开；
+ * 桌面：左侧 168px 一级 dock 固定，右侧把 6 组 29 片叶子按组纵向铺开；
  * 页头与左栏 sticky，叶子由 `SettingsLeafSlot` 在视口 600px 内懒挂载。
  * 窄屏：保留原来的「横向 chip + 单叶」行为，不把手机宽度也变成瀑布流。
  */
@@ -221,7 +221,11 @@ export function SettingsView(): JSX.Element {
           // 关掉浏览器 scroll anchoring，避免它偷偷改 scrollTop 让组头越过视口。
           style={{ overflowAnchor: 'none' }}
         >
-          <div ref={contentRef} className="mx-auto w-full max-w-[1180px] px-page pb-10 pt-6">
+          {/*
+            * 末组「局域网」只有一片叶子，视口 820px 时滚到底也顶不到 24px 留白；
+            * 多留 7.5rem 让任意一级栏都能被 pinGroup 停到组头位置，同时不改变卡片间距。
+            */}
+          <div ref={contentRef} className="mx-auto w-full max-w-[1180px] px-page pb-[7.5rem] pt-6">
             {narrow ? (
               <div data-testid="settings-pane" data-pane-key={active} data-leaf-key={leaf}>
                 <SettingsLeafPane leaf={leaf} />

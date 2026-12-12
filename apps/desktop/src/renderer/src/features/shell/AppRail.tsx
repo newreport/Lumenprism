@@ -17,7 +17,7 @@ interface RailItem {
 }
 
 /**
- * 一级栏：78px 图标条，固定七项，任何页面都不隐藏。
+ * 一级栏：78px 图标条，固定六项，任何页面都不隐藏。
  * 每一项都是单入口：具体子页由 AppSubSidebar 与路由决定，这里不展开二级。
  */
 export function AppRail(): JSX.Element {
@@ -31,7 +31,6 @@ export function AppRail(): JSX.Element {
     { key: 'notes', label: t('shell.rail.notes'), icon: 'note', tint: 'bg-c5', chunk: 'notes' },
     { key: 'organize', label: t('shell.rail.organize'), icon: 'tag', tint: 'bg-c6', chunk: 'organize' },
     { key: 'stats', label: t('shell.rail.stats'), icon: 'chart', tint: 'bg-c4', chunk: 'stats' },
-    { key: 'network', label: t('shell.rail.lan'), icon: 'network', tint: 'bg-c2', chunk: 'lan' },
     { key: 'settings', label: t('shell.rail.settings'), icon: 'sliders', tint: 'bg-cream', chunk: 'settings' }
   ]
 

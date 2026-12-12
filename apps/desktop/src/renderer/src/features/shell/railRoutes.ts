@@ -1,7 +1,7 @@
 import { initialBooksScope } from '@/store/slices/scope'
 import type { Route } from '@/store/slices/route'
 
-export type RailKey = 'library' | 'continue' | 'notes' | 'organize' | 'stats' | 'network' | 'settings'
+export type RailKey = 'library' | 'continue' | 'notes' | 'organize' | 'stats' | 'settings'
 
 export const RAIL_ORDER: readonly RailKey[] = [
   'library',
@@ -9,12 +9,11 @@ export const RAIL_ORDER: readonly RailKey[] = [
   'notes',
   'organize',
   'stats',
-  'network',
   'settings'
 ]
 
 /**
- * 一级栏的唯一落点规则。导航按钮与 Alt+1…7 共用，避免两边各写一份默认子页。
+ * 一级栏的唯一落点规则。导航按钮与 Alt+1…6 共用，避免两边各写一份默认子页。
  * 书库会保留当前书源 / 分类；其余一级始终回到各自的首个视图。
  */
 export function railRouteFor(
@@ -39,8 +38,6 @@ export function railRouteFor(
       return { name: 'organize', view: 'tags' }
     case 'stats':
       return { name: 'stats', view: 'overview' }
-    case 'network':
-      return { name: 'network' }
     case 'settings':
       return { name: 'settings', section: 'reading' }
   }

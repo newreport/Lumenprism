@@ -42,9 +42,6 @@ const NetworkScreen = lazy(() =>
 const SettingsView = lazy(() =>
   routeChunkLoaders.settings().then((module) => ({ default: module.SettingsView }))
 )
-const LanAccessScreen = lazy(() =>
-  routeChunkLoaders.lan().then((module) => ({ default: module.LanAccessScreen }))
-)
 const ReaderView = lazy(() =>
   routeChunkLoaders.reader().then((module) => ({ default: module.ReaderView }))
 )
@@ -132,7 +129,7 @@ export function AppShell(): JSX.Element {
         return
       }
 
-      if (event.altKey && !mod && !event.shiftKey && /^[1-7]$/.test(event.key)) {
+      if (event.altKey && !mod && !event.shiftKey && /^[1-6]$/.test(event.key)) {
         if (editable) return
         const key = RAIL_ORDER[Number(event.key) - 1]
         if (key === undefined) return
@@ -171,7 +168,7 @@ export function AppShell(): JSX.Element {
   // 阅读器 chunk 最大，放到最后 —— 用户要先点开一本书才会用到它。
   useEffect(() => {
     return preloadRouteChunksInIdle(
-      ['continue', 'notes', 'organize', 'stats', 'settings', 'lan', 'sources', 'health', 'network', 'reader'],
+      ['continue', 'notes', 'organize', 'stats', 'settings', 'sources', 'health', 'network', 'reader'],
       { startDelayMs: 700, stepMs: 200 }
     )
   }, [])
@@ -313,12 +310,6 @@ export function AppShell(): JSX.Element {
                 {route.name === 'stats' ? (
                   <div className="relative h-full">
                     <StatsScreen />
-                  </div>
-                ) : null}
-
-                {route.name === 'network' ? (
-                  <div className="relative h-full">
-                    <LanAccessScreen />
                   </div>
                 ) : null}
               </Suspense>

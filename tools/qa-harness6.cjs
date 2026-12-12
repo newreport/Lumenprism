@@ -770,7 +770,7 @@ const PENDING_ASSERTIONS = [
     name: 'O · 设置页 dock（REQ-25，7 条）',
     testid: 'settings-dock / settings-dock-item[data-dock-key] / settings-pane[data-pane-key]',
     status: '已接入',
-    source: '常量序列 [appearance, reading, plugins, sources, data]（顺序是对外契约）+ 420px 窗口宽度下的实测度量',
+    source: '常量序列 [appearance, reading, plugins, sources, data, lan]（顺序是对外契约）+ 420px 窗口宽度下的实测度量',
     why:
       'dock 的数量 / 顺序 / 默认项都是**导航可预期性**的一部分，用序列比较（不是集合比较，集合对重排免疫）。' +
       '`aria-current` 断的是**有 / 无**：React 里写成 `false` 会让 5 项全命中 `[aria-current]`，「当前项」无从判定。' +
@@ -7743,7 +7743,7 @@ app.whenReady().then(async () => {
     // 于是「缩窗没生效」看起来像「窄屏布局没做」。先过闸门。
     await ensureWindowReady(win, wc, 'O 段入口')
     {
-      const EXPECTED_DOCK_KEYS = ['appearance', 'reading', 'plugins', 'sources', 'data']
+      const EXPECTED_DOCK_KEYS = ['appearance', 'reading', 'plugins', 'sources', 'data', 'lan']
       const DOCK_EXPRESSION = `
         const dock = document.querySelector('[data-testid="settings-dock"]')
         if (!dock) return null
@@ -7796,11 +7796,11 @@ app.whenReady().then(async () => {
        * 用**整段序列**比较，任何位置的改动都会红。
        */
       check(
-        'O-1 `settings-dock` 存在，且 `data-dock-key` 序列严格为 appearance→reading→plugins→sources→data',
+        'O-1 `settings-dock` 存在，且 `data-dock-key` 序列严格为 appearance→reading→plugins→sources→data→lan',
         toSettings === 'clicked' &&
           dockReady === true &&
           dockState !== null &&
-          dockState.keys.length === 5 &&
+          dockState.keys.length === 6 &&
           dockState.keys.every((key, index) => key === EXPECTED_DOCK_KEYS[index]),
         `${String(toSettings)} / keys=${JSON.stringify(dockState === null ? null : dockState.keys)}`
       )
@@ -7808,7 +7808,7 @@ app.whenReady().then(async () => {
       /*
        * 防的是「默认栏目被改」+「未选中项也写了 aria-current」（React 里
        * `aria-current={selected ? 'page' : 'false'}` 是很自然的写法，但那样
-       * 5 个项全都命中 `[aria-current]`，「当前项是哪个」就无从判定）。
+       * 未选中项全都命中 `[aria-current]`，「当前项是哪个」就无从判定）。
        * 所以这里断的是 `hasAttribute`：未选中项必须**完全没有这个属性**。
        */
       const selectedKeys =
@@ -7822,7 +7822,7 @@ app.whenReady().then(async () => {
               (_, index) => (dockState.keys[index] === 'reading') === (dockState.hasCurrent[index] === true)
             )
       check(
-        'O-2 ★ 默认选中「阅读」栏：唯一 aria-current="page" 在 reading 上，其余 4 项属性完全不存在',
+        'O-2 ★ 默认选中「阅读」栏：唯一 aria-current="page" 在 reading 上，其余 5 项属性完全不存在',
         dockState !== null &&
           selectedKeys.length === 1 &&
           selectedKeys[0] === 'reading' &&
@@ -7844,21 +7844,52 @@ app.whenReady().then(async () => {
         clickResults.push({ key, opened, pane: paneNow })
       }
       check(
-        'O-3 ★ 逐个点击 5 个 dock 项，settings-pane 的 data-pane-key 都跟随切换',
+        'O-3 ★ 逐个点击 6 个 dock 项，settings-pane 的 data-pane-key 都跟随切换',
         clickResults.every((item) => item.opened === 'ok' && item.pane === item.key),
         JSON.stringify(clickResults)
       )
 
       /*
+       * 局域网是设置页的一级栏，不是应用一级栏：最后一项点开后必须真的挂出
+       * 服务卡片与令牌行，否则「菜单有、内容空」也会骗过 O-3 的 pane key 断言。
+       */
+      const lanOpened = await openSettingsPane(wc, 'lan')
+      const lanContent = await nativeEval(
+        wc,
+        `
+        const pane = document.querySelector('[data-testid="settings-pane"]')
+        return JSON.stringify({
+          pane: pane ? pane.getAttribute('data-pane-key') : null,
+          leaf: pane ? pane.getAttribute('data-leaf-key') : null,
+          card: !!document.querySelector('[data-testid="lan-access-section"]'),
+          token: !!document.querySelector('[data-testid="web-access-token"]'),
+          start: !!document.querySelector('[data-testid="web-access-start"]')
+        })
+      `
+      )
+      const lanState = parseJson(lanContent)
+      check(
+        'O-3g ★ 设置一级栏「局域网」能打开服务卡片、令牌与启停按钮',
+        lanOpened === 'ok' &&
+          lanState !== null &&
+          lanState.pane === 'lan' &&
+          lanState.leaf === 'lan.access' &&
+          lanState.card === true &&
+          lanState.token === true &&
+          lanState.start === true,
+        `${String(lanOpened)} / ${String(lanContent)}`
+      )
+
+      /*
        * 附证：单栏**渲染**而不是「渲染了再藏起来」。
        *
-       * 为什么要验这个：如果实现改成「5 个 pane 全渲染 + display:none」，
+       * 为什么要验这个：如果实现改成「6 个 pane 全渲染 + display:none」，
        * O-3 依然全绿（pane 的 key 照样会变），但非当前栏目的控件会留在 DOM 里 ——
        * 于是所有 `document.querySelector('[data-testid=...]')` 型的旧断言会在
        * **错误的栏目**上意外命中，变成极难追的假绿。
        */
       /*
-       * C-1 之后叶子「只挂不卸」；O-3 已经把五组都点过一遍，远端叶会被保留。
+       * C-1 之后叶子「只挂不卸」；O-3 已经把六组都点过一遍，远端叶会被保留。
        * 先离开设置页再回来，拿到一次全新的懒挂载现场，才能继续验「没滚到的
        * 远端叶先不挂」这一条 —— 否则测到的是上一轮的合法保留，不是懒挂载失效。
        */
@@ -7941,7 +7972,7 @@ app.whenReady().then(async () => {
        *     —— 复钉只能发生在 armed 窗口内，不能因为叶子懒挂载把页面抢走。
        */
       const groupOffsets = []
-      for (const groupKey of ['appearance', 'reading', 'plugins', 'sources', 'data']) {
+      for (const groupKey of ['appearance', 'reading', 'plugins', 'sources', 'data', 'lan']) {
         await openSettingsPane(wc, groupKey)
         await sleep(450)
         groupOffsets.push([
@@ -7960,7 +7991,7 @@ app.whenReady().then(async () => {
         ])
       }
       check(
-        'O-3d C-1 五组程序化切换后组头都停在 20–24px 留白内（没有被懒挂载高度顶走）',
+        'O-3d C-1 六组程序化切换后组头都停在 20–24px 留白内（没有被懒挂载高度顶走）',
         groupOffsets.every(([, offset]) => offset >= 20 && offset <= 24),
         groupOffsets.map(([key, offset]) => `${key}=${offset}px`).join(' / ')
       )
@@ -8006,7 +8037,7 @@ app.whenReady().then(async () => {
        *    （长路径 / 长目录名会把 `min-width:auto` 的 flex 子项撑破，这是最容易复发的一类）。
        *  - `documentElement`：整页不允许横向滚动条 —— 这才是用户能感知到的「撑破」。
        *  - dock 自身：**不断言** `scrollWidth ≤ clientWidth`。窄屏下它被**设计成**
-       *    `overflow-x:auto` 的横向滚动条（5 个 chip 放不下 420px，溢出发生在 dock 内部
+       *    `overflow-x:auto` 的横向滚动条（6 个 chip 放不下 420px，溢出发生在 dock 内部
        *    才是正确行为）。断它反而会把「正确实现」判成红。所以改断 computed
        *    `overflow-x === 'auto'`：证明溢出被约束在 dock 内部，而不是把页面撑宽。
        */
@@ -8093,7 +8124,7 @@ app.whenReady().then(async () => {
           narrowState.paneOverflow <= 1 &&
           narrowState.docOverflow <= 1 &&
           narrowState.dockOverflowX === 'auto' &&
-          narrowState.dockItems === 5,
+          narrowState.dockItems === 6,
         String(narrowRaw)
       )
       // 恢复宽屏，免得把窗口尺寸泄漏给后续 / 下一轮
