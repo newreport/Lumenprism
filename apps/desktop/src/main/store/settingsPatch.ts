@@ -129,10 +129,13 @@ export function pickSettingsPatch(patchArg: unknown): Partial<AppSettingsPayload
   if ('notesNotionParentId' in raw) {
     patch.notesNotionParentId = raw['notesNotionParentId'] as string
   }
-  // 局域网 Web 访问：只搬值，端口 / bind 的夹取统一在 sanitizeSettings。
+  // 局域网 Web 访问：只搬值，端口 / bind / accessMode 的夹取统一在 sanitizeSettings。
   if ('webServerEnabled' in raw) patch.webServerEnabled = raw['webServerEnabled'] === true
   if ('webPort' in raw) patch.webPort = raw['webPort'] as number
   if ('webBind' in raw) patch.webBind = raw['webBind'] as AppSettingsPayload['webBind']
+  if ('webAccessMode' in raw) {
+    patch.webAccessMode = raw['webAccessMode'] === 'readonly' ? 'readonly' : 'full'
+  }
   /*
    * appLockEnabled 故意不在白名单里：它只能由 AppLockService 在验证 PIN 后修改。
    * 若允许通用 settings:set 直接写，任何拿到渲染层执行权的脚本都能绕过 PIN 关锁。
@@ -201,5 +204,6 @@ export const SETTINGS_PATCH_KEYS: ReadonlyArray<keyof AppSettingsPayload> = [
   'notesNotionParentId',
   'webServerEnabled',
   'webPort',
-  'webBind'
+  'webBind',
+  'webAccessMode'
 ]

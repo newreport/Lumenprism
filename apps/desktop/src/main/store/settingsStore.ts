@@ -348,6 +348,8 @@ export interface AppSettings {
   webPort: number
   /** 监听地址：127.0.0.1 仅本机；0.0.0.0 局域网（必须有令牌） */
   webBind: '127.0.0.1' | '0.0.0.0'
+  /** 局域网访问权限：full（默认）/ readonly；仅影响浏览器 Web 客户端 */
+  webAccessMode: 'full' | 'readonly'
 }
 
 export function defaultSettings(): AppSettings {
@@ -438,7 +440,9 @@ export function defaultSettings(): AppSettings {
     // 局域网 Web 访问默认全关；端口避开 OPDS 的 8787，令牌只在 credentialStore。
     webServerEnabled: false,
     webPort: 8790,
-    webBind: '127.0.0.1'
+    webBind: '127.0.0.1',
+    // 默认全部权限；只读是用户在局域网设置里显式选择的降级模式。
+    webAccessMode: 'full'
   }
 }
 
@@ -726,7 +730,8 @@ export function sanitizeSettings(raw: unknown): AppSettings {
         : base.notesNotionParentId,
     webServerEnabled: boolOr(raw['webServerEnabled'], base.webServerEnabled),
     webPort: Math.round(clampNumber(raw['webPort'], 1024, 65535, base.webPort)),
-    webBind: oneOf(raw['webBind'], OPDS_BINDS, base.webBind)
+    webBind: oneOf(raw['webBind'], OPDS_BINDS, base.webBind),
+    webAccessMode: oneOf(raw['webAccessMode'], ['full', 'readonly'], base.webAccessMode)
   }
 }
 

@@ -12,9 +12,46 @@
  */
 
 import { IPC } from '../../shared/ipc'
+import {
+  filterReadOnlySettingsPatch,
+  isWebReadOnlyInvokeAllowed,
+  isWebReadOnlySendAllowed,
+  WebReadOnlyError,
+  WEB_READONLY_MESSAGE
+} from '../../shared/webReadOnly'
 import { getWebIpcRegistration, type WebSender } from './ipcRegistry'
 
 export const WEB_UNSUPPORTED_MESSAGE = 'Web 访问下不支持该操作'
+
+/**
+ * 只读模式下的通道级拦截（invoke / send 共用）。
+ *
+ * 顺序：注册表 / kind 校验 → 宿主能力降级名单 → 只读白名单。
+ * `settings:set` 还要做键级过滤（只放行显示类设置键）。
+ *
+ * @returns 可能被改写后的 args（settings:set 过滤后）；其余通道原样返回。
+ */
+function enforceReadOnly(
+  channel: string,
+  args: unknown[],
+  kind: 'invoke' | 'send'
+): unknown[] {
+  const allowed = kind === 'invoke' ? isWebReadOnlyInvokeAllowed(channel) : isWebReadOnlySendAllowed(channel)
+  if (!allowed) throw new WebReadOnlyError()
+
+  if (channel === IPC.settingsSet) {
+    const result = filterReadOnlySettingsPatch(args[0])
+    if (!result.ok) {
+      throw new WebReadOnlyError(
+        result.rejectedKey === null
+          ? WEB_READONLY_MESSAGE
+          : `当前为只读模式，不能修改设置项「${result.rejectedKey}」；如需写入，请在本机「设置 → 局域网」切换为全部权限。`
+      )
+    }
+    return [result.patch]
+  }
+  return args
+}
 
 /**
  * Web 访问下不支持的通道。
@@ -89,18 +126,39 @@ function registrationOf(channel: string, kind: 'invoke' | 'send'): ReturnType<ty
   return registration
 }
 
-/** `/__ipc/invoke`：返回值原样（未编码），由调用方负责 `encodeValue`。 */
-export async function invokeWebChannel(channel: string, args: unknown[], sender: WebSender): Promise<unknown> {
+/**
+ * `/__ipc/invoke`：返回值原样（未编码），由调用方负责 `encodeValue`。
+ *
+ * @param readOnly 服务端当前是否处于只读模式（来自 `webAccessMode` 设置）。
+ *   只读拦截在注册校验与宿主降级名单之后、真正调用 handler 之前执行。
+ */
+export async function invokeWebChannel(
+  channel: string,
+  args: unknown[],
+  sender: WebSender,
+  readOnly = false
+): Promise<unknown> {
   const registration = registrationOf(channel, 'invoke')
   if (WEB_UNSUPPORTED_CHANNELS.has(channel)) throw new Error(WEB_UNSUPPORTED_MESSAGE)
-  return await registration!.listener({ sender }, ...args)
+  const effectiveArgs = readOnly ? enforceReadOnly(channel, args, 'invoke') : args
+  return await registration!.listener({ sender }, ...effectiveArgs)
 }
 
-/** `/__ipc/send`：对应 `ipcRenderer.send`，无返回值。 */
-export function sendWebChannel(channel: string, args: unknown[], sender: WebSender): void {
+/**
+ * `/__ipc/send`：对应 `ipcRenderer.send`，无返回值。
+ *
+ * @param readOnly 同 invokeWebChannel。
+ */
+export function sendWebChannel(
+  channel: string,
+  args: unknown[],
+  sender: WebSender,
+  readOnly = false
+): void {
   const registration = registrationOf(channel, 'send')
   if (WEB_UNSUPPORTED_CHANNELS.has(channel)) throw new Error(WEB_UNSUPPORTED_MESSAGE)
-  registration!.listener({ sender }, ...args)
+  const effectiveArgs = readOnly ? enforceReadOnly(channel, args, 'send') : args
+  registration!.listener({ sender }, ...effectiveArgs)
 }
 
 /** 通道是否存在于注册表（`/__ipc/*` 在解析 body 后用它决定 400 还是继续）。 */

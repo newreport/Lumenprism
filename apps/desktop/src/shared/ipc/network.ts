@@ -26,4 +26,9 @@ export interface WebServerStatus {
   /** 当前令牌；仅本机窗口可读 */
   token: string | null
   lastError: string | null
+  /**
+   * 当前是否只读模式（webAccessMode === 'readonly'）。
+   * 本机窗口与 Web 客户端都可读：Web 端据此隐藏/禁用写操作并显示徽标。
+   */
+  readOnly: boolean
 }

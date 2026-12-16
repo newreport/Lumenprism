@@ -58,8 +58,16 @@ import {
   WEB_UNSUPPORTED_MESSAGE,
   createWebSender,
   invokeWebChannel,
-  isRegisteredWebChannel
+  isRegisteredWebChannel,
+  sendWebChannel
 } from '../apps/desktop/src/main/web/dispatch'
+import {
+  WEB_READONLY_ERROR_CODE,
+  WEB_READONLY_SETTING_KEYS,
+  filterReadOnlySettingsPatch,
+  isWebReadOnlyInvokeAllowed,
+  isWebReadOnlySendAllowed
+} from '../apps/desktop/src/shared/webReadOnly'
 import { WebServer, type WebServerSettings } from '../apps/desktop/src/main/web/webServer'
 
 let failures = 0
@@ -597,6 +605,127 @@ async function testDispatch(): Promise<void> {
     throw new Error('不该发')
   }, () => false)
   check('E13 已销毁的 sender 不发事件', (dead.send('x', 1), dead.isDestroyed()))
+
+  /* ── 只读模式（WP-E）：invoke / send 双路径 + settings:set 键级过滤 ── */
+  let listCalls = 0
+  let tagCalls = 0
+  let savedPatch: unknown = null
+  let progressSendCalls = 0
+  recordWebIpcRegistration({
+    channel: IPC.libraryList,
+    kind: 'invoke',
+    listener: () => {
+      listCalls += 1
+      return []
+    }
+  })
+  recordWebIpcRegistration({
+    channel: IPC.tagsCreate,
+    kind: 'invoke',
+    listener: () => {
+      tagCalls += 1
+      return { id: 't1' }
+    }
+  })
+  recordWebIpcRegistration({
+    channel: IPC.settingsSet,
+    kind: 'invoke',
+    listener: (_event: WebIpcEvent, patch: unknown) => {
+      savedPatch = patch
+      return true
+    }
+  })
+  recordWebIpcRegistration({
+    channel: IPC.librarySaveProgress,
+    kind: 'send',
+    listener: () => {
+      progressSendCalls += 1
+    }
+  })
+  recordWebIpcRegistration({
+    channel: 'test:write-send',
+    kind: 'send',
+    listener: () => undefined
+  })
+
+  check('E14 只读白名单：查询/进度/显示设置通道放行',
+    isWebReadOnlyInvokeAllowed(IPC.libraryList) &&
+      isWebReadOnlyInvokeAllowed(IPC.librarySaveProgress) &&
+      isWebReadOnlyInvokeAllowed(IPC.settingsSet) &&
+      isWebReadOnlySendAllowed(IPC.librarySaveProgress))
+  check('E14b 只读白名单：写库/改服务/凭据通道拒绝',
+    !isWebReadOnlyInvokeAllowed(IPC.tagsCreate) &&
+      !isWebReadOnlyInvokeAllowed(IPC.libraryDeleteBook) &&
+      !isWebReadOnlyInvokeAllowed(IPC.webServerStart) &&
+      !isWebReadOnlyInvokeAllowed(IPC.appLockUnlock) &&
+      !isWebReadOnlySendAllowed(IPC.tagsCreate))
+
+  const roSender = createWebSender(1_000_000_004, () => undefined, () => true)
+  await invokeWebChannel(IPC.libraryList, [], roSender, true)
+  check('E15 只读下查询通道真正到达 handler', listCalls === 1)
+
+  let blockedCode: string | null = null
+  try {
+    await invokeWebChannel(IPC.tagsCreate, [{ name: 'x' }], roSender, true)
+  } catch (error) {
+    blockedCode = (error as { code?: string }).code ?? null
+  }
+  check('E16 只读下写通道被拒且带稳定 code', blockedCode === WEB_READONLY_ERROR_CODE, String(blockedCode))
+  check('E16b 被拒写通道没有到达 handler', tagCalls === 0)
+
+  // settings:set：纯显示键放行且参数被规范化为过滤后的 patch
+  const displayPatch = { appTheme: 'dark', readerZoom: 1.2, webAccessMode: 'readonly' }
+  const filtered = filterReadOnlySettingsPatch(displayPatch)
+  check('E17 显示键过滤：混入非显示键时整批拒绝', filtered.ok === false && filtered.rejectedKey === 'webAccessMode')
+  const onlyDisplay = { appTheme: 'dark', readerZoom: 1.2 }
+  const filteredOk = filterReadOnlySettingsPatch(onlyDisplay)
+  check(
+    'E17b 纯显示键通过且不丢键',
+    filteredOk.ok === true &&
+      filteredOk.patch !== null &&
+      Object.keys(filteredOk.patch).length === 2
+  )
+
+  await invokeWebChannel(IPC.settingsSet, [{ appTheme: 'dark', readerZoom: 1.2 }], roSender, true)
+  check('E18 只读下 settings:set 仅显示键到达 handler',
+    savedPatch !== null &&
+      typeof savedPatch === 'object' &&
+      Object.keys(savedPatch as Record<string, unknown>).length === 2)
+
+  let settingsBlocked = false
+  try {
+    await invokeWebChannel(IPC.settingsSet, [{ webServerEnabled: true }], roSender, true)
+  } catch (error) {
+    settingsBlocked = (error as { code?: string }).code === WEB_READONLY_ERROR_CODE
+  }
+  check('E18b 只读下 settings:set 改服务开关被拒', settingsBlocked)
+
+  // send 路径
+  sendWebChannel(IPC.librarySaveProgress, ['b1', {}], roSender, true)
+  check('E19 只读下进度 send 放行', progressSendCalls === 1)
+  let sendBlocked = false
+  try {
+    sendWebChannel('test:write-send', [{ name: 'x' }], roSender, true)
+  } catch (error) {
+    sendBlocked = (error as { code?: string }).code === WEB_READONLY_ERROR_CODE
+  }
+  check('E19b 只读下写 send 被拒', sendBlocked)
+
+  // full 模式（默认）行为不变：写通道照常到达
+  await invokeWebChannel(IPC.tagsCreate, [{ name: 'y' }], roSender, false)
+  check('E20 full 模式不拦截写通道', tagCalls === 1)
+
+  // 显示键集合本身的边界：主题/字号在，服务/同步/凭据不在
+  check(
+    'E21 显示键集合覆盖主题与阅读偏好、排除服务与同步',
+    WEB_READONLY_SETTING_KEYS.has('appTheme') &&
+      WEB_READONLY_SETTING_KEYS.has('novelFontSize') &&
+      WEB_READONLY_SETTING_KEYS.has('readerTextRules') &&
+      !WEB_READONLY_SETTING_KEYS.has('webAccessMode') &&
+      !WEB_READONLY_SETTING_KEYS.has('syncEnabled') &&
+      !WEB_READONLY_SETTING_KEYS.has('notesObsidianDir')
+  )
+
   clearWebIpcRegistry()
 }
 
@@ -614,6 +743,7 @@ async function startHarness(options: {
   saveToken?: (token: string) => boolean
   withBridge?: boolean
   initialToken?: string | null
+  accessMode?: 'full' | 'readonly'
 } = {}): Promise<Harness> {
   const root = mkdtempSync(path.join(tmpdir(), 'lp-web-'))
   const rendererDir = path.join(root, 'renderer')
@@ -624,7 +754,12 @@ async function startHarness(options: {
   if (options.withBridge !== false) writeFileSync(bridgeFile, 'window.__lpBridge = true\n', 'utf8')
 
   let stored: string | null = options.initialToken ?? null
-  const settings: WebServerSettings = { enabled: true, port: 0, bind: options.bind ?? '127.0.0.1' }
+  const settings: WebServerSettings = {
+    enabled: true,
+    port: 0,
+    bind: options.bind ?? '127.0.0.1',
+    accessMode: options.accessMode ?? 'full'
+  }
   const server = new WebServer({
     settings: () => settings,
     getToken: () => stored,
@@ -992,7 +1127,7 @@ async function testHttpEdge(): Promise<void> {
 
   // 0.0.0.0 且令牌存不进去：拒绝启动
   const server = new WebServer({
-    settings: () => ({ enabled: true, port: 0, bind: '0.0.0.0' }),
+    settings: () => ({ enabled: true, port: 0, bind: '0.0.0.0', accessMode: 'full' }),
     getToken: () => null,
     saveToken: () => false,
     rendererDir: () => null,
@@ -1010,7 +1145,7 @@ async function testHttpEdge(): Promise<void> {
 
   // 渲染层产物缺失：503 且 lastError 说清
   const noRenderer = new WebServer({
-    settings: () => ({ enabled: true, port: 0, bind: '127.0.0.1' }),
+    settings: () => ({ enabled: true, port: 0, bind: '127.0.0.1', accessMode: 'full' }),
     getToken: () => 'a'.repeat(32),
     saveToken: () => true,
     rendererDir: () => null,
@@ -1070,9 +1205,92 @@ function testSettings(): void {
     port: 8790,
     urls: ['http://192.168.1.9:8790/'],
     token: null,
-    lastError: null
+    lastError: null,
+    readOnly: false
   }
-  check('G11 WebServerStatus 字段齐全', typeof sample.token === 'object' && Array.isArray(sample.urls))
+  check('G11 WebServerStatus 字段齐全', typeof sample.token === 'object' && Array.isArray(sample.urls) && typeof sample.readOnly === 'boolean')
+
+  check('G12 webAccessMode 默认 full', defaults['webAccessMode'] === 'full')
+  const roSanitized = sanitizeSettings({ webAccessMode: 'readonly' }) as unknown as Record<string, unknown>
+  check('G12b 合法 readonly 原样保留', roSanitized['webAccessMode'] === 'readonly')
+  const badMode = sanitizeSettings({ webAccessMode: 'admin' }) as unknown as Record<string, unknown>
+  check('G12c 非法 accessMode 回退 full', badMode['webAccessMode'] === 'full')
+
+  const roPatch = pickSettingsPatch({ webAccessMode: 'readonly' }) as Record<string, unknown>
+  check('G13 patch 白名单保留 webAccessMode', roPatch['webAccessMode'] === 'readonly')
+  const patchKeys = SETTINGS_PATCH_KEYS as readonly string[]
+  check('G13b 白名单键表同步 webAccessMode', patchKeys.includes('webAccessMode'))
+}
+
+/* ───────────────────────── F2 只读模式 HTTP 端到端 ───────────────────────── */
+
+async function testReadOnlyHttp(): Promise<void> {
+  clearWebIpcRegistry()
+  recordWebIpcRegistration({
+    channel: IPC.libraryList,
+    kind: 'invoke',
+    listener: () => [{ id: 'b1' }]
+  })
+  recordWebIpcRegistration({
+    channel: IPC.tagsCreate,
+    kind: 'invoke',
+    listener: () => ({ id: 't1' })
+  })
+  recordWebIpcRegistration({
+    channel: IPC.settingsSet,
+    kind: 'invoke',
+    listener: (_event: WebIpcEvent, patch: unknown) => patch
+  })
+  recordWebIpcRegistration({ channel: 'test:write-send', kind: 'send', listener: () => undefined })
+
+  const harness = await startHarness({ accessMode: 'readonly' })
+  try {
+    check('F50 只读服务 status.readOnly=true', harness.server.status().readOnly === true)
+    const cookie = await login(harness)
+    const call = async (channel: string, args: unknown[] = []) => {
+      const response = await fetch(`${harness.base}/__ipc/invoke`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', cookie },
+        body: JSON.stringify({ channel, args })
+      })
+      const json = (await response.json()) as { ok: boolean; code?: string; message?: string }
+      return { status: response.status, json }
+    }
+
+    const list = await call(IPC.libraryList)
+    check('F51 只读 HTTP 查询放行', list.status === 200 && list.json.ok === true)
+
+    const write = await call(IPC.tagsCreate, [{ name: 'x' }])
+    check(
+      'F52 只读 HTTP 写操作 ok:false 且带稳定 code',
+      write.status === 200 && write.json.ok === false && write.json.code === WEB_READONLY_ERROR_CODE,
+      JSON.stringify(write.json)
+    )
+
+    const badSettings = await call(IPC.settingsSet, [{ webServerEnabled: true }])
+    check(
+      'F53 只读 HTTP 非显示设置被拒',
+      badSettings.json.ok === false && badSettings.json.code === WEB_READONLY_ERROR_CODE
+    )
+
+    const goodSettings = await call(IPC.settingsSet, [{ appTheme: 'dark', novelFontSize: 18 }])
+    check('F54 只读 HTTP 显示设置放行', goodSettings.json.ok === true)
+
+    // send 路径同样拦截（用一个已注册的 send 写通道，避免 kind 校验先于只读）
+    const sendBlocked = await fetch(`${harness.base}/__ipc/send`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', cookie },
+      body: JSON.stringify({ channel: 'test:write-send', args: [{ name: 'x' }] })
+    })
+    const sendJson = (await sendBlocked.json()) as { ok: boolean; code?: string }
+    check(
+      'F55 只读 HTTP send 写通道被拒（403 + code）',
+      sendBlocked.status === 403 && sendJson.ok === false && sendJson.code === WEB_READONLY_ERROR_CODE
+    )
+  } finally {
+    await harness.close()
+    clearWebIpcRegistry()
+  }
 }
 
 /* ───────────────────────── 其它零件 ───────────────────────── */
@@ -1108,6 +1326,7 @@ async function main(): Promise<void> {
   testSettings()
   await testHttp()
   await testHttpEdge()
+  await testReadOnlyHttp()
 
   console.log(`\n通过 ${passes} 条，失败 ${failures} 条`)
   console.log(failures === 0 ? '═══ verify:web-server 全部通过 ═══' : '═══ verify:web-server 有失败 ═══')

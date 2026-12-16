@@ -19,6 +19,9 @@ import { isWebMode } from './webMode'
 export function webErrorMessage(error: unknown): string | null {
   if (!isWebMode()) return null
   if (typeof error !== 'object' || error === null) return null
-  if ((error as { code?: unknown }).code !== 'LP_WEB_OFFLINE') return null
-  return t('web.offline')
+  const code = (error as { code?: unknown }).code
+  if (code === 'LP_WEB_OFFLINE') return t('web.offline')
+  // 只读模式拦截：服务端 dispatch 抛 WebReadOnlyError（code 随 HTTP body 透传）。
+  if (code === 'LP_WEB_READONLY') return t('web.readonly-blocked')
+  return null
 }

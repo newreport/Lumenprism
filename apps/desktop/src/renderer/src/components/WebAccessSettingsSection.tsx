@@ -30,6 +30,7 @@ export function WebAccessSettingsSection(): JSX.Element | null {
   const webServerEnabled = useAppStore((state) => state.webServerEnabled)
   const webPort = useAppStore((state) => state.webPort)
   const webBind = useAppStore((state) => state.webBind)
+  const webAccessMode = useAppStore((state) => state.webAccessMode)
   const updateSettings = useAppStore((state) => state.updateSettings)
   const pushToast = useAppStore((state) => state.pushToast)
 
@@ -216,6 +217,29 @@ export function WebAccessSettingsSection(): JSX.Element | null {
         ) : (
           <p className="mt-3 text-footnote leading-relaxed text-ink-500">{t('settings.web.bind-hint')}</p>
         )}
+
+        <div className="mt-4">
+          <span className="text-footnote font-semibold text-ink-700">{t('settings.web.access-mode')}</span>
+          <SegmentedControl
+            value={webAccessMode}
+            label={t('settings.web.access-mode')}
+            size="sm"
+            testId="web-access-mode"
+            className="mt-1.5"
+            options={[
+              { value: 'full', label: t('settings.web.access-full') },
+              { value: 'readonly', label: t('settings.web.access-readonly') }
+            ]}
+            onChange={(value) =>
+              void updateSettings({ webAccessMode: value as 'full' | 'readonly' })
+            }
+          />
+          <p className="mt-1.5 text-footnote leading-relaxed text-ink-500">
+            {webAccessMode === 'readonly'
+              ? t('settings.web.access-readonly-hint')
+              : t('settings.web.access-full-hint')}
+          </p>
+        </div>
 
         <SettingsDivider />
 

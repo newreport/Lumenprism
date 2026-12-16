@@ -1482,7 +1482,12 @@ async function bootstrap(): Promise<void> {
   const webServer = new WebServer({
     settings: () => {
       const current = settings.get()
-      return { enabled: current.webServerEnabled, port: current.webPort, bind: current.webBind }
+      return {
+        enabled: current.webServerEnabled,
+        port: current.webPort,
+        bind: current.webBind,
+        accessMode: current.webAccessMode
+      }
     },
     getToken: () => credentialStore.get(WEB_TOKEN_CREDENTIAL_ID)?.password ?? null,
     saveToken: (token) => {

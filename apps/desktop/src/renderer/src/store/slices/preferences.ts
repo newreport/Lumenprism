@@ -167,6 +167,8 @@ export interface PreferencesSlice {
   webPort: number
   /** 监听地址：127.0.0.1 仅本机；0.0.0.0 局域网 */
   webBind: '127.0.0.1' | '0.0.0.0'
+  /** 局域网访问权限：full（默认）/ readonly；仅影响浏览器 Web 客户端 */
+  webAccessMode: 'full' | 'readonly'
 
   /** 切换书架显示格式（持久化到 settings.json） */
   setShelfFormat(format: ShelfFormat): void
@@ -281,7 +283,8 @@ export const PREFERENCE_KEYS = [
   'notesNotionParentId',
   'webServerEnabled',
   'webPort',
-  'webBind'
+  'webBind',
+  'webAccessMode'
 ] as const satisfies readonly (keyof AppSettingsPayload)[]
 
 export type PreferenceKey = (typeof PREFERENCE_KEYS)[number]
@@ -354,7 +357,8 @@ export const PREFERENCE_DEFAULTS: StoredPreferences = {
   notesNotionParentId: '',
   webServerEnabled: false,
   webPort: 8790,
-  webBind: '127.0.0.1'
+  webBind: '127.0.0.1',
+  webAccessMode: 'full'
 }
 
 /**
@@ -424,7 +428,8 @@ export function settingsIntoStore(settings: AppSettingsPayload): StoredPreferenc
     notesNotionParentId: settings.notesNotionParentId,
     webServerEnabled: settings.webServerEnabled,
     webPort: settings.webPort,
-    webBind: settings.webBind
+    webBind: settings.webBind,
+    webAccessMode: settings.webAccessMode
   }
 }
 

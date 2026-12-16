@@ -38,6 +38,7 @@ import {
 } from './auth'
 import { decodeValue, encodeValue } from './codec'
 import { createWebSender, invokeWebChannel, isRegisteredWebChannel, sendWebChannel, UnknownWebChannelError } from './dispatch'
+import { WebReadOnlyError } from '../../shared/webReadOnly'
 import { bridgeMissingScript, loginPageHtml, rewriteIndexHtml } from './html'
 import { webUrlsOf } from './lan'
 import type { WebSender } from './ipcRegistry'
@@ -49,6 +50,8 @@ export interface WebServerSettings {
   enabled: boolean
   port: number
   bind: '127.0.0.1' | '0.0.0.0'
+  /** 局域网访问权限：full（默认，可读写）/ readonly（只读查询 + 阅读进度/显示偏好） */
+  accessMode: 'full' | 'readonly'
 }
 
 export type ProtocolHandler = (request: Request) => Response | Promise<Response>
@@ -136,8 +139,14 @@ export class WebServer {
       port,
       urls: webUrlsOf(settings.bind, port),
       token: redactToken ? null : this.deps.getToken(),
-      lastError: this.lastError
+      lastError: this.lastError,
+      readOnly: settings.accessMode === 'readonly'
     }
+  }
+
+  /** 当前是否只读（IPC 拦截与首帧注入共用）。 */
+  private isReadOnly(): boolean {
+    return this.deps.settings().accessMode === 'readonly'
   }
 
   async start(): Promise<WebServerStatus> {
@@ -445,11 +454,16 @@ export class WebServer {
     const args = (rawArgs ?? []).map((item) => decodeValue(item))
     const sender = this.senderFor(request)
     try {
-      const value = await invokeWebChannel(channel, args, sender)
+      const value = await invokeWebChannel(channel, args, sender, this.isReadOnly())
       this.sendJson(response, 200, { ok: true, value: encodeValue(value) })
     } catch (error) {
       const status = error instanceof UnknownWebChannelError ? 400 : 200
-      this.sendJson(response, status, { ok: false, message: scrubHostPaths(messageOf(error)) })
+      const code = error instanceof WebReadOnlyError ? error.code : undefined
+      this.sendJson(response, status, {
+        ok: false,
+        message: scrubHostPaths(messageOf(error)),
+        ...(code !== undefined ? { code } : {})
+      })
     }
   }
 
@@ -476,13 +490,18 @@ export class WebServer {
     }
     const args = (rawArgs ?? []).map((item) => decodeValue(item))
     try {
-      sendWebChannel(channel, args, this.senderFor(request))
+      sendWebChannel(channel, args, this.senderFor(request), this.isReadOnly())
       response.writeHead(204)
       response.end()
     } catch (error) {
       // 对应 ipcRenderer.send 正常是 204；但降级通道必须**显式失败**，不能静默吞掉
       const status = error instanceof UnknownWebChannelError ? 400 : 403
-      this.sendJson(response, status, { ok: false, message: scrubHostPaths(messageOf(error)) })
+      const code = error instanceof WebReadOnlyError ? error.code : undefined
+      this.sendJson(response, status, {
+        ok: false,
+        message: scrubHostPaths(messageOf(error)),
+        ...(code !== undefined ? { code } : {})
+      })
     }
   }
 

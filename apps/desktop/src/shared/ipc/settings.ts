@@ -170,4 +170,9 @@ export interface AppSettingsPayload {
   webPort: number
   /** 监听地址：127.0.0.1 仅本机；0.0.0.0 局域网（必须有令牌） */
   webBind: '127.0.0.1' | '0.0.0.0'
+  /**
+   * 局域网访问权限：full（默认，可读写）/ readonly（只读查询 + 打开书/存进度/
+   * 阅读显示偏好）。仅影响浏览器 Web 客户端，本机 Electron 窗口始终 full。
+   */
+  webAccessMode: 'full' | 'readonly'
 }

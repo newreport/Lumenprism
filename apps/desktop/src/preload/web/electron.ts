@@ -468,9 +468,14 @@ export const ipcRenderer: LpIpcRenderer = {
     if (parsed.ok === true) return rewriteProtocolUrls(decodeValue(parsed.value))
 
     const message = parsed.message
+    // 只读拦截是 200 + ok:false（业务拒绝），但带稳定 code；优先透传 code，
+    // 渲染层 webErrorMessage 据此显示四语只读提示。
+    const serverCode = isRecord(parsed) && typeof parsed.code === 'string' ? parsed.code : undefined
+    const code =
+      serverCode ?? (response.status === 403 ? LP_WEB_ERROR_CODES.unsupported : undefined)
     throw webError(
       typeof message === 'string' && message.length > 0 ? message : `IPC 调用失败：${channel}`,
-      response.status === 403 ? LP_WEB_ERROR_CODES.unsupported : undefined
+      code
     )
   },
 

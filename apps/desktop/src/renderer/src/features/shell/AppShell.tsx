@@ -4,6 +4,7 @@ import { useAppStore } from '@/store/appStore'
 import { LockScreen } from '@/components/LockScreen'
 import { ScanToast } from '@/components/ScanToast'
 import { DropImportZone } from '@/components/DropImportZone'
+import { WebReadOnlyBadge } from '@/components/WebReadOnlyBadge'
 import { LibraryScreen } from '@/screens/LibraryScreen'
 import { AppTitleBar } from './AppTitleBar'
 import { AppRail } from './AppRail'
@@ -306,6 +307,7 @@ export function AppShell(): JSX.Element {
       ) : null}
 
       <DropImportZone />
+      <WebReadOnlyBadge />
     </div>
   )
 }
