@@ -65,7 +65,7 @@ renderer → window.reader（preload，唯一入口）
 - `<html>` 是唯一带 `data-lp-tree` 的元素（值三选一）；`data-lp-tier` 保留三档；`data-lp-density`：compact 写 `compact`，tablet 写 `portrait` / `landscape`，desktop 不写。壳层根用 `data-lp-tree-root`，不许重复写 `data-lp-tree`。
 - `AppRoot` 按 tree 只渲染一棵：desktop 静态 `features/shell/AppShell`，tablet / mobile 各自 `React.lazy` 动态 import；跨断点必须**卸载旧树**，禁止 `display:none` / `invisible` / 保留旧树 DOM。状态靠 store（路由 / 会话 / 滚动记忆 / 设置组 / 阅读镜像）。
 - 三棵界面目录互不复用：`features/shell/ + features/pages/`（桌面，逐像素不动）、`features/tablet/{shell,screens}/`（平板：左导轨 6 项 + 屏内容，宽 ≥768 用多列，设置双栏）、`features/mobile/{shell,screens}/`（手机：底部 4 项 dock，`data-lp-screen` 同一时刻只挂当前屏）。屏组件不得互相 import；共享 store / lib / `src/ui` / 非屏幕组件允许。
-- 样式：`styles/mobile/v17-*.css` 只挂 `html[data-lp-tree='mobile']`（九份唯一入口）；`styles/tablet/v18-*.css` 只挂 `html[data-lp-tree='tablet']`。两份都 `!important` 0 处、禁止 `vh`/`dvh`（用 `--lp-vh` 实测链）。`responsive.css` 只留公共底座。
+- 样式：`styles/mobile/v20-*.css` 只挂 `html[data-lp-tree='mobile']`（九份唯一入口）；`styles/tablet/v20-*.css` 只挂 `html[data-lp-tree='tablet']`。两份都 `!important` 0 处、禁止 `vh`/`dvh`（用 `--lp-vh` 实测链）。`responsive.css` 只留公共底座。
 - 每屏屏根带 `data-lp-screen="<key>"`、宿主带 `data-lp-screen-host`、`data-testid` 目标根记号；新增屏必须登记进 `qa-mobile-cards.cjs` / `qa-matrix-v18.cjs` 的屏表与 DOM 上限。
 - 闸门：`verify:responsive`（三树静态契约、三档命中真值、旧 mobile 规则不含 medium、tablet 目录与样式）、`qa:matrix`（三树互斥/切档卸载/布局溢出/重叠/命中/DOM 深度与 wrapper 上限/截图）、`qa-tier-handoff`。
 
@@ -101,9 +101,9 @@ renderer → window.reader（preload，唯一入口）
 - 手机一切按「行」：`label` 行 / `value` 行（完整不截断）/ 整宽按钮行；`DataSection`/`CacheSection` 桌面分支像素不变。
 - 横向分段条（`MobileSubTabs` / `SegmentedControl.lp-m-segmented-even`）全部 `flex:1 1 0` 等分，容器 `overflow-x:auto`，禁止 `flex-shrink:0` + 固 padding。
 - `range` 统一 44 高 + `touch-action: pan-y`，横向位移 >8px 才接管拖滑块。
-- 手机树同一时刻只挂当前屏：`MobileShell` 用 if/else 只渲染当前屏，屏根 `data-lp-screen`、宿主 `data-lp-screen-host`；17 批起旧 `features/mobile/pages/*` 与旧十份 `styles/mobile-*.css` 已物理删除，绝不复活。`styles/mobile/v17-*.css` 九份为唯一入口，由 `MobileShell.tsx` 顶部动态 import（Vite 打进 MobileShell CSS chunk；`main.tsx` 不再静态引入）。
+- 手机树同一时刻只挂当前屏：`MobileShell` 用 if/else 只渲染当前屏，屏根 `data-lp-screen`、宿主 `data-lp-screen-host`；17 批起旧 `features/mobile/pages/*` 与旧十份 `styles/mobile-*.css` 已物理删除，绝不复活。`styles/mobile/v20-*.css` 九份为唯一入口，由 `MobileShell.tsx` 顶部动态 import（Vite 打进 MobileShell CSS chunk；`main.tsx` 不再静态引入）。
 - 手机树 44×44 图标钮一律去掉 `.lp-tap::after` 冗余外扩（阅读器顶栏 / header / 步进钮 / 抽屉内），否则 2px 描边外多算 2px 被卡片矩阵判横向溢出。
-- 平板树：`styles/tablet/v18-*.css` 全部挂 `html[data-lp-tree='tablet']`；左导轨常驻；各屏独立组件（不复用 mobile / 桌面 pages）；书库列数随宽度增加；设置双栏；阅读器触控 HUD 由 v18-reader.css 在 tablet 前缀下补齐。
+- 平板树：`styles/tablet/v20-*.css` 全部挂 `html[data-lp-tree='tablet']`；左导轨常驻；各屏独立组件（不复用 mobile / 桌面 pages）；书库列数随宽度增加；设置双栏；阅读器触控 HUD 由 v18-reader.css 在 tablet 前缀下补齐。
 - 第 18 批新增「界面嵌套」硬闸：每屏最大 DOM 深度与 wrapper 数有上限（`tools/qa-matrix-v18.cjs` 实测登记），不靠 div 套 div 解决布局；三树互斥断言：任一时刻 `[data-lp-tree]` 只 1 个（`<html>`）、`[data-lp-screen]` 去重只 1 个、切档后旧树独有 testid 为 0。
 
 ## 5. 测试
@@ -132,9 +132,9 @@ renderer → window.reader（preload，唯一入口）
 
 ## 8. 当前 UI 状态（2026-12-16，第十八批）
 
-- 三棵界面树：桌面（≥1200，`features/shell/AppShell` + `features/pages/*`，逐像素保持）+ 平板（640–1199，`features/tablet/{shell,screens}`，左导轨 6 项 + 多列书库 + 设置双栏 + 阅读器触控布局，样式 `styles/tablet/v18-*.css`）+ 手机（≤639，`features/mobile/{shell,screens}`，底部 dock 4 项 / 15 屏，样式 `styles/mobile/v17-*.css`）。三棵树由 `AppRoot` 互斥挂载，切档卸载旧树。
+- 三棵界面树：桌面（≥1200，`features/shell/AppShell` + `features/pages/*`，逐像素保持）+ 平板（640–1199，`features/tablet/{shell,screens}`，左导轨 6 项 + 多列书库 + 设置双栏 + 阅读器触控布局，样式 `styles/tablet/v20-*.css`）+ 手机（≤639，`features/mobile/{shell,screens}`，底部 dock 4 项 / 15 屏，样式 `styles/mobile/v20-*.css`）。三棵树由 `AppRoot` 互斥挂载，切档卸载旧树。
 - 手机树 17 批全量重做：每屏独立组件（library / continue / notes / organize 4 页 / stats 4 视图 / settings 2 页 / 阅读器漫画·小说菜单态），同一时刻只挂当前屏，`qa:cards` 双档 15 屏 + `qa:matrix` 三树矩阵守。
 - 阅读器：漫画底栏四项 + `⋯` 抽屉、页码只在顶栏；小说工具行抽屉头 + 自动阅读两行（44×44 开关，36×20 轨道）；左右面板由 `ReaderPanelHost`：桌面 320px 停靠列，手机底部全宽 sheet（绝对定位贴底、`z-index:60`、把手 44、标题/页签行 46、目录行 44），平板侧栏 / sheet。
 - 性能：三树基准 `tools/qa-perf-3tree.cjs`（`npm run qa:perf`），数字与优化记录见 [docs/PERF.md](docs/PERF.md) 第十八批表；只报实测，不吹倍数。
-- 布局矩阵：`tools/qa-matrix-v18.cjs`（`npm run qa:matrix`），手机 4 视口 15 屏 / 平板 5 视口 15 屏（844×390 按宽度归平板）/ 桌面 3 视口 7 关键屏 × 4 语言，断言重叠/命中/溢出/tofu/页头/DOM 深度与 wrapper/只挂当前屏/三树互斥，并落截图 `docs/screenshots/v18-matrix/`（624 张）；视口用 CDP `Emulation.setDeviceMetricsOverride` 模拟、`Page.captureScreenshot` 精确截图。 `docs/screenshots/v18-matrix/`。
+- 布局矩阵：`tools/qa-matrix-v18.cjs`（`npm run qa:matrix`），手机 4 视口 15 屏 / 平板 5 视口 15 屏（844×390 按宽度归平板）/ 桌面 3 视口 7 关键屏 × 4 语言，断言重叠/命中/溢出/tofu/页头/DOM 深度与 wrapper/只挂当前屏/三树互斥，并落截图 `docs/screenshots/v20/`（624 张）；视口用 CDP `Emulation.setDeviceMetricsOverride` 模拟、`Page.captureScreenshot` 精确截图。 `docs/screenshots/v20/`。
 - 更早已落地且仍生效：六档书库格式（桌面 coverflow/exploded 为 lazy three.js）、设置页 7 组 25 叶、主题插件 4 套 + 8 内置主题、`src/ui` 控件矩阵 172 格、按钮四档、vh 清零链、托盘四语、远程挂载、同步/备份/OPDS/PDF 工具。
