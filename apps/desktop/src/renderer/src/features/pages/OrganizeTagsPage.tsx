@@ -5,8 +5,9 @@ import { MobileRowAction } from '../mobile/shell/MobileRowAction'
 import { TagPanel } from '@/components/TagPanel'
 import { PageCard, PageScaffold } from './PageKit'
 import { AddBooksPanel, MembersGrid, hasTag } from './OrganizeShared'
+import { addOrganizeMembers, removeOrganizeMember } from './organizeMembers'
 
-/** 整理 → 标签：独立页头、左侧标签选择器、右侧成员区 + 常驻新增模块。 */
+/** 整理 → 标签：独立页头、左侧标签选择器、右侧成员区 + 可折叠新增模块。 */
 export function OrganizeTagsPage(): JSX.Element {
   const pushRoute = useAppStore((state) => state.pushRoute)
   const tags = useAppStore((state) => state.tags)
@@ -14,8 +15,7 @@ export function OrganizeTagsPage(): JSX.Element {
   const activeTag = useAppStore((state) => state.activeTag)
   const setActiveTag = useAppStore((state) => state.setActiveTag)
   const setActiveCollection = useAppStore((state) => state.setActiveCollection)
-  const setTagOnBooks = useAppStore((state) => state.setTagOnBooks)
-  const [addOpen, setAddOpen] = useState(true)
+  const [addOpen, setAddOpen] = useState(false)
   const addRef = useRef<HTMLDivElement>(null)
 
   const tag = tags.find((item) => item.id === activeTag) ?? null
@@ -30,6 +30,11 @@ export function OrganizeTagsPage(): JSX.Element {
     requestAnimationFrame(() => {
       addRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
     })
+  }
+
+  function handleRemove(bookId: string): void {
+    if (tag === null) return
+    void removeOrganizeMember('tag', tag.id, bookId)
   }
 
   return (
@@ -65,7 +70,12 @@ export function OrganizeTagsPage(): JSX.Element {
           <TagPanel mode="picker" />
         </PageCard>
         <div className="min-w-0 space-y-4">
-          <MembersGrid books={memberBooks} mode="tag" onAdd={openAdd} />
+          <MembersGrid
+            books={memberBooks}
+            mode="tag"
+            onAdd={openAdd}
+            onRemove={(book) => handleRemove(book.id)}
+          />
           <AddBooksPanel
             books={books}
             memberIds={memberIds}
@@ -74,7 +84,7 @@ export function OrganizeTagsPage(): JSX.Element {
             onOpenChange={setAddOpen}
             panelRef={addRef}
             onConfirm={(ids) => {
-              if (tag !== null) void setTagOnBooks(ids, tag.id, true)
+              if (tag !== null) void addOrganizeMembers('tag', tag.id, ids)
             }}
           />
         </div>

@@ -46,132 +46,141 @@ export function LookThemeLeaf(): JSX.Element {
   } = useSettings()
 
   return (
-    <div className="flex w-full flex-col gap-4">
-      <SettingsCard>
-        <SettingsCardTitle
-          title={t('settings.appearance.mode')}
-          description={t('settings.appearance.mode-desc')}
-        />
-        <SegmentedControl
-          value={appTheme}
-          options={THEME_OPTIONS}
-          onChange={(value) => void updateSettings({ appTheme: value })}
-          label={t('settings.appearance.theme')}
-          testId="app-theme"
-          itemData={(value) => ({ 'data-theme-choice': value })}
-          className="mt-4"
-        />
+    /*
+     * 桌面两栏（第二十批 WP-E）：左栏「模式 + 强调色 + 主题墙」吃满宽度，
+     * 右栏「漫画滤镜」在宽屏 sticky 跟随滚动；窄屏（<1280）自动堆叠，
+     * 漫画滤镜落到主题墙之后，不挤压卡片列宽。
+     */
+    <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_300px]">
+      <div className="flex min-w-0 flex-col gap-4">
+        <SettingsCard>
+          <SettingsCardTitle
+            title={t('settings.appearance.mode')}
+            description={t('settings.appearance.mode-desc')}
+          />
+          <SegmentedControl
+            value={appTheme}
+            options={THEME_OPTIONS}
+            onChange={(value) => void updateSettings({ appTheme: value })}
+            label={t('settings.appearance.theme')}
+            testId="app-theme"
+            itemData={(value) => ({ 'data-theme-choice': value })}
+            className="mt-4"
+          />
 
-        <SettingsDivider />
+          <SettingsDivider />
 
-        <SettingsCardTitle
-          title={t('settings.appearance.accent')}
-          description={t('settings.appearance.accent-desc')}
-        />
-        <div
-          role="radiogroup"
-          aria-label={t('settings.appearance.accent')}
-          data-testid="accent-swatches"
-          className="mt-4 flex flex-wrap gap-2.5"
-        >
-          {/*
-            「跟随主题」：默认项。背景取当前主题 accent（CSS 变量随换肤实时变化），
-            文字用 accent-contrast 保证明暗对比；显式预设选中后覆盖主题默认。
-          */}
-          <Button
-            variant={accentColor === THEME_ACCENT_ID ? 'primary' : 'secondary'}
-            size="sm"
-            role="radio"
-            aria-checked={accentColor === THEME_ACCENT_ID}
-            aria-label={t('settings.appearance.accent-follow-theme')}
-            title={t('settings.appearance.accent-follow-theme')}
-            data-accent={THEME_ACCENT_ID}
-            onClick={() => void updateSettings({ accentColor: THEME_ACCENT_ID })}
-            className="h-9 rounded-pill px-3"
-            style={{
-              backgroundColor: 'rgb(var(--accent))',
-              color: 'rgb(var(--accent-contrast))'
-            }}
+          <SettingsCardTitle
+            title={t('settings.appearance.accent')}
+            description={t('settings.appearance.accent-desc')}
+          />
+          <div
+            role="radiogroup"
+            aria-label={t('settings.appearance.accent')}
+            data-testid="accent-swatches"
+            className="mt-4 flex flex-wrap gap-2.5"
           >
-            <span className="text-xs font-semibold">{t('settings.appearance.accent-follow-theme')}</span>
-          </Button>
-          {ACCENTS.map((accent) => {
-            const active = accentColor === accent.id
-            return (
-              <Button
-                key={accent.id}
-                variant={active ? 'primary' : 'secondary'}
-                size="sm"
-                role="radio"
-                aria-checked={active}
-                aria-label={t('settings.appearance.accent-aria', { label: accent.label })}
-                title={`${accent.label}（${accent.en}）`}
-                data-accent={accent.id}
-                onClick={() => void updateSettings({ accentColor: accent.id })}
-                className="h-9 w-9 rounded-pill px-0"
-                style={{ backgroundColor: accentOf(accent.id)[themeModeOf(resolvedTheme)] }}
-              >
-                <span className="sr-only">{accent.label}</span>
-              </Button>
-            )
-          })}
-        </div>
-
-        <SettingsDivider />
-
-        <SettingsCardTitle
-          title={t('settings.appearance.theme-plugin')}
-          description={t('settings.appearance.theme-plugin-desc')}
-        />
-        <ThemeGallery />
-
-        <SettingsDivider />
-
-        <SettingsCardTitle title={t('settings.comic.title')} description={t('settings.comic.desc')} />
-        <div className="mt-4 grid gap-4 lg:grid-cols-2">
-          <Slider
-            label={t('settings.comic.warmth')}
-            testId="comic-warmth"
-            min={COMIC_WARMTH_MIN}
-            max={COMIC_WARMTH_MAX}
-            step={5}
-            value={comicWarmth}
-            format={(value) => (value === 0 ? t('common.off') : `${String(value)}%`)}
-            onChange={(value) => void updateSettings({ comicWarmth: value })}
-          />
-          <Slider
-            label={t('settings.comic.brightness')}
-            testId="comic-brightness"
-            min={COMIC_BRIGHTNESS_MIN}
-            max={COMIC_BRIGHTNESS_MAX}
-            step={5}
-            value={comicBrightness}
-            format={(value) => `${String(value)}%`}
-            onChange={(value) => void updateSettings({ comicBrightness: value })}
-          />
-        </div>
-        <div
-          className="mt-4 flex items-center gap-3"
-          data-testid="comic-filter-preview"
-          data-filter={pageFilter}
-        >
-          <span className="h-10 w-16 shrink-0 overflow-hidden rounded-control border-2 border-ink-900 bg-paper-200">
-            <span
-              className="block h-full w-full"
+            {/*
+              「跟随主题」：默认项。背景取当前主题 accent（CSS 变量随换肤实时变化），
+              文字用 accent-contrast 保证明暗对比；显式预设选中后覆盖主题默认。
+            */}
+            <Button
+              variant={accentColor === THEME_ACCENT_ID ? 'primary' : 'secondary'}
+              size="sm"
+              role="radio"
+              aria-checked={accentColor === THEME_ACCENT_ID}
+              aria-label={t('settings.appearance.accent-follow-theme')}
+              title={t('settings.appearance.accent-follow-theme')}
+              data-accent={THEME_ACCENT_ID}
+              onClick={() => void updateSettings({ accentColor: THEME_ACCENT_ID })}
+              className="h-9 rounded-pill px-3"
               style={{
-                filter: pageFilter === 'none' ? undefined : pageFilter,
-                background:
-                  'linear-gradient(135deg, #ffffff 0%, #dbe9ff 38%, #b9c6d6 62%, #ffffff 100%)'
+                backgroundColor: 'rgb(var(--accent))',
+                color: 'rgb(var(--accent-contrast))'
               }}
+            >
+              <span className="text-xs font-semibold">{t('settings.appearance.accent-follow-theme')}</span>
+            </Button>
+            {ACCENTS.map((accent) => {
+              const active = accentColor === accent.id
+              return (
+                <Button
+                  key={accent.id}
+                  variant={active ? 'primary' : 'secondary'}
+                  size="sm"
+                  role="radio"
+                  aria-checked={active}
+                  aria-label={t('settings.appearance.accent-aria', { label: accent.label })}
+                  title={`${accent.label}（${accent.en}）`}
+                  data-accent={accent.id}
+                  onClick={() => void updateSettings({ accentColor: accent.id })}
+                  className="h-9 w-9 rounded-pill px-0"
+                  style={{ backgroundColor: accentOf(accent.id)[themeModeOf(resolvedTheme)] }}
+                >
+                  <span className="sr-only">{accent.label}</span>
+                </Button>
+              )
+            })}
+          </div>
+
+          <SettingsDivider />
+
+          <SettingsCardTitle
+            title={t('settings.appearance.theme-plugin')}
+            description={t('settings.appearance.theme-plugin-desc')}
+          />
+          <ThemeGallery />
+        </SettingsCard>
+      </div>
+
+      <aside className="min-w-0 xl:sticky xl:top-4">
+        <SettingsCard>
+          <SettingsCardTitle title={t('settings.comic.title')} description={t('settings.comic.desc')} />
+          <div className="mt-4 grid grid-cols-1 gap-4">
+            <Slider
+              label={t('settings.comic.warmth')}
+              testId="comic-warmth"
+              min={COMIC_WARMTH_MIN}
+              max={COMIC_WARMTH_MAX}
+              step={5}
+              value={comicWarmth}
+              format={(value) => (value === 0 ? t('common.off') : `${String(value)}%`)}
+              onChange={(value) => void updateSettings({ comicWarmth: value })}
             />
-          </span>
-          <span className="text-footnote leading-relaxed text-ink-400">
-            {pageFilter === 'none'
-              ? t('settings.comic.no-filter')
-              : t('settings.comic.filter', { pageFilter })}
-          </span>
-        </div>
-      </SettingsCard>
+            <Slider
+              label={t('settings.comic.brightness')}
+              testId="comic-brightness"
+              min={COMIC_BRIGHTNESS_MIN}
+              max={COMIC_BRIGHTNESS_MAX}
+              step={5}
+              value={comicBrightness}
+              format={(value) => `${String(value)}%`}
+              onChange={(value) => void updateSettings({ comicBrightness: value })}
+            />
+          </div>
+          <div
+            className="mt-4 flex items-center gap-3"
+            data-testid="comic-filter-preview"
+            data-filter={pageFilter}
+          >
+            <span className="h-10 w-16 shrink-0 overflow-hidden rounded-control border-2 border-ink-900 bg-paper-200">
+              <span
+                className="block h-full w-full"
+                style={{
+                  filter: pageFilter === 'none' ? undefined : pageFilter,
+                  background:
+                    'linear-gradient(135deg, #ffffff 0%, #dbe9ff 38%, #b9c6d6 62%, #ffffff 100%)'
+                }}
+              />
+            </span>
+            <span className="text-footnote leading-relaxed text-ink-400">
+              {pageFilter === 'none'
+                ? t('settings.comic.no-filter')
+                : t('settings.comic.filter', { pageFilter })}
+            </span>
+          </div>
+        </SettingsCard>
+      </aside>
     </div>
   )
 }

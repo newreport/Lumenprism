@@ -37,16 +37,20 @@ Lumenprism（`@reader/core`、`@lumenprism/desktop` 及根工作区）以
 | `ppt-to-text` | 1.0.1 | Apache-2.0 | https://github.com/JaredYe04/ppt-to-text |
 | `three` | 0.187.0 | MIT | https://github.com/mrdoob/three.js |
 | `webdav` | 5.11.0 | MIT | https://github.com/perry-mitchell/webdav-client |
-| `yauzl` | 2.10.0 | MIT | https://github.com/thejoshwolfe/yauzl |
+| `yauzl` | 3.4.0（`apps/desktop` 直接依赖；根 `node_modules` 另含 electron `extract-zip` 传递的 2.10.0，仅 dev） | MIT | https://github.com/thejoshwolfe/yauzl |
 | `yazl` | 3.3.1 | MIT | https://github.com/thejoshwolfe/yazl |
 | `@types/better-sqlite3` | 9.6.0 | MIT | https://github.com/DefinitelyTyped/DefinitelyTyped |
 
 说明：
 
-- `yauzl` 在 `apps/desktop/package.json` 中声明为 `^3.4.0`，但当前
-  `package-lock.json` 与 `node_modules` 实际解析为 **2.10.0**
-  （lockfile 中该条目标记为 `dev: true`）。这是仓库基线的既有状态，
-  本批次未执行 `npm install`、未改动依赖树；发布前应由主线程统一核对。
+- `yauzl` 在 `apps/desktop/package.json` 中声明为 `^3.4.0`，
+  `package-lock.json` 与 `apps/desktop/node_modules/yauzl` 均解析为 **3.4.0**
+  （运行时直接依赖，无 `dev` 标记）。根 `node_modules/yauzl@2.10.0`
+  （lockfile 标记 `dev: true`）是 electron 打包链 `extract-zip@2.0.1`
+  的传递依赖，与应用运行时使用的 3.4.0 并存；`tools/verify-backup.ts`
+  等根级脚本经 Node 解析到根目录的 2.10.0，二者均使用兼容的回调式 API。
+  若后续要统一为单一主版本，需由主线程执行 `npm install` / overrides
+  并重新验证备份恢复与 electron 打包，本批次不改动依赖树。
 - `pdfjs-dist` 虽在 `devDependencies` 中声明，但会被打包进渲染进程，
   见下表。
 
@@ -59,7 +63,7 @@ Lumenprism（`@reader/core`、`@lumenprism/desktop` 及根工作区）以
 | `@types/node` | 22.20.5 | MIT | https://github.com/DefinitelyTyped/DefinitelyTyped |
 | `@types/react` | 18.3.31 | MIT | https://github.com/DefinitelyTyped/DefinitelyTyped |
 | `@types/react-dom` | 18.3.7 | MIT | https://github.com/DefinitelyTyped/DefinitelyTyped |
-| `@types/yauzl` | 2.10.3 | MIT | https://github.com/DefinitelyTyped/DefinitelyTyped |
+| `@types/yauzl` | 3.4.0（`apps/desktop` 直接 devDependency；根目录 2.10.3 为 `extract-zip` 可选传递依赖） | MIT | https://github.com/DefinitelyTyped/DefinitelyTyped |
 | `@types/yazl` | 3.3.1 | MIT | https://github.com/DefinitelyTyped/DefinitelyTyped |
 | `@vitejs/plugin-react` | 4.7.0 | MIT | https://github.com/vitejs/vite-plugin-react |
 | `autoprefixer` | 10.6.2 | MIT | https://github.com/postcss/autoprefixer |

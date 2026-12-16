@@ -204,50 +204,73 @@ export function EmptyPanel({
 export function BookPoster({
   book,
   footer,
-  onOpen
+  onOpen,
+  onRemove,
+  removeLabel
 }: {
   book: BookItem
   footer?: ReactNode
   onOpen?: () => void
+  /** 传入后封面右上角出现 hover/键盘可达的「移出」按钮（合集/标签成员管理）。 */
+  onRemove?: (book: BookItem) => void
+  removeLabel?: string
 }): JSX.Element {
   const src = coverSrcWithDisplay(window.reader.coverUrl(book.id), book.coverCustom ?? undefined)
   const gradient = coverGradient(book.title)
   // 手机树整理成员卡的字号收口（mobile-workbench.css 按 .lp-m-org-subpages 限定）；
   // 桌面不追加类名，像素与 DOM 不变。
   const mobile = useLayoutTier() !== 'expanded'
+  const removeAriaLabel = removeLabel ?? t('common.remove')
   return (
     <article className="group flex min-w-0 flex-col">
-      <button
-        type="button"
-        onClick={onOpen}
-        className="relative block aspect-[3/4] w-full overflow-hidden rounded-card border-2 border-ink-900 bg-cream text-left shadow-hard-sm lp-pressable"
-        aria-label={book.title}
-      >
-        <span
-          className="absolute inset-0"
-          style={{ background: `linear-gradient(160deg, ${gradient.from}, ${gradient.to})` }}
-          aria-hidden="true"
-        />
-        {book.coverPath !== null ? (
-          <img
-            src={src}
-            alt=""
-            loading="lazy"
-            decoding="async"
-            className="absolute inset-0 h-full w-full object-cover"
-            onError={(event) => {
-              event.currentTarget.style.display = 'none'
-            }}
+      <div className="relative">
+        <button
+          type="button"
+          onClick={onOpen}
+          className="relative block aspect-[3/4] w-full overflow-hidden rounded-card border-2 border-ink-900 bg-cream text-left shadow-hard-sm lp-pressable"
+          aria-label={book.title}
+        >
+          <span
+            className="absolute inset-0"
+            style={{ background: `linear-gradient(160deg, ${gradient.from}, ${gradient.to})` }}
+            aria-hidden="true"
           />
+          {book.coverPath !== null ? (
+            <img
+              src={src}
+              alt=""
+              loading="lazy"
+              decoding="async"
+              className="absolute inset-0 h-full w-full object-cover"
+              onError={(event) => {
+                event.currentTarget.style.display = 'none'
+              }}
+            />
+          ) : null}
+          <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-ink-900/70 to-transparent px-2 pb-1.5 pt-6 text-caption font-semibold text-paper-100">
+            {book.kind === 'comic'
+              ? t('shelf.kind.comic')
+              : book.kind === 'novel'
+                ? t('shelf.kind.novel')
+                : book.format.toUpperCase()}
+          </span>
+        </button>
+        {onRemove ? (
+          <button
+            type="button"
+            onClick={(event) => {
+              event.stopPropagation()
+              onRemove(book)
+            }}
+            aria-label={removeAriaLabel}
+            title={removeAriaLabel}
+            data-testid="organize-member-remove"
+            className="absolute right-1.5 top-1.5 z-10 flex h-7 w-7 items-center justify-center rounded-full border-2 border-ink-900 bg-paper-100/95 text-ink-900 opacity-0 shadow-hard-sm transition-opacity duration-150 hover:bg-red-600 hover:text-paper-100 focus-visible:opacity-100 group-hover:opacity-100"
+          >
+            <Icon name="close" size={16} />
+          </button>
         ) : null}
-        <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-ink-900/70 to-transparent px-2 pb-1.5 pt-6 text-caption font-semibold text-paper-100">
-          {book.kind === 'comic'
-            ? t('shelf.kind.comic')
-            : book.kind === 'novel'
-              ? t('shelf.kind.novel')
-              : book.format.toUpperCase()}
-        </span>
-      </button>
+      </div>
       <button
         type="button"
         onClick={onOpen}

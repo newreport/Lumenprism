@@ -136,7 +136,8 @@
  * 列数跟随既有档位（断点真值在 shared/responsive.ts：639 / 1023），不新造媒体查询：
  * - 手机 compact（<640）：2 列；
  * - 平板 medium（640–1023）：3 列；
- * - 桌面 desktop（≥1024）：6 列。
+ * - 桌面 desktop（≥1024）：3 列（第二十批 WP-E：原 6 列在设置两栏布局下卡宽过窄、
+ *   标签大量换行；3 列约 220–260px，与卡片内 7 个造型标签的排版匹配）。
  * 列宽一律 minmax(0, 1fr)：0 下限允许内容收缩，长标签只在卡片内部换行，
  * 不会把网格撑出横向滚动；行内卡片由 align-items: stretch 拉成等高。
  */
@@ -152,7 +153,18 @@ html[data-lp-tree='mobile'][data-lp-density='medium'] .lp-tg-grid {
 }
 
 html[data-lp-tree='desktop'] .lp-tg-grid {
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+/*
+ * 桌面端悬停预览并入卡片版面（第二十批 WP-E）：卡片自带 86px 迷你预览，
+ * 悬停 / 键盘聚焦时由 .lp-tg-preview[data-tg-emphasized] 描边反馈，不再在网格
+ * 上方常驻 120px 舞台形成空白带。舞台 DOM 与 data-preview-active 保留
+ * （qa-theme-gallery 仍读它的背景变化与激活标记），仅视觉隐藏；
+ * 手机 / 平板树仍显示顶部舞台（触控预览由另一子代理维护，不在此改动）。
+ */
+html[data-lp-tree='desktop'] .lp-tg-stage {
+  display: none;
 }
 
 /* ── 主题卡片 ───────────────────────────────────────────────────────────── */

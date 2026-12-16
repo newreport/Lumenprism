@@ -73,7 +73,7 @@ export function SettingsView(): JSX.Element {
           data-testid="settings-header"
           className="shrink-0 border-b-2 border-ink-900 bg-confetti px-page pb-4 pt-6"
         >
-          <div className="lp-settings-header-inner mx-auto flex w-full max-w-[1180px] flex-wrap items-end justify-between gap-3">
+          <div className="lp-settings-header-inner mx-auto flex w-full max-w-[1360px] flex-wrap items-end justify-between gap-3">
             <div className="min-w-[10rem] flex-1">
               <h1 className="text-large-title text-ink-900">{t('shell.rail.settings')}</h1>
               <p className="mt-1 text-callout text-ink-500">{`${groupLabel} · ${groupHint}`}</p>
@@ -82,7 +82,7 @@ export function SettingsView(): JSX.Element {
         </header>
 
         <div ref={scrollRef} className="lp-scroll min-h-0 flex-1 overflow-y-auto" data-lp-scroll>
-          <div className="mx-auto w-full max-w-[1180px] px-page pb-[7.5rem] pt-6">
+          <div className="mx-auto w-full max-w-[1360px] px-page pb-[7.5rem] pt-6">
             <div className="lp-settings-body-grid grid grid-cols-[168px_minmax(0,1fr)] gap-8">
               <aside className="min-w-0">
                 <div className="sticky top-0 pt-1">

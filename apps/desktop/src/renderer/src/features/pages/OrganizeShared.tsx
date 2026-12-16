@@ -6,7 +6,7 @@ import { t } from '@/lib/i18n'
 import { cn } from '@/lib/cn'
 import { useAppStore } from '@/store/appStore'
 import { useLayoutTier } from '@/lib/useLayoutTier'
-import { SearchField, SegmentedControl, Select } from '@/ui'
+import { Icon, SearchField, SegmentedControl, Select } from '@/ui'
 import { MobileRowAction } from '../mobile/shell/MobileRowAction'
 import { BookPoster, PageCard } from './PageKit'
 
@@ -69,7 +69,8 @@ function candidateTextOf(book: BookItem): string {
 /**
  * 整理页右栏的新增书籍模块。
  *
- * 常驻在成员区下方，默认展开，可折叠；书源 / 类型 / 名称三个筛选都在这里。
+ * 默认折叠为一条紧凑的虚线「添加书籍」入口（与页头操作、空态 CTA 共用同一
+ * openAdd 回调），展开后是书源 / 类型 / 名称三个筛选 + 虚拟候选列表。
  * 候选列表用虚拟滚动，4,132 本也只挂视口附近的几十行；勾选态只用一个 Set，
  * 筛选结果 useMemo 不依赖 picked，勾一本不会重算全库。
  */
@@ -155,6 +156,23 @@ export function AddBooksPanel({
     setPicked(new Set())
   }
 
+  // 折叠态：只保留一条紧凑入口，不再常驻展开的大面板；点击展开候选浏览器。
+  if (!open) {
+    return (
+      <div ref={panelRef} data-testid="organize-add-panel" className="scroll-mt-6">
+        <button
+          type="button"
+          onClick={() => onOpenChange(true)}
+          aria-expanded={false}
+          className="flex w-full items-center justify-center gap-2 rounded-card border-2 border-dashed border-dash px-4 py-4 text-callout font-semibold text-ink-700 transition-colors hover:border-ink-900 hover:bg-cream focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        >
+          <Icon name="plus" size={16} aria-hidden="true" />
+          {t('organize.add.action')}
+        </button>
+      </div>
+    )
+  }
+
   return (
     <div ref={panelRef} data-testid="organize-add-panel" className="scroll-mt-6">
       <PageCard className="min-w-0 p-card">
@@ -169,9 +187,9 @@ export function AddBooksPanel({
             variant="quiet"
             size="sm"
             aria-expanded={open}
-            onClick={() => onOpenChange(!open)}
+            onClick={() => onOpenChange(false)}
           >
-            {open ? t('common.collapse') : t('common.expand')}
+            {t('common.collapse')}
           </MobileRowAction>
         </div>
 
@@ -305,11 +323,15 @@ export function AddBooksPanel({
 export function MembersGrid({
   books,
   mode,
-  onAdd
+  onAdd,
+  onRemove
 }: {
   books: BookItem[]
   mode: 'tag' | 'collection'
+  /** 唯一添加入口回调：空态 CTA 与页头操作共用。 */
   onAdd: () => void
+  /** 移除单个成员（只解除标签/合集关系，不删文件）；不传则不显示移除控件。 */
+  onRemove?: (book: BookItem) => void
 }): JSX.Element {
   /** 成员集合变了才回到第一页；只是进度回写导致 books 换引用时不折叠列表。 */
   const memberKey = useMemo(() => books.map((book) => book.id).join(','), [books])
@@ -328,19 +350,22 @@ export function MembersGrid({
         </div>
       ) : (
         <>
+          {/* 计数行不再放重复的「添加书籍」按钮：唯一入口在页头操作（空态时为下方 CTA）。 */}
           <div className="lp-org-member-head mb-3 flex items-center justify-between gap-3">
             <p className="text-callout text-ink-500">
               {mode === 'tag'
                 ? t('organize.count.tag', { count: books.length })
                 : t('organize.count.collection', { count: books.length })}
             </p>
-            <MobileRowAction block variant="primary" size="sm" onClick={onAdd}>
-              {t('organize.add.action')}
-            </MobileRowAction>
           </div>
           <div className="grid gap-4 sm:grid-cols-3 xl:grid-cols-5">
             {visible.map((book) => (
-              <BookPoster key={book.id} book={book} />
+              <BookPoster
+                key={book.id}
+                book={book}
+                onRemove={onRemove}
+                removeLabel={t('organize.member.remove-aria', { title: book.title })}
+              />
             ))}
           </div>
           {visible.length < books.length ? (

@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react'
 import { t } from '@/lib/i18n'
+import { Button } from '@/ui'
 import { AppLockSection } from '@/components/AppLockSection'
 import { LogSection } from '@/components/LogSection'
 import { UpdateSection } from '@/components/UpdateSection'
+import { LicenseTextDialog, type LicenseKind } from './LicenseTextDialog'
 import { SettingsCard, SettingsCardTitle, SettingsDivider } from './kit'
 
 /**
@@ -14,6 +16,7 @@ import { SettingsCard, SettingsCardTitle, SettingsDivider } from './kit'
  */
 export function AboutLeaf(): JSX.Element {
   const [version, setVersion] = useState('')
+  const [licenseKind, setLicenseKind] = useState<LicenseKind | null>(null)
   useEffect(() => {
     let alive = true
     void window.reader.update
@@ -49,10 +52,29 @@ export function AboutLeaf(): JSX.Element {
         <p className="text-callout leading-relaxed text-ink-500">
           {t('settings.about.license-body')}
         </p>
+        <div className="mt-3 flex flex-wrap gap-2">
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={() => setLicenseKind('gpl')}
+            data-testid="about-gpl-button"
+          >
+            {t('settings.about.license-gpl-action')}
+          </Button>
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={() => setLicenseKind('notices')}
+            data-testid="about-notices-button"
+          >
+            {t('settings.about.license-notices-action')}
+          </Button>
+        </div>
       </SettingsCard>
       <p className="text-center text-caption leading-relaxed text-ink-400">
         {t('settings.about.security')}
       </p>
+      <LicenseTextDialog kind={licenseKind} onClose={() => setLicenseKind(null)} />
     </div>
   )
 }
