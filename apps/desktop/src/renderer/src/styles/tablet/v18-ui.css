@@ -1,0 +1,851 @@
+/*第十七批 手机树共享 UI 套件（Dialog 底部 sheet / Sheet / Menu / Select / 全局搜索）——自旧 mobile-ui.css 迁入，与 v17 屏配套。*/\n/*
+ * 控件在手机树（compact + medium）上的形态：Dialog / Sheet / Menu / Popover /
+ * ContextMenu / Toast / Select / 按钮与胶囊 / Slider / Toggle / SearchField / Tooltip。
+ *
+ * 这些组件由两棵树共用，桌面树（expanded）一条规则都不命中：全部规则挂在
+ * `html[data-lp-tree='tablet']`，平板差异用 `:where(:is([data-lp-density='portrait'],[data-lp-density='landscape']))`。
+ * `:where()` 不贡献特异性，所以在旧版「按档位属性」选择器那里等价，
+ * 与 mobile.css 的规则比优先级时不会因为多写一个属性而抢先。
+ *
+ * 只写几何 / 定位 / 滚动 / 安全区 / 触控热区，不写颜色、阴影、字体栈
+ * （颜色一律沿用主题令牌与组件既有 Tailwind 类）。
+ */
+/**
+ * 基础控件在手机树上的几何形态（Dialog / Sheet / Menu / Popover / ContextMenu /
+ * Toast / Select / 按钮类 / Slider / Toggle / SearchField / Tooltip）。
+ *
+ * 加载顺序：main.tsx 里 responsive.css → mobile-ui.css → mobile-pages.css →
+ * mobile.css → mobile-shelf.css → mobile-settings.css → mobile-reader.css；
+ * 同特异性时后加载胜出。
+ *
+ * 档位：`html[data-lp-tree='tablet']:where([data-lp-density='compact'])` 是手机，
+ * `:where(:is([data-lp-density='portrait'],[data-lp-density='landscape']))` 是平板。桌面树（≥1024）一条规则都不命中，
+ * 像素基线不变。不使用强制覆盖声明：需要压过 Tailwind / 主题时，用更高的特异性，
+ * 例如多叠一层 `html[data-lp-tree='tablet'][data-lp-density]`。
+ */
+
+/* ═══════════════════════ 全局搜索：手机树满屏 ═══════════════════════ */
+/*
+ * 桌面是「离顶 8vh 的浮卡」；手机上 8vh 的留白 + 94vw 的卡片把结果区压得很矮，
+ * 改成整屏：结果列表拿到全部高度，软键盘弹出时列表照常滚动。
+ */
+html[data-lp-tree='tablet']:where([data-lp-density='compact']) .lp-global-search {
+  align-items: stretch;
+  padding: 0;
+}
+
+html[data-lp-tree='tablet']:where([data-lp-density='compact']) .lp-global-search-panel {
+  width: 100%;
+  max-width: 100%;
+  height: var(--lp-vh);
+  max-height: var(--lp-vh);
+  border-radius: 0;
+  border-left-width: 0;
+  border-right-width: 0;
+}
+
+/* ═══════════════════════ Dialog：触控档底部 sheet ═══════════════════════ */
+
+/* 根节点从居中网格改为底部对齐；遮罩仍是 absolute inset-0，不受影响。 */
+html[data-lp-tree='tablet']:where([data-lp-density='compact']) .lp-dialog-root {
+  display: flex;
+  align-items: flex-end;
+  padding: 0;
+}
+
+/* 内容少时贴底包裹、最高 60dvh；头尾不参与滚动，正文内部滚动。 */
+html[data-lp-tree='tablet']:where([data-lp-density='compact']) .lp-dialog-panel {
+  width: 100%;
+  max-width: 100%;
+  max-height: calc(var(--lp-vh) * 0.6);
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--lp-radius-sheet) var(--lp-radius-sheet) 0 0;
+}
+
+/* 内容超过 85dvh：JS 测量后打 data-lp-dialog-full，整屏展示。 */
+html[data-lp-tree='tablet']:where([data-lp-density='compact']) .lp-dialog-panel[data-lp-dialog-full='true'] {
+  min-height: 0;
+  height: var(--lp-vh);
+  max-height: var(--lp-vh);
+  border-radius: 0;
+}
+
+/* medium（平板）：同样底部 sheet，宽度收窄居中。 */
+html[data-lp-tree='tablet']:where(:is([data-lp-density='portrait'],[data-lp-density='landscape'])) .lp-dialog-root {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 0;
+}
+
+html[data-lp-tree='tablet']:where(:is([data-lp-density='portrait'],[data-lp-density='landscape'])) .lp-dialog-panel {
+  width: 100%;
+  max-width: 560px;
+  max-height: calc(var(--lp-vh) * 0.6);
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--lp-radius-sheet) var(--lp-radius-sheet) 0 0;
+}
+
+/* 拖拽把手：expanded 隐藏（DOM 保留但不占布局），触控档显示为可抓握条。 */
+html[data-lp-tree='tablet'] .lp-dialog-handle {
+  display: none;
+}
+
+html[data-lp-tree='tablet']:where([data-lp-density='compact']) .lp-dialog-handle,
+html[data-lp-tree='tablet']:where(:is([data-lp-density='portrait'],[data-lp-density='landscape'])) .lp-dialog-handle {
+  display: block;
+  flex: none;
+  width: 36px;
+  height: 4px;
+  margin: 8px auto 4px;
+  border-radius: var(--lp-radius-pill);
+  touch-action: none;
+  cursor: grab;
+}
+
+/* 标题区：flex 固定在顶部，不随正文滚动。 */
+html[data-lp-tree='tablet']:where([data-lp-density='compact']) .lp-dialog-header,
+html[data-lp-tree='tablet']:where(:is([data-lp-density='portrait'],[data-lp-density='landscape'])) .lp-dialog-header {
+  flex: none;
+  padding: 6px 20px 10px;
+}
+
+/* 正文：唯一滚动区，惯性滚动 + 不把滚动传给父级。 */
+html[data-lp-tree='tablet']:where([data-lp-density='compact']) .lp-dialog-body,
+html[data-lp-tree='tablet']:where(:is([data-lp-density='portrait'],[data-lp-density='landscape'])) .lp-dialog-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  margin-top: 0;
+  padding: 16px 20px 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+}
+
+/* 没有底部按钮时，正文自己让开手势条安全区。 */
+html[data-lp-tree='tablet']:where([data-lp-density='compact'])
+  .lp-dialog-panel:not([data-lp-dialog-has-actions])
+  .lp-dialog-body,
+html[data-lp-tree='tablet']:where(:is([data-lp-density='portrait'],[data-lp-density='landscape']))
+  .lp-dialog-panel:not([data-lp-dialog-has-actions])
+  .lp-dialog-body {
+  padding-bottom: calc(16px + var(--lp-safe-bottom));
+}
+
+/* 按钮区：flex 固定在底部，让开手势条安全区。 */
+html[data-lp-tree='tablet']:where([data-lp-density='compact']) .lp-dialog-actions,
+html[data-lp-tree='tablet']:where(:is([data-lp-density='portrait'],[data-lp-density='landscape'])) .lp-dialog-actions {
+  flex: none;
+  margin-top: 0;
+  padding: 20px 20px calc(16px + var(--lp-safe-bottom));
+}
+
+/* 全屏时顶部让开刘海 / 状态栏。 */
+html[data-lp-tree='tablet']:where([data-lp-density='compact'])
+  .lp-dialog-panel[data-lp-dialog-full='true']
+  .lp-dialog-header {
+  padding-top: calc(10px + var(--lp-safe-top));
+}
+
+/* ═══════════════════════ Sheet：底部抽屉安全区 ═══════════════════════ */
+
+html[data-lp-tree='tablet']:where([data-lp-density='compact']) .lp-sheet-bottom {
+  max-height: calc(var(--lp-vh) * 0.85);
+  padding-bottom: calc(16px + var(--lp-safe-bottom));
+}
+
+/* ═══════════════════════ Menu / Popover / ContextMenu ═══════════════════════ */
+
+/* 浮层不超出视口宽度，最高 60dvh，超出内部滚动。 */
+html[data-lp-tree='tablet']:where([data-lp-density='compact']) .lp-menu-panel,
+html[data-lp-tree='tablet']:where([data-lp-density='compact']) .lp-popover-panel {
+  max-width: calc(100vw - 16px);
+  max-height: calc(var(--lp-vh) * 0.6);
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+}
+
+/* 菜单项热区 ≥44（h-8 是视觉高度，min-height 接管）。 */
+html[data-lp-tree='tablet']:where([data-lp-density='compact']) .lp-menu-item {
+  min-height: 44px;
+}
+
+/* ═══════════════════════ Select / SelectPanel ═══════════════════════ */
+
+/* 触发器触控高度；内联选项面板最高 min(60dvh, 320px) 且内部滚动。 */
+html[data-lp-tree='tablet']:where([data-lp-density='compact']) .lp-select-trigger,
+html[data-lp-tree='tablet']:where(:is([data-lp-density='portrait'],[data-lp-density='landscape'])) .lp-select-trigger {
+  min-height: 44px;
+}
+
+html[data-lp-tree='tablet']:where([data-lp-density='compact']) .lp-select-panel:not(.lp-select-sheet) {
+  max-width: calc(100vw - 16px);
+  max-height: min(calc(var(--lp-vh) * 0.6), 320px);
+}
+
+html[data-lp-tree='tablet']:where([data-lp-density='compact']) .lp-select-option,
+html[data-lp-tree='tablet']:where(:is([data-lp-density='portrait'],[data-lp-density='landscape'])) .lp-select-option {
+  min-height: 44px;
+}
+
+/* 触控档底部 sheet：贴底、最高 60dvh、标题吸顶、底部让安全区。 */
+html[data-lp-tree='tablet']:where([data-lp-density='compact']) .lp-select-sheet,
+html[data-lp-tree='tablet']:where(:is([data-lp-density='portrait'],[data-lp-density='landscape'])) .lp-select-sheet {
+  width: 100%;
+  max-width: none;
+  padding-bottom: calc(8px + var(--lp-safe-bottom));
+  border-radius: var(--lp-radius-sheet) var(--lp-radius-sheet) 0 0;
+}
+
+html[data-lp-tree='tablet']:where(:is([data-lp-density='portrait'],[data-lp-density='landscape'])) .lp-select-sheet {
+  left: 0;
+  right: 0;
+  margin-inline: auto;
+  max-width: 560px;
+}
+
+html[data-lp-tree='tablet']:where([data-lp-density='compact']) .lp-select-sheet-header,
+html[data-lp-tree='tablet']:where(:is([data-lp-density='portrait'],[data-lp-density='landscape'])) .lp-select-sheet-header {
+  padding-bottom: 4px;
+}
+
+html[data-lp-tree='tablet']:where([data-lp-density='compact']) .lp-select-sheet-handle,
+html[data-lp-tree='tablet']:where(:is([data-lp-density='portrait'],[data-lp-density='landscape'])) .lp-select-sheet-handle {
+  touch-action: none;
+  cursor: grab;
+}
+
+/* ═══════════════════════ Toast：info 顶部 / 其余底部 + 安全区 ═══════════════════════ */
+
+/* 视口在触控档变成上下边界之间的弹性列：顶部让刘海，底部抬过标签栏 + 手势条。 */
+html[data-lp-tree='tablet']:where([data-lp-density='compact']) .lp-toast-viewport,
+html[data-lp-tree='tablet']:where(:is([data-lp-density='portrait'],[data-lp-density='landscape'])) .lp-toast-viewport {
+  left: 12px;
+  right: 12px;
+  top: calc(var(--lp-safe-top) + 8px);
+  bottom: calc(var(--lp-tabbar-h) + var(--lp-safe-bottom) + 8px);
+  align-items: stretch;
+  gap: 8px;
+}
+
+html[data-lp-tree='tablet']:where([data-lp-density='compact']) .lp-toast,
+html[data-lp-tree='tablet']:where(:is([data-lp-density='portrait'],[data-lp-density='landscape'])) .lp-toast {
+  width: 100%;
+  max-width: none;
+  /* 下滑关闭手势由 pointer 事件接管；按钮点击不受影响。 */
+  touch-action: none;
+}
+
+/* info（neutral）排到顶部，成功 / 警告 / 错误排到底部。 */
+html[data-lp-tree='tablet']:where([data-lp-density='compact']) .lp-toast[data-lp-toast-placement='top'],
+html[data-lp-tree='tablet']:where(:is([data-lp-density='portrait'],[data-lp-density='landscape'])) .lp-toast[data-lp-toast-placement='top'] {
+  order: 1;
+}
+
+html[data-lp-tree='tablet']:where([data-lp-density='compact']) .lp-toast[data-lp-toast-placement='bottom'],
+html[data-lp-tree='tablet']:where(:is([data-lp-density='portrait'],[data-lp-density='landscape'])) .lp-toast[data-lp-toast-placement='bottom'] {
+  order: 2;
+}
+
+/* 底部组第一条用 auto 外边距把整组压到视口底部（顶部组仍贴顶）。 */
+html[data-lp-tree='tablet']:where([data-lp-density='compact']) .lp-toast[data-lp-toast-anchor='true'],
+html[data-lp-tree='tablet']:where(:is([data-lp-density='portrait'],[data-lp-density='landscape'])) .lp-toast[data-lp-toast-anchor='true'] {
+  margin-top: auto;
+}
+
+/* 正文收起态最多 3 行；展开态不带 --clamped 类，完整显示。 */
+html[data-lp-tree='tablet']:where([data-lp-density='compact']) .lp-toast-message--clamped,
+html[data-lp-tree='tablet']:where(:is([data-lp-density='portrait'],[data-lp-density='landscape'])) .lp-toast-message--clamped {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+}
+
+html[data-lp-tree='tablet']:where([data-lp-density='compact']) .lp-toast-message--toggleable,
+html[data-lp-tree='tablet']:where(:is([data-lp-density='portrait'],[data-lp-density='landscape'])) .lp-toast-message--toggleable {
+  cursor: pointer;
+}
+
+html[data-lp-tree='tablet']:where([data-lp-density='compact']) .lp-toast-expand,
+html[data-lp-tree='tablet']:where(:is([data-lp-density='portrait'],[data-lp-density='landscape'])) .lp-toast-expand {
+  min-height: 44px;
+  padding: 0 6px;
+}
+
+/* ═══════════════════════ 按钮 / 胶囊 / 分段控件：44px 触控高度 ═══════════════════════ */
+
+html[data-lp-tree='tablet']:where([data-lp-density='compact']) .lp-button,
+html[data-lp-tree='tablet']:where([data-lp-density='compact']) .lp-chip {
+  min-height: 44px;
+}
+
+html[data-lp-tree='tablet']:where([data-lp-density='compact']) .lp-segmented-item {
+  min-height: 44px;
+}
+
+/* Toggle 整行可点时给出手指光标（实际点击逻辑在组件内）。 */
+html[data-lp-tree='tablet']:where([data-lp-density='compact']) .lp-toggle-row {
+  cursor: pointer;
+}
+
+/* ═══════════════════════ Slider：轨道触控高度 + 横向拖拽 ═══════════════════════ */
+
+/*
+ * 只把 range 输入本身（即轨道）撑到 44px 高；轨道视觉仍是 3px、拇指仍是
+ * 主题设定的尺寸（Chromium 会把轨道在输入框内垂直居中）。
+ *
+ * **第十四批修掉的真 bug**：这里原来写 `touch-action: none`，手指一落在滑块上，
+ * 纵向手势就被控件吞掉 —— 用户实测「手指第一次落在字号滑块上，之后上下滑动失效」。
+ * 现在改 `pan-y`：竖直手势归浏览器滚页面，横向才由控件调值（Chromium 的 range
+ * 在 pan-y 下仍能接收横向 pointer 移动并更新值）。
+ * 选择器同时覆盖 compact 与 medium —— 平板上同一条规则。
+ */
+html[data-lp-tree='tablet'] .lp-slider {
+  height: 44px;
+  touch-action: pan-y;
+}
+
+/* ═══════════════════════ PageScaffold：触控档单行页头 ═══════════════════════ */
+
+/*
+ * 标题块可收缩、标题可换行；动作簇不收缩。compact 整段隐藏 subtitle
+ * （不做一行省略号），medium 仍保留副标题。
+ */
+html[data-lp-tree='tablet']:where([data-lp-density='compact']) .lp-page-header,
+html[data-lp-tree='tablet']:where(:is([data-lp-density='portrait'],[data-lp-density='landscape'])) .lp-page-header {
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 10px;
+}
+
+html[data-lp-tree='tablet']:where([data-lp-density='compact']) .lp-page-title-wrap,
+html[data-lp-tree='tablet']:where(:is([data-lp-density='portrait'],[data-lp-density='landscape'])) .lp-page-title-wrap {
+  min-width: 0;
+}
+
+html[data-lp-tree='tablet']:where([data-lp-density='compact']) .lp-page-title {
+  font-size: 22px;
+  line-height: 28px;
+}
+
+html[data-lp-tree='tablet']:where(:is([data-lp-density='portrait'],[data-lp-density='landscape'])) .lp-page-title {
+  font-size: 24px;
+  line-height: 30px;
+}
+
+html[data-lp-tree='tablet']:where([data-lp-density='compact']) .lp-page-subtitle {
+  display: none;
+}
+
+html[data-lp-tree='tablet']:where([data-lp-density='compact']) .lp-page-actions-touch,
+html[data-lp-tree='tablet']:where(:is([data-lp-density='portrait'],[data-lp-density='landscape'])) .lp-page-actions-touch {
+  flex: none;
+}
+
+html[data-lp-tree='tablet']:where([data-lp-density='compact']) .lp-page-action-primary,
+html[data-lp-tree='tablet']:where(:is([data-lp-density='portrait'],[data-lp-density='landscape'])) .lp-page-action-primary {
+  min-width: 0;
+}
+
+/* 主操作文案在极窄屏允许换两行，不把页头撑出横向滚动。 */
+html[data-lp-tree='tablet']:where([data-lp-density='compact']) .lp-page-action-primary .lp-button,
+html[data-lp-tree='tablet']:where(:is([data-lp-density='portrait'],[data-lp-density='landscape'])) .lp-page-action-primary .lp-button {
+  max-width: 100%;
+  white-space: normal;
+}
+
+/* 「⋯」溢出面板：最高 60dvh，内部滚动；菜单项按钮整行可点。 */
+html[data-lp-tree='tablet']:where([data-lp-density='compact']) .lp-page-more-panel,
+html[data-lp-tree='tablet']:where(:is([data-lp-density='portrait'],[data-lp-density='landscape'])) .lp-page-more-panel {
+  max-height: calc(var(--lp-vh) * 0.6);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+html[data-lp-tree='tablet']:where([data-lp-density='compact']) .lp-page-more-item > .lp-button,
+html[data-lp-tree='tablet']:where(:is([data-lp-density='portrait'],[data-lp-density='landscape'])) .lp-page-more-item > .lp-button {
+  width: 100%;
+  justify-content: flex-start;
+}
+
+/* 搜索 / 工具条独立一行占满宽；搜索框撑到 44px 触控高。 */
+html[data-lp-tree='tablet']:where([data-lp-density='compact']) .lp-page-toolbar,
+html[data-lp-tree='tablet']:where(:is([data-lp-density='portrait'],[data-lp-density='landscape'])) .lp-page-toolbar {
+  width: 100%;
+  min-width: 0;
+}
+
+html[data-lp-tree='tablet']:where([data-lp-density='compact']) .lp-page-search,
+html[data-lp-tree='tablet']:where(:is([data-lp-density='portrait'],[data-lp-density='landscape'])) .lp-page-search {
+  height: auto;
+  min-height: 44px;
+}
+
+/* ═══════════════════════ 续读：标题两行 / 进度一行 / 操作按钮 ═══════════════════════ */
+
+html[data-lp-tree='tablet']:where([data-lp-density='compact']) .lp-continue-title,
+html[data-lp-tree='tablet']:where(:is([data-lp-density='portrait'],[data-lp-density='landscape'])) .lp-continue-title,
+html[data-lp-tree='tablet']:where([data-lp-density='compact']) .lp-continue-queue-title,
+html[data-lp-tree='tablet']:where(:is([data-lp-density='portrait'],[data-lp-density='landscape'])) .lp-continue-queue-title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  white-space: normal;
+  text-overflow: clip;
+}
+
+html[data-lp-tree='tablet']:where([data-lp-density='compact']) .lp-continue-progress-label,
+html[data-lp-tree='tablet']:where(:is([data-lp-density='portrait'],[data-lp-density='landscape'])) .lp-continue-progress-label {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* 手机：打开按钮整行；平板：靠右、最小宽度，不强行拉满。 */
+html[data-lp-tree='tablet']:where([data-lp-density='compact']) .lp-continue-open {
+  width: 100%;
+}
+
+html[data-lp-tree='tablet']:where(:is([data-lp-density='portrait'],[data-lp-density='landscape'])) .lp-continue-open {
+  display: flex;
+  width: auto;
+  min-width: 180px;
+  margin-left: auto;
+}
+
+/* ═══════════════════════ 笔记：筛选 chip 一行横滑 ═══════════════════════ */
+
+html[data-lp-tree='tablet']:where([data-lp-density='compact']) .lp-filter-chips,
+html[data-lp-tree='tablet']:where(:is([data-lp-density='portrait'],[data-lp-density='landscape'])) .lp-filter-chips {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+
+html[data-lp-tree='tablet']:where([data-lp-density='compact']) .lp-filter-chips::-webkit-scrollbar,
+html[data-lp-tree='tablet']:where(:is([data-lp-density='portrait'],[data-lp-density='landscape'])) .lp-filter-chips::-webkit-scrollbar {
+  display: none;
+}
+
+html[data-lp-tree='tablet']:where([data-lp-density='compact']) .lp-filter-chips > *,
+html[data-lp-tree='tablet']:where(:is([data-lp-density='portrait'],[data-lp-density='landscape'])) .lp-filter-chips > * {
+  flex-shrink: 0;
+}
+
+html[data-lp-tree='tablet']:where([data-lp-density='compact']) .lp-filter-chips .lp-segmented,
+html[data-lp-tree='tablet']:where(:is([data-lp-density='portrait'],[data-lp-density='landscape'])) .lp-filter-chips .lp-segmented {
+  max-width: none;
+}
+
+html[data-lp-tree='tablet']:where([data-lp-density='compact']) .lp-filter-chips .lp-segmented-item,
+html[data-lp-tree='tablet']:where(:is([data-lp-density='portrait'],[data-lp-density='landscape'])) .lp-filter-chips .lp-segmented-item {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+/* ═══════════════════════ 整理：顶部分段常显、可横滑 ═══════════════════════ */
+
+html[data-lp-tree='tablet']:where([data-lp-density='compact']) .lp-organize-seg,
+html[data-lp-tree='tablet']:where(:is([data-lp-density='portrait'],[data-lp-density='landscape'])) .lp-organize-seg {
+  max-width: none;
+}
+
+html[data-lp-tree='tablet']:where([data-lp-density='compact']) .lp-organize-seg > *,
+html[data-lp-tree='tablet']:where(:is([data-lp-density='portrait'],[data-lp-density='landscape'])) .lp-organize-seg > * {
+  flex-shrink: 0;
+}
+
+html[data-lp-tree='tablet']:where([data-lp-density='compact']) .lp-tabs-scroll,
+html[data-lp-tree='tablet']:where(:is([data-lp-density='portrait'],[data-lp-density='landscape'])) .lp-tabs-scroll {
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+}
+
+/* ═══════════════════════ 统计：窄屏周柱 4+3 两行，数字不压柱体 ═══════════════════════ */
+
+/*
+ * <420px（仅 compact 内的超窄手机）：7 列横排每列不足 45px，
+ * 改成 4 列网格（4+3 两行），每格固定行高，柱体仍按百分比填充，
+ * 柱顶数字在正常流里、与柱体不相交。
+ */
+@media (max-width: 419px) {
+  html[data-lp-tree='tablet']:where([data-lp-density='compact']) .lp-week-bars {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-auto-rows: 108px;
+    height: auto;
+    gap: 8px 4px;
+  }
+
+  html[data-lp-tree='tablet']:where([data-lp-density='compact']) .lp-week-bars > * {
+    min-width: 0;
+  }
+
+  html[data-lp-tree='tablet']:where([data-lp-density='compact']) .lp-week-bars .text-caption {
+    white-space: nowrap;
+  }
+}
+
+/* 目标环在极窄屏等比缩小，不溢出卡片。 */
+html[data-lp-tree='tablet']:where([data-lp-density='compact']) [data-testid='stats-goal-ring'] svg,
+html[data-lp-tree='tablet']:where(:is([data-lp-density='portrait'],[data-lp-density='landscape'])) [data-testid='stats-goal-ring'] svg {
+  max-width: 100%;
+  height: auto;
+}
+
+/* 统计网格子项允许收缩，长数字 / 长英文不撑破卡片。 */
+html[data-lp-tree='tablet']:where([data-lp-density='compact']) .lp-kpi-grid,
+html[data-lp-tree='tablet']:where(:is([data-lp-density='portrait'],[data-lp-density='landscape'])) .lp-kpi-grid,
+html[data-lp-tree='tablet']:where([data-lp-density='compact']) .lp-stats-cols,
+html[data-lp-tree='tablet']:where(:is([data-lp-density='portrait'],[data-lp-density='landscape'])) .lp-stats-cols {
+  min-width: 0;
+}
+
+html[data-lp-tree='tablet']:where([data-lp-density='compact']) .lp-kpi-grid > *,
+html[data-lp-tree='tablet']:where(:is([data-lp-density='portrait'],[data-lp-density='landscape'])) .lp-kpi-grid > *,
+html[data-lp-tree='tablet']:where([data-lp-density='compact']) .lp-stats-cols > *,
+html[data-lp-tree='tablet']:where(:is([data-lp-density='portrait'],[data-lp-density='landscape'])) .lp-stats-cols > * {
+  min-width: 0;
+}
+
+/* ═══════════════════════ 扫描进度浮卡：抬过底部标签栏 ═══════════════════════ */
+
+html[data-lp-tree='tablet']:where([data-lp-density='compact']) .lp-scan-toast {
+  left: 12px;
+  right: 12px;
+  bottom: calc(var(--lp-tabbar-h) + var(--lp-safe-bottom) + 8px);
+  width: auto;
+  max-width: none;
+}
+
+html[data-lp-tree='tablet']:where(:is([data-lp-density='portrait'],[data-lp-density='landscape'])) .lp-scan-toast {
+  right: 16px;
+  bottom: calc(var(--lp-tabbar-h) + var(--lp-safe-bottom) + 8px);
+  width: 320px;
+}
+
+/* ═══════════════════════ 全局搜索：全屏时头部让开状态栏 ═══════════════════════ */
+
+html[data-lp-tree='tablet']:where([data-lp-density='compact']) .lp-global-search-panel > header {
+  height: auto;
+  min-height: 56px;
+  padding-top: calc(8px + var(--lp-safe-top));
+}
+
+html[data-lp-tree='tablet']:where([data-lp-density='compact']) .lp-global-search-panel input,
+html[data-lp-tree='tablet']:where([data-lp-density='compact']) .lp-global-search-panel form button {
+  min-height: 44px;
+}
+
+/* ═══════════════════════ 设置 / 表单：手机按行结构（第十四批共用）═══════════════════════
+ * 一行一件事：标签一行（小字）→ 值一行（看全、可换行、不省略）→ 操作按钮整宽一行。
+ * 组件侧按 <p class="lp-m-row-label"> / <p class="lp-m-row-value"> /
+ * <button class="lp-m-row-button"> 组织；容器用 .lp-m-row。
+ */
+
+html[data-lp-tree='tablet'] .lp-m-row-label {
+  font-size: var(--text-caption, 12px);
+  line-height: 1.4;
+  color: rgb(var(--ink-500));
+}
+
+html[data-lp-tree='tablet'] .lp-m-row-value {
+  margin-top: 2px;
+  font-size: var(--text-body, 14px);
+  line-height: 1.55;
+  color: rgb(var(--ink-900));
+  overflow-wrap: anywhere;
+  word-break: break-all;
+  white-space: normal;
+}
+
+html[data-lp-tree='tablet'] .lp-m-row-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  margin-top: 8px;
+  border: 2px solid rgb(var(--ink-900));
+  border-radius: var(--radius-card, 12px);
+  background: rgb(var(--surface));
+  font-size: var(--text-body, 14px);
+  font-weight: 600;
+}
+
+html[data-lp-tree='tablet'] .lp-m-row-button:active {
+  transform: translateY(1px);
+}
+
+html[data-lp-tree='tablet'] .lp-m-row {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  padding: 12px 0;
+  border-bottom: 2px solid rgb(var(--ink-900) / 0.08);
+}
+/* __TABLET_LAYOUT_OVERRIDES__ */
+/* 平板触控按钮尺度：只复制 button-scale 的 tablet 作用域，不修改原 mobile 文件。 */
+/*
+ * 手机树按钮尺度四档（第十五批）。
+ *
+ * 唯一真值：高度 / 字号 / 左右内边距 / 图标尺寸全部集中在本文件的
+ * `html[data-lp-tree='tablet']` 自定义属性里；组件（Button / IconButton / Chip）
+ * 只负责挂 `lp-btn--<档>` / `lp-icon-button--<档>` / `lp-chip--<档>` 钩子与
+ * `data-lp-btn="<档>"`，不各自写死尺寸。
+ *
+ * 圆角 / 描边 / 阴影 / 颜色不在本文件写死：
+ *  - 圆角走组件既有 `rounded-pill`（= var(--lp-radius-pill)，随 radius 档位变化）；
+ *  - 描边走 `border-2 border-ink-900`，宽度由 [data-lp-border] 档位（thin/none/bold）覆盖；
+ *  - 阴影走 `shadow-hard-sm` / hover 位移，由 [data-lp-shadow] 档位覆盖；
+ *  - 颜色走 bg-accent / bg-surface / text-* 等主题工具类。
+ * 桌面树（≥1024）不命中本文件任何选择器，sm/md/lg 像素基线保持不变。
+ *
+ * 四档语义：
+ *  primary   一级：页面主操作（继续阅读 / 保存 / 确认），48 高、15 号、20 横距、20 图标；
+ *  secondary 二级：列表行动作 / 筛选 / 分页，44 高、14 号、16 横距、18 图标；
+ *  icon      三级：纯图标 / 页头动作，必须方形 44×44，图标 20；
+ *  chip      胶囊：分类 / 页签文字按钮，36 高、13 号、12 横距、16 图标。
+ */
+
+html[data-lp-tree='tablet'] {
+  --lp-btn-h-primary: 48px;
+  --lp-btn-fs-primary: 15px;
+  --lp-btn-px-primary: 20px;
+  --lp-btn-icon-primary: 20px;
+
+  --lp-btn-h-secondary: 44px;
+  --lp-btn-fs-secondary: 14px;
+  --lp-btn-px-secondary: 16px;
+  --lp-btn-icon-secondary: 18px;
+
+  --lp-btn-h-icon: 44px;
+  --lp-btn-icon-icon: 20px;
+
+  --lp-btn-h-chip: 36px;
+  --lp-btn-fs-chip: 13px;
+  --lp-btn-px-chip: 12px;
+  --lp-btn-icon-chip: 16px;
+}
+
+/* ── Button 四档（含带文字的图标按钮；纯图标请用 icon 档）────────────────── */
+
+html[data-lp-tree='tablet'] .lp-btn--primary {
+  height: var(--lp-btn-h-primary);
+  min-height: var(--lp-btn-h-primary);
+  padding-inline: var(--lp-btn-px-primary);
+  font-size: var(--lp-btn-fs-primary);
+  gap: 8px;
+}
+
+html[data-lp-tree='tablet'] .lp-btn--secondary {
+  height: var(--lp-btn-h-secondary);
+  min-height: var(--lp-btn-h-secondary);
+  padding-inline: var(--lp-btn-px-secondary);
+  font-size: var(--lp-btn-fs-secondary);
+  gap: 8px;
+}
+
+html[data-lp-tree='tablet'] .lp-btn--chip {
+  height: var(--lp-btn-h-chip);
+  min-height: var(--lp-btn-h-chip);
+  padding-inline: var(--lp-btn-px-chip);
+  font-size: var(--lp-btn-fs-chip);
+  gap: 6px;
+}
+
+/* 三级：方形图标按钮。padding 清零，宽高一致，图标居中。 */
+html[data-lp-tree='tablet'] .lp-btn--icon {
+  width: var(--lp-btn-h-icon);
+  height: var(--lp-btn-h-icon);
+  min-width: var(--lp-btn-h-icon);
+  min-height: var(--lp-btn-h-icon);
+  padding: 0;
+  gap: 0;
+}
+
+/* 图标尺寸跟随档位（Icon 组件的 width/height 属性会被 CSS 覆盖）。 */
+html[data-lp-tree='tablet'] .lp-btn--primary .lp-icon,
+html[data-lp-tree='tablet'] .lp-btn--primary svg {
+  width: var(--lp-btn-icon-primary);
+  height: var(--lp-btn-icon-primary);
+  flex: 0 0 auto;
+}
+
+html[data-lp-tree='tablet'] .lp-btn--secondary .lp-icon,
+html[data-lp-tree='tablet'] .lp-btn--secondary svg {
+  width: var(--lp-btn-icon-secondary);
+  height: var(--lp-btn-icon-secondary);
+  flex: 0 0 auto;
+}
+
+html[data-lp-tree='tablet'] .lp-btn--chip .lp-icon,
+html[data-lp-tree='tablet'] .lp-btn--chip svg {
+  width: var(--lp-btn-icon-chip);
+  height: var(--lp-btn-icon-chip);
+  flex: 0 0 auto;
+}
+
+html[data-lp-tree='tablet'] .lp-btn--icon .lp-icon,
+html[data-lp-tree='tablet'] .lp-btn--icon svg {
+  width: var(--lp-btn-icon-icon);
+  height: var(--lp-btn-icon-icon);
+  flex: 0 0 auto;
+}
+
+/* ── IconButton 三级（页头 / 工具条纯图标）──────────────────────────────── */
+
+html[data-lp-tree='tablet'] .lp-icon-button--icon {
+  width: var(--lp-btn-h-icon);
+  height: var(--lp-btn-h-icon);
+  min-width: var(--lp-btn-h-icon);
+  min-height: var(--lp-btn-h-icon);
+  padding: 0;
+  border-radius: var(--lp-radius-pill);
+}
+
+html[data-lp-tree='tablet'] .lp-icon-button--icon .lp-icon,
+html[data-lp-tree='tablet'] .lp-icon-button--icon svg {
+  width: var(--lp-btn-icon-icon);
+  height: var(--lp-btn-icon-icon);
+}
+
+/* ── Chip 胶囊档 / 二级档（筛选、分类、页签文字按钮）────────────────────── */
+
+html[data-lp-tree='tablet'] .lp-chip--chip {
+  height: var(--lp-btn-h-chip);
+  min-height: var(--lp-btn-h-chip);
+  padding-inline: var(--lp-btn-px-chip);
+  font-size: var(--lp-btn-fs-chip);
+  gap: 6px;
+}
+
+html[data-lp-tree='tablet'] .lp-chip--chip .lp-icon,
+html[data-lp-tree='tablet'] .lp-chip--chip svg {
+  width: var(--lp-btn-icon-chip);
+  height: var(--lp-btn-icon-chip);
+  flex: 0 0 auto;
+}
+
+html[data-lp-tree='tablet'] .lp-chip--secondary {
+  height: var(--lp-btn-h-secondary);
+  min-height: var(--lp-btn-h-secondary);
+  padding-inline: var(--lp-btn-px-secondary);
+  font-size: var(--lp-btn-fs-secondary);
+  gap: 8px;
+}
+
+html[data-lp-tree='tablet'] .lp-chip--secondary .lp-icon,
+html[data-lp-tree='tablet'] .lp-chip--secondary svg {
+  width: var(--lp-btn-icon-secondary);
+  height: var(--lp-btn-icon-secondary);
+  flex: 0 0 auto;
+}
+
+/* dock 不是四档按钮，但图标必须是真实 SVG 且固定 20px，避免旧 Unicode 字形回退成方块。 */
+html[data-lp-tree='tablet'] .lp-m-dock-item svg {
+  width: 20px;
+  height: 20px;
+  flex: 0 0 auto;
+}
+
+/* ── 兜底：`data-lp-btn` 单独出现也必须落地 ──────────────────────────────
+   `data-lp-btn` 是四档的**唯一勾点**（组件类名可能被 caller 的 className 覆盖掉，
+   也可能有的地方只写了属性）。这里按属性再落一遍高度 / 字号 / 横距 / 数量级，
+   并统一 `box-sizing: border-box` + 纵向居中 + `padding-block: 0`：
+   上一版胶囊 36 高装 13 号 1.6 行高（=20.8）加 8 纵距，内容 36.8 > 盒子 36，
+   竖向被裁 0.8px，横向 scrollWidth 多 2px —— 都是「盒子给了数、内容没跟着收」。 */
+
+html[data-lp-tree='tablet'] [data-lp-btn] {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1.15;
+  padding-block: 0;
+  /* 档位按钮是「一个词」的按钮，不折行。第五轮快照里「全部书籍」在 36 高胶囊里
+     折成两行（内容 38 > 盒 32），竖向被裁、横向 ellipsis —— 就是因为没 nowrap。 */
+  white-space: nowrap;
+}
+
+html[data-lp-tree='tablet'] [data-lp-btn='primary'] {
+  height: var(--lp-btn-h-primary);
+  min-height: var(--lp-btn-h-primary);
+  padding-inline: var(--lp-btn-px-primary);
+  font-size: var(--lp-btn-fs-primary);
+}
+
+html[data-lp-tree='tablet'] [data-lp-btn='secondary'],
+/* 桌面的 sm / md 两个尺寸在手机树上也归到二级：组件里还有几十处直接写 size="sm"，
+   不归的话同一屏会出现 48 和 44 两种高度（settings-about 实测差 4px 被判红）。 */
+html[data-lp-tree='tablet'] [data-lp-btn='sm'],
+html[data-lp-tree='tablet'] [data-lp-btn='md'] {
+  height: var(--lp-btn-h-secondary);
+  min-height: var(--lp-btn-h-secondary);
+  padding-inline: var(--lp-btn-px-secondary);
+  font-size: var(--lp-btn-fs-secondary);
+}
+
+/* 桌面 lg 归到一级（48/15）。 */
+html[data-lp-tree='tablet'] [data-lp-btn='lg'] {
+  height: var(--lp-btn-h-primary);
+  min-height: var(--lp-btn-h-primary);
+  padding-inline: var(--lp-btn-px-primary);
+  font-size: var(--lp-btn-fs-primary);
+}
+
+html[data-lp-tree='tablet'] [data-lp-btn='chip'] {
+  height: var(--lp-btn-h-chip);
+  min-height: var(--lp-btn-h-chip);
+  padding-inline: var(--lp-btn-px-chip);
+  font-size: var(--lp-btn-fs-chip);
+}
+
+/* 三级：方形图标钮。padding 必须真的为 0 —— 44 的框减掉 2px 描边只剩 40 的
+   内容盒，若还留着 11px 横向内距，20 图标 + 22 内距 = 42，横向立刻溢出 2px
+   （第四轮快照里「筛选」按钮就是这么被判红的）。 */
+html[data-lp-tree='tablet'] [data-lp-btn='icon'] {
+  width: var(--lp-btn-h-icon);
+  height: var(--lp-btn-h-icon);
+  min-width: var(--lp-btn-h-icon);
+  min-height: var(--lp-btn-h-icon);
+  padding: 0;
+  gap: 0;
+}
+
+html[data-lp-tree='tablet'] .lp-icon-button--icon[data-lp-btn='icon'],
+html[data-lp-tree='tablet'] .lp-btn--icon[data-lp-btn='icon'] {
+  padding: 0;
+}
+
+html[data-lp-tree='tablet'] [data-lp-btn='icon'] .lp-icon,
+html[data-lp-tree='tablet'] [data-lp-btn='icon'] svg {
+  width: var(--lp-btn-icon-icon);
+  height: var(--lp-btn-icon-icon);
+  flex: 0 0 auto;
+}
+
+/* 44×44 的按钮本体已经是完整热区，`.lp-tap::after` 那层 44 的透明伪元素只会在
+   横向多算 2px（实测 scrollWidth 42 > clientWidth 40，被判横向溢出）。命中区不变。 */
+html[data-lp-tree='tablet'] [data-lp-btn='icon'].lp-tap::after {
+  content: none;
+}
+
+/* 行内菜单项（小说 / 漫画抽屉）不是四档按钮，48 高由各自的抽屉样式给，
+   这里只保证不被按钮档位压成 44。 */
+html[data-lp-tree='tablet'] [data-lp-compact-menu-item] {
+  height: 48px;
+  min-height: 48px;
+}
+

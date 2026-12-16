@@ -4,6 +4,7 @@ import type { GroupViewState } from '@/lib/groupCollapse'
 import { cn } from '@/lib/cn'
 import { t } from '@/lib/i18n'
 import { useAppStore } from '@/store/appStore'
+import { useLayoutTier } from '@/lib/useLayoutTier'
 import { ShelfGrid } from './ShelfGrid'
 import type { ShelfPageGroup } from './shelfPaging'
 import { SceneHost, supportsWebgl2, type ShelfSceneHealth } from './shelf-scene/SceneHost'
@@ -158,6 +159,10 @@ export const LibraryShelfScene = memo(function LibraryShelfScene(
   const route = useAppStore((state) => state.route)
   const shelfSceneQuality = useAppStore((state) => state.shelfSceneQuality)
   const setShelfFormat = useAppStore((state) => state.setShelfFormat)
+  // 结构级档位：compact/medium 不加载 3D 封面流/爆炸画布，直接走 DOM 降级。
+  const tier = useLayoutTier()
+  const tierSceneReason =
+    tier === 'compact' ? 'compact-viewport' : tier === 'medium' ? 'medium-viewport' : null
   const [coverFocus, setCoverFocus] = useState(0)
   const [explodedFocus, setExplodedFocus] = useState<string | null>(null)
   const [readyToken, setReadyToken] = useState('')
@@ -252,8 +257,15 @@ export const LibraryShelfScene = memo(function LibraryShelfScene(
     />
   )
 
-  const sceneFallback =
-    shelfFormat === 'exploded'
+  // compact/medium：3D 画布在小屏 / 触屏上开销与交互性价比都不成立，
+  // 直接给 DOM 降级（封面流→网格；爆炸→ShelfExplodedView 树图），不显示预热 spinner，
+  // 也不挂载 lazy 画布 chunk。SceneHost 会把 data-lp-shelf-scene 写成 fallback
+  // 并带 compact-viewport / medium-viewport 原因。
+  const sceneFallback = tierSceneReason
+    ? shelfFormat === 'exploded'
+      ? explodedFallback
+      : grid
+    : shelfFormat === 'exploded'
       ? webgl && !explodedReady
         ? <SceneWarmup />
         : explodedFallback
@@ -301,6 +313,9 @@ export const LibraryShelfScene = memo(function LibraryShelfScene(
     <div
       ref={scrollerRef}
       data-testid="shelf-scroller"
+      data-lp-scroll="true"
+      data-lp-shelf="true"
+      data-lp-shelf-tier={tier}
       onWheel={onWheel}
       onScroll={onScroll}
       className={cn('lp-shelf-scroller min-h-0 flex-1 overflow-y-auto pt-4', narrow ? 'px-page pb-10' : 'px-page pb-12')}
@@ -342,8 +357,9 @@ export const LibraryShelfScene = memo(function LibraryShelfScene(
           active={sceneActive}
           focus={shelfFormat === 'exploded' ? explodedFocus : shelfFormat === 'coverflow' ? coverFocus : null}
           ready={shelfFormat === 'exploded' ? explodedReady : coverReady}
-          renderer={sceneRenderer}
+          renderer={tierSceneReason ? null : sceneRenderer}
           fallback={sceneFallback}
+          forcedReason={tierSceneReason}
         >
           {grid}
         </SceneHost>

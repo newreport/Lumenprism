@@ -16,7 +16,6 @@ import type {
   ShelfPageSize
 } from '../../../../shared/ipc'
 import type {
-  AccentId,
   AppTheme,
   ContinuousScope,
   CoverSizeMode,
@@ -35,12 +34,12 @@ import {
   AUTO_READ_DEFAULT_NOVEL_MS,
   COMIC_BRIGHTNESS_DEFAULT,
   COMIC_WARMTH_DEFAULT,
-  DEFAULT_ACCENT_ID,
   DEFAULT_READER_TEXT_RULES,
   SHELF_SCALE_DEFAULT,
   clampShelfScale,
   normalizeAutoReadInterval
 } from '@reader/core'
+import { THEME_ACCENT_ID, type AccentColorId } from '../../../../shared/themePacks'
 import type { Locale } from '../../../../shared/i18n/types'
 import { applyLocale } from '../../../../shared/i18n'
 import type { AppState } from '../appStore'
@@ -104,8 +103,8 @@ export interface PreferencesSlice {
   readerTextRules: ReaderTextRules
   /** 应用外观：浅色 / 深色 / 纯黑 / 跟随系统 */
   appTheme: AppTheme
-  /** 主题色预设（10 套之一） */
-  accentColor: AccentId
+  /** 主题色：'theme' = 跟随当前主题默认；其余为 core 的 10 套预设 */
+  accentColor: AccentColorId
   /** 主题插件引用 `pluginId::themeId`；空串 = 内置主题 */
   themePlugin: string
   /** 漫画暖色滤镜 0–100 */
@@ -320,7 +319,7 @@ export const PREFERENCE_DEFAULTS: StoredPreferences = {
   folderNamePattern: '',
   readerTextRules: { ...DEFAULT_READER_TEXT_RULES, replaceRules: [] },
   appTheme: 'system',
-  accentColor: DEFAULT_ACCENT_ID,
+  accentColor: THEME_ACCENT_ID,
   themePlugin: '',
   comicWarmth: COMIC_WARMTH_DEFAULT,
   comicBrightness: COMIC_BRIGHTNESS_DEFAULT,

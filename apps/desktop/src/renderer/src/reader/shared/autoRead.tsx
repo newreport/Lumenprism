@@ -43,6 +43,7 @@ import {
 } from '@reader/core'
 import type { AppSettingsPayload } from '../../../../shared/ipc'
 import { cn } from '@/lib/cn'
+import { Icon } from '@/ui'
 import { t } from '@/lib/i18n'
 
 /* ───────────────────────── 会话内覆盖表 ───────────────────────── */
@@ -652,6 +653,7 @@ export function AutoReadControl(props: AutoReadControlProps): JSX.Element {
       <button
         type="button"
         data-testid="auto-read-toggle"
+        data-lp-switch="true"
         data-auto-read-enabled={enabled ? 'true' : 'false'}
         aria-pressed={active}
         aria-label={active ? t('auto-read.disable') : t('auto-read.enable')}
@@ -696,7 +698,16 @@ export function AutoReadControl(props: AutoReadControlProps): JSX.Element {
           disabled={seconds <= AUTO_READ_MIN_INTERVAL_MS / 1000}
           className="flex h-6 w-6 items-center justify-center rounded-pill text-callout font-semibold leading-none text-ink-700 transition-colors hover:bg-surface disabled:opacity-30"
         >
-          −
+          {/* 桌面保留减号字形；手机树换 SVG，避免缺字形方框。 */}
+          <span aria-hidden className="lp-stepper-glyph-text">
+            −
+          </span>
+          <Icon
+            name="minus"
+            size={16}
+            aria-hidden
+            className="lp-stepper-glyph-icon hidden"
+          />
         </button>
 
         {editing ? (

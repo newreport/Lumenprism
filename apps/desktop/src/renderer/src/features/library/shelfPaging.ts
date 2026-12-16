@@ -1,6 +1,8 @@
 import type { BookItem, ShelfFormat } from '@reader/core'
 
-export type ShelfPageSize = 20 | 50 | 100
+/* 12 是**手机树**专用档：390 宽双列 20 本实测 3238px，606 高屏上光渲染就 5 屏起，
+   触碰不到任何一本书的详情；手机默认 12 本 ≈ 1.9k px。桌面仍用 20/50/100。 */
+export type ShelfPageSize = 12 | 20 | 50 | 100
 
 export interface ShelfPageGroup {
   /** 分组键（目录树里的目录路径） */

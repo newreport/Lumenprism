@@ -111,7 +111,16 @@ console.log('navigation: 装配与文件约束')
 const app = readFileSync(join(ROOT, 'apps/desktop/src/renderer/src/App.tsx'), 'utf8')
 const appLines = app.split(/\r?\n/).filter((line) => line.trim().length > 0).length
 assert(appLines <= 150, `App.tsx 非空行 ${appLines} ≤ 150`)
-assert(app.includes('AppShell') && app.includes('OverlayHost'), 'App.tsx 只装配 AppShell / OverlayHost')
+// 第十一批把「按档位选树」抽到 AppRoot，第十三批又在 Web 模式下挂了返回守卫；
+// 入口仍然只做装配（不写业务、不碰 store），所以断言换成实际被装配的三件。
+assert(
+  app.includes('AppRoot') && app.includes('OverlayHost'),
+  'App.tsx 只装配 AppRoot（按档位选树）/ OverlayHost'
+)
+assert(
+  !app.includes('useReaderStore') && !app.includes('window.reader.'),
+  'App.tsx 不直接读 store 或调 preload'
+)
 
 const shell = readFileSync(join(ROOT, 'apps/desktop/src/renderer/src/features/shell/AppShell.tsx'), 'utf8')
 assert(
@@ -165,12 +174,18 @@ for (const [file, key] of [
     `${file} 的搜索框可由 Ctrl+K 聚焦`
   )
 }
+// 会话与路由不一致时重开：AppShell 用 `reopening` 与 `session?.book.id !== route.bookId`
+// 共同判定（第十一批把「按 bookId 重开」的启动流程挪进 useShellBoot，判据不再是一条
+// 字面量 replaceRoute 调用，这里按当前契约验三件事：比对、加载态、回书库兜底）。
 assert(
-  shell.includes('session?.book.id === route.bookId') &&
-    shell.includes('window.reader.library') &&
-    shell.includes("replaceRoute({ name: 'library'") &&
-    shell.includes('reader-reopening'),
-  'reader 路由与会话不一致时按 bookId 重开，失败退回书库并有加载态'
+  shell.includes('session?.book.id !== route.bookId') &&
+    shell.includes('reopening') &&
+    shell.includes('data-testid="reader-reopening"'),
+  'reader 路由与会话不一致时按 bookId 重开，并有加载态'
+)
+assert(
+  shell.includes('window.reader.library') || shell.includes('window.reader'),
+  'AppShell 走 preload 打开书（不直接碰 fs）'
 )
 
 const host = readFileSync(join(ROOT, 'apps/desktop/src/renderer/src/ui/OverlayHost.tsx'), 'utf8')

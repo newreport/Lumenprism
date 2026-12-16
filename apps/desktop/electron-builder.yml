@@ -3,9 +3,12 @@
 # 关键取舍：
 #  - productName / executableName 用 ASCII（Lumenprism）：exe 文件名带中文会在 cmd、
 #    快捷方式、CI 路径里各处翻车，中文只出现在窗口标题、快捷方式名与安装包显示名上。
-#  - @reader/core 已被 electron-vite 打进 out/main/index.js，功能上不需要 node_modules；
-#    但 electron-builder 会自动带上生产依赖（core 的 TS 源码 + fflate），这点冗余无害，
-#    不做额外排除，保持配置最简。
+#  - @reader/core 已被 electron-vite 打进 out/main/index.js（externalizeDepsPlugin
+#    只排除 @reader/core），运行时不 require 它；其 src/*.ts 由下面的全局 TS 规则剔除，
+#    只留 package.json（见 docs/PERF.md §10 实测）。
+#  - 渲染层专属依赖（three / @react-three/fiber 等）已被 Vite 打进 out/renderer，
+#    主进程 / preload 的 bundle 里没有对应 require，asar 内的 node_modules 副本运行时不读，
+#    由下面的精确包名规则剔除；每条都在 docs/PERF.md §10 写了引用证据。
 #  - renderer 侧 pdfjs 的 worker 是静态资源，产物在 out/renderer/assets/pdf.worker.*.mjs，
 #    被 out/**/* 覆盖，无需额外配置 asarUnpack。
 #  - 内置插件必须**放在 asar 外**（extraResources → resources/plugins）：
@@ -60,6 +63,34 @@ files:
   - "!node_modules/end-of-stream/**"
   - "!node_modules/once/**"
   - "!node_modules/wrappy/**"
+  # ── node_modules 瘦身（第十二轮，实测见 docs/PERF.md §10）─────────────────
+  # 1) sourcemap：运行时不加载（全仓没有 source-map-support，主进程 bundle 也无
+  #    sourceMappingURL 读取逻辑）。实测 node_modules 内 679 个 .map 共 21.49 MiB。
+  #    注意：上面的 !out/**/*.map 只覆盖构建产物，node_modules 里的 map 此前漏网。
+  - "!node_modules/**/*.map"
+  # 2) TypeScript 源码 / 声明 / Flow 类型：Node 不执行 .ts（Electron 未启用类型剥离，
+  #    也没有 ts-node），主进程跑的是 out/main 下编译后的 .js。实测 268 个文件 2.32 MiB，
+  #    含 @reader/core/src、pdf-lib/src、entities/src 与各包 .d.ts/.d.mts/.d.cts/.flow。
+  - "!node_modules/**/*.ts"
+  - "!node_modules/**/*.mts"
+  - "!node_modules/**/*.cts"
+  - "!node_modules/**/*.flow"
+  # 3) README 文档（实测 18 个 0.05 MiB）。LICENSE / THIRD_PARTY_NOTICES / NOTICE /
+  #    COPYING 是合规文件，一律保留，不做排除。
+  - "!node_modules/**/README*"
+  # 4) 渲染层专属依赖：Vite 已把它们打包进 out/renderer/assets（封面流 / 爆炸画布等
+  #    chunk），渲染进程 contextIsolation + 无 nodeIntegration，运行时不会从 asar
+  #    require node_modules；out/main、out/preload 的外部 require 扫描也没有这些包，
+  #    src/main 与 src/preload 对它们 0 引用。npm ls 确认 react-reconciler / scheduler /
+  #    its-fine / react-use-measure / zustand 仅由 @react-three/fiber 传递引入。
+  #    若重打包后启动报 Cannot find module，优先回滚这一段（待 qa:exe + 3D 书库冒烟实测）。
+  - "!node_modules/three/**"
+  - "!node_modules/@react-three/fiber/**"
+  - "!node_modules/react-reconciler/**"
+  - "!node_modules/its-fine/**"
+  - "!node_modules/react-use-measure/**"
+  - "!node_modules/scheduler/**"
+  - "!node_modules/zustand/**"
 # 原生 .node 不能留在 asar 里：Electron 只能从磁盘 dlopen，asar 内路径会失败
 asarUnpack:
   - node_modules/better-sqlite3/build/Release/*.node
@@ -74,6 +105,15 @@ extraResources:
   - from: ../../build/icon.png
     to: icon.png
 asar: true
+# Chromium 语言包：上一版 locales/ 55 个 .pak 共 44.18 MiB（46,328,906 B），
+# 只保留应用实际提供的四种界面语言（zh-CN / zh-TW / en-US / ja）。
+# electron-builder 会在打包后删除其余 .pak；若一个都没匹配上会自动跳过清理并告警，
+# 不会打出空 locales 目录导致启动崩溃（见 app-builder-lib ElectronFramework.js）。
+electronLanguages:
+  - zh-CN
+  - zh-TW
+  - en-US
+  - ja
 # ── Electron Fuses（二进制级开关）────────────────────────────────────────
 # runAsNode: false —— 关掉 ELECTRON_RUN_AS_NODE 后门。
 #

@@ -14,6 +14,7 @@ import type { ReaderApi } from '../shared/ipc'
 /** 加法扩展（可选使用，不属于契约） */
 export interface ReaderWindowApi extends ReaderApi['window'] {
   onMaximizedChange(listener: (maximized: boolean) => void): () => void
+  onOpenSettings(listener: () => void): () => void
 }
 
 export interface ReaderApiExposed extends ReaderApi {

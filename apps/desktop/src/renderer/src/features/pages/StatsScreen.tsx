@@ -1,11 +1,13 @@
-import { useEffect, useMemo, useState } from 'react'
-import type { ReadingAchievementInfo, ReadingGoalInfo, ReadingSessionRow, ReadingStats } from '../../../../shared/ipc'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import type { ReadingStats } from '../../../../shared/ipc'
 import { useAppStore } from '@/store/appStore'
+import { useReadingStats } from '@/store/readingStatsCache'
 import { t } from '@/lib/i18n'
 import { cn } from '@/lib/cn'
 import { formatDate, formatDuration, formatRelative } from '@/lib/format'
 import { useThemeStyleValue } from '@/lib/themeStyle'
-import { Button, Icon, ProgressRing, Slider } from '@/ui'
+import { Icon, ProgressRing, Slider } from '@/ui'
+import { MobileRowAction } from '../mobile/shell/MobileRowAction'
 import { EmptyPanel, KpiTile, PageCard, PageScaffold, PageSection } from './PageKit'
 import {
   StatsTerminalAchievements,
@@ -25,41 +27,26 @@ export function StatsScreen(): JSX.Element {
   const books = useAppStore((state) => state.books)
   const pushToast = useAppStore((state) => state.pushToast)
   const view = route.name === 'stats' ? route.view : 'overview'
-  const [stats, setStats] = useState<ReadingStats | null>(null)
-  const [goal, setGoal] = useState<ReadingGoalInfo | null>(null)
-  const [achievements, setAchievements] = useState<ReadingAchievementInfo[]>([])
-  const [sessions, setSessions] = useState<ReadingSessionRow[]>([])
-  const [draftMinutes, setDraftMinutes] = useState(30)
-  const [loading, setLoading] = useState(true)
+  // 三端共享的统计缓存：二次进入立即渲染，books 变化 / TTL 到期后后台静默刷新。
+  const { stats, goal, achievements, sessions, loading, patchGoal, patchStats } = useReadingStats()
+  const [draftMinutes, setDraftMinutes] = useState(() => goal?.dailyMinutes ?? 30)
+  const draftInitRef = useRef(false)
+  // 仅在首次拿到目标时把服务端值同步进草稿；之后不覆盖用户正在编辑的内容。
+  useEffect(() => {
+    if (!draftInitRef.current && goal) {
+      draftInitRef.current = true
+      setDraftMinutes(goal.dailyMinutes)
+    }
+  }, [goal])
   // 主题插件 layout.stats：terminal 时整页换成终端结构；cards / 未写 / 写错都走原卡片路径。
   const statsLayout = useThemeStyleValue('stats')
-
-  const reload = (): void => {
-    setLoading(true)
-    void Promise.all([
-      window.reader.reading.stats(),
-      window.reader.reading.goal(),
-      window.reader.reading.achievements(),
-      window.reader.reading.sessions(240)
-    ])
-      .then(([nextStats, nextGoal, nextAchievements, nextSessions]) => {
-        setStats(nextStats)
-        setGoal(nextGoal)
-        setDraftMinutes(nextGoal.dailyMinutes)
-        setAchievements(nextAchievements)
-        setSessions(nextSessions)
-      })
-      .finally(() => setLoading(false))
-  }
-
-  useEffect(reload, [])
 
   const saveGoal = async (): Promise<void> => {
     try {
       const next = await window.reader.reading.setGoal(draftMinutes)
-      setGoal(next)
+      patchGoal(next)
       pushToast(t('stats.goal.saved'), 'success')
-      setStats(await window.reader.reading.stats())
+      patchStats(await window.reader.reading.stats())
     } catch (cause) {
       pushToast(cause instanceof Error ? cause.message : t('stats.goal.save-failed'), 'error')
     }
@@ -87,11 +74,14 @@ export function StatsScreen(): JSX.Element {
 
   if (loading || stats === null) {
     return (
-      <PageScaffold title={t('stats.title')} subtitle={t('stats.subtitle')} testid="stats-page">
+      <PageScaffold title={t('stats.title')} subtitle={t('stats.subtitle')} testid="stats-page" mobileHead="actions-only">
         <p className="py-16 text-center text-callout text-ink-400">{t('common.loading')}</p>
       </PageScaffold>
     )
   }
+
+  // 周目标 = 每日目标 × 7：终端模型与 goals 视图共用同一份，避免分支内重复计算。
+  const weekTargetMinutes = draftMinutes * 7
 
   // 终端版只消费这里算好的同一份派生值，不另算口径。
   const terminalModel: StatsTerminalModel = {
@@ -110,22 +100,21 @@ export function StatsScreen(): JSX.Element {
     remainingMinutes,
     goalPercent,
     draftMinutes,
-    weekTargetMinutes: draftMinutes * 7,
+    weekTargetMinutes,
     onDraftMinutesChange: setDraftMinutes,
     onSaveGoal: saveGoal
   }
 
   if (view === 'goals') {
-    const weekTargetMinutes = draftMinutes * 7
     if (statsLayout === 'terminal') {
       return (
-        <PageScaffold title={t('stats.sub.goals')} subtitle={t('p1.stats.goals-desc')} testid="stats-page">
+        <PageScaffold title={t('stats.sub.goals')} subtitle={t('p1.stats.goals-desc')} testid="stats-page" mobileHead="actions-only">
           <StatsTerminalGoals model={terminalModel} />
         </PageScaffold>
       )
     }
     return (
-      <PageScaffold title={t('stats.sub.goals')} subtitle={t('p1.stats.goals-desc')} testid="stats-page">
+      <PageScaffold title={t('stats.sub.goals')} subtitle={t('p1.stats.goals-desc')} testid="stats-page" mobileHead="actions-only">
         <div className="grid gap-4 md:grid-cols-3">
           <KpiTile label={t('p1.stats.today')} value={formatDuration(todaySeconds)} hint={t('stats.goal.remaining', { minutes: remainingMinutes })} tone="sun" />
           <KpiTile label={t('p1.stats.week')} value={formatDuration(weekSeconds)} hint={t('p1.stats.week-target', { hours: (weekTargetMinutes / 60).toFixed(1) })} tone="mint" />
@@ -155,13 +144,13 @@ export function StatsScreen(): JSX.Element {
             <span>10</span>
             <span>180</span>
           </div>
-          <div className="mt-5 flex flex-wrap items-center gap-3">
-            <Button variant="primary" size="sm" onClick={() => void saveGoal()}>
+          <div className="lp-m-action-stack mt-5 flex flex-wrap items-center gap-3">
+            <MobileRowAction variant="primary" size="sm" onClick={() => void saveGoal()}>
               {t('stats.goal.save')}
-            </Button>
-            <Button variant="secondary" size="sm" onClick={() => setDraftMinutes(goal?.dailyMinutes ?? 30)}>
+            </MobileRowAction>
+            <MobileRowAction variant="secondary" size="sm" onClick={() => setDraftMinutes(goal?.dailyMinutes ?? 30)}>
               {t('common.cancel')}
-            </Button>
+            </MobileRowAction>
             <span className="text-footnote text-ink-500">
               {t('p1.stats.week-derived', { hours: ((draftMinutes * 7) / 60).toFixed(1) })}
             </span>
@@ -183,7 +172,7 @@ export function StatsScreen(): JSX.Element {
         <PageScaffold
           title={t('stats.achievements.title')}
           subtitle={t('stats.achievements.count', { unlocked, total: achievements.length })}
-          testid="stats-page"
+          testid="stats-page" mobileHead="actions-only"
         >
           <StatsTerminalAchievements model={terminalModel} />
         </PageScaffold>
@@ -193,7 +182,7 @@ export function StatsScreen(): JSX.Element {
       <PageScaffold
         title={t('stats.achievements.title')}
         subtitle={t('stats.achievements.count', { unlocked, total: achievements.length })}
-        testid="stats-page"
+        testid="stats-page" mobileHead="actions-only"
       >
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           {achievements.map((item) => {
@@ -237,26 +226,26 @@ export function StatsScreen(): JSX.Element {
   if (view === 'records') {
     if (statsLayout === 'terminal') {
       return (
-        <PageScaffold title={t('stats.sub.records')} subtitle={t('p1.stats.records-desc', { count: sessions.length })} testid="stats-page">
+        <PageScaffold title={t('stats.sub.records')} subtitle={t('p1.stats.records-desc', { count: sessions.length })} testid="stats-page" mobileHead="actions-only">
           <StatsTerminalRecords model={terminalModel} />
         </PageScaffold>
       )
     }
     return (
-      <PageScaffold title={t('stats.sub.records')} subtitle={t('p1.stats.records-desc', { count: sessions.length })} testid="stats-page">
+      <PageScaffold title={t('stats.sub.records')} subtitle={t('p1.stats.records-desc', { count: sessions.length })} testid="stats-page" mobileHead="actions-only">
         {sessions.length === 0 ? (
           <EmptyPanel title={t('stats.no-data')} body={t('p1.stats.records-empty')} />
         ) : (
           <PageCard className="overflow-hidden p-0">
-            <div className="grid grid-cols-[minmax(0,1fr)_88px_72px_72px] gap-3 border-b-2 border-ink-900 bg-cream px-4 py-2 text-caption font-semibold text-ink-500">
+            <div className="lp-records-grid grid grid-cols-[minmax(0,1fr)_88px_72px_72px] gap-3 border-b-2 border-ink-900 bg-cream px-4 py-2 text-caption font-semibold text-ink-500">
               <span>{t('p1.stats.records.book')}</span>
-              <span>{t('p1.stats.records.time')}</span>
+              <span className="lp-records-time">{t('p1.stats.records.time')}</span>
               <span className="text-right">{t('p1.stats.records.duration')}</span>
               <span className="text-right">{t('p1.stats.records.pages')}</span>
             </div>
             <ol className="divide-y divide-ink-900/10" data-testid="stats-records">
               {sessions.map((session) => (
-                <li key={session.id} className="grid grid-cols-[minmax(0,1fr)_88px_72px_72px] items-center gap-3 px-4 py-2.5 text-callout">
+                <li key={session.id} className="lp-records-row grid grid-cols-[minmax(0,1fr)_88px_72px_72px] items-center gap-3 px-4 py-2.5 text-callout">
                   <span className="min-w-0">
                     <span className="block truncate font-semibold text-ink-900">
                       {session.bookTitle ?? t('p1.stats.records.remote')}
@@ -265,7 +254,7 @@ export function StatsScreen(): JSX.Element {
                       {session.bookKind === 'comic' ? t('shelf.kind.comic') : session.bookKind === 'novel' ? t('shelf.kind.novel') : t('p1.stats.records.unknown')}
                     </span>
                   </span>
-                  <span className="text-footnote text-ink-500">{formatRelative(session.startedAt)}</span>
+                  <span className="lp-records-time text-footnote text-ink-500">{formatRelative(session.startedAt)}</span>
                   <span className="text-right tabular-nums text-ink-700">{formatDuration(session.seconds)}</span>
                   <span className="text-right tabular-nums text-ink-700">{session.pagesRead}</span>
                 </li>
@@ -282,12 +271,7 @@ export function StatsScreen(): JSX.Element {
       <PageScaffold
         title={t('stats.title')}
         subtitle={t('stats.subtitle')}
-        testid="stats-page"
-        actions={
-          <Button variant="secondary" size="sm" icon="chart" onClick={() => useAppStore.getState().pushRoute({ name: 'stats', view: 'records' })}>
-            {t('stats.sub.records')}
-          </Button>
-        }
+        testid="stats-page" mobileHead="actions-only"
       >
         <StatsTerminalOverview model={terminalModel} />
       </PageScaffold>
@@ -298,21 +282,16 @@ export function StatsScreen(): JSX.Element {
     <PageScaffold
       title={t('stats.title')}
       subtitle={t('stats.subtitle')}
-      testid="stats-page"
-      actions={
-        <Button variant="secondary" size="sm" icon="chart" onClick={() => useAppStore.getState().pushRoute({ name: 'stats', view: 'records' })}>
-          {t('stats.sub.records')}
-        </Button>
-      }
+      testid="stats-page" mobileHead="actions-only"
     >
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="lp-kpi-grid grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <KpiTile label={t('stats.total')} value={formatDuration(stats.totalSeconds)} hint={t('stats.sessions-value', { sessions: stats.totalSessions, books: stats.readingBooks })} tone="sun" />
         <KpiTile label={t('stats.today')} value={formatDuration(stats.todaySeconds)} hint={t('p1.stats.target-hint', { minutes: dailyMinutes })} tone="coral" />
         <KpiTile label={t('stats.streak')} value={t('stats.days', { count: stats.streakDays })} hint={t('p1.stats.streak-hint')} tone="mint" />
         <KpiTile label={t('stats.finished')} value={t('stats.books', { count: stats.finishedBooks })} hint={t('p1.stats.finished-hint')} tone="sky" />
       </div>
 
-      <div className="mt-5 grid gap-4 xl:grid-cols-[minmax(0,1.55fr)_minmax(280px,0.9fr)]">
+      <div className="lp-stats-cols mt-5 grid gap-4 xl:grid-cols-[minmax(0,1.55fr)_minmax(280px,0.9fr)]">
         <PageCard className="p-4" testid="stats-heatmap">
           <PageSection
             title={t('stats.heatmap.title')}
@@ -337,16 +316,16 @@ export function StatsScreen(): JSX.Element {
               ? t('stats.goal.met', { minutes: dailyMinutes })
               : t('stats.goal.remaining', { minutes: remainingMinutes })}
           </p>
-          <Button variant="secondary" size="sm" className="mt-3" onClick={() => useAppStore.getState().pushRoute({ name: 'stats', view: 'goals' })}>
+          <MobileRowAction block variant="secondary" size="sm" className="mt-3" onClick={() => useAppStore.getState().pushRoute({ name: 'stats', view: 'goals' })}>
             {t('p1.stats.edit-goal')}
-          </Button>
+          </MobileRowAction>
         </PageCard>
       </div>
 
-      <div className="mt-5 grid gap-4 xl:grid-cols-[minmax(0,1.55fr)_minmax(280px,0.9fr)]">
+      <div className="lp-stats-cols mt-5 grid gap-4 xl:grid-cols-[minmax(0,1.55fr)_minmax(280px,0.9fr)]">
         <PageCard className="p-4">
           <PageSection title={t('p1.stats.last7')} aside={<span className="text-caption text-ink-400">{formatDuration(weekSeconds)}</span>}>
-            <div className="flex h-[150px] items-end gap-2" data-testid="stats-week-bars">
+            <div className="lp-week-bars flex h-[150px] items-end gap-2" data-testid="stats-week-bars">
               {last7.map((day) => (
                 <div key={day.date} className="flex min-w-0 flex-1 flex-col items-center gap-1">
                   <span className="text-caption tabular-nums text-ink-400">{day.seconds >= 60 ? Math.round(day.seconds / 60) : ''}</span>
@@ -382,9 +361,9 @@ export function StatsScreen(): JSX.Element {
             <span className="text-caption text-ink-500">
               {t('stats.achievements.count', { unlocked: achievements.filter((item) => item.unlocked).length, total: achievements.length })}
             </span>
-            <Button variant="quiet" size="sm" onClick={() => useAppStore.getState().pushRoute({ name: 'stats', view: 'achievements' })}>
+            <MobileRowAction variant="quiet" size="sm" onClick={() => useAppStore.getState().pushRoute({ name: 'stats', view: 'achievements' })}>
               {t('p1.common.view')}
-            </Button>
+            </MobileRowAction>
           </div>
         </PageCard>
       </div>
@@ -392,9 +371,9 @@ export function StatsScreen(): JSX.Element {
       <PageCard className="mt-5 p-0" testid="stats-recent">
         <div className="flex items-center justify-between border-b-2 border-ink-900 px-4 py-2.5">
           <span className="text-title-3 text-ink-900">{t('p1.stats.recent')}</span>
-          <Button variant="quiet" size="sm" onClick={() => useAppStore.getState().pushRoute({ name: 'stats', view: 'records' })}>
+          <MobileRowAction variant="quiet" size="sm" onClick={() => useAppStore.getState().pushRoute({ name: 'stats', view: 'records' })}>
             {t('stats.sub.records')}
-          </Button>
+          </MobileRowAction>
         </div>
         {sessions.length === 0 ? (
           <p className="px-4 py-8 text-center text-callout text-ink-400">{t('stats.no-data')}</p>
@@ -421,17 +400,19 @@ function Heatmap({ stats }: { stats: ReadingStats }): JSX.Element {
   const days = stats.days.slice(-140)
   const max = Math.max(1, ...days.map((day) => day.seconds))
   return (
-    <div className="grid grid-flow-col grid-rows-7 gap-1" role="img" aria-label={t('stats.heatmap.title')}>
-      {days.map((day) => {
-        const level = heatLevel(day.seconds, max)
-        return (
-          <span
-            key={day.date}
-            className={cn('h-3.5 w-3.5 rounded-control border-2 border-ink-900', HEAT[level])}
-            title={`${day.date} · ${formatDuration(day.seconds)}`}
-          />
-        )
-      })}
+    <div className="lp-heatmap-scroll" data-lp-scroll>
+      <div className="lp-heatmap-grid grid grid-flow-col grid-rows-7 gap-1" role="img" aria-label={t('stats.heatmap.title')}>
+        {days.map((day) => {
+          const level = heatLevel(day.seconds, max)
+          return (
+            <span
+              key={day.date}
+              className={cn('h-3.5 w-3.5 rounded-control border-2 border-ink-900', HEAT[level])}
+              title={`${day.date} · ${formatDuration(day.seconds)}`}
+            />
+          )
+        })}
+      </div>
     </div>
   )
 }

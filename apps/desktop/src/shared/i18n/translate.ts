@@ -104,6 +104,32 @@ export function resolveTemplate(
 }
 
 /**
+ * 运行时缺词条告警（开发期）。
+ *
+ * 回退到 key 本身是硬约束（见 `translate` 注释），但**只有回退不够**：第十二批
+ * 主题画廊整组 36 条 key 没进语言包，界面把 `settings.appearance.theme-gallery.icon.clay`
+ * 印了整整一个批次才被发现。这里在非生产构建里把「哪个 key 缺了」当场打到控制台，
+ * 同一个 key 只报一次，避免一屏几百次刷屏。
+ *
+ * 生产构建（`NODE_ENV === 'production'`）静默：用户不该在控制台看到开发噪音。
+ */
+const warnedKeys = new Set<string>()
+
+function isProduction(): boolean {
+  // 不直接引用 `process`：这份代码同时被渲染进程（web tsconfig，无 node 类型）打包。
+  const runtime = globalThis as { process?: { env?: Record<string, string | undefined> } }
+  return runtime.process?.env?.['NODE_ENV'] === 'production'
+}
+
+function warnMissingKey(key: string, locale: Locale): void {
+  if (typeof console === 'undefined' || typeof console.warn !== 'function') return
+  if (isProduction()) return
+  if (warnedKeys.has(key)) return
+  warnedKeys.add(key)
+  console.warn(`[i18n] missing key: ${key} (locale=${locale})`)
+}
+
+/**
  * 完整翻译：解析模板 → 插值 → 缺词条时返回 key 本身。
  *
  * 返回 key 而不是空串是**硬约束**（架构 §3.3）：空串会让按钮消失、面板塌陷，
@@ -116,6 +142,9 @@ export function translate(
   vars?: Vars,
 ): string {
   const template = resolveTemplate(catalogs, locale, key, vars)
-  if (template === undefined) return key
+  if (template === undefined) {
+    warnMissingKey(key, locale)
+    return key
+  }
   return interpolate(template, vars)
 }

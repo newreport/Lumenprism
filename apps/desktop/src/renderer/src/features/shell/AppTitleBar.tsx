@@ -25,7 +25,10 @@ export function AppTitleBar(): JSX.Element {
   }, [web])
 
   return (
-    <header className="lp-drag flex h-toolbar-h shrink-0 items-center border-b-2 border-ink-900 bg-surface pl-3">
+    <header
+      data-lp-safe-top
+      className="lp-titlebar lp-drag flex h-toolbar-h shrink-0 items-center border-b-2 border-ink-900 bg-surface pl-3"
+    >
       <div className="flex items-center gap-2.5">
         <span
           aria-hidden

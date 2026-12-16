@@ -18,8 +18,7 @@ import {
   type Annotation
 } from '@reader/core'
 import { cn } from '@/lib/cn'
-import { BookmarkIcon, XIcon } from '@/components/icons'
-import { Button, IconButton, SearchField } from '@/ui'
+import { Button, Icon, IconButton, SearchField } from '@/ui'
 import { useElementWidth } from '../shared/hooks'
 import { PdfThumbnail } from './PdfThumbnail'
 import { t } from '@/lib/i18n'
@@ -224,7 +223,7 @@ export function PdfNotesPanel({
               aria-label={t('annotations.delete')}
               data-testid="pdf-note-delete"
               onClick={() => onDelete(item.id)}
-              className="mt-1 rounded-pill px-2 py-0.5 text-caption text-c1 opacity-0 transition-opacity hover:bg-c1/15 hover:text-c1 group-hover:opacity-100 focus-visible:opacity-100"
+              className="lp-hover-reveal mt-1 rounded-pill px-2 py-0.5 text-caption text-c1 opacity-0 transition-opacity hover:bg-c1/15 hover:text-c1 group-hover:opacity-100 focus-visible:opacity-100"
             >
               {t('common.delete')}
             </button>
@@ -475,7 +474,7 @@ export function PdfBookmarksContent({
                   : 'border-ink-900 bg-cream text-ink-700 hover:bg-ink-900/10'
               )}
             >
-              <BookmarkIcon size={12} filled={currentBookmarked} />
+              <Icon name="bookmark" size={16} filled={currentBookmarked} />
               {currentBookmarked ? t('pdf.bookmark.remove', { currentLabel: currentLabel }) : t('pdf.bookmark.add', { currentLabel: currentLabel })}
               {bookmarks.length > 0 ? (
                 <span
@@ -518,9 +517,9 @@ export function PdfBookmarksContent({
                       aria-label={t('pdf.bookmark.remove-index', { pageIndex: pageLabelOf(labels, mark.pageIndex) })}
                       data-testid="pdf-bookmark-remove"
                       onClick={() => onToggleBookmark(mark.pageIndex)}
-                      className="absolute right-2 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-pill text-ink-400 opacity-0 transition-opacity hover:bg-cream hover:text-ink-900 group-hover:opacity-100 focus-visible:opacity-100"
+                      className="lp-hover-reveal absolute right-2 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-pill text-ink-400 opacity-0 transition-opacity hover:bg-cream hover:text-ink-900 group-hover:opacity-100 focus-visible:opacity-100"
                     >
-                      <XIcon size={11} />
+                      <Icon name="close" size={16} />
                     </button>
                   </li>
                 )

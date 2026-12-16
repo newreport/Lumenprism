@@ -15,6 +15,7 @@
  *   organization  标签树 / 合集 / 面板 / 标签筛选
  *   enhance       waifu2x 运行时镜像
  *   progress      阅读进度回写
+ *   mobile        双树共享的移动壳状态（三合一页 / 设置组 / 滚动记忆 / 页码镜像）
  *
  * `useAppStore` 仍是**单一实例**：组件里 `useAppStore((s) => s.xxx)` 的写法零改动，
  * 跨 slice 调用（如 library.load() 里调 scan 的订阅、toast 的报错）走 `get()`。
@@ -45,6 +46,8 @@ import type { EnhanceSlice } from './slices/enhance'
 import { createEnhanceSlice } from './slices/enhance'
 import type { ProgressSlice } from './slices/progress'
 import { createProgressSlice } from './slices/progress'
+import type { MobileSlice } from './slices/mobile'
+import { createMobileSlice } from './slices/mobile'
 
 export type AppState = ToastSlice &
   ScanSlice &
@@ -57,7 +60,8 @@ export type AppState = ToastSlice &
   PreferencesSlice &
   OrganizationSlice &
   EnhanceSlice &
-  ProgressSlice
+  ProgressSlice &
+  MobileSlice
 
 export const useAppStore = create<AppState>()((...a) => ({
   ...createToastSlice(...a),
@@ -71,7 +75,8 @@ export const useAppStore = create<AppState>()((...a) => ({
   ...createPreferencesSlice(...a),
   ...createOrganizationSlice(...a),
   ...createEnhanceSlice(...a),
-  ...createProgressSlice(...a)
+  ...createProgressSlice(...a),
+  ...createMobileSlice(...a)
 }))
 
 export type { ViewMode, PanelMode, ToastAction, ToastMessage, ReadingSession, EnhanceState } from './types'

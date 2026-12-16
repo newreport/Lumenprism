@@ -216,27 +216,30 @@ export function AppLockSection(): JSX.Element {
               <button
                 type="button"
                 data-testid="app-lock-change"
+                data-lp-btn="secondary"
                 disabled={busy}
                 onClick={() => void change()}
-                className="h-8 rounded-control bg-ink-900 px-3 text-caption font-medium text-accent-contrast transition-opacity hover:opacity-90 disabled:opacity-40"
+                className="lp-btn--secondary h-8 rounded-control bg-ink-900 px-3 text-caption font-medium text-accent-contrast transition-opacity hover:opacity-90 disabled:opacity-40"
               >
                 {t('settings.app-lock.change')}
               </button>
               <button
                 type="button"
                 data-testid="app-lock-disable"
+                data-lp-btn="secondary"
                 disabled={busy}
                 onClick={() => void disable()}
-                className="h-8 rounded-control border border-rose-200 px-3 text-caption font-medium text-rose-600 transition-colors hover:bg-rose-soft disabled:opacity-40"
+                className="lp-btn--secondary h-8 rounded-control border border-rose-200 px-3 text-caption font-medium text-rose-600 transition-colors hover:bg-rose-soft disabled:opacity-40"
               >
                 {t('settings.app-lock.disable')}
               </button>
               <button
                 type="button"
                 data-testid="app-lock-lock-now"
+                data-lp-btn="secondary"
                 disabled={busy}
                 onClick={() => void lockNow()}
-                className="ml-auto h-8 rounded-control bg-paper-100 px-3 text-caption font-medium text-ink-700 transition-colors hover:bg-paper-200 disabled:opacity-40"
+                className="lp-btn--secondary ml-auto h-8 rounded-control bg-paper-100 px-3 text-caption font-medium text-ink-700 transition-colors hover:bg-paper-200 disabled:opacity-40"
               >
                 {t('settings.app-lock.lock-now')}
               </button>
@@ -284,9 +287,10 @@ export function AppLockSection(): JSX.Element {
               <button
                 type="button"
                 data-testid="app-lock-enable"
+                data-lp-btn="primary"
                 disabled={busy}
                 onClick={() => void enable()}
-                className="h-8 rounded-control bg-ink-900 px-3 text-caption font-medium text-accent-contrast transition-opacity hover:opacity-90 disabled:opacity-40"
+                className="lp-btn--primary h-8 rounded-control bg-ink-900 px-3 text-caption font-medium text-accent-contrast transition-opacity hover:opacity-90 disabled:opacity-40"
               >
                 {t('settings.app-lock.enable')}
               </button>

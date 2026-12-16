@@ -304,6 +304,14 @@ body,
    新加的卡片天然继承同一套观感。旧内核（Electron 33 / Chromium 130）不支持
    这个属性，`@supports` 直接整块跳过，退化为原来的正圆弧角，不会碎版。
 
+   v14 性能批结论：corner-shape 是**非继承**属性（MDN：Inherited: no），
+   只在 `:root` 写一次不会传到卡片 / 按钮，会让所有圆角退回默认正圆，因此
+   保留下面这条静态的 `*` 规则。它只在首次样式解析时匹配一次，换肤时
+   data-lp-radius 等主题属性变化不会改写 corner-shape（useTheme 也不写它），
+   不存在「换肤时动态重算角形」的来源；本块内也没有任何主题数据属性选择器
+   （data-lp-radius / border / shadow / icons / type）。`[data-lp-corner='round']`
+   是用户手动正圆开关，不是主题档位，故保留。
+
    两个例外保持正圆（`corner-shape: round`）：
    - `.rounded-full`：胶囊与圆形头像/开关。苹果的胶囊本身就是半圆端，
      不存在「连续曲线胶囊」这种东西，改成超椭圆会变成两端发方的怪形状。
@@ -314,6 +322,12 @@ body,
   *::after {
     corner-shape: squircle;
   }
+
+  /*
+   * 这里**故意不放**「换肤瞬间全局冻结 corner-shape」的 `html[data-*] *` 规则：
+   * qa-perf 实测（1440×900，n=3）加了它以后设置页换肤中位数从 32ms 涨到 556ms，
+   * 一条 `*` 规则要整棵树重算两遍样式，比自己算超椭圆贵得多。宁可不冻结。
+   */
 
   .rounded-full,
   [data-lp-corner='round'] {
@@ -326,6 +340,19 @@ body,
   .lp-range::-webkit-slider-runnable-track {
     corner-shape: round;
   }
+}
+
+/* ── 换肤瞬间一次性禁用过渡（v14 性能批）────────────────────────────────────
+   useTheme 在批量写根变量 / data 属性前置 data-lp-theming="1"，双 rAF 后移除。
+   只在这个短暂窗口内命中；不要写成常驻的 html[data-*] * 全局冻结——上一批实测
+   常驻冻结会让整棵树每帧重算两遍样式（设置页换肤中位数 32ms → 556ms）。
+   这里用 !important 是为了压过组件库的 transition-* 长写属性；窗口只有两帧，
+   不影响平时的悬停 / 切页动画。 */
+html[data-lp-theming='1'],
+html[data-lp-theming='1'] *,
+html[data-lp-theming='1'] *::before,
+html[data-lp-theming='1'] *::after {
+  transition: none !important;
 }
 
 h1,
@@ -1089,8 +1116,12 @@ html[style*='--lp-font-display'] :where(
 /* 描边 gloss：细亮边 + 暗边，不做纯黑实描边。
    --lp-gloss-hi / lo 是本档局部变量；深色纸面再给一套（亮边更亮、暗边更透）。 */
 [data-lp-border='gloss'] {
-  --lp-gloss-hi: rgb(255 255 255 / 0.92);
-  --lp-gloss-lo: rgb(var(--ink-900) / 0.55);
+  /* 亮面纸上的描边必须自己可见：白边压在白底上只有 1.05:1，
+     `qa-theme-plugin` 的输入框边框 / 开关边界 / 开关拇指三项永远过不了 3.0。
+     糖玻璃的「高光」交给 `[data-lp-shadow='gloss']` 的内高光去做，
+     描边四边统一走 ink-900，只靠透明度区分深浅（左上 0.88 / 右下 0.62）。 */
+  --lp-gloss-hi: rgb(var(--ink-900) / 0.88);
+  --lp-gloss-lo: rgb(var(--ink-900) / 0.62);
 }
 
 [data-lp-border='gloss'][data-theme='dark'],
@@ -1349,4 +1380,26 @@ html[style*='--lp-font-display'] :where(
 [data-lp-type='heavy'] .text-large-title {
   font-weight: 900;
   letter-spacing: -0.02em;
+}
+
+/* ── 书库格式段（第十三批）：桌面 1024–1180 会把这排按钮压到逐字折行 ──────────
+   「平铺 / 目录 / 列表」被挤成竖排不是文案问题，是 flex 把按钮压到比内容还窄：
+   按钮文字允许在任意字间断行的 CJK 一旦窄过一格，就竖着摞下去。
+   这里只动这一个控件（它只存在于桌面树，手机树走筛选抽屉里的四个按钮）：
+   段内各项按内容定宽、永不折行；宽度不够时整段横向滚动，而不是把字挤成竖排。 */
+[data-testid='library-view-switch'] .lp-segmented-item {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+@media (max-width: 1180px) {
+  [data-testid='library-view-switch'] .lp-segmented {
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
+  }
+
+  [data-testid='library-view-switch'] .lp-segmented::-webkit-scrollbar {
+    display: none;
+  }
 }

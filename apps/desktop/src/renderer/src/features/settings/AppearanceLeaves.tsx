@@ -1,4 +1,3 @@
-import { useEffect, useState } from 'react'
 import {
   ACCENTS,
   COMIC_BRIGHTNESS_MAX,
@@ -19,14 +18,14 @@ import {
   saveCoverDisplayPrefs
 } from '@/lib/coverDisplay'
 import { t } from '@/lib/i18n'
+import { THEME_ACCENT_ID } from '../../../../shared/themePacks'
 import { Button, SegmentedControl, Slider, Toggle } from '@/ui'
 import { Select } from '@/ui/Select'
 import { FontLibrarySection } from '@/components/FontLibrarySection'
 import { LanguageSection } from '@/components/LanguageSection'
-import { useAppStore } from '@/store/appStore'
-import { encodeThemeRef, type PluginThemeEntry } from '../../../../shared/pluginApi/theme'
 import { useSettings } from './model'
 import { SettingsCard, SettingsCardTitle, SettingsDivider } from './kit'
+import { ThemeGallery } from './ThemeGallery'
 
 const THEME_OPTIONS: Array<{ value: AppTheme; label: string }> = [
   { value: 'light', get label() { return t('theme.light') } },
@@ -34,63 +33,6 @@ const THEME_OPTIONS: Array<{ value: AppTheme; label: string }> = [
   { value: 'black', get label() { return t('theme.black') } },
   { value: 'system', get label() { return t('theme.system') } }
 ]
-
-/**
- * 插件主题选择器。
- *
- * 主题插件只声明「覆盖哪些 CSS 令牌」（契约见 shared/pluginApi/theme.ts），
- * 这里只做一件事：把启用中的主题列出来，选中后把 `pluginId::themeId` 写进设置。
- * 列表为空时给一句说明而不是一个空下拉 —— 空下拉看起来像功能坏了。
- */
-function ThemePluginPicker(): JSX.Element {
-  const { themePlugin, updateSettings } = useSettings()
-  const [themes, setThemes] = useState<PluginThemeEntry[]>([])
-  const locale = useAppStore((state) => state.locale)
-
-  useEffect(() => {
-    let alive = true
-    void window.reader.plugins
-      .themes()
-      .then((list) => {
-        if (alive) setThemes(list)
-      })
-      .catch(() => {
-        if (alive) setThemes([])
-      })
-    return () => {
-      alive = false
-    }
-  }, [])
-
-  if (themes.length === 0) {
-    return (
-      <p className="mt-3 text-callout text-ink-500" data-testid="theme-plugin-empty">
-        {t('settings.appearance.theme-plugin-empty')}
-      </p>
-    )
-  }
-
-  const options = [
-    { value: '', label: t('settings.appearance.theme-plugin-builtin') },
-    ...themes.map((theme) => ({
-      value: encodeThemeRef(theme.pluginId, theme.id),
-      label: `${theme.name[locale] ?? theme.name['zh-Hans']} · ${
-        theme.pluginName[locale] ?? theme.pluginName['zh-Hans']
-      }`
-    }))
-  ]
-
-  return (
-    <Select
-      label={t('settings.appearance.theme-plugin')}
-      value={themePlugin}
-      options={options}
-      onChange={(value) => void updateSettings({ themePlugin: value })}
-      className="mt-3 max-w-[22rem]"
-      data-testid="theme-plugin-select"
-    />
-  )
-}
 
 export function LookThemeLeaf(): JSX.Element {
   const {
@@ -132,6 +74,27 @@ export function LookThemeLeaf(): JSX.Element {
           data-testid="accent-swatches"
           className="mt-4 flex flex-wrap gap-2.5"
         >
+          {/*
+            「跟随主题」：默认项。背景取当前主题 accent（CSS 变量随换肤实时变化），
+            文字用 accent-contrast 保证明暗对比；显式预设选中后覆盖主题默认。
+          */}
+          <Button
+            variant={accentColor === THEME_ACCENT_ID ? 'primary' : 'secondary'}
+            size="sm"
+            role="radio"
+            aria-checked={accentColor === THEME_ACCENT_ID}
+            aria-label={t('settings.appearance.accent-follow-theme')}
+            title={t('settings.appearance.accent-follow-theme')}
+            data-accent={THEME_ACCENT_ID}
+            onClick={() => void updateSettings({ accentColor: THEME_ACCENT_ID })}
+            className="h-9 rounded-pill px-3"
+            style={{
+              backgroundColor: 'rgb(var(--accent))',
+              color: 'rgb(var(--accent-contrast))'
+            }}
+          >
+            <span className="text-xs font-semibold">{t('settings.appearance.accent-follow-theme')}</span>
+          </Button>
           {ACCENTS.map((accent) => {
             const active = accentColor === accent.id
             return (
@@ -160,7 +123,7 @@ export function LookThemeLeaf(): JSX.Element {
           title={t('settings.appearance.theme-plugin')}
           description={t('settings.appearance.theme-plugin-desc')}
         />
-        <ThemePluginPicker />
+        <ThemeGallery />
 
         <SettingsDivider />
 

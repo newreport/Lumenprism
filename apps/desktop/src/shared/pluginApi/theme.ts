@@ -142,6 +142,48 @@ export type ThemeShadow = (typeof THEME_SHADOWS)[number]
 export const THEME_TYPE_SCALES = ['default', 'wide', 'heavy'] as const
 export type ThemeTypeScale = (typeof THEME_TYPE_SCALES)[number]
 
+/**
+ * 展示标题字重白名单（CSS font-weight）。只收整百档：插件写 `bold` / `701`
+ * 这类值一律丢弃，避免把标题压成不可控的字重。缺省（null）= 沿用宿主标题阶梯。
+ */
+export const THEME_FONT_WEIGHTS = [400, 500, 600, 700, 800, 900] as const
+export type ThemeFontWeight = (typeof THEME_FONT_WEIGHTS)[number]
+
+/**
+ * 展示标题字距白名单（em 单位）。只允许小范围：负太多会让中文 / 拉丁挤成一团，
+ * 正太多会散架。缺省（null）= 沿用宿主标题字距。
+ */
+export const THEME_LETTER_SPACING_DISPLAY = [
+  '-0.03em',
+  '-0.02em',
+  '-0.01em',
+  '0em',
+  '0.01em',
+  '0.02em',
+  '0.03em',
+  '0.04em',
+  '0.06em',
+  '0.08em'
+] as const
+export type ThemeLetterSpacingDisplay = (typeof THEME_LETTER_SPACING_DISPLAY)[number]
+
+/**
+ * 正文行高白名单（无单位倍数）。下限 1.5：`body` 裸文本基线是 1.4，
+ * 而 `.text-body` 工具类走 `--lp-leading-body: 21px`（14px × 1.5），
+ * 取 1.5 才能保证两种正文都不被压低。缺省（null）= 沿用现状，孟菲斯零变化。
+ */
+export const THEME_BODY_LINE_HEIGHTS = [1.5, 1.6, 1.7, 1.8] as const
+export type ThemeBodyLineHeight = (typeof THEME_BODY_LINE_HEIGHTS)[number]
+
+/**
+ * 数字字形变体：
+ * - `tabular`：等宽数字（页码 / 统计 / 进度 / 表格），与现状 body 默认一致；
+ * - `proportional`：比例数字（黏土这类圆润正文更自然）。
+ * 写别的值当没写。
+ */
+export const THEME_NUMERIC_VARIANTS = ['tabular', 'proportional'] as const
+export type ThemeNumericVariant = (typeof THEME_NUMERIC_VARIANTS)[number]
+
 /** 阅读器菜单结构：`classic` = 顶栏 + 底部工具条；`hud` = 单条 HUD 指令条。 */
 export const THEME_READER_MENUS = ['classic', 'hud'] as const
 export type ThemeReaderMenu = (typeof THEME_READER_MENUS)[number]
@@ -161,6 +203,18 @@ export interface PluginThemeStyle {
   shadow?: ThemeShadow
   /** 字形档（字距 / 字重），见 THEME_TYPE_SCALES。 */
   typeScale?: ThemeTypeScale
+  /**
+   * 展示标题字重（整百白名单）。`null` / 缺省 = 不覆盖宿主标题阶梯。
+   * 与 typeScale 的关系：typeScale 是宿主预置的整套字形档，本字段是插件显式
+   * 点名的单值；两者同时存在时，显式变量在 CSS 层优先（见 styles/type.css）。
+   */
+  fontWeightDisplay?: ThemeFontWeight | null
+  /** 展示标题字距（em 白名单）。`null` / 缺省 = 不覆盖。 */
+  letterSpacingDisplay?: ThemeLetterSpacingDisplay | null
+  /** 正文行高倍数（白名单，下限 1.5）。`null` / 缺省 = 不覆盖。 */
+  lineHeightBody?: ThemeBodyLineHeight | null
+  /** 数字变体：等宽 / 比例。缺省按 tabular 处理（与现状 body 一致）。 */
+  numericVariant?: ThemeNumericVariant
 }
 
 export interface PluginThemeLayout {
@@ -186,6 +240,15 @@ function pickEnum<T extends string>(value: unknown, allowed: readonly T[]): T | 
   return typeof value === 'string' && (allowed as readonly string[]).includes(value) ? (value as T) : null
 }
 
+/** 数字白名单：只收有限数（拒绝 NaN / Infinity / 字符串数字），写错丢弃。 */
+function pickNumber<T extends number>(value: unknown, allowed: readonly T[]): T | null {
+  return typeof value === 'number' &&
+    Number.isFinite(value) &&
+    (allowed as readonly number[]).includes(value)
+    ? (value as T)
+    : null
+}
+
 /** 清洗 style 段：写错 / 写不认识的档位一律当没写，沿用内置孟菲斯。 */
 export function normalizeThemeStyle(input: unknown): PluginThemeStyle | undefined {
   if (input === null || typeof input !== 'object') return undefined
@@ -207,6 +270,14 @@ export function normalizeThemeStyle(input: unknown): PluginThemeStyle | undefine
   if (fontMono !== null) out.fontMono = fontMono
   const fontDisplay = normalizeThemeFont(raw['fontDisplay'])
   if (fontDisplay !== null) out.fontDisplay = fontDisplay
+  const fontWeightDisplay = pickNumber(raw['fontWeightDisplay'], THEME_FONT_WEIGHTS)
+  if (fontWeightDisplay !== null) out.fontWeightDisplay = fontWeightDisplay
+  const letterSpacingDisplay = pickEnum(raw['letterSpacingDisplay'], THEME_LETTER_SPACING_DISPLAY)
+  if (letterSpacingDisplay !== null) out.letterSpacingDisplay = letterSpacingDisplay
+  const lineHeightBody = pickNumber(raw['lineHeightBody'], THEME_BODY_LINE_HEIGHTS)
+  if (lineHeightBody !== null) out.lineHeightBody = lineHeightBody
+  const numericVariant = pickEnum(raw['numericVariant'], THEME_NUMERIC_VARIANTS)
+  if (numericVariant !== null) out.numericVariant = numericVariant
   return Object.keys(out).length > 0 ? out : undefined
 }
 
@@ -222,7 +293,13 @@ export function normalizeThemeLayout(input: unknown): PluginThemeLayout | undefi
   return Object.keys(out).length > 0 ? out : undefined
 }
 
-/** 内置孟菲斯的风格与结构（主题不写 style / layout 时就是这个）。 */
+/**
+ * 内置孟菲斯的风格与结构（主题不写 style / layout 时就是这个）。
+ *
+ * 三个显式排版覆盖字段默认 `null`（= 不写 CSS 变量、不挂激活选择器），
+ * 这样孟菲斯的标题字重 / 字距 / 行高与改动前逐值相同；数字变体默认 tabular，
+ * 与 styles.css 里 body 既有的 `font-variant-numeric: tabular-nums` 一致。
+ */
 export const BUILTIN_THEME_STYLE: Required<PluginThemeStyle> = {
   iconSet: 'memphis',
   fontSans: '',
@@ -231,7 +308,11 @@ export const BUILTIN_THEME_STYLE: Required<PluginThemeStyle> = {
   radius: 'round',
   border: 'thick',
   shadow: 'hard',
-  typeScale: 'default'
+  typeScale: 'default',
+  fontWeightDisplay: null,
+  letterSpacingDisplay: null,
+  lineHeightBody: null,
+  numericVariant: 'tabular'
 }
 
 export const BUILTIN_THEME_LAYOUT: Required<PluginThemeLayout> = {

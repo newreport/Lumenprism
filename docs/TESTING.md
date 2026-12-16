@@ -1,83 +1,59 @@
 # 测试与验收
 
-> 本文件是测试策略的唯一入口。命令清单会随代码变化，不确定时以 `package.json` 的 `scripts` 为准。
-> 铁律：**默认只测当次改动；全量测试必须由用户明确要求。** 不要为了“看起来绿”每轮跑全量。
+> 测试策略的唯一入口。命令以根 `package.json` 的 `scripts` 为准。
+> 第十八批起：日常改哪跑哪；**每次会话结束前按 AGENTS.md §7 跑完全部闸门、重打包、启动 `dist/win-unpacked/Lumenprism.exe` 校验窗口**。
 
-## 1. 默认怎么测
+## 1. 当前有效结论
 
-1. 先跑 `npm run typecheck`。
-2. 再跑与改动直接相关的一条或几条 `verify:*`。
-3. 只有改动触及真实 UI / IPC / 阅读链路时，才跑对应的 `qa:*`；跑前先 `qa6:prepare`。
-4. 测试红就是红。跳过的写明“本次跳过 + 原因”，不许重跑刷绿。
+- 三棵界面树：`desktop`（≥1200）/ `tablet`（640–1199）/ `mobile`（≤639），断点在 `apps/desktop/src/shared/responsive.ts`，由 `lib/appTree.ts` 映射到 `html[data-lp-tree]`（只写在 `<html>`，壳根用 `data-lp-tree-root`）。
+- 每屏独立组件、同一时刻只挂当前屏；切档卸载旧树，禁止 `display:none` / 隐藏层残留旧树 DOM。
+- 触控布局（手机/平板）硬规则：热区 ≥44px、按钮文本不省略、无横向溢出、可点与文字不重叠、无 tofu / 原始 i18n key、`vh/dvh` 清零（走 `--lp-vh`）、触控 CSS `!important` 为 0。
+- 视觉/布局自测不靠用户发 MHT：统一矩阵脚本 `tools/qa-matrix-v18.cjs` 覆盖三树 × 12 视口 × 4 语言 × 全部屏并落截图 `docs/screenshots/v18-matrix/`。
 
-按改动选测试：
+## 2. 按改动选测试
 
 | 改了什么 | 跑什么 |
 | --- | --- |
 | 纯函数 / 解析 / 排序 / 分页 | 对应的 `verify:*` |
-| IPC、preload、主进程服务 | `typecheck` + 对应 `verify:*` + 受影响的 `qa:*` |
-| 书架 / 格式 / 虚拟网格 | `verify:shelf-scale`、`verify:v6`、`verify:ui-kit` |
-| 阅读器 / 自动阅读 / 翻页 | `verify:reading`、`verify:autoread`、`verify:direction`、对应 `qa:*` |
-| 续读页 / 大库列表 | `perf:seed` + `perf:continue`（300 在读 + 1,500 读完，3 轮取中位数） |
-| 漫画 / PDF | `verify:comic-tools` 或 `verify:pdf*`，再加对应专项 |
-| 设置页 / 组件库 / 主题 | `verify:ui-kit`、`verify:i18n`、`verify:theme` |
+| IPC、preload、主进程服务 | `npm run typecheck` + 对应 `verify:*` + 受影响的 `qa:*` |
+| 三树 / 断点 / 壳层 / 触控屏 | `npm run typecheck` + `npm run verify:responsive` + `npm run qa:matrix`（可加 `LP_MATRIX_TREE/VIEWPORT/LOCALES/SCREENS/SHOTS` 缩小范围）+ `npm run qa:cards` |
+| 样式 / 布局 / 触控 CSS | `npm run verify:responsive` + `verify:ui-kit` + `npm run qa:matrix` + `npm run qa:layout-overflow`（若存在该脚本） |
+| 阅读器 / 翻页 / 自动阅读 | `verify:reading`、`verify:autoread`、`verify:direction`、`npm run qa:reader-geometry`、对应 `qa:*` |
+| 性能 / 主题 / 设置 | `npm run qa:perf`、`verify:theme`、`verify:ui-kit`、`verify:control-coverage` |
+| i18n | `npm run verify:i18n`、`npm run verify:i18n-keys` |
+| 书库 / 格式 / 虚拟网格 | `verify:shelf-scale`、`verify:v6`、`verify:ui-kit` |
 | 数据库 / 迁移 | `verify:schema`、`verify:store` |
-| 文档 / 注释 / 无行为重构 | `typecheck` 即可；不必跑 QA |
+| 文档 / 注释 / 无行为重构 | `typecheck` 即可 |
 
-## 2. 全量测试
+常用新增命令：
 
-只有用户明确说“全量测试”“跑全部”“发版前全量”时才做。全量包括：
+- `npm run qa:matrix` = `node tools/qa-run-electron.cjs tools/qa-matrix-v18.cjs`
+  - 环境变量：`LP_MATRIX_TREE`（mobile/tablet/desktop，逗号分隔）、`LP_MATRIX_VIEWPORT`（如 `820x1180`）、`LP_MATRIX_LOCALES`（默认 `zh-Hans,zh-Hant,en,ja`）、`LP_MATRIX_SCREENS`（逗号分隔）、`LP_MATRIX_SHOTS=0` 跳过截图、`LP_MATRIX_OUT`（报告路径）、`LP_MATRIX_SHOT_DIR`（截图目录）、`LP_MATRIX_DATA_DIR` / `LP_MATRIX_USER_DATA`（沙箱）。
+  - 默认矩阵：手机 5 视口×15 屏、平板 4 视口×15 屏、桌面 3 视口×7 屏，×4 语言；结果 `.tmp/v18-matrix/report.json`，截图 `docs/screenshots/v18-matrix/<tree>-<w>x<h>-<screen>-<locale>.png`。
+  - 断言：树命中 / `[data-lp-tree]` 唯一 / 他树根为 0 / 只挂当前屏 / 旧屏卸载 / 子页 marker 命中 / 可点重叠 / 命中 / 横向溢出 / tofu / i18n key 泄漏 / 按钮文字截断 / DOM 深度上限 / 多余 wrapper 上限 / 内容在主区 / 切档卸载旧树。
+- `npm run qa:perf` = `node tools/qa-run-electron.cjs tools/qa-perf-3tree.cjs`
+  - 环境变量：`LP_PERF_TREE`、`LP_PERF_OUT`、`LP_PERF_ITER`（默认 5）、`LP_PERF_APP_ENTRY`、`LP_PERF_VIEWPORTS`、`LP_PERF_MERGE=1`。
+  - 测 4 视口（1440×900 / 820×1180 / 1180×820 / 390×844）× 15 路径：冷启动、切屏、设置切组、主题切换、阅读器开/翻页/面板、切档；输出 median/p95、DOM 节点、深度、样式规则数、切档卸载/挂载耗时。
 
-- 逐条跑需要覆盖的 `verify:*`（复合 `npm run verify` 会被安全策略拦，必须逐条）。
-- `qa6:prepare` 后跑 `qa6:small`，必要时再跑 `qa6:large`。
-- 受影响的专项 `qa:*`。
-- `npm run dist:dir && npm run qa:exe`。
+## 3. 全量测试清单（会话收尾）
 
-用户没要求时，不要因为“阶段完成”“要提交了”就自动全量。
-
-## 3. 测试窗口：Windows 桌面 2
-
-GUI / Electron / QA 一律在 **Windows 虚拟桌面 2** 里跑，禁止在用户当前桌面弹窗。
-
-1. 执行测试的 agent 先确认 / 创建桌面 2：`Win + Ctrl + D` 新建，`Win + Ctrl + 左/右` 切换。
-2. 把测试桌面命名为 `Lumenprism-Test`，所有 Electron、QA、截图窗口都留在这一桌面。
-3. 测试结束只关本项目进程：`taskkill /F /IM Lumenprism.exe`。不要关用户其他窗口，不切回桌面 1 抢焦点。
-4. 自动化仍在 `.tmp/qa*-*` 沙箱跑，绝不读写正式 `data/`。
+1. `npm run typecheck`
+2. 静态闸门：`verify:responsive`、`verify:i18n`、`verify:i18n-keys`、`verify:mobile-buttons`、`verify:control-coverage`、`verify:ui-kit`（以及本次触及的其它 `verify:*`）
+3. Electron QA：`npm run qa:cards`、`npm run qa:matrix`、`qa-layout-overflow`（若存在脚本）、`npm run qa:reader-geometry`、`npm run qa:perf`
+4. 打包：`taskkill /F /IM Lumenprism.exe` → `NODE_OPTIONS=--max-old-space-size=1536`、`GOGC=30` 下 `npm run dist:dir`
+5. 启动 `dist/win-unpacked/Lumenprism.exe`，确认进程 `MainWindowTitle = 棱光 · 阅读`
+6. 文档与 `CHANGELOG.md` 回填；不 commit / 不 push（除非用户明确要求）
 
 ## 4. 沙箱与稳定性
 
-- 端到端统一用 `.tmp/qa*-src` / `.tmp/qa*-data` / `.tmp/qa*-userdata`。
-- `qa6:prepare` 在 Node 里跑，必须先 `npm run sqlite:node`；`qa6:small` 在 Electron 里跑，跑前再 `npm run sqlite:electron`。顺序反了会报 NODE_MODULE_VERSION 不匹配。
-- 续读性能沙箱：`npm run sqlite:node && npm run perf:seed && npm run sqlite:electron && npm run perf:continue -- --label after`；结果在 `.tmp/perf-continue-*.json`，默认 3 轮中位数。
-- `qa6:small` 前先 `npm run qa6:prepare`；上一轮残留窗口会让整组假红。
-- Electron 窗口被遮挡会节流 `requestAnimationFrame`；测试窗口放桌面 2 并关闭后台节流，不要靠“多跑几次”掩盖。
-- 截图入库统一放 `docs/screenshots/`，文件名写清场景，不写本机路径。
+- QA 一律在 `.tmp/qa*-*` / `.tmp/v18-matrix-*` 沙箱复制数据，绝不直接读写正式 `data/`。
+- 测试窗口放 Windows 虚拟桌面 2（`Lumenprism-Test`），结束只 `taskkill /F /IM Lumenprism.exe`。
+- Electron 窗口被遮挡会节流 rAF；脚本内 `setBackgroundThrottling(false)`，不要靠多跑几次掩盖。
+- 同一时刻只保留一种 better-sqlite3 ABI：Node 测试用 `.tmp/native/better_sqlite3-node.node`；开 Electron 前 `npm run sqlite:electron`。GitHub 预编译下载超时时从 npmmirror 同版本取包，覆盖 `node_modules/better-sqlite3/build/Release/better_sqlite3.node` 与 `.tmp/native/better_sqlite3-node.node`；不要改全局 npm 配置。
+- 截图入库统一放 `docs/screenshots/`，文件名带树/视口/屏/语言，不写本机路径 / 真实 IP / 真实书名。
+- 本机 4GB 内存，`dist:dir` 前释放内存；OOM 可先 `Restart-Service StorSvc -Force`。
 
-### 4.1 已知环境问题：better-sqlite3 预编译下载超时
+## 5. 并行与验收
 
-`npm run sqlite:node` / `npm run sqlite:electron` 内部调用 `prebuild-install`，在本机访问 GitHub Releases 会超时（输出 `prebuild-install warn install Request timed out`），脚本因此退出，二进制不会落位。
-
-绕过办法（**不改全局 npm 配置**）：从 npmmirror 的二进制镜像取同版本预编译包，解出 `build/Release/better_sqlite3.node`，覆盖到两处：
-
-- `node_modules/better-sqlite3/build/Release/better_sqlite3.node`
-- `.tmp/native/better_sqlite3-node.node`（Node 测试进程显式加载这一份）
-
-包名形如 `better-sqlite3-v<包版本>-<runtime>-v<ABI>-win32-x64.tar.gz`（Node 22 → ABI 127；Electron 39 → ABI 130，runtime 为 `electron`），镜像路径为 `https://registry.npmmirror.com/-/binary/better-sqlite3/`。落位前先核对 `node_modules/better-sqlite3/package.json` 的版本与根 `package.json` 声明的版本一致（当前都是 `12.11.1`）。
-
-注意：
-
-- `npm install` / `npm ci` 会重装依赖，手工落位的文件被冲掉；之后 `npm run verify:schema` 会以 `FAIL 迁移演练本次未验证（先跑 npm run sqlite:node…）` 退出。这是 P0-5 之后的预期行为，不是回归。
-- 同一时刻只保留一种 ABI：跑 Node 侧测试（`verify:*`、`qa6:prepare`）用 Node ABI；开 Electron（`qa6:small`、应用本体、`dist:dir` 前的本地试跑）前切 `npm run sqlite:electron`。
-- 项目 `.npmrc` 只配了 electron / electron-builder 的二进制镜像，`registry` 仍是官方源；本机「GitHub 预编译不通」这一点不要靠改全局 npm 配置解决。
-
-## 5. 并行与子 agent
-
-- 批量日志归类、重复用例筛选、夹具生成、截图整理这类费 token 的琐碎活，可以交给多智能体 `ds1017` 的子 agent 并行做。
-- 子 agent 必须有独立工作区和明确验收条件；不要让两路改同一个文件。
-- 主 agent 负责合并结果并重新跑 `typecheck` + 相关测试；子 agent 说“通过”不算验收。
-
-## 6. 交付前
-
-- 只提交源码与文档；`data/`、`fixtures/`、`dist/`、`out/`、`.tmp/` 不入库。
-- 用户能看见的行为变化写进 `CHANGELOG.md`。
-- 需要给包时跑 `npm run dist:dir`，交付 `dist\win-unpacked\Lumenprism.exe`；未获要求不 push、不发 Release。
+- 同一轮并发子代理 ≤2，工作包文件边界互不重叠；子代理自报“通过”不算验收，主线程对最终构建复跑闸门。
+- 所有对外汇报数字必须来自最终构建；红项、未跑项、已知代价单列，不把未跑写成通过。

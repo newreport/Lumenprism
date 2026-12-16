@@ -1,0 +1,73 @@
+/*
+ * 主题字体配方（v5）：在「换字体族」之外，补齐展示字重 / 展示字距 / 正文行高 /
+ * 数字变体四个显式维度。
+ *
+ * 生效原则：
+ *  - 孟菲斯默认（插件不写这些字段）时，useTheme 不写对应内联变量，下面的激活选择器
+ *    一条都不匹配；body 行高回退 1.4，与 styles.css 现状逐值相同。
+ *  - 主题显式声明后，变量写在 <html>（真实应用）或主题卡片根节点（悬停预览）上，
+ *    本文件用 [style*='--lp-...'] 激活，卡片预览同样生效。
+ *  - 所有数值都在 shared/pluginApi/theme.ts 的白名单内，写错会被清洗丢弃。
+ */
+
+/* ── 正文行高 ────────────────────────────────────────────────────────────────
+ * styles.css 里 body 裸文本是 14px / 1.4；.text-body 工具类走
+ * --lp-leading-body: 21px（= 14px × 1.5）。白名单下限取 1.5，
+ * 保证两种正文在任何主题下都不会被压低。 */
+body {
+  line-height: var(--lp-line-height-body, 1.4);
+}
+
+/* .text-body 的行高由 Tailwind 工具类（var(--lp-leading-body)）直接给出，
+ * 必须在主题显式声明时用更高特异性覆盖；未声明时不匹配，保持 21px。 */
+[style*='--lp-line-height-body'] .text-body {
+  line-height: var(--lp-line-height-body);
+}
+
+/* ── 数字变体 ──────────────────────────────────────────────────────────────
+ * font-variant-numeric 可继承：挂在根 / 预览容器上后，页码、统计数值、
+ * 进度读数、表格数字等后代统一跟随。tabular = 等宽数字（对齐不跳动），
+ * proportional = 比例数字（黏土这类圆润正文更自然）。 */
+[data-lp-numeric='tabular'] {
+  font-variant-numeric: tabular-nums;
+}
+
+[data-lp-numeric='proportional'] {
+  font-variant-numeric: proportional-nums;
+}
+
+/* styles.css 的 body 直接声明了 tabular-nums（特异性高于继承值），
+ * 切到 proportional 时必须用带属性的选择器覆盖 body 本身。 */
+[data-lp-numeric='proportional'] body {
+  font-variant-numeric: proportional-nums;
+}
+
+/* 局部工具类：个别数字节点（页码 / 统计 / 进度 / 表格）想单独指定时挂类名。
+ * .lp-tnum 已在 styles.css 提供，这里补一对语义化别名。 */
+.lp-tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+.lp-proportional {
+  font-variant-numeric: proportional-nums;
+}
+
+/* ── 展示标题字重 / 字距 ────────────────────────────────────────────────────
+ * 选择器带内联变量属性：只有主题显式提供字段时才生效。特异性 (0,2,0) 与
+ * styles.css 里 [data-lp-type='wide'|'heavy'] .text-* 相同，本文件后加载，
+ * 因此主题显式值优先于字形档内置值；不提供时 wide/heavy 原规则不受影响。 */
+[style*='--lp-font-weight-display'] .text-large-title,
+[style*='--lp-font-weight-display'] .text-title-1,
+[style*='--lp-font-weight-display'] .text-title-2,
+[style*='--lp-font-weight-display'] .text-title-3,
+[style*='--lp-font-weight-display'] .text-headline {
+  font-weight: var(--lp-font-weight-display);
+}
+
+[style*='--lp-letter-spacing-display'] .text-large-title,
+[style*='--lp-letter-spacing-display'] .text-title-1,
+[style*='--lp-letter-spacing-display'] .text-title-2,
+[style*='--lp-letter-spacing-display'] .text-title-3,
+[style*='--lp-letter-spacing-display'] .text-headline {
+  letter-spacing: var(--lp-letter-spacing-display);
+}

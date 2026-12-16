@@ -9,6 +9,7 @@ import {
 import { RemoteMountDialog } from '@/components/RemoteMountDialog'
 import { Button, Dialog } from '@/ui'
 import { t } from '@/lib/i18n'
+import { useAppStore } from '@/store/appStore'
 import { SettingsProvider, useSettingsModel } from './features/settings/model'
 import { SettingsLeafPane } from './features/settings/SettingsLeafPane'
 
@@ -36,8 +37,14 @@ const DEFAULT_SETTINGS_LEAF: SettingsLeafKey = 'read.common'
  */
 export function SettingsView(): JSX.Element {
   const { state, actions, shell } = useSettingsModel()
-  const [active, setActive] = useState<SettingsDockKey>(() => groupOfLeaf(DEFAULT_SETTINGS_LEAF))
-  const { narrow, pending, setPending, editing, setEditing, removing, confirmRemove } = shell
+  // 第十一批：设置当前组存进 store（`mobileSettingsGroup`）。手机树用它做两级导航，
+  // 桌面树用它做「切档回来还停在同一组」——两边共一个字段，切档断言才立得住。
+  const storedGroup = useAppStore((store) => store.mobileSettingsGroup)
+  const setStoredGroup = useAppStore((store) => store.setMobileSettingsGroup)
+  const [active, setActive] = useState<SettingsDockKey>(
+    () => storedGroup ?? groupOfLeaf(DEFAULT_SETTINGS_LEAF)
+  )
+  const { pending, setPending, editing, setEditing, removing, confirmRemove } = shell
   const scrollRef = useRef<HTMLDivElement>(null)
 
   const group = SETTINGS_LEAF_GROUPS.find((item) => item.key === active)
@@ -54,6 +61,7 @@ export function SettingsView(): JSX.Element {
       return
     }
     setActive(next)
+    setStoredGroup(next)
     // 换栏回到顶部：上一栏滚到一半的位置对下一栏没有意义
     scrollRef.current?.scrollTo({ top: 0, behavior: 'auto' })
   }
@@ -65,33 +73,22 @@ export function SettingsView(): JSX.Element {
           data-testid="settings-header"
           className="shrink-0 border-b-2 border-ink-900 bg-confetti px-page pb-4 pt-6"
         >
-          <div className="mx-auto flex w-full max-w-[1180px] flex-wrap items-end justify-between gap-3">
+          <div className="lp-settings-header-inner mx-auto flex w-full max-w-[1180px] flex-wrap items-end justify-between gap-3">
             <div className="min-w-[10rem] flex-1">
-              <h1 className="text-large-title text-ink-900">
-                {narrow ? groupLabel : t('shell.rail.settings')}
-              </h1>
-              <p className="mt-1 text-callout text-ink-500">
-                {narrow ? groupHint : `${groupLabel} · ${groupHint}`}
-              </p>
+              <h1 className="text-large-title text-ink-900">{t('shell.rail.settings')}</h1>
+              <p className="mt-1 text-callout text-ink-500">{`${groupLabel} · ${groupHint}`}</p>
             </div>
-            {narrow ? (
-              <div className="flex w-full flex-col gap-2">
-                <SettingsDock active={active} onChange={changeGroup} narrow />
-              </div>
-            ) : null}
           </div>
         </header>
 
-        <div ref={scrollRef} className="lp-scroll min-h-0 flex-1 overflow-y-auto">
+        <div ref={scrollRef} className="lp-scroll min-h-0 flex-1 overflow-y-auto" data-lp-scroll>
           <div className="mx-auto w-full max-w-[1180px] px-page pb-[7.5rem] pt-6">
-            <div className={narrow ? '' : 'grid grid-cols-[168px_minmax(0,1fr)] gap-8'}>
-              {narrow ? null : (
-                <aside className="min-w-0">
-                  <div className="sticky top-0 pt-1">
-                    <SettingsDock active={active} onChange={changeGroup} narrow={false} />
-                  </div>
-                </aside>
-              )}
+            <div className="lp-settings-body-grid grid grid-cols-[168px_minmax(0,1fr)] gap-8">
+              <aside className="min-w-0">
+                <div className="sticky top-0 pt-1">
+                  <SettingsDock active={active} onChange={changeGroup} narrow={false} />
+                </div>
+              </aside>
               <div className="min-w-0" data-testid="settings-pane" data-pane-key={active}>
                 <header className="mb-6 border-b-2 border-ink-900/10 pb-3">
                   <h2 className="text-title-1 text-ink-900">{groupLabel}</h2>

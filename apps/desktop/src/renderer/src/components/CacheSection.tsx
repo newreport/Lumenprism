@@ -4,6 +4,8 @@ import type { CacheInfo, CacheMoveResult } from '../../../shared/ipc'
 import { useAppStore } from '@/store/appStore'
 import { formatBytes, truncateMiddle } from '@/lib/format'
 import { useWhenVisible } from '@/lib/useWhenVisible'
+import { useTouchLayout } from '@/lib/useLayoutTier'
+import { cn } from '@/lib/cn'
 import { Button } from '@/ui'
 import { CheckIcon, FolderIcon, InfoIcon, RefreshIcon, TrashIcon } from './icons'
 import { t } from '@/lib/i18n'
@@ -32,24 +34,52 @@ export function CacheSection({ embedded = false }: { embedded?: boolean }): JSX.
   const [info, setInfo] = useState<CacheInfo | null>(null)
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState<'move' | 'clear' | null>(null)
+  const [refreshing, setRefreshing] = useState(false)
+  const [flash, setFlash] = useState(false)
+  const touch = useTouchLayout()
   const [confirmClear, setConfirmClear] = useState(false)
   const [pendingMove, setPendingMove] = useState<CacheMoveResult | null>(null)
   const mounted = useRef(true)
   // 缓存扫描延迟到叶子首次滚进视口；loading 骨架与正式内容共用同一个根节点。
   const { ref: sectionRef, visible } = useWhenVisible<HTMLDivElement>()
 
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async (): Promise<boolean> => {
     try {
       const next = await window.reader.cache.info()
-      if (!mounted.current) return
+      if (!mounted.current) return false
       setInfo(next)
+      return true
     } catch (error) {
-      if (!mounted.current) return
+      if (!mounted.current) return false
       pushToast(error instanceof Error ? error.message : t('cache.toast.read-failed'), 'error')
+      return false
     } finally {
       if (mounted.current) setLoading(false)
     }
   }, [pushToast])
+
+  /*
+   * 第十四批：刷新缓存占用按钮**确认有效**（cache:info → cacheInfoOf() 重新扫盘），
+   * 所以保留并补三件反馈：点击态 loading、数字 600ms 高亮、成功 toast。
+   */
+  const handleRefreshUsage = useCallback(async () => {
+    if (refreshing) return
+    setRefreshing(true)
+    const ok = await refresh()
+    if (mounted.current) {
+      setRefreshing(false)
+      if (ok) {
+        setFlash(true)
+        pushToast(t('cache.toast.refreshed'), 'success')
+      }
+    }
+  }, [pushToast, refresh, refreshing])
+
+  useEffect(() => {
+    if (!flash) return undefined
+    const timer = window.setTimeout(() => setFlash(false), 600)
+    return () => window.clearTimeout(timer)
+  }, [flash])
 
   useEffect(() => {
     mounted.current = true
@@ -124,7 +154,11 @@ export function CacheSection({ embedded = false }: { embedded?: boolean }): JSX.
       className={embedded ? 'mt-4 border-t-2 border-dashed border-dash pt-4' : ''}
     >
       <div className="flex justify-end px-1">
-        <span className="text-footnote text-ink-500">
+        <span
+          className={cn('text-footnote text-ink-500', flash && 'lp-m-value-flash')}
+          data-testid="cache-stat"
+          data-flash={flash ? '1' : '0'}
+        >
           {info !== null ? t('cache.stat', { fileCount: info.fileCount, totalBytes: formatBytes(info.totalBytes) }) : ''}
         </span>
       </div>
@@ -145,22 +179,48 @@ export function CacheSection({ embedded = false }: { embedded?: boolean }): JSX.
                     {SOURCE_LABEL[info.source]}
                   </span>
                 </p>
-                <button
-                  type="button"
-                  onClick={() => void window.reader.system.openFolder(info.cacheDir).catch(() => undefined)}
-                  title={t('cache.open-in-explorer', { cacheDir: info.cacheDir })}
-                  className="mt-1 flex w-full items-center gap-2 break-all rounded-control bg-cream px-2.5 py-1.5 text-left font-mono text-caption leading-relaxed text-ink-700 transition-colors hover:bg-paper-100"
-                >
-                  <FolderIcon size={12} className="shrink-0 text-ink-400" />
-                  <span className="min-w-0 flex-1">{truncateMiddle(info.cacheDir, 72)}</span>
-                  <span className="shrink-0 text-footnote text-ink-500">{t('common.open')}</span>
-                </button>
-                <div className="mt-2 grid grid-cols-2 gap-2 text-footnote text-ink-500">
-                  <p className="truncate" title={info.coversDir}>
-                    {t('cache.covers-dir', { coversDir: truncateMiddle(info.coversDir, 26) })}</p>
-                  <p className="truncate" title={info.remoteDir}>
-                    {t('cache.remote-dir', { remoteDir: truncateMiddle(info.remoteDir, 22) })}</p>
-                </div>
+                {touch ? (
+                  /* 第十四批：手机按行 —— 完整路径一行（不截断），打开整宽一行。 */
+                  <>
+                    <p className="lp-m-row-value" data-testid="storage-cache-path" data-lp-path-value>
+                      {info.cacheDir}
+                    </p>
+                    <p className="lp-m-row-value text-ink-500" data-testid="storage-cache-covers">
+                      {info.coversDir}
+                    </p>
+                    <p className="lp-m-row-value text-ink-500" data-testid="storage-cache-remote">
+                      {info.remoteDir}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => void window.reader.system.openFolder(info.cacheDir).catch(() => undefined)}
+                      className="lp-m-row-button lp-tap"
+                      data-testid="storage-cache-open"
+                    >
+                      <FolderIcon size={14} />
+                      {t('data.open-folder')}
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => void window.reader.system.openFolder(info.cacheDir).catch(() => undefined)}
+                      title={t('cache.open-in-explorer', { cacheDir: info.cacheDir })}
+                      className="mt-1 flex w-full items-center gap-2 break-all rounded-control bg-cream px-2.5 py-1.5 text-left font-mono text-caption leading-relaxed text-ink-700 transition-colors hover:bg-paper-100"
+                    >
+                      <FolderIcon size={12} className="shrink-0 text-ink-400" />
+                      <span className="min-w-0 flex-1">{truncateMiddle(info.cacheDir, 72)}</span>
+                      <span className="shrink-0 text-footnote text-ink-500">{t('common.open')}</span>
+                    </button>
+                    <div className="mt-2 grid grid-cols-2 gap-2 text-footnote text-ink-500">
+                      <p className="truncate" title={info.coversDir}>
+                        {t('cache.covers-dir', { coversDir: truncateMiddle(info.coversDir, 26) })}</p>
+                      <p className="truncate" title={info.remoteDir}>
+                        {t('cache.remote-dir', { remoteDir: truncateMiddle(info.remoteDir, 22) })}</p>
+                    </div>
+                  </>
+                )}
               </div>
             </div>
 
@@ -193,13 +253,15 @@ export function CacheSection({ embedded = false }: { embedded?: boolean }): JSX.
 
               <button
                 type="button"
-                onClick={() => void refresh()}
-                disabled={busy !== null}
+                onClick={() => void handleRefreshUsage()}
+                disabled={busy !== null || refreshing}
+                data-testid="cache-refresh-usage"
+                data-refreshing={refreshing ? '1' : '0'}
                 title={t('cache.refresh-usage')}
                 aria-label={t('cache.refresh-usage-aria')}
                 className="flex h-8 w-8 items-center justify-center rounded-full border-2 border-ink-900 bg-surface text-ink-400 transition-colors hover:bg-paper-100 hover:text-ink-700 disabled:opacity-50"
               >
-                <RefreshIcon size={13} />
+                <RefreshIcon size={13} className={refreshing ? 'animate-spin' : undefined} />
               </button>
             </div>
 

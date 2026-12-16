@@ -4,7 +4,7 @@ import type { SourceRecord } from '@reader/core'
 import { comicFilterCss, parseFolderName } from '@reader/core'
 import { useAppStore } from '@/store/appStore'
 import { useResolvedTheme } from '@/lib/useTheme'
-import { useNarrowViewport } from '@/lib/useViewport'
+import { useLayoutTier } from '@/lib/useLayoutTier'
 import { loadCoverDisplayPrefs, saveCoverDisplayPrefs } from '@/lib/coverDisplay'
 import {
   loadComicPageGap,
@@ -105,7 +105,10 @@ export function useSettingsModel() {
   const [novelPageTurn, setNovelPageTurn] = useState(loadNovelPageTurn)
   const [coverDisplay, setCoverDisplay] = useState(loadCoverDisplayPrefs)
 
-  const narrow = useNarrowViewport()
+  // 结构级窄屏判断走三档断点：compact / medium 都用顶部横向 chip + 单列叶子列；
+  // 旧的 720 只保留给列表列宽等「细节」，不再决定设置页结构（见 shared/responsive.ts）。
+  const tier = useLayoutTier()
+  const narrow = tier !== 'expanded'
 
   const [pending, setPending] = useState<SourceRecord | null>(null)
   const [editing, setEditing] = useState<SourceRecord | null>(null)

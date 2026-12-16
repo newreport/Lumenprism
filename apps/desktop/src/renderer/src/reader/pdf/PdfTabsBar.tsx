@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { BookItem } from '@reader/core'
 import { useAppStore } from '@/store/appStore'
 import { cn } from '@/lib/cn'
-import { IconButton, SearchField } from '@/ui'
+import { Icon, IconButton, SearchField } from '@/ui'
 import { t } from '@/lib/i18n'
 
 /**
@@ -197,7 +197,11 @@ export function PdfTabsBar({
                   active ? 'text-accent-contrast hover:bg-ink-900/20' : 'text-ink-500 hover:bg-surface hover:text-ink-900'
                 )}
               >
-                ×
+                {/* 桌面保留乘号字形；手机树换 SVG，避免缺字形方框。 */}
+                <span aria-hidden className="lp-tab-close-text">
+                  ×
+                </span>
+                <Icon name="close" size={16} aria-hidden className="lp-tab-close-icon hidden" />
               </button>
             </div>
           )

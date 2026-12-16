@@ -17,10 +17,14 @@
  * 另加一条用户报过的真实 bug 的断言：一级栏 / 侧边栏**选中态**的前景与底色
  * 必须真能分清（按 WCAG 相对亮度算对比度），不靠肉眼。七档主题逐一量。
  *
+ * P4 追加全控件矩阵：5 套主题 × 明暗两档 × 跟随 + 4 个显式主题色，
+ * 离屏 fixture 量按钮 / 页签 / 开关 / 输入框 / 图标盘（正文 4.5、图形 3.0），
+ * 孟菲斯跟随默认作为冻结基线只断言 contrast 未被改动。
+ *
  * 跑法：node tools/qa-run-electron.cjs tools/qa-theme-plugin.cjs
  */
 
-const { app, BrowserWindow } = require('electron')
+const { app, BrowserWindow, nativeImage } = require('electron')
 const fs = require('node:fs')
 const path = require('node:path')
 
@@ -114,15 +118,76 @@ app.whenReady().then(async () => {
         })
       `)
 
+    /*
+     * 切主题：写隐藏 select + 派发 change，然后**等真的落定**再读。
+     *
+     * 以前是死等 1200ms，本轮设置页多了主题卡片（挂载后会自己拉一次主题列表），
+     * 落盘 → IPC → 重新解析插件主题这条链在某些时机会超过 1.2s，死等会把
+     * 「上一档的颜色」当成结果读出来（表现为底色落后一档、decor 已变底色没变的假红）。
+     * 这里改成三个可观测条件同时满足：设置里已存新值、根属性连拍两帧不变、
+     * 主面底色已经追平 --lp-memphis-bg（排除过渡中的中间色）。
+     */
     const pick = async (value) => {
-      await run(`
+      const res = await run(`
         const select = document.querySelector('[data-testid="theme-plugin-select"]')
         if (!select) return 'no-select'
         select.value = ${JSON.stringify(value)}
         select.dispatchEvent(new Event('change', { bubbles: true }))
         return 'ok'
       `)
-      await sleep(1200)
+      if (res === 'no-select') return res
+      await waitFor(
+        async () => {
+          const saved = await run(`
+            const s = await window.reader.settings.get()
+            return JSON.stringify({ themePlugin: s ? s.themePlugin ?? '' : null })
+          `).catch(() => '{"themePlugin":null}')
+          return JSON.parse(saved).themePlugin === value
+        },
+        10000,
+        `设置落盘 ${value || '内置'}`
+      )
+      const snapshot = () =>
+        run(`
+          const root = document.documentElement
+          const style = getComputedStyle(root)
+          const el = document.querySelector('.bg-confetti')
+          let bg = ''
+          let want = ''
+          if (el) {
+            bg = getComputedStyle(el).backgroundColor
+            const probe = document.createElement('span')
+            probe.style.color = 'rgb(' + style.getPropertyValue('--lp-memphis-bg').trim() + ')'
+            document.body.appendChild(probe)
+            want = getComputedStyle(probe).color
+            probe.remove()
+          }
+          return JSON.stringify({
+            theme: root.dataset.theme,
+            decor: root.dataset.lpDecor ?? '',
+            paper: style.getPropertyValue('--paper-50').trim(),
+            icons: root.dataset.lpIcons ?? '',
+            radius: root.dataset.lpRadius ?? '',
+            border: root.dataset.lpBorder ?? '',
+            shadow: root.dataset.lpShadow ?? '',
+            type: root.dataset.lpType ?? '',
+            bg,
+            want
+          })
+        `)
+      let last = ''
+      let stable = 0
+      const deadline = Date.now() + 10000
+      while (Date.now() < deadline) {
+        const now = await snapshot()
+        const state = JSON.parse(now)
+        if (now === last && state.bg === state.want) stable += 1
+        else stable = 0
+        last = now
+        if (stable >= 2) break
+        await sleep(150)
+      }
+      return res
     }
 
     /*
@@ -272,6 +337,295 @@ app.whenReady().then(async () => {
       await sleep(700)
     }
 
+    /* ────────────────────────────────────────────────────────────────
+     * P4 全控件对比度矩阵
+     *
+     * 5 套主题（孟菲斯 + 赛博 / 黏土 / Y2K / 粗野，各明暗一档 = 10 个状态）
+     * × 主题色（跟随 + amber/green/red/slate 四个显式预设 = 5 列）。
+     * 每个组合在离屏 fixture 里量：accent 令牌对、主按钮、选中页签、输入框
+     * 文字/边框、开关轨道/拇指、图标盘。正文阈值 4.5，非文本图形 3.0。
+     *
+     * 孟菲斯「跟随主题」是冻结基线（蓝底白字，浅色 4.02 / 深色 3.65）：
+     * 硬约束要求默认实际颜色不变、像素 diff=0，所以这 2 个组合只断言
+     * --accent-contrast 仍是白（255 255 255），不参与 4.5 红线；
+     * 其余 48 个组合（含孟菲斯显式换色）严格判红。
+     * ──────────────────────────────────────────────────────────────── */
+    const CONTROL_EXPR = `
+      const parseTriplet = (value) => {
+        const m = /(\\d{1,3})\\s+(\\d{1,3})\\s+(\\d{1,3})/.exec(value || '')
+        return m ? { r: Number(m[1]), g: Number(m[2]), b: Number(m[3]), a: 1 } : null
+      }
+      const ratioTriplet = (a, b) => {
+        const ca = parseTriplet(a), cb = parseTriplet(b)
+        if (!ca || !cb) return null
+        const la = lum(ca), lb = lum(cb)
+        return Number(((Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05)).toFixed(2))
+      }
+      const ownBg = (node) => {
+        if (!node) return null
+        const bg = parse(getComputedStyle(node).backgroundColor)
+        return bg && bg.a > 0 ? bg : null
+      }
+      /* 只向上找祖先底色（不含节点自身），用于开关轨道对外边界。 */
+      const ancestorBg = (node) => {
+        let current = node && node.parentElement
+        const stack = []
+        while (current) {
+          const bg = parse(getComputedStyle(current).backgroundColor)
+          if (bg && bg.a > 0) {
+            stack.push(bg)
+            if (bg.a >= 0.999) break
+          }
+          current = current.parentElement
+        }
+        let result = { r: 255, g: 255, b: 255, a: 1 }
+        for (let i = stack.length - 1; i >= 0; i -= 1) result = blend(stack[i], result)
+        return result
+      }
+      const borderColor = (node) => (node ? parse(getComputedStyle(node).borderTopColor) : null)
+      const bestRatio = (fgCandidates, bg) => {
+        let best = null
+        for (const fg of fgCandidates) {
+          if (!fg) continue
+          const ratio = ratioOf('rgb(' + fg.r + ',' + fg.g + ',' + fg.b + ')', bg)
+          if (ratio !== null && (best === null || ratio > best)) best = ratio
+        }
+        return best
+      }
+      const injectFixture = () => {
+        if (document.querySelector('[data-contrast-fixture]')) return true
+        const root = document.createElement('div')
+        root.setAttribute('data-contrast-fixture', '')
+        root.style.cssText =
+          'position:fixed;left:-10000px;top:0;width:680px;padding:16px;border:2px solid rgb(var(--ink-900));background:rgb(var(--surface));z-index:-1;'
+        root.innerHTML = [
+          '<div class="flex flex-wrap items-center gap-3">',
+          '<button type="button" data-cf="button" class="lp-button inline-flex h-9 items-center justify-center gap-2 whitespace-nowrap rounded-pill border-2 border-ink-900 bg-accent px-4 text-callout font-semibold text-accent-contrast">确定</button>',
+          '<div class="lp-segmented inline-flex overflow-hidden rounded-pill border-2 border-ink-900 bg-surface">',
+          '<button type="button" data-cf="tab" aria-checked="true" class="lp-segmented-item inline-flex h-8 items-center justify-center gap-1.5 border-r-2 border-ink-900 bg-accent px-3 text-callout font-semibold text-accent-contrast">选中页签</button>',
+          '<button type="button" class="lp-segmented-item inline-flex h-8 items-center justify-center gap-1.5 border-r-2 border-ink-900 bg-surface px-3 text-callout font-semibold text-ink-900">未选</button>',
+          '</div>',
+          '<button type="button" role="switch" aria-checked="true" data-cf="switch" class="relative h-6 w-12 shrink-0 rounded-pill border-2 border-ink-900 bg-c3">',
+          '<span data-cf="switch-thumb" class="absolute left-0 top-0 h-5 w-5 translate-x-6 rounded-full border-2 border-ink-900 bg-surface"></span>',
+          '</button>',
+          '<input data-cf="input" type="text" value="输入文字" class="h-9 w-44 rounded-pill border-2 border-ink-900 bg-surface px-3 text-callout text-ink-900" />',
+          '<span data-cf="icon" class="inline-flex h-9 w-9 items-center justify-center rounded-pill border-2 border-ink-900 bg-surface text-ink-900">',
+          '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="2"/></svg>',
+          '</span>',
+          '</div>'
+        ].join('')
+        document.body.appendChild(root)
+        return true
+      }
+      const measureControls = () => {
+        const root = document.querySelector('[data-contrast-fixture]')
+        if (!root) return null
+        const tokenStyle = getComputedStyle(document.documentElement)
+        const accent = tokenStyle.getPropertyValue('--accent').trim()
+        const contrast = tokenStyle.getPropertyValue('--accent-contrast').trim()
+        const text = (sel) => {
+          const node = root.querySelector(sel)
+          return node ? measure(node) : null
+        }
+        const sw = root.querySelector('[data-cf="switch"]')
+        const thumb = root.querySelector('[data-cf="switch-thumb"]')
+        const input = root.querySelector('[data-cf="input"]')
+        const iconSvg = root.querySelector('[data-cf="icon"] svg')
+        const swAncestor = sw ? ancestorBg(sw) : null
+        const swTrack = sw ? ownBg(sw) : null
+        const thumbBg = thumb ? ownBg(thumb) : null
+        return {
+          token: { accent, contrast, ratio: ratioTriplet(accent, contrast) },
+          button: text('[data-cf="button"]'),
+          tab: text('[data-cf="tab"]'),
+          inputText: text('[data-cf="input"]'),
+          inputBorder: input ? ratioOf(getComputedStyle(input).borderTopColor, effectiveBg(input)) : null,
+          switchBoundary: sw ? bestRatio([borderColor(sw), swTrack], swAncestor) : null,
+          switchThumb: sw && thumb ? bestRatio([thumbBg, borderColor(thumb)], swTrack) : null,
+          icon: iconSvg ? measure(iconSvg) : null
+        }
+      }
+    `
+
+    const ACCENT_MATRIX = ['theme', 'amber', 'green', 'red', 'slate']
+    const THEME_MATRIX = [
+      { tag: '孟菲斯·浅', theme: '', mode: 'light' },
+      { tag: '孟菲斯·夜', theme: '', mode: 'dark' },
+      { tag: '赛博·昼', theme: 'builtin:cyberpunk-day', mode: 'light' },
+      { tag: '赛博·夜', theme: 'builtin:cyberpunk-neon', mode: 'dark' },
+      { tag: '黏土·浅', theme: 'builtin:clay-light', mode: 'light' },
+      { tag: '黏土·夜', theme: 'builtin:clay-night', mode: 'dark' },
+      { tag: 'Y2K·昼', theme: 'builtin:y2k-light', mode: 'light' },
+      { tag: 'Y2K·夜', theme: 'builtin:y2k-night', mode: 'dark' },
+      { tag: '粗野·纸白', theme: 'builtin:brutal-light', mode: 'light' },
+      { tag: '粗野·夜', theme: 'builtin:brutal-night', mode: 'dark' }
+    ]
+
+    const setAppTheme = async (mode) => {
+      const clicked = await run(`
+        const btn = document.querySelector('[data-testid="app-theme"] [data-theme-choice="${mode}"]')
+        if (!btn) return false
+        btn.click()
+        return true
+      `)
+      if (!clicked) throw new Error(`找不到 app-theme 选项 ${mode}`)
+      /*
+       * 判据分两种：显式 light / dark / black 直接看根元素 `data-theme`；
+       * `system` 不能看它 —— 根元素写的是**解析之后**的外观（`useTheme.ts`
+       * `root.dataset.theme = resolved`，只可能是 light / dark / black），
+       * 永远等不到 'system'。这一档改看设置里的偏好值，并要求外观已解析成三档之一。
+       */
+      if (mode === 'system') {
+        await waitFor(
+          async () => {
+            const pref = await run(`const s = await window.reader.settings.get(); return s ? s.appTheme : null`).catch(
+              () => null
+            )
+            const resolved = await run(`return document.documentElement.dataset.theme || ''`)
+            return pref === 'system' && /^(light|dark|black)$/.test(resolved)
+          },
+          8000,
+          `appTheme=system`
+        )
+      } else {
+        await waitFor(
+          async () => (await run(`return document.documentElement.dataset.theme || ''`)) === mode,
+          8000,
+          `appTheme=${mode}`
+        )
+      }
+      await sleep(350)
+    }
+
+    const setAccent = async (id) => {
+      const clicked = await run(`
+        const btn = document.querySelector('[data-testid="accent-swatches"] [data-accent="${id}"]')
+        if (!btn) return false
+        btn.click()
+        return true
+      `)
+      if (!clicked) throw new Error(`找不到 accent 色板 ${id}`)
+      await waitFor(
+        async () => {
+          const value = await run(
+            `const s = await window.reader.settings.get(); return s ? s.accentColor : null`
+          ).catch(() => null)
+          return value === id
+        },
+        8000,
+        `accent=${id}`
+      )
+      await sleep(250)
+    }
+
+    const fmtRatio = (value) =>
+      typeof value === 'number' && Number.isFinite(value) ? value.toFixed(2) : 'n/a'
+
+    const evaluateCombo = (tag, accent, measured, frozen) => {
+      const failures = []
+      const ratios = []
+      const textGate = (label, node, selector) => {
+        const ratio = node && typeof node.ratio === 'number' ? node.ratio : null
+        ratios.push(`${label}=${fmtRatio(ratio)}`)
+        if (!frozen && (ratio === null || ratio < 4.5)) {
+          failures.push({ label, selector, ratio, threshold: 4.5 })
+        }
+      }
+      const graphicGate = (label, ratio, selector) => {
+        ratios.push(`${label}=${fmtRatio(ratio)}`)
+        if (ratio === null || ratio < 3.0) {
+          failures.push({ label, selector, ratio, threshold: 3.0 })
+        }
+      }
+
+      const tokenRatio = measured?.token?.ratio ?? null
+      ratios.push(`token=${fmtRatio(tokenRatio)}`)
+      if (frozen) {
+        // 孟菲斯跟随：只允许白字历史基线，任何派生改动都算红（像素 diff 之外的令牌防线）。
+        if (measured?.token?.contrast !== '255 255 255') {
+          failures.push({
+            label: '孟菲斯跟随冻结 --accent-contrast',
+            selector: ':root[--accent-contrast]',
+            ratio: measured?.token?.contrast ?? 'n/a',
+            threshold: '255 255 255'
+          })
+        }
+      } else if (tokenRatio === null || tokenRatio < 4.5) {
+        failures.push({
+          label: 'accent-contrast 令牌对',
+          selector: ':root[--accent] vs :root[--accent-contrast]',
+          ratio: tokenRatio,
+          threshold: 4.5
+        })
+      }
+
+      textGate('按钮', measured?.button, '[data-contrast-fixture] .lp-button.bg-accent')
+      textGate('页签', measured?.tab, '[data-contrast-fixture] .lp-segmented-item[aria-checked="true"]')
+      textGate('输入文字', measured?.inputText, '[data-contrast-fixture] input')
+      graphicGate('输入边框', measured?.inputBorder, '[data-contrast-fixture] input')
+      graphicGate(
+        '开关边界',
+        measured?.switchBoundary,
+        '[data-contrast-fixture] button[role="switch"]'
+      )
+      graphicGate(
+        '开关拇指',
+        measured?.switchThumb,
+        '[data-contrast-fixture] [data-cf="switch-thumb"]'
+      )
+      graphicGate(
+        '图标盘',
+        measured?.icon?.ratio ?? null,
+        '[data-contrast-fixture] [data-cf="icon"] svg'
+      )
+
+      console.log(
+        `[theme-plugin]   ${tag}/${accent}${frozen ? '（冻结基线）' : ''} ${ratios.join(' ')}`
+      )
+      if (failures.length > 0) {
+        for (const failure of failures) {
+          check(
+            `[对比度矩阵 ${tag}/${accent}] ${failure.label}`,
+            false,
+            `selector=${failure.selector} ratio=${fmtRatio(failure.ratio)} threshold=${failure.threshold}`
+          )
+        }
+      } else if (frozen) {
+        check(
+          `[对比度矩阵 ${tag}/${accent}] 孟菲斯跟随冻结：--accent-contrast 仍为白，非 accent 控件达标`,
+          true,
+          ratios.join(' ')
+        )
+      } else {
+        check(
+          `[对比度矩阵 ${tag}/${accent}] 按钮/页签/输入文字 ≥4.5，开关/输入边框/图标 ≥3.0`,
+          true,
+          ratios.join(' ')
+        )
+      }
+    }
+
+    const runContrastMatrix = async () => {
+      await run(`${CONTRAST_EXPR}\n${CONTROL_EXPR}\ninjectFixture(); return true`)
+      for (const state of THEME_MATRIX) {
+        await pick(state.theme)
+        if (state.theme === '') await setAppTheme(state.mode)
+        for (const accent of ACCENT_MATRIX) {
+          await setAccent(accent)
+          const raw = await run(
+            `${CONTRAST_EXPR}\n${CONTROL_EXPR}\nreturn JSON.stringify(measureControls())`
+          )
+          const measured = JSON.parse(raw)
+          const frozen = state.theme === '' && accent === 'theme'
+          evaluateCombo(state.tag, accent, measured, frozen)
+        }
+      }
+      // 还原默认：跟随主题色 + 系统明暗 + 内置孟菲斯。
+      await setAccent('theme')
+      await setAppTheme('system')
+      await pick('')
+    }
+
     const initial = JSON.parse(await readTheme())
     check(
       '默认用内置主题（themePlugin 为空），下拉默认项是「内置主题」',
@@ -283,7 +637,7 @@ app.whenReady().then(async () => {
       initial.decor === '' && initial.surfaceImage !== 'none',
       `decor=${JSON.stringify(initial.decor)} image=${initial.surfaceImage.slice(0, 40)}`
     )
-    const cyberOptions = initial.options.filter((item) => item.v.startsWith('theme-cyberpunk::'))
+    const cyberOptions = initial.options.filter((item) => item.v.startsWith('builtin:cyberpunk-'))
     check(
       '下拉里有两套赛博朋克主题',
       cyberOptions.length === 2 && cyberOptions.every((item) => item.t.includes('赛博')),
@@ -318,9 +672,58 @@ app.whenReady().then(async () => {
     await visitLibrary()
     const memphisProbe = await probeSidebars('内置孟菲斯')
     await shot('theme-memphis-default')
+
+    /*
+     * 孟菲斯逐像素回归：把这一张和本轮改动前冻结的
+     * docs/screenshots/baseline/theme-memphis-default.png 逐像素比对。
+     * 这一页（书库 → 管理书源）里没有任何主题选择器，所以「不改内置观感」
+     * 必须做到零像素差异；容差只留给 11px 级别的抗锯齿（见下方 detail 打印）。
+     */
+    {
+      const baselinePath = path.join(REPO, 'docs', 'screenshots', 'baseline', 'theme-memphis-default.png')
+      const currentPath = path.join(REPO, 'docs', 'screenshots', 'theme-memphis-default.png')
+      const baselineImage = fs.existsSync(baselinePath) ? nativeImage.createFromPath(baselinePath) : null
+      if (!baselineImage || baselineImage.isEmpty()) {
+        check('孟菲斯像素基线存在', false, baselinePath)
+      } else {
+        const currentImage = nativeImage.createFromPath(currentPath)
+        const sizeA = baselineImage.getSize()
+        const sizeB = currentImage.getSize()
+        if (sizeA.width !== sizeB.width || sizeA.height !== sizeB.height) {
+          check(
+            '孟菲斯截图尺寸与冻结基线一致',
+            false,
+            `${sizeB.width}x${sizeB.height} vs ${sizeA.width}x${sizeA.height}`
+          )
+        } else {
+          const bufA = baselineImage.toBitmap()
+          const bufB = currentImage.toBitmap()
+          let diff = 0
+          let maxDelta = 0
+          for (let i = 0; i < bufA.length; i += 4) {
+            const d =
+              Math.abs(bufA[i] - bufB[i]) +
+              Math.abs(bufA[i + 1] - bufB[i + 1]) +
+              Math.abs(bufA[i + 2] - bufB[i + 2]) +
+              Math.abs(bufA[i + 3] - bufB[i + 3])
+            if (d > 6) {
+              diff += 1
+              if (d > maxDelta) maxDelta = d
+            }
+          }
+          const total = bufA.length / 4
+          check(
+            '孟菲斯内核零像素变化（与冻结基线逐像素比对，仅允许抗锯齿噪声 ≤ 64px）',
+            diff <= 64,
+            `diff=${diff}/${total} maxDelta=${maxDelta}（占比 ${((diff / total) * 100).toFixed(4)}%）`
+          )
+        }
+      }
+    }
+
     await backToSettings()
 
-    await pick('theme-cyberpunk::cyberpunk-neon')
+    await pick('builtin:cyberpunk-neon')
     const neon = JSON.parse(await readTheme())
     check(
       '「赛博 · 霓虹夜」：data-theme=dark，强调色 = 电光青 0 229 255，底色 = 近黑靛 9 10 18',
@@ -364,7 +767,7 @@ app.whenReady().then(async () => {
     await shot('theme-cyberpunk-night')
     await backToSettings()
 
-    await pick('theme-cyberpunk::cyberpunk-day')
+    await pick('builtin:cyberpunk-day')
     const day = JSON.parse(await readTheme())
     check(
       '「赛博 · 霓虹昼」：data-theme=light，强调色 = 深青 0 122 168，页面底 = 冷白 238 243 250',
@@ -380,14 +783,14 @@ app.whenReady().then(async () => {
     await backToSettings()
 
     /* ── 黏土拟态（主题 v3）───────────────────────────────────────────── */
-    const clayOptions = initial.options.filter((item) => item.v.startsWith('theme-clay::'))
+    const clayOptions = initial.options.filter((item) => item.v.startsWith('builtin:clay-'))
     check(
       '下拉里有两套黏土主题（浅 / 夜）',
       clayOptions.length === 2 && clayOptions.every((item) => item.t.includes('黏土')),
       JSON.stringify(clayOptions)
     )
 
-    await pick('theme-clay::clay-light')
+    await pick('builtin:clay-light')
     const clayLight = JSON.parse(await readTheme())
     check(
       '「黏土 · 浅」：data-theme=light，强调色 = 淡紫 165 130 250，底色 = 丁香紫 243 238 250',
@@ -427,7 +830,7 @@ app.whenReady().then(async () => {
     await shot('theme-clay-light')
     await backToSettings()
 
-    await pick('theme-clay::clay-night')
+    await pick('builtin:clay-night')
     const clayNight = JSON.parse(await readTheme())
     check(
       '「黏土 · 夜」：data-theme=dark，强调色 = 亮紫 186 156 255，底色 = 紫灰 44 40 58',
@@ -444,14 +847,14 @@ app.whenReady().then(async () => {
     await backToSettings()
 
     /* ── Y2K 电镀（主题 v4）────────────────────────────────────────────── */
-    const y2kOptions = initial.options.filter((item) => item.v.startsWith('theme-y2k::'))
+    const y2kOptions = initial.options.filter((item) => item.v.startsWith('builtin:y2k-'))
     check(
       '下拉里有两套 Y2K 电镀主题（白昼 / 夜）',
       y2kOptions.length === 2 && y2kOptions.every((item) => item.t.includes('Y2K')),
       JSON.stringify(y2kOptions)
     )
 
-    await pick('theme-y2k::y2k-light')
+    await pick('builtin:y2k-light')
     const y2kLight = JSON.parse(await readTheme())
     check(
       '「Y2K · 电镀白昼」：data-theme=light，强调色 = 冰青 0 168 204，底色 = 冰蓝 232 238 252',
@@ -499,7 +902,7 @@ app.whenReady().then(async () => {
     await shot('theme-y2k-light')
     await backToSettings()
 
-    await pick('theme-y2k::y2k-night')
+    await pick('builtin:y2k-night')
     const y2kNight = JSON.parse(await readTheme())
     check(
       '「Y2K · 电镀夜」：data-theme=dark，强调色 = 霓虹冰青 96 236 255，底色 = 深铬蓝 12 16 30',
@@ -516,14 +919,14 @@ app.whenReady().then(async () => {
     await backToSettings()
 
     /* ── 新粗野主义（主题 v4）──────────────────────────────────────────── */
-    const brutalOptions = initial.options.filter((item) => item.v.startsWith('theme-neo-brutalist::'))
+    const brutalOptions = initial.options.filter((item) => item.v.startsWith('builtin:brutal-'))
     check(
       '下拉里有两套新粗野主义主题（纸白 / 夜）',
       brutalOptions.length === 2 && brutalOptions.every((item) => item.t.includes('粗野')),
       JSON.stringify(brutalOptions)
     )
 
-    await pick('theme-neo-brutalist::brutal-light')
+    await pick('builtin:brutal-light')
     const brutalLight = JSON.parse(await readTheme())
     check(
       '「粗野 · 纸白」：data-theme=light，强调色 = 亮黄 255 214 0，底色 = 纸白 246 243 235',
@@ -569,7 +972,7 @@ app.whenReady().then(async () => {
     await shot('theme-neo-brutalist-light')
     await backToSettings()
 
-    await pick('theme-neo-brutalist::brutal-night')
+    await pick('builtin:brutal-night')
     const brutalNight = JSON.parse(await readTheme())
     check(
       '「粗野 · 夜」：data-theme=dark，强调色仍是亮黄 255 214 0，底色 = 炭黑 18 18 18',
@@ -595,7 +998,7 @@ app.whenReady().then(async () => {
         back.decor === '' &&
         back.surfaceBg === initial.surfaceBg &&
         back.surfaceImage === initial.surfaceImage,
-      `accent=${back.accent} vs ${initial.accent} / bg=${back.surfaceBg} vs ${initial.surfaceBg} / decor=${JSON.stringify(back.decor)}`
+      `mode=${back.mode} vs ${initial.mode} / accent=${back.accent} vs ${initial.accent} / paper=${back.paper} vs ${initial.paper} / bg=${back.surfaceBg} vs ${initial.surfaceBg} / image=${back.surfaceImage} vs ${initial.surfaceImage} / decor=${JSON.stringify(back.decor)}`
     )
     check(
       '切回内置主题：风格与结构六项 + 字形档 + 三套字体栈 + 主面渐层 / 硬投影全部回到初始值',
@@ -614,6 +1017,7 @@ app.whenReady().then(async () => {
         back.hardShadow === initial.hardShadow &&
         back.squareIcons === initial.squareIcons,
       JSON.stringify({
+        mode: `${back.mode} vs ${initial.mode}`,
         icons: back.icons,
         radius: back.radius,
         border: back.border,
@@ -635,6 +1039,9 @@ app.whenReady().then(async () => {
       String(persisted.themePlugin ?? '') === '',
       `themePlugin=${JSON.stringify(persisted.themePlugin)}`
     )
+
+    // P4：5 主题 × 明暗 × 跟随/4 预设的全控件 WCAG 对比度矩阵。
+    await runContrastMatrix()
 
     console.log(failed === 0 ? '[theme-plugin] RESULT 全部通过' : `[theme-plugin] RESULT ${failed} 项失败`)
   } catch (error) {

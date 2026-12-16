@@ -1,0 +1,515 @@
+/*
+ * 主题卡片网格（设置 → 外观 → 主题）。
+ * 只服务 ThemeGallery.tsx，类名统一 lp-tg- 前缀；不修改任何全局样式表。
+ * 颜色全部读当前已应用的全局令牌（--surface / --ink-* / --accent*），
+ * 悬停预览的纸色 / 强调色 / 圆角 / 阴影由组件内联在预览盒与舞台上，
+ * 本文件不写 <html> 根属性、不写全局变量。
+ */
+
+.lp-tg {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-top: 12px;
+}
+
+/* 视觉隐藏但保持可聚焦 / 可派发事件（不能用 display:none）。 */
+.lp-tg-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* ── 悬停预览舞台（卡片上方，120px 高）────────────────────────────────────── */
+.lp-tg-stage {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  height: 120px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  border: 1px solid rgb(var(--ink-100));
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.lp-tg-stage[data-preview-active='true'] {
+  outline: 2px solid rgb(var(--accent));
+  outline-offset: -2px;
+}
+
+.lp-tg-stage-mock {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 88px;
+  padding: 12px 14px;
+  border-style: solid;
+  border-width: 2px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.lp-tg-stage-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.lp-tg-stage-dot {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 1px solid transparent;
+  flex: 0 0 auto;
+}
+
+.lp-tg-stage-title {
+  margin-left: auto;
+  width: 38%;
+  height: 9px;
+  border-radius: 4px;
+  opacity: 0.85;
+}
+
+.lp-tg-stage-line {
+  height: 6px;
+  width: 82%;
+  border-radius: 3px;
+  opacity: 0.18;
+}
+
+.lp-tg-stage-line-short {
+  width: 56%;
+  opacity: 0.12;
+}
+
+.lp-tg-stage-caption {
+  flex: 0 0 190px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.lp-tg-stage-name {
+  font-size: 13px;
+  font-weight: 700;
+  color: inherit;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.lp-tg-stage-tags {
+  font-size: 11px;
+  line-height: 1.5;
+  opacity: 0.72;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ── 分组与网格 ──────────────────────────────────────────────────────────── */
+.lp-tg-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.lp-tg-group-title {
+  margin: 2px 0 0;
+  font-size: 13px;
+  font-weight: 700;
+  color: rgb(var(--ink-500));
+}
+
+/*
+ * 列数跟随既有档位（断点真值在 shared/responsive.ts：639 / 1023），不新造媒体查询：
+ * - 手机 compact（<640）：2 列；
+ * - 平板 medium（640–1023）：3 列；
+ * - 桌面 desktop（≥1024）：6 列。
+ * 列宽一律 minmax(0, 1fr)：0 下限允许内容收缩，长标签只在卡片内部换行，
+ * 不会把网格撑出横向滚动；行内卡片由 align-items: stretch 拉成等高。
+ */
+.lp-tg-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: stretch;
+  gap: 12px;
+}
+
+html[data-lp-tree='mobile'][data-lp-density='medium'] .lp-tg-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+html[data-lp-tree='desktop'] .lp-tg-grid {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+
+/* ── 主题卡片 ───────────────────────────────────────────────────────────── */
+.lp-tg-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 16px;
+  border: 2px solid rgb(var(--ink-100));
+  background: rgb(var(--surface));
+  cursor: pointer;
+  text-align: left;
+  /* 不做整卡 hover 位移 / 变色：悬停预览只允许作用于预览盒与舞台。 */
+}
+
+.lp-tg-card[aria-checked='true'] {
+  border-color: rgb(var(--accent));
+  box-shadow: 0 0 0 1px rgb(var(--accent));
+}
+
+.lp-tg-card:focus-visible {
+  outline: 2px solid rgb(var(--accent));
+  outline-offset: 2px;
+}
+
+/* 卡片是 grid 子项，align-items: stretch 已把它拉到同行最高；
+   body 再吃满剩余高度，标签区用 margin-top:auto 钉到卡片底部，
+   这样说明行数 / 标签换行行数不同时，同一行卡片仍然等高、标签底对齐。 */
+.lp-tg-card-body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.lp-tg-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.lp-tg-card-head .lp-tg-card-name {
+  min-width: 0;
+}
+
+.lp-tg-card-name {
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.4;
+  color: rgb(var(--ink-900));
+}
+
+/* 「可调主题色」徽章：底色 / 文字都走当前主题 accent 家族令牌，随换肤变化。 */
+.lp-tg-card-accent-badge {
+  flex: none;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.7;
+  white-space: nowrap;
+  color: rgb(var(--accent-contrast));
+  background: rgb(var(--accent));
+}
+
+.lp-tg-card-desc {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.55;
+  color: rgb(var(--ink-500));
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* ── 卡片内迷你预览 ──────────────────────────────────────────────────────── */
+.lp-tg-preview {
+  position: relative;
+  height: 86px;
+  padding: 10px 12px;
+  border-style: solid;
+  border-width: 2px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.lp-tg-preview-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.lp-tg-swatch {
+  width: 18px;
+  height: 18px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  flex: 0 0 auto;
+}
+
+.lp-tg-swatch-paper {
+  border-style: solid;
+}
+
+.lp-tg-preview-icon {
+  margin-left: auto;
+  width: 22px;
+  height: 22px;
+  flex: 0 0 auto;
+}
+
+.lp-tg-preview-bar {
+  height: 8px;
+  width: 55%;
+  border-radius: 4px;
+  opacity: 0.85;
+}
+
+.lp-tg-preview-line {
+  height: 5px;
+  width: 82%;
+  border-radius: 3px;
+  opacity: 0.22;
+}
+
+.lp-tg-preview-line-short {
+  width: 55%;
+  opacity: 0.14;
+}
+
+/* ── 标签行 ─────────────────────────────────────────────────────────────── */
+/* min-width:0 让 flex 容器能收缩到列宽以内；margin-top:auto 把标签钉在卡底；
+   min-height 只保留一行标签的高度作为下限（标签真的换行时会自动长高，不硬钉）。 */
+.lp-tg-tags {
+  list-style: none;
+  margin: auto 0 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+  min-height: 22px;
+}
+
+.lp-tg-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  line-height: 1.6;
+  background: rgb(var(--accent-soft));
+  color: rgb(var(--ink-700));
+  /* 窄列（桌面 6 列 / 手机 2 列）下单条标签允许内部换行，避免 nowrap 撑破卡片；
+     宽列下内容放得下时仍是单行胶囊。 */
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.lp-tg-tag-k {
+  flex: 0 0 auto;
+  opacity: 0.62;
+}
+
+.lp-tg-tag-v {
+  min-width: 0;
+}
+
+.lp-tg-empty {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: rgb(var(--ink-500));
+}
+
+/* 窄屏（设置页横向 chip 模式）：舞台改为上下排布，避免 caption 挤没。 */
+@media (max-width: 560px) {
+  .lp-tg-stage {
+    height: auto;
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .lp-tg-stage-caption {
+    flex-basis: auto;
+  }
+}
+
+/* ── 令牌桥：预览用局部变量（--lp-tg-*）→ 颜色 / 几何 ─────────────────────────
+ * 组件只往预览根节点写 `--lp-tg-paper|surface|ink|accent|accent-deep|radius|border`
+ * 与 `data-tg-shadow`，颜色函数一律留在本文件：
+ *  - 渲染层因此不出现任何颜色字面量（verify:design-tokens 的硬闸门）；
+ *  - 悬停预览只换一个容器上的 7 个自定义属性 + 1 个 data 属性，不触发全树重渲。
+ * 这些变量是预览盒私有的，不进 <html>，也不参与任何主题令牌。 */
+.lp-tg-stage {
+  background-color: rgb(var(--lp-tg-paper, 251 245 233));
+  color: rgb(var(--lp-tg-ink, 20 20 20));
+}
+
+.lp-tg-stage-mock,
+.lp-tg-preview {
+  background-color: rgb(var(--lp-tg-surface, 255 255 255));
+  border-color: rgb(var(--lp-tg-ink, 20 20 20));
+  border-radius: var(--lp-tg-radius, 18px);
+  border-width: var(--lp-tg-border, 2px);
+}
+
+.lp-tg-swatch-accent {
+  background-color: rgb(var(--lp-tg-accent, 0 122 255));
+}
+
+.lp-tg-swatch-accent-deep {
+  background-color: rgb(var(--lp-tg-accent-deep, 0 98 204));
+}
+
+.lp-tg-swatch-paper,
+.lp-tg-stage-dot-paper {
+  background-color: rgb(var(--lp-tg-paper, 251 245 233));
+  border-color: rgb(var(--lp-tg-ink, 20 20 20));
+}
+
+.lp-tg-stage-dot-accent {
+  background-color: rgb(var(--lp-tg-accent, 0 122 255));
+}
+
+.lp-tg-stage-dot-accent-deep {
+  background-color: rgb(var(--lp-tg-accent-deep, 0 98 204));
+}
+
+.lp-tg-stage-title,
+.lp-tg-stage-line,
+.lp-tg-preview-bar,
+.lp-tg-preview-line {
+  background-color: rgb(var(--lp-tg-ink, 20 20 20));
+}
+
+.lp-tg-preview-icon {
+  stroke: rgb(var(--lp-tg-accent, 0 122 255));
+}
+
+/* 阴影六档：数值是 styles.css 对应 [data-lp-shadow] 块的等比缩小版，
+ * 目的是让卡片预览与真实主题的阴影语气一致（粗野实心偏移 / 赛博辉光 / 黏土鼓起 / 电镀反光）。 */
+[data-tg-shadow='hard'] {
+  box-shadow: 4px 4px 0 rgb(var(--lp-tg-ink, 20 20 20));
+}
+
+[data-tg-shadow='glow'] {
+  box-shadow:
+    0 0 0 1px rgb(var(--lp-tg-accent, 0 122 255) / 0.45),
+    0 0 14px rgb(var(--lp-tg-accent, 0 122 255) / 0.32),
+    0 8px 22px -10px rgb(var(--lp-tg-accent, 0 122 255) / 0.35);
+}
+
+[data-tg-shadow='flat'] {
+  box-shadow: none;
+}
+
+[data-tg-shadow='clay'] {
+  box-shadow:
+    inset 0 2px 3px rgb(255 255 255 / 0.7),
+    inset 0 -3px 5px rgb(var(--lp-tg-ink, 20 20 20) / 0.12),
+    0 5px 12px -6px rgb(var(--lp-tg-ink, 20 20 20) / 0.25),
+    0 2px 4px -2px rgb(var(--lp-tg-ink, 20 20 20) / 0.18);
+}
+
+[data-tg-shadow='gloss'] {
+  box-shadow:
+    inset 0 2px 3px rgb(255 255 255 / 0.9),
+    inset 0 -3px 6px rgb(70 110 170 / 0.22),
+    0 6px 16px -8px rgb(90 150 210 / 0.28),
+    0 2px 5px -3px rgb(90 150 210 / 0.22);
+}
+
+[data-tg-shadow='sticker'] {
+  box-shadow: 5px 5px 0 rgb(var(--lp-tg-ink, 20 20 20));
+}
+
+/* 选中 / 悬停的强调环用 outline，叠在任意阴影档之上都不会把原阴影挤掉。 */
+.lp-tg-preview[data-tg-emphasized='true'] {
+  outline: 2px solid rgb(var(--lp-tg-accent, 0 122 255));
+  outline-offset: 0;
+}
+
+/* 图标集小样：线宽 / 端点 / 拐角（语气对齐 ui/icons.tsx 的五套字形表）。
+ * 用 CSS 而不是 SVG 属性，避免卡片预览混进宿主的 `svg[stroke-linecap="square"]` 统计。 */
+.lp-tg-preview-icon {
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+[data-tg-icons='cyber'] .lp-tg-preview-icon {
+  stroke-width: 1.25;
+  stroke-linecap: square;
+  stroke-linejoin: miter;
+}
+
+[data-tg-icons='clay'] .lp-tg-preview-icon {
+  stroke-width: 2;
+}
+
+[data-tg-icons='y2k'] .lp-tg-preview-icon {
+  stroke-width: 2.2;
+}
+
+[data-tg-icons='brutal'] .lp-tg-preview-icon {
+  stroke-width: 2.6;
+  stroke-linecap: square;
+  stroke-linejoin: miter;
+}
+
+/* ── 手机树：紧凑两列卡（主题名 + 明暗档），卡高封顶 96px ───────────────────
+ * 只挂 html[data-lp-tree='mobile']；桌面（≥1024）的 6 列卡片墙与卡片内部结构
+ * 不受影响（桌面规则见上方 .lp-tg-grid / .lp-tg-card）。
+ * 手机端迷你预览 / 说明段 / 造型标签由 ThemeGallery.tsx 条件渲染、根本不进 DOM，
+ * 这里只负责网格列数、等高、间距与两行文字的单行省略。
+ * 平板 medium 档沿用上方 3 列密度，本块的卡高 / 字号收敛同样生效。 */
+html[data-lp-tree='mobile'] .lp-tg-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+html[data-lp-tree='mobile'] .lp-tg-card {
+  gap: 4px;
+  padding: 10px;
+  border-radius: 14px;
+  max-height: 96px;
+  overflow: hidden;
+}
+
+html[data-lp-tree='mobile'] .lp-tg-card-body {
+  gap: 4px;
+}
+
+html[data-lp-tree='mobile'] .lp-tg-card-name {
+  font-size: 13px;
+  line-height: 1.35;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+html[data-lp-tree='mobile'] .lp-tg-card-mode {
+  min-width: 0;
+  font-size: 11px;
+  line-height: 1.4;
+  color: rgb(var(--ink-500));
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

@@ -270,133 +270,177 @@ export function explodeOffset(cluster: ShelfSceneCluster, bookIndex: number): Ex
   }
 }
 
-interface WeightedTreemapItem {
-  index: number
-  id: string
-  count: number
-}
-
-function emptyTile(item: WeightedTreemapItem, origin: ShelfSceneRect): TreemapTile {
-  return {
-    id: item.id,
-    index: item.index,
-    count: item.count,
-    x: origin.x,
-    y: origin.y,
-    width: 0,
-    height: 0
-  }
-}
-
 /**
  * 矩形树图：无 WebGL 时的 DOM 等价物，面积严格 = 书数。
  *
  * 用二分切分而不是 squarify：同输入的结果不依赖浮点累积顺序，
- * 每层只在较长边上下刀，20,000 个元素也是 O(n log n)，并且天然无重叠。
+ * 每层只在较长边上下刀，并且天然无重叠。
  * 视觉上不如 squarify 紧凑，但「面积 = 书数」与确定性是硬要求，优先保证。
+ *
+ * 成本（`verify:shelf-scene` 的 D1 管这条）：上一版每切一刀都把整段权重重新
+ * 累加一遍（O(L)），还要给 20,000 个元素各造一个 `{index,id,count}` 中间对象；
+ * 4GB / 低可用内存机上中位数 58.18ms，过不了 50ms 的预算。现在：
+ * ① 索引数组 + `Int32Array` 计数，不再造中间对象；
+ * ② 排序后算一次前缀和，找中点用二分（O(log L)）。
+ * 切分规则、排序键（count 降序 + id 升序）、输出下标顺序都没变，
+ * 所以 `A3 树图确定性` 与几何结果不受影响。
  */
 export function treemap(items: readonly TreemapItem[], rect: ShelfSceneRect): TreemapTile[] {
   const total = items.length
   if (total === 0) return []
 
-  const normalized = items.map((item, index) => ({
-    index,
-    id: item.id,
-    count: Math.max(0, Math.floor(item.count))
-  }))
-  const positive = normalized.filter((item) => item.count > 0)
-  const output: TreemapTile[] = normalized.map((item) => emptyTile(item, rect))
-  if (positive.length === 0 || rect.width <= 0 || rect.height <= 0) return output
-
-  const weightTotal = positive.reduce((sum, item) => sum + item.count, 0)
-  const areaScale = (rect.width * rect.height) / weightTotal
-
-  // 大块先切：同 count 用 id 稳定排序，避免同输入两次结果不同。
-  const order = positive
-    .slice()
-    .sort((left, right) => right.count - left.count || compareId(left.id, right.id))
-
-  interface Slice {
-    start: number
-    end: number
-    rect: ShelfSceneRect
+  const counts = new Int32Array(total)
+  const ids: string[] = new Array<string>(total)
+  let positiveCount = 0
+  let minCount = Number.POSITIVE_INFINITY
+  let maxCount = 0
+  for (let index = 0; index < total; index += 1) {
+    const item = items[index] as TreemapItem
+    const count = Math.max(0, Math.floor(item.count))
+    counts[index] = count
+    ids[index] = item.id
+    if (count > 0) {
+      positiveCount += 1
+      if (count < minCount) minCount = count
+      if (count > maxCount) maxCount = count
+    }
   }
-  const stack: Slice[] = [{ start: 0, end: order.length, rect }]
 
-  while (stack.length > 0) {
-    const slice = stack.pop() as Slice
-    const length = slice.end - slice.start
+  const output: TreemapTile[] = new Array<TreemapTile>(total)
+  for (let index = 0; index < total; index += 1) {
+    output[index] = {
+      id: ids[index] as string,
+      index,
+      count: counts[index] as number,
+      x: rect.x,
+      y: rect.y,
+      width: 0,
+      height: 0
+    }
+  }
+  if (positiveCount === 0 || rect.width <= 0 || rect.height <= 0) return output
+
+  /*
+   * 大块先切：同 count 用 id 稳定排序，避免同输入两次结果不同。
+   *
+   * 书数（count）是整数且跨度通常很小，所以优先走分桶：桶按 count 降序，
+   * 桶内再按 id 排。20,000 元素实测 2.95ms，而带两个键的比较排序是 8.54ms ——
+   * 这是本函数最大的单项成本（切分本身只要 0.67ms）。跨度大（比如几千档权重）
+   * 时桶会退化成 n 个空数组，因此只在「跨度 ≤ 4096 且不超元素数 4 倍」时启用，
+   * 否则回落到比较排序。两条路径的排序结果完全相同。
+   */
+  const order: number[] = new Array<number>(positiveCount)
+  const span = maxCount - minCount + 1
+  if (span > 0 && span <= 4096 && span <= positiveCount * 4) {
+    const buckets: number[][] = new Array<number[]>(span)
+    for (let bucket = 0; bucket < span; bucket += 1) buckets[bucket] = []
+    for (let index = 0; index < total; index += 1) {
+      const count = counts[index] as number
+      if (count > 0) (buckets[count - minCount] as number[]).push(index)
+    }
+    let cursor = 0
+    for (let bucket = span - 1; bucket >= 0; bucket -= 1) {
+      const list = buckets[bucket] as number[]
+      if (list.length > 1) {
+        list.sort((left, right) => compareId(ids[left] as string, ids[right] as string))
+      }
+      for (let position = 0; position < list.length; position += 1) {
+        order[cursor] = list[position] as number
+        cursor += 1
+      }
+    }
+  } else {
+    let cursor = 0
+    for (let index = 0; index < total; index += 1) {
+      if ((counts[index] as number) > 0) {
+        order[cursor] = index
+        cursor += 1
+      }
+    }
+    order.sort((left, right) => {
+      const weightDiff = (counts[right] as number) - (counts[left] as number)
+      if (weightDiff !== 0) return weightDiff
+      return compareId(ids[left] as string, ids[right] as string)
+    })
+  }
+
+  // prefix[k] = order[0..k-1] 的权重和；切点用二分代替逐段扫描。
+  const prefix = new Float64Array(positiveCount + 1)
+  for (let index = 0; index < positiveCount; index += 1) {
+    prefix[index + 1] = (prefix[index] as number) + (counts[order[index] as number] as number)
+  }
+
+  // 待切矩形用六个等长数组当栈，避免每个节点再造帧对象（40,000 帧的分配量不小）。
+  const stackStart: number[] = [0]
+  const stackEnd: number[] = [positiveCount]
+  const stackX: number[] = [rect.x]
+  const stackY: number[] = [rect.y]
+  const stackWidth: number[] = [rect.width]
+  const stackHeight: number[] = [rect.height]
+
+  while (stackStart.length > 0) {
+    const start = stackStart.pop() as number
+    const end = stackEnd.pop() as number
+    const rx = stackX.pop() as number
+    const ry = stackY.pop() as number
+    const rw = stackWidth.pop() as number
+    const rh = stackHeight.pop() as number
+    const length = end - start
     if (length <= 0) continue
 
     if (length === 1) {
-      const item = order[slice.start] as WeightedTreemapItem
-      output[item.index] = {
-        id: item.id,
-        index: item.index,
-        count: item.count,
-        x: slice.rect.x,
-        y: slice.rect.y,
-        width: slice.rect.width,
-        height: slice.rect.height
+      const itemIndex = order[start] as number
+      output[itemIndex] = {
+        id: ids[itemIndex] as string,
+        index: itemIndex,
+        count: counts[itemIndex] as number,
+        x: rx,
+        y: ry,
+        width: rw,
+        height: rh
       }
       continue
     }
 
-    let sliceWeight = 0
-    for (let index = slice.start; index < slice.end; index += 1) {
-      sliceWeight += (order[index] as WeightedTreemapItem).count
-    }
+    const baseWeight = prefix[start] as number
+    const sliceWeight = (prefix[end] as number) - baseWeight
 
     // 按累计权重找对半的位置；至少给左右各留一个，避免单点权重过大时切不动。
-    let split = slice.start + 1
-    let leftWeight = 0
-    for (let index = slice.start; index < slice.end - 1; index += 1) {
-      const candidate = order[index] as WeightedTreemapItem
-      leftWeight += candidate.count
-      split = index + 1
-      if (leftWeight * 2 >= sliceWeight) break
+    // 即「最小的 k ∈ [start+1, end-1] 使 (prefix[k]-base)*2 ≥ sliceWeight」，
+    // 条件对 k 单调，二分即可；找不到就退到 end-1（和逐段扫描的结果一致）。
+    let low = start + 1
+    let high = end - 1
+    let split = end - 1
+    while (low <= high) {
+      const mid = (low + high) >> 1
+      if (((prefix[mid] as number) - baseWeight) * 2 >= sliceWeight) {
+        split = mid
+        high = mid - 1
+      } else {
+        low = mid + 1
+      }
     }
 
+    const leftWeight = (prefix[split] as number) - baseWeight
     const ratio = sliceWeight > 0 ? leftWeight / sliceWeight : 0.5
-    const vertical = slice.rect.width >= slice.rect.height
-    if (vertical) {
-      const leftWidth = slice.rect.width * ratio
-      stack.push({
-        start: slice.start,
-        end: split,
-        rect: { x: slice.rect.x, y: slice.rect.y, width: leftWidth, height: slice.rect.height }
-      })
-      stack.push({
-        start: split,
-        end: slice.end,
-        rect: {
-          x: slice.rect.x + leftWidth,
-          y: slice.rect.y,
-          width: slice.rect.width - leftWidth,
-          height: slice.rect.height
-        }
-      })
+    if (rw >= rh) {
+      const leftWidth = rw * ratio
+      stackStart.push(start, split)
+      stackEnd.push(split, end)
+      stackX.push(rx, rx + leftWidth)
+      stackY.push(ry, ry)
+      stackWidth.push(leftWidth, rw - leftWidth)
+      stackHeight.push(rh, rh)
     } else {
-      const topHeight = slice.rect.height * ratio
-      stack.push({
-        start: slice.start,
-        end: split,
-        rect: { x: slice.rect.x, y: slice.rect.y, width: slice.rect.width, height: topHeight }
-      })
-      stack.push({
-        start: split,
-        end: slice.end,
-        rect: {
-          x: slice.rect.x,
-          y: slice.rect.y + topHeight,
-          width: slice.rect.width,
-          height: slice.rect.height - topHeight
-        }
-      })
+      const topHeight = rh * ratio
+      stackStart.push(start, split)
+      stackEnd.push(split, end)
+      stackX.push(rx, rx)
+      stackY.push(ry, ry + topHeight)
+      stackWidth.push(rw, rw)
+      stackHeight.push(topHeight, rh - topHeight)
     }
   }
 
-  // areaScale 只用于「面积 = 书数」的口径说明；实际几何已按权重比例切分。
-  void areaScale
   return output
 }

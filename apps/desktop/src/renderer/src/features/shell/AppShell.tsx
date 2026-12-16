@@ -1,20 +1,17 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
-import type { AppLockStatus } from '../../../../shared/ipc'
-import { applyLocale, t, useLocale } from '@/lib/i18n'
+import { Suspense, lazy, useCallback, useEffect } from 'react'
+import { t } from '@/lib/i18n'
 import { useAppStore } from '@/store/appStore'
-import { normalizeLibraryScope } from '@/store/slices/scope'
-import { cn } from '@/lib/cn'
 import { LockScreen } from '@/components/LockScreen'
 import { ScanToast } from '@/components/ScanToast'
 import { DropImportZone } from '@/components/DropImportZone'
 import { LibraryScreen } from '@/screens/LibraryScreen'
-import { setAppReducedMotion } from '@/lib/motion'
 import { AppTitleBar } from './AppTitleBar'
 import { AppRail } from './AppRail'
 import { AppSubSidebar } from './AppSubSidebar'
 import { RouteSkeleton } from './RouteSkeleton'
 import { preloadRouteChunksInIdle, routeChunkLoaders } from './routeChunks'
 import { RAIL_ORDER, railRouteFor } from './railRoutes'
+import { useShellBoot } from './shellBoot'
 
 // 首帧只解析书架；其余一级页面按路由拆成独立 chunk，进入才加载。
 // 加载器与空闲 / 悬停预热共用同一张表（routeChunks.ts），预热过的页面切过去零等待。
@@ -47,7 +44,11 @@ const ReaderView = lazy(() =>
 )
 
 /**
- * 应用壳：标题栏 + 一级栏 + 二级栏 + 当前页。
+ * **桌面树**（expanded，≥1024）：标题栏 + 一级栏 + 二级栏 + 桌面页面。
+ *
+ * 第十一批起这里不再承担任何手机 / 平板适配：`<1024` 一律走 `features/mobile`。
+ * 因此本文件里没有 tier 判断、没有底部标签栏、没有窄屏让位 —— 桌面就是桌面，
+ * 逐像素基线（孟菲斯 diff=0）才守得住。
  *
  * 书架页常驻挂载，只切 `visibility` —— 从统计 / 设置返回时不丢搜索词、筛选与滚动位置。
  * 阅读器不渲染壳层，避免和阅读器自己的悬浮工具栏叠两层。
@@ -56,47 +57,14 @@ export function AppShell(): JSX.Element {
   const route = useAppStore((state) => state.route)
   const sources = useAppStore((state) => state.sources)
   const session = useAppStore((state) => state.session)
-  const load = useAppStore((state) => state.load)
   const openBook = useAppStore((state) => state.openBook)
   const replaceRoute = useAppStore((state) => state.replaceRoute)
   const pushRoute = useAppStore((state) => state.pushRoute)
-  const applyLibraryScope = useAppStore((state) => state.applyLibraryScope)
   const pushGlobalToast = useAppStore((state) => state.pushToast)
-  const hydrateEnhance = useAppStore((state) => state.hydrateEnhance)
-  const locale = useAppStore((state) => state.locale)
-  const reduceMotion = useAppStore((state) => state.reduceMotion)
-  const [lockStatus, setLockStatus] = useState<AppLockStatus | null>(null)
-  const [lockChecked, setLockChecked] = useState(false)
-  const reopeningRef = useRef<string | null>(null)
-  const [reopening, setReopening] = useState<string | null>(null)
+  const { lockChecked, lockStatus, setLockStatus, reopening } = useShellBoot()
 
-  useLocale()
-
-  useEffect(() => {
-    applyLocale(locale)
-  }, [locale])
-
-  // 设置页开关写进动效模块：运行中切换立即生效，不用重启。
-  useEffect(() => {
-    setAppReducedMotion(reduceMotion)
-  }, [reduceMotion])
-
-  // v2.2：书库范围只有「书源 › 分类」。历史里的跨书源 / 标签 / 合集范围
-  // 在这里一次性折叠，避免首帧出现「全部书源」的旧总览。
-  useEffect(() => {
-    if (route.name !== 'library') return
-    const next = normalizeLibraryScope(route.scope, sources)
-    if (next === route.scope) return
-    replaceRoute({ name: 'library', scope: next })
-  }, [replaceRoute, route, sources])
-
-  // 历史前进 / 后退回到书库时，用 route 上的 scope 恢复筛选镜像。
-  useEffect(() => {
-    if (route.name === 'library') applyLibraryScope(route.scope)
-  }, [applyLibraryScope, route])
-
-  // 规格 7.7：全局快捷键只在壳层处理一次。输入框内不抢 Alt+数字 / Ctrl+K，
-  // 但 Ctrl+, 仍可从任意控件直接打开设置。
+  // 规格 7.7：全局快捷键只在桌面壳层处理一次。输入框内不抢 Alt+数字 / Ctrl+K，
+  // 但 Ctrl+, 仍可从任意控件直接打开设置。手机树没有键盘，不注册这些。
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
       if (lockStatus?.locked === true || event.defaultPrevented) return
@@ -141,29 +109,6 @@ export function AppShell(): JSX.Element {
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [lockStatus?.locked, pushRoute, route, sources])
 
-  useEffect(() => {
-    let alive = true
-    void window.reader.appLock
-      .status()
-      .then((status) => {
-        if (alive) setLockStatus(status)
-      })
-      .catch(() => {
-        if (alive) setLockStatus(null)
-      })
-      .finally(() => {
-        if (alive) setLockChecked(true)
-      })
-    return () => {
-      alive = false
-    }
-  }, [])
-
-  useEffect(() => {
-    void load()
-    void hydrateEnhance()
-  }, [load, hydrateEnhance])
-
   // 首帧出完之后再逐个预热其余一级页：切页时 chunk 已在模块缓存里，不再有加载等待。
   // 阅读器 chunk 最大，放到最后 —— 用户要先点开一本书才会用到它。
   useEffect(() => {
@@ -173,43 +118,53 @@ export function AppShell(): JSX.Element {
     )
   }, [])
 
-  /**
-   * 路由进了 reader，但会话还是旧书 / 没有会话时，按 route.bookId 重开。
-   * 典型场景：关书后点标题栏「前进」，历史里的 reader 路由指向一本已关闭的书。
+  /*
+   * 书库滚动位置跨树交接。两棵树的滚动容器不同（桌面 `shelf-scroller`、
+   * 手机 `library-scroller`），但写同一个 store key `library`：手机树由
+   * `useRememberScroll('library')` 写+还原，桌面树在这里补上同样两件事，
+   * 否则「桌面滚到 320 → 切手机」会回到顶部。
    */
   useEffect(() => {
-    if (route.name !== 'reader') return
-    if (session?.book.id === route.bookId) return
-    const bookId = route.bookId
-    if (reopeningRef.current === bookId) return
-    reopeningRef.current = bookId
-    setReopening(bookId)
-    let alive = true
-    void window.reader.library
-      .get(bookId)
-      .then(async (book) => {
-        if (!alive) return
-        if (book === null) {
-          pushGlobalToast(t('health.book-missing'), 'error')
-          replaceRoute({ name: 'library', scope: { kind: 'all' } })
-          return
-        }
-        const opened = await openBook(book)
-        if (!opened && alive) replaceRoute({ name: 'library', scope: { kind: 'all' } })
+    let frame = 0
+    let pending = -1
+    const onScroll = (event: Event): void => {
+      const target = event.target
+      if (!(target instanceof HTMLElement) || !target.matches('[data-testid="shelf-scroller"]')) return
+      pending = target.scrollTop
+      if (frame !== 0) return
+      frame = window.requestAnimationFrame(() => {
+        frame = 0
+        if (pending >= 0) useAppStore.getState().rememberScroll('library', pending)
       })
-      .catch((reason: unknown) => {
-        if (!alive) return
-        pushGlobalToast(reason instanceof Error ? reason.message : String(reason), 'error')
-        replaceRoute({ name: 'library', scope: { kind: 'all' } })
-      })
-      .finally(() => {
-        if (reopeningRef.current === bookId) reopeningRef.current = null
-        if (alive) setReopening((current) => (current === bookId ? null : current))
-      })
-    return () => {
-      alive = false
     }
-  }, [openBook, pushGlobalToast, replaceRoute, route, session?.book.id])
+    document.addEventListener('scroll', onScroll, true)
+    return () => {
+      document.removeEventListener('scroll', onScroll, true)
+      if (frame !== 0) window.cancelAnimationFrame(frame)
+    }
+  }, [])
+
+  // 回到书库（含「从手机树切回桌面树」时的首次挂载）还原桌面滚动位置。
+  // 书库行是异步到达的，容器可能晚几帧，最多追 16 帧。
+  useEffect(() => {
+    if (route.name !== 'library') return
+    const target = useAppStore.getState().scrollMemory.library ?? 0
+    if (target <= 0) return
+    let tries = 0
+    let frame = 0
+    const restore = (): void => {
+      const el = document.querySelector<HTMLElement>('[data-testid="shelf-scroller"]')
+      if (el !== null) {
+        if (Math.abs(el.scrollTop - target) > 1) el.scrollTop = target
+        return
+      }
+      if (tries >= 16) return
+      tries += 1
+      frame = window.requestAnimationFrame(restore)
+    }
+    frame = window.requestAnimationFrame(restore)
+    return () => window.cancelAnimationFrame(frame)
+  }, [route.name])
 
   const openBookFromHealthPage = useCallback(
     (bookId: string) => {
@@ -257,16 +212,16 @@ export function AppShell(): JSX.Element {
     route.name === 'library' && route.scope.kind !== 'health' && route.scope.kind !== 'sources' && route.scope.kind !== 'network'
 
   return (
-    <div className="h-full overflow-hidden bg-bg text-ink-900">
+    <div className="h-full overflow-hidden bg-bg text-ink-900" data-lp-route={route.name}>
       {!shellHidden ? (
         <div className="flex h-full flex-col overflow-hidden">
           <AppTitleBar />
-          <div className="flex min-h-0 flex-1">
+          <div className="lp-shell-row flex min-h-0 flex-1">
             <AppRail />
             <AppSubSidebar />
-            <main className="relative min-w-0 flex-1 overflow-hidden">
+            <main data-lp-main className="relative min-w-0 flex-1 overflow-hidden">
               {/* 书架常驻：visibility 切换保留滚动位置与筛选现场 */}
-              <div className={cn('absolute inset-0', libraryActive ? 'visible' : 'invisible')}>
+              <div className={libraryActive ? 'absolute inset-0 visible' : 'absolute inset-0 invisible'}>
                 <LibraryScreen />
               </div>
 
@@ -357,7 +312,7 @@ export function AppShell(): JSX.Element {
 
 function ShellSkeleton(): JSX.Element {
   return (
-    <div className="grid min-h-0 flex-1 grid-cols-[var(--lp-rail-width)_var(--lp-sidebar-width)_1fr]">
+    <div className="lp-shell-skeleton grid min-h-0 flex-1 grid-cols-[var(--lp-rail-width)_var(--lp-sidebar-width)_1fr]">
       <div className="bg-dots border-r-2 border-ink-900" />
       <div className="border-r-2 border-ink-900 bg-surface px-3 pt-4">
         <div className="h-8 animate-pulse rounded-sub bg-cream" />

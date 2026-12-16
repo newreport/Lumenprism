@@ -259,7 +259,7 @@ export function RemoteMountDialog({ onClose, source }: RemoteMountDialogProps): 
         aria-modal="true"
         aria-labelledby="remote-mount-title"
         data-testid="remote-mount-dialog"
-        className="animate-reveal flex max-h-[calc(100vh-48px)] w-full max-w-[620px] flex-col overflow-hidden rounded-card border-2 border-ink-900 bg-surface shadow-l3"
+        className="animate-reveal flex max-h-[calc(var(--lp-vh)-48px)] w-full max-w-[620px] flex-col overflow-hidden rounded-card border-2 border-ink-900 bg-surface shadow-l3"
         onKeyDown={(event) => {
           if (event.key !== 'Enter' || event.shiftKey) return
           if (event.target instanceof HTMLButtonElement) return

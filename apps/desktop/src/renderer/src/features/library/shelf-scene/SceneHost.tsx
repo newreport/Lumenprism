@@ -4,7 +4,18 @@ import { useAppStore } from '@/store/appStore'
 import { t } from '@/lib/i18n'
 
 export type ShelfSceneState = 'ready' | 'fallback' | 'off'
-export type ShelfSceneDegradeReason = 'no-webgl' | 'context-lost' | 'slow-frame'
+/**
+ * 降级原因：
+ * - no-webgl / context-lost / slow-frame：运行时画布健康问题（会弹一次提示）；
+ * - compact-viewport / medium-viewport：触控窄屏档位主动降级（不弹提示，
+ *   属于响应式策略，不是故障）。
+ */
+export type ShelfSceneDegradeReason =
+  | 'no-webgl'
+  | 'context-lost'
+  | 'slow-frame'
+  | 'compact-viewport'
+  | 'medium-viewport'
 
 const CONTEXT_LOST_LIMIT = 2
 const SLOW_FRAME_MS = 40
@@ -117,6 +128,13 @@ interface SceneHostProps {
   fallback: ReactNode
   /** off 或 ready 时渲染的正常书架。 */
   children: ReactNode
+  /**
+   * 外部强制降级原因（如 compact/medium 视口主动不加载 3D 画布）。
+   * 与运行时 health 原因取「先到先得」，但**不触发**降级 toast：
+   * 这是响应式策略而非画布故障。传入后状态恒为 `fallback`，
+   * `data-lp-shelf-scene-reason` 写该原因，绝不伪造 ready。
+   */
+  forcedReason?: ShelfSceneDegradeReason | null
 }
 
 /**
@@ -133,22 +151,31 @@ export function SceneHost({
   renderer,
   ready = false,
   fallback,
-  children
+  children,
+  forcedReason = null
 }: SceneHostProps): JSX.Element {
   const hasRenderer = renderer !== undefined && renderer !== null
   const health = useShelfSceneHealth(active, hasRenderer, ready)
+  // 外部强制原因（窄屏档位）只在 3D 格式激活时生效；off（非 3D 格式）不写原因。
+  // 它优先于运行时原因展示，但不进 health 的 toast 流程（响应式策略不是故障）。
+  const reason = health.reason ?? (active ? forcedReason : null)
+  const state: ShelfSceneState = !active
+    ? 'off'
+    : hasRenderer && reason === null && ready
+      ? 'ready'
+      : 'fallback'
   const focusValue = focus === null || focus === '' ? undefined : String(focus)
   // 画布在 ready 之前也要挂载，否则 onCreated 永远等不到；用透明层藏着预热。
-  const warmCanvas = active && hasRenderer && health.reason === null
-  const showFallback = !active || !ready || health.reason !== null
+  const warmCanvas = active && hasRenderer && reason === null
+  const showFallback = !active || !ready || reason !== null
   const rendered =
     typeof renderer === 'function' ? renderer(health) : renderer
 
   return (
     <div
-      data-lp-shelf-scene={health.state}
+      data-lp-shelf-scene={state}
       data-lp-shelf-scene-focus={focusValue}
-      data-lp-shelf-scene-reason={health.reason ?? undefined}
+      data-lp-shelf-scene-reason={reason ?? undefined}
       className="relative flex min-h-0 w-full flex-1 flex-col"
     >
       {warmCanvas ? (

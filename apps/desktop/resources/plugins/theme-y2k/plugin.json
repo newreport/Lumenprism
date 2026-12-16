@@ -32,9 +32,13 @@
           "border": "gloss",
           "shadow": "gloss",
           "typeScale": "wide",
-          "fontSans": "'Bahnschrift', 'Segoe UI Variable Text', 'Microsoft YaHei UI', 'PingFang SC', sans-serif",
-          "fontMono": "'Cascadia Mono', 'Cascadia Code', Consolas, monospace",
-          "fontDisplay": "'Segoe UI Variable Display', 'Bahnschrift', 'Microsoft YaHei UI', sans-serif"
+          "fontSans": "'Segoe UI Variable Text', 'Bahnschrift', 'Microsoft YaHei UI', 'PingFang SC', sans-serif",
+          "fontMono": "'Cascadia Mono', 'Cascadia Code', Consolas, ui-monospace, monospace",
+          "fontDisplay": "'Bahnschrift', 'Segoe UI Variable Display', 'Microsoft YaHei UI', 'PingFang SC', sans-serif",
+          "fontWeightDisplay": 600,
+          "letterSpacingDisplay": "0.02em",
+          "lineHeightBody": 1.5,
+          "numericVariant": "tabular"
         },
         "tokens": {
           "ink-900": "28 36 60",
@@ -80,9 +84,13 @@
           "border": "gloss",
           "shadow": "gloss",
           "typeScale": "wide",
-          "fontSans": "'Bahnschrift', 'Segoe UI Variable Text', 'Microsoft YaHei UI', 'PingFang SC', sans-serif",
-          "fontMono": "'Cascadia Mono', 'Cascadia Code', Consolas, monospace",
-          "fontDisplay": "'Segoe UI Variable Display', 'Bahnschrift', 'Microsoft YaHei UI', sans-serif"
+          "fontSans": "'Segoe UI Variable Text', 'Bahnschrift', 'Microsoft YaHei UI', 'PingFang SC', sans-serif",
+          "fontMono": "'Cascadia Mono', 'Cascadia Code', Consolas, ui-monospace, monospace",
+          "fontDisplay": "'Bahnschrift', 'Segoe UI Variable Display', 'Microsoft YaHei UI', 'PingFang SC', sans-serif",
+          "fontWeightDisplay": 600,
+          "letterSpacingDisplay": "0.02em",
+          "lineHeightBody": 1.5,
+          "numericVariant": "tabular"
         },
         "tokens": {
           "ink-900": "232 240 255",

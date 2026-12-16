@@ -4,14 +4,18 @@ import { coverGradient } from '@/lib/format'
 import { coverSrcWithDisplay } from '@/lib/coverDisplay'
 import type { BookItem } from '@reader/core'
 import { t } from '@/lib/i18n'
+import { useLayoutTier } from '@/lib/useLayoutTier'
+import { useMobileTabs } from '@/lib/mobileTabs'
+import { MobilePageHeader } from '@/features/mobile/shell/MobilePageHeader'
 import { Icon } from '@/ui'
 import type { IconName } from '@/ui'
 
 /**
  * P1 页面通用骨架。
  *
- * 一级栏已经是导航：页面里不再出现「返回」按钮，页头只负责标题、一句说明与
- * ≤5 个最常用控件。滚动交给内容区，二级栏固定不动。
+ * 一级栏已经是导航：**桌面**页面里不再出现「返回」按钮，页头只负责标题、一句说明
+ * 与 ≤5 个最常用控件；**手机树**页头走 `MobilePageHeader` 的单行契约（返回 / 小字标题
+ * + 计数 / 右侧 1–2 个主操作 + ⋯），右侧永不留空。
  */
 export function PageScaffold({
   title,
@@ -19,7 +23,9 @@ export function PageScaffold({
   actions,
   toolbar,
   children,
-  testid
+  testid,
+  mobileTabs,
+  mobileHead = 'full'
 }: {
   title: string
   subtitle?: string
@@ -27,19 +33,66 @@ export function PageScaffold({
   toolbar?: ReactNode
   children: ReactNode
   testid?: string
+  /** 手机树页头下方的整行内容（工作台的分段控件）；桌面不渲染。 */
+  mobileTabs?: ReactNode
+  /**
+   * 手机树页头形态：
+   * - `full`（默认）：标题 + 说明 + 操作；
+   * - `actions-only`：不画标题文字（外层分段 / 子页胶囊已承担标题），
+   *   只保留计数 / 说明 + 主操作 + ⋯ 的窄行。桌面分支完全不受影响。
+   */
+  mobileHead?: 'full' | 'actions-only'
 }): JSX.Element {
+  const mobile = useLayoutTier() !== 'expanded'
+  const tabsFromContext = useMobileTabs()
+  const tabs = mobileTabs ?? tabsFromContext
+  if (mobile) {
+    return (
+      <div
+        className="lp-page-scroll h-full overflow-y-auto bg-confetti lp-scroll"
+        data-lp-scroll
+        data-testid={testid}
+      >
+        <MobilePageHeader
+          title={title}
+          subtitle={subtitle}
+          headMode={mobileHead}
+          actionNodes={actions === undefined ? undefined : [actions]}
+        >
+          {tabs}
+        </MobilePageHeader>
+        <div className="lp-page-inner mx-auto w-full px-page pb-10 pt-3">
+          {/* 第十四批：页头的「⋯」抽屉已删除，原来塞进抽屉的 toolbar 改成正文里的一列整宽行按钮。 */}
+          {toolbar !== undefined ? (
+            <div className="lp-m-toolbar-rows" data-lp-mobile-toolbar>
+              {toolbar}
+            </div>
+          ) : null}
+          <div className="lp-page-content">{children}</div>
+        </div>
+      </div>
+    )
+  }
   return (
-    <div className="h-full overflow-y-auto bg-confetti lp-scroll" data-testid={testid}>
-      <div className="mx-auto w-full max-w-[1180px] px-page pb-10 pt-6">
-        <header className="flex flex-wrap items-end justify-between gap-3 border-b-2 border-ink-900 pb-4">
-          <div className="min-w-[10rem] flex-1">
-            <h1 className="text-large-title text-ink-900">{title}</h1>
-            {subtitle !== undefined ? <p className="mt-1 text-callout text-ink-500">{subtitle}</p> : null}
+    <div
+      className="lp-page-scroll h-full overflow-y-auto bg-confetti lp-scroll"
+      data-lp-scroll
+      data-testid={testid}
+    >
+      <div className="lp-page-inner mx-auto w-full max-w-[1180px] px-page pb-10 pt-6">
+        <header className="lp-page-header flex flex-wrap items-end justify-between gap-3 border-b-2 border-ink-900 pb-4">
+          <div className="lp-page-title-wrap min-w-[10rem] flex-1">
+            <h1 className="lp-page-title text-large-title text-ink-900">{title}</h1>
+            {subtitle !== undefined ? (
+              <p className="lp-page-subtitle mt-1 text-callout text-ink-500">{subtitle}</p>
+            ) : null}
           </div>
-          {actions !== undefined ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
+          {actions !== undefined ? (
+            <div className="lp-page-actions flex flex-wrap items-center gap-2">{actions}</div>
+          ) : null}
         </header>
-        {toolbar !== undefined ? <div className="mt-4">{toolbar}</div> : null}
-        <div className="mt-5 pb-10">{children}</div>
+        {toolbar !== undefined ? <div className="lp-page-toolbar mt-4">{toolbar}</div> : null}
+        <div className="lp-page-content mt-5 pb-10">{children}</div>
       </div>
     </div>
   )
@@ -75,12 +128,20 @@ export function PageSection({
   icon?: IconName
   children: ReactNode
 }): JSX.Element {
+  // 手机树只追加一个钩子类（lp-page-section），间距 / 标题压缩由
+  // mobile-workbench.css 按 html[data-lp-tree='mobile'] 收口；桌面类名逐字不变。
+  const mobile = useLayoutTier() !== 'expanded'
   return (
-    <section className="mt-7 first:mt-0">
+    <section className={cn('mt-7 first:mt-0', mobile && 'lp-page-section')}>
       <header className="mb-2 flex items-center justify-between gap-3">
-        <h2 className="flex items-center gap-2 text-title-3 text-ink-900">
+        <h2
+          className={cn(
+            'flex items-center gap-2 text-title-3 text-ink-900',
+            mobile && 'min-w-0'
+          )}
+        >
           {icon !== undefined ? <Icon name={icon} size={20} /> : null}
-          {title}
+          {mobile ? <span className="min-w-0 truncate">{title}</span> : title}
         </h2>
         {aside}
       </header>
@@ -151,6 +212,9 @@ export function BookPoster({
 }): JSX.Element {
   const src = coverSrcWithDisplay(window.reader.coverUrl(book.id), book.coverCustom ?? undefined)
   const gradient = coverGradient(book.title)
+  // 手机树整理成员卡的字号收口（mobile-workbench.css 按 .lp-m-org-subpages 限定）；
+  // 桌面不追加类名，像素与 DOM 不变。
+  const mobile = useLayoutTier() !== 'expanded'
   return (
     <article className="group flex min-w-0 flex-col">
       <button
@@ -184,10 +248,24 @@ export function BookPoster({
               : book.format.toUpperCase()}
         </span>
       </button>
-      <button type="button" onClick={onOpen} className="mt-2 truncate text-left text-callout font-semibold text-ink-900 hover:underline">
+      <button
+        type="button"
+        onClick={onOpen}
+        className={cn(
+          'mt-2 truncate text-left text-callout font-semibold text-ink-900 hover:underline',
+          mobile && 'lp-book-poster-title'
+        )}
+      >
         {book.title}
       </button>
-      <p className="truncate text-footnote text-ink-500">{book.author ?? book.series ?? '—'}</p>
+      <p
+        className={cn(
+          'truncate text-footnote text-ink-500',
+          mobile && 'lp-book-poster-author'
+        )}
+      >
+        {book.author ?? book.series ?? '—'}
+      </p>
       {footer}
     </article>
   )

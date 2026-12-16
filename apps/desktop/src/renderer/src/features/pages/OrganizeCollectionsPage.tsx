@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from 'react'
 import { useAppStore } from '@/store/appStore'
 import { t } from '@/lib/i18n'
-import { Button } from '@/ui'
+import { MobileRowAction } from '../mobile/shell/MobileRowAction'
 import { CollectionPanel } from '@/components/CollectionPanel'
 import { PageCard, PageScaffold } from './PageKit'
 import { AddBooksPanel, MembersGrid } from './OrganizeShared'
@@ -38,14 +38,16 @@ export function OrganizeCollectionsPage(): JSX.Element {
       title={t('organize.sub.collections')}
       subtitle={t('organize.collections-desc')}
       testid="organize-page"
+      mobileHead="actions-only"
       actions={
-        <Button variant="secondary" disabled={collection === null} onClick={openAdd}>
+        <MobileRowAction variant="secondary" disabled={collection === null} onClick={openAdd}>
           {t('organize.add.action')}
-        </Button>
+        </MobileRowAction>
       }
       toolbar={
-        <div className="flex items-center justify-end">
-          <Button
+        <div className="lp-org-toolbar flex items-center justify-end">
+          <MobileRowAction
+            block
             variant="quiet"
             size="sm"
             onClick={() => {
@@ -55,11 +57,11 @@ export function OrganizeCollectionsPage(): JSX.Element {
             }}
           >
             {t('organize.open-library')}
-          </Button>
+          </MobileRowAction>
         </div>
       }
     >
-      <div className="grid min-h-[60vh] gap-4 xl:grid-cols-[minmax(300px,360px)_minmax(0,1fr)]">
+      <div className="lp-organize-grid grid min-h-[60vh] gap-4 xl:grid-cols-[minmax(300px,360px)_minmax(0,1fr)]">
         <PageCard className="min-w-0 p-0">
           <CollectionPanel panelMode="picker" />
         </PageCard>

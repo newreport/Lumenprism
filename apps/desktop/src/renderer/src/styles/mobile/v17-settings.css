@@ -1,0 +1,1049 @@
+/**
+ * 第十七批 · 手机树设置屏（QQ 式两级 + medium 双栏）。
+ *
+ * 规则：全部选择器挂 `html[data-lp-tree='mobile']`；类名 lp-v17- 前缀；
+ * 无 !important；无 vh/dvh；颜色只走主题令牌；按钮不截断（nowrap 由
+ * button-scale.css 的 [data-lp-btn] 兜底，长文案换行只在存储/导入导出叶子里放开）。
+ *
+ * 历史红项收口：
+ *  1. about.update 的 update-check / update-open-releases 同为 sm 档，
+ *     旧 mobile-settings.css 用 `.lp-m-settings-leaf-body .lp-button.bg-accent`
+ *     把 primary 顶到 48；新 wrapper 改名后该规则不命中，这里再用更高特异性
+ *     把两个按钮统一到 secondary 44，computed 高度一致。
+ *  2. 应用锁「开启」是裸 button（h-8 + data-lp-btn=primary），这里显式锁 48
+ *     主色填充，防止任何旧的 56px 近黑行规则抢高。
+ */
+
+html[data-lp-tree='mobile'] .lp-v17-settings {
+  display: flex;
+  min-height: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+  overflow: hidden;
+  background: rgb(var(--lp-bg));
+  color: rgb(var(--lp-label));
+}
+
+
+html[data-lp-tree='mobile'] .lp-v17-settings-list,
+html[data-lp-tree='mobile'] .lp-v17-settings-detail {
+  display: flex;
+  min-height: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+  overflow: hidden;
+  background: rgb(var(--lp-bg));
+}
+
+
+html[data-lp-tree='mobile'] .lp-v17-settings-list-scroll {
+  padding: 4px 0 28px;
+}
+
+
+/* ── 根屏组行：36 图标 + 组名 + 单行摘要 + 叶子数 + 右箭头，行高 ≥56 ─────── */
+
+html[data-lp-tree='mobile'] .lp-v17-settings-group-row {
+  display: flex;
+  width: 100%;
+  min-height: 64px;
+  align-items: center;
+  gap: 10px;
+  padding: 10px var(--lp-v17-gutter);
+  border: 0;
+  border-bottom: 1px solid rgb(var(--lp-separator));
+  background: transparent;
+  color: rgb(var(--lp-label));
+  text-align: left;
+}
+
+
+html[data-lp-tree='mobile'] .lp-v17-settings-group-row:last-child {
+  border-bottom: 0;
+}
+
+
+html[data-lp-tree='mobile'] .lp-v17-settings-group-row:not(.lp-v17-settings-group-row--active):active {
+  background: rgb(var(--lp-fill));
+}
+
+
+html[data-lp-tree='mobile'] .lp-v17-settings-group-row--active {
+  background: rgb(var(--lp-accent-soft, var(--accent-soft)));
+}
+
+
+html[data-lp-tree='mobile'] .lp-v17-settings-group-icon {
+  display: inline-flex;
+  flex: 0 0 36px;
+  width: 36px;
+  height: 36px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  background: rgb(var(--lp-fill));
+  color: rgb(var(--lp-label-secondary));
+}
+
+
+html[data-lp-tree='mobile'] .lp-v17-settings-group-text {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 2px;
+}
+
+
+html[data-lp-tree='mobile'] .lp-v17-settings-group-title {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.35;
+  color: rgb(var(--lp-label));
+}
+
+
+html[data-lp-tree='mobile'] .lp-v17-settings-group-hint {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 12px;
+  line-height: 1.4;
+  color: rgb(var(--lp-label-secondary));
+}
+
+
+html[data-lp-tree='mobile'] .lp-v17-settings-group-count {
+  flex: 0 0 auto;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  color: rgb(var(--lp-label-tertiary));
+}
+
+
+html[data-lp-tree='mobile'] .lp-v17-settings-group-chevron {
+  flex: 0 0 auto;
+  color: rgb(var(--lp-label-tertiary));
+}
+
+
+/* ── 平板 medium：左 260 常驻组列表 + 右详情 ──────────────────────────── */
+
+html[data-lp-tree='mobile'][data-lp-density='medium'] .lp-v17-settings-panes {
+  display: grid;
+  min-height: 0;
+  flex: 1 1 auto;
+  grid-template-columns: 260px minmax(0, 1fr);
+  overflow: hidden;
+}
+
+
+html[data-lp-tree='mobile'][data-lp-density='medium'] .lp-v17-settings-rail {
+  border-right: 2px solid rgb(var(--lp-label) / 0.12);
+}
+
+
+html[data-lp-tree='mobile'][data-lp-density='medium'] .lp-v17-settings-detail-pane {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+
+/* ── 平板未选组时的右栏介绍（不能是空白页）────────────────────────────── */
+
+html[data-lp-tree='mobile'] .lp-v17-settings-intro {
+  display: flex;
+  min-height: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px var(--lp-v17-gutter) 32px;
+  overscroll-behavior-y: contain;
+}
+
+
+html[data-lp-tree='mobile'] .lp-v17-settings-intro-title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 800;
+  line-height: 1.3;
+  color: rgb(var(--lp-label));
+}
+
+
+html[data-lp-tree='mobile'] .lp-v17-settings-intro-sub {
+  margin: -4px 0 2px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: rgb(var(--lp-label-secondary));
+}
+
+
+html[data-lp-tree='mobile'] .lp-v17-settings-intro-list {
+  display: flex;
+  margin: 0;
+  padding: 0;
+  flex-direction: column;
+  gap: 8px;
+  list-style: none;
+}
+
+
+html[data-lp-tree='mobile'] .lp-v17-settings-intro-item {
+  display: flex;
+  min-height: 56px;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+  border-radius: 14px;
+  background: rgb(var(--lp-fill));
+}
+
+
+html[data-lp-tree='mobile'] .lp-v17-settings-intro-icon {
+  display: inline-flex;
+  flex: 0 0 36px;
+  width: 36px;
+  height: 36px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  background: rgb(var(--lp-surface));
+  color: rgb(var(--lp-label-secondary));
+}
+
+
+html[data-lp-tree='mobile'] .lp-v17-settings-intro-text {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 2px;
+}
+
+
+html[data-lp-tree='mobile'] .lp-v17-settings-intro-name {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: rgb(var(--lp-label));
+}
+
+
+html[data-lp-tree='mobile'] .lp-v17-settings-intro-hint {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 12px;
+  line-height: 1.4;
+  color: rgb(var(--lp-label-secondary));
+}
+
+
+/* ── 组详情：叶子连续成列 ─────────────────────────────────────────────── */
+
+html[data-lp-tree='mobile'] .lp-v17-settings-leaves-scroll {
+  padding: 4px 0 32px;
+}
+
+
+html[data-lp-tree='mobile'] .lp-v17-settings-leaves {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding: 0 var(--lp-v17-gutter);
+}
+
+
+html[data-lp-tree='mobile'] .lp-v17-settings-leaf {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 8px;
+}
+
+
+html[data-lp-tree='mobile'] .lp-v17-settings-leaf-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 800;
+  line-height: 1.4;
+  color: rgb(var(--lp-label));
+}
+
+
+html[data-lp-tree='mobile'] .lp-v17-settings-leaf-body {
+  display: block;
+  width: 100%;
+  min-width: 0;
+}
+
+
+html[data-lp-tree='mobile'] .lp-v17-settings-leaf-body > * {
+  max-width: 100%;
+  min-width: 0;
+}
+
+
+/* ── 存储组：长路径换行、正文 ≥14、卡片内边距收窄（移植旧 mobile-settings）── */
+
+html[data-lp-tree='mobile'] [data-settings-leaf='data.loc'] .lp-v17-settings-leaf-body,
+html[data-lp-tree='mobile'] [data-settings-leaf='data.cache'] .lp-v17-settings-leaf-body {
+  min-width: 0;
+  max-width: 100%;
+}
+
+
+html[data-lp-tree='mobile'] [data-settings-leaf='data.loc'] .p-card,
+html[data-lp-tree='mobile'] [data-settings-leaf='data.cache'] .p-card {
+  padding-inline: 16px;
+}
+
+
+html[data-lp-tree='mobile'] [data-settings-leaf='data.loc'] .lp-v17-settings-leaf-title,
+html[data-lp-tree='mobile'] [data-settings-leaf='data.cache'] .lp-v17-settings-leaf-title {
+  font-size: 17px;
+  line-height: 1.4;
+}
+
+
+html[data-lp-tree='mobile'] [data-settings-leaf='data.loc'] .text-callout,
+html[data-lp-tree='mobile'] [data-settings-leaf='data.cache'] .text-callout {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  font-size: 17px;
+  line-height: 1.4;
+}
+
+
+html[data-lp-tree='mobile'] [data-settings-leaf='data.loc'] .text-caption,
+html[data-lp-tree='mobile'] [data-settings-leaf='data.loc'] .text-footnote,
+html[data-lp-tree='mobile'] [data-settings-leaf='data.cache'] .text-caption,
+html[data-lp-tree='mobile'] [data-settings-leaf='data.cache'] .text-footnote {
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+
+html[data-lp-tree='mobile'] [data-settings-leaf='data.loc'] .lp-v17-settings-leaf-body *,
+html[data-lp-tree='mobile'] [data-settings-leaf='data.cache'] .lp-v17-settings-leaf-body * {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+
+html[data-lp-tree='mobile'] [data-settings-leaf='data.loc'] [data-testid*='path'],
+html[data-lp-tree='mobile'] [data-settings-leaf='data.cache'] [data-testid*='path'] {
+  width: 100%;
+  max-width: 100%;
+}
+
+
+/* 路径 / 长文案按钮允许换行、高度随内容；纯图标按钮仍由 button-scale 锁 44。 */
+html[data-lp-tree='mobile'] [data-settings-leaf='data.loc'] .lp-v17-settings-leaf-body button,
+html[data-lp-tree='mobile'] [data-settings-leaf='data.cache'] .lp-v17-settings-leaf-body button {
+  height: auto;
+  min-height: var(--lp-btn-h-secondary);
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: center;
+}
+
+
+html[data-lp-tree='mobile'] [data-settings-leaf='data.cache'] .lp-v17-settings-leaf-body button[aria-label] {
+  flex: 0 0 var(--lp-btn-h-icon);
+  align-self: flex-start;
+  width: var(--lp-btn-h-icon);
+  min-width: var(--lp-btn-h-icon);
+  padding: 0;
+}
+
+
+/* 数据位置：标题行与操作按钮纵向堆叠，按钮整宽一行。 */
+html[data-lp-tree='mobile'] [data-settings-leaf='data.loc'] .rounded-card > div:first-child {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+}
+
+
+html[data-lp-tree='mobile'] [data-settings-leaf='data.loc'] .rounded-card > div:first-child > div:last-child {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+
+
+html[data-lp-tree='mobile'] [data-settings-leaf='data.loc'] .rounded-card > div:first-child > div:last-child > button {
+  width: 100%;
+  flex: 1 1 100%;
+}
+
+
+/* ── 关于组红项①：检查更新 / 打开 Releases 同为 sm 档，统一 44 高 ────────── */
+
+html[data-lp-tree='mobile'] .lp-v17-settings [data-settings-leaf='about.update'] [data-testid='update-check'],
+html[data-lp-tree='mobile'] .lp-v17-settings [data-settings-leaf='about.update'] [data-testid='update-open-releases'] {
+  height: var(--lp-btn-h-secondary);
+  min-height: var(--lp-btn-h-secondary);
+  padding-inline: var(--lp-btn-px-secondary);
+  font-size: var(--lp-btn-fs-secondary);
+  line-height: 1.15;
+}
+
+
+/* ── 关于组红项②：应用锁「开启」必须是 48 高主色填充 ────────────────────── */
+
+html[data-lp-tree='mobile'] .lp-v17-settings [data-testid='app-lock-card'] [data-testid='app-lock-enable'] {
+  height: var(--lp-btn-h-primary);
+  min-height: var(--lp-btn-h-primary);
+  padding-inline: var(--lp-btn-px-primary);
+  font-size: var(--lp-btn-fs-primary);
+  line-height: 1.15;
+}
+
+
+html[data-lp-tree='mobile'] .lp-v17-settings [data-testid='app-lock-card'] [data-testid='app-lock-change'],
+html[data-lp-tree='mobile'] .lp-v17-settings [data-testid='app-lock-card'] [data-testid='app-lock-disable'],
+html[data-lp-tree='mobile'] .lp-v17-settings [data-testid='app-lock-card'] [data-testid='app-lock-lock-now'] {
+  height: var(--lp-btn-h-secondary);
+  min-height: var(--lp-btn-h-secondary);
+  padding-inline: var(--lp-btn-px-secondary);
+  font-size: var(--lp-btn-fs-secondary);
+}
+
+
+/* ═══════════════════════ 第十七批：自旧 mobile-settings.css 迁入的 [data-settings-leaf] 属性规则（设置叶子内部结构仍然按它排版）═══════════════════════ */
+/**
+ * 手机设置页（QQ 式两级结构）细则。
+ *
+ * 壳层 / 页头 / 组列表 / 详情滚动 / 平板双栏的基础规则在 `mobile.css`
+ * （负责人已写，本文件不重复、不改写）；这里只补：
+ *  1. 组行按压反馈（不依赖 hover）；
+ *  2. 详情右滑跟手后的回弹过渡；
+ *  3. 平板未选组时的右栏介绍（标题 + 说明 + 7 组预览，不能是空白）；
+ *  4. 存储组（data.loc / data.cache）与导入导出组（transfer.*）的手机按行布局。
+ *
+ * 硬规则：选择器一律挂 `html[data-lp-tree='mobile']`；平板差异再挂
+ * `[data-lp-density='medium']`；不写 `!important`，颜色只走 `rgb(var(--lp-*))`。
+ *
+ * 存储组（data.loc / data.cache）在手机上改成纵向信息行：长路径换行不省略、
+ * 按钮高度自适应、正文 ≥14px / 标题 ≥17px。桌面共享组件（DataSection /
+ * CacheSection）不能改，这里只做手机树的布局与字号覆盖。
+ *
+ * 注意：路径文本若在 JS 里被按长度切掉中段（省略号），CSS 无法还原被删字符，
+ * 必须由组件把完整路径放进值节点（或改用纯 CSS 换行）。
+ */
+
+/* ── 根列表组行：触控按压反馈（选中态由 mobile.css 的 active 类负责）──────── */
+
+html[data-lp-tree='mobile']
+  .lp-m-settings-group-row:not(.lp-m-settings-group-row-active):active {
+  background: rgb(var(--lp-fill));
+}
+
+/* ── 组详情：右滑跟手结束后的回弹；拖拽中由内联 transition:none 关掉 ──────── */
+
+html[data-lp-tree='mobile'] .lp-m-settings-detail {
+  transition: transform 240ms cubic-bezier(0.22, 0.61, 0.36, 1);
+}
+
+html[data-lp-tree='mobile'] .lp-m-settings-detail-dragging {
+  transition: none;
+}
+
+/* ── 平板：未选组时的右栏介绍（可滚动，避免矮屏被裁）────────────────────── */
+
+html[data-lp-tree='mobile'] .lp-m-settings-intro {
+  display: flex;
+  height: 100%;
+  flex-direction: column;
+  gap: 14px;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+}
+
+html[data-lp-tree='mobile'] .lp-m-settings-intro-title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 800;
+  line-height: 1.3;
+  color: rgb(var(--lp-label));
+}
+
+html[data-lp-tree='mobile'] .lp-m-settings-intro-sub {
+  margin: -4px 0 2px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: rgb(var(--lp-label-secondary));
+}
+
+html[data-lp-tree='mobile'] .lp-m-settings-intro-list {
+  display: flex;
+  margin: 0;
+  padding: 0;
+  flex-direction: column;
+  gap: 8px;
+  list-style: none;
+}
+
+html[data-lp-tree='mobile'] .lp-m-settings-intro-item {
+  display: flex;
+  min-height: 56px;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+  border-radius: 14px;
+  background: rgb(var(--lp-fill));
+}
+
+html[data-lp-tree='mobile'] .lp-m-settings-intro-icon {
+  display: inline-flex;
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  background: rgb(var(--lp-surface));
+  color: rgb(var(--lp-label-secondary));
+}
+
+html[data-lp-tree='mobile'] .lp-m-settings-intro-text {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 2px;
+}
+
+html[data-lp-tree='mobile'] .lp-m-settings-intro-name {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: rgb(var(--lp-label));
+}
+
+html[data-lp-tree='mobile'] .lp-m-settings-intro-hint {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 12px;
+  line-height: 1.4;
+  color: rgb(var(--lp-label-secondary));
+}
+
+/* ── 平板双栏：右栏介绍居中限宽，左栏列表与右详情共享同一套页头节奏 ──────── */
+
+html[data-lp-tree='mobile'][data-lp-density='medium'] .lp-m-settings-intro {
+  width: 100%;
+  max-width: 720px;
+  margin: 0 auto;
+  padding-top: 24px;
+  padding-bottom: 32px;
+}
+
+html[data-lp-tree='mobile'][data-lp-density='medium'] .lp-m-settings-intro-list {
+  gap: 10px;
+}
+
+/* ════════════════════════════════════════════════════════════════════════
+ * 存储组（data.loc / data.cache）：信息行化 + 长路径换行 + 字号达标
+ * 只覆盖 data.loc / data.cache 两片叶子；所有规则都在手机树内，平板 medium
+ * 仅恢复缓存子目录的两列网格（宽屏不需要纵向堆叠）。
+ * ════════════════════════════════════════════════════════════════════════ */
+
+html[data-lp-tree='mobile'] [data-settings-leaf='data.loc'],
+html[data-lp-tree='mobile'] [data-settings-leaf='data.cache'] {
+  min-width: 0;
+}
+
+html[data-lp-tree='mobile'] [data-settings-leaf='data.loc'] .lp-m-settings-leaf-body,
+html[data-lp-tree='mobile'] [data-settings-leaf='data.cache'] .lp-m-settings-leaf-body {
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* 320px 窄屏：页面 gutter 16 + 卡片内边距 20 会把路径压到 0.775 屏宽；
+   存储卡片在手机树收窄到 16，保证整宽值行 ≥0.8 屏宽。 */
+html[data-lp-tree='mobile'] [data-settings-leaf='data.loc'] .p-card,
+html[data-lp-tree='mobile'] [data-settings-leaf='data.cache'] .p-card {
+  padding-inline: 16px;
+}
+
+/* 叶子标题（数据位置 / 缓存）≥17px */
+html[data-lp-tree='mobile'] [data-settings-leaf='data.loc'] .lp-m-settings-leaf-title,
+html[data-lp-tree='mobile'] [data-settings-leaf='data.cache'] .lp-m-settings-leaf-title {
+  font-size: 17px;
+  line-height: 1.4;
+}
+
+/* 卡片内标题（当前数据目录 / 缓存目录）≥17px，徽标允许换行不挤标题 */
+html[data-lp-tree='mobile'] [data-settings-leaf='data.loc'] .text-callout,
+html[data-lp-tree='mobile'] [data-settings-leaf='data.cache'] .text-callout {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  font-size: 17px;
+  line-height: 1.4;
+}
+
+/* 正文 / 路径 / 说明 / 图例：原 caption 12、footnote 13，手机阅读统一 ≥14 */
+html[data-lp-tree='mobile'] [data-settings-leaf='data.loc'] .text-caption,
+html[data-lp-tree='mobile'] [data-settings-leaf='data.loc'] .text-footnote,
+html[data-lp-tree='mobile'] [data-settings-leaf='data.cache'] .text-caption,
+html[data-lp-tree='mobile'] [data-settings-leaf='data.cache'] .text-footnote {
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+/* 所有文本节点与 flex/grid 子项允许收缩、长串可断行，杜绝压出边框 */
+html[data-lp-tree='mobile'] [data-settings-leaf='data.loc'] .lp-m-settings-leaf-body *,
+html[data-lp-tree='mobile'] [data-settings-leaf='data.cache'] .lp-m-settings-leaf-body * {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* 路径值节点（组件加 data-testid 含 path 时）整宽，不允许被 flex 行挤窄 */
+html[data-lp-tree='mobile'] [data-settings-leaf='data.loc'] [data-testid*='path'],
+html[data-lp-tree='mobile'] [data-settings-leaf='data.cache'] [data-testid*='path'] {
+  width: 100%;
+  max-width: 100%;
+}
+
+/* 按钮：文字可换行、高度随内容自适应；触控热区不小于 44px */
+html[data-lp-tree='mobile'] [data-settings-leaf='data.loc'] .lp-m-settings-leaf-body button,
+html[data-lp-tree='mobile'] [data-settings-leaf='data.cache'] .lp-m-settings-leaf-body button {
+  height: auto;
+  min-height: var(--lp-btn-h-secondary);
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: center;
+}
+
+/* 纯图标按钮（缓存刷新）保持 44×44，不被 height:auto 压扁，也不拉伸成整宽 */
+html[data-lp-tree='mobile'] [data-settings-leaf='data.cache'] .lp-m-settings-leaf-body button[aria-label] {
+  flex: 0 0 var(--lp-btn-h-icon);
+  align-self: flex-start;
+  width: var(--lp-btn-h-icon);
+  min-width: var(--lp-btn-h-icon);
+  padding: 0;
+}
+
+/* 数据位置：标题行（图标+标题+徽标）与操作按钮纵向堆叠，按钮整宽一行 */
+html[data-lp-tree='mobile'] [data-settings-leaf='data.loc'] .rounded-card > div:first-child {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+}
+
+html[data-lp-tree='mobile'] [data-settings-leaf='data.loc'] .rounded-card > div:first-child > div:last-child {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+
+html[data-lp-tree='mobile'] [data-settings-leaf='data.loc'] .rounded-card > div:first-child > div:last-child > button {
+  width: 100%;
+  flex: 1 1 100%;
+}
+
+/* 路径行（打开文件夹 + 复制路径）：纵向堆叠，路径占满整行、允许换行看全。
+   data.loc 的路径行是卡片直接子级；data.cache 的路径按钮嵌在标题容器里，
+   所以用后代 :has 同时覆盖两种结构。 */
+html[data-lp-tree='mobile'] [data-settings-leaf='data.loc'] .rounded-card :has(> button[title]),
+html[data-lp-tree='mobile'] [data-settings-leaf='data.cache'] .rounded-card :has(> button[title]) {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+
+html[data-lp-tree='mobile'] [data-settings-leaf='data.loc'] button[title],
+html[data-lp-tree='mobile'] [data-settings-leaf='data.cache'] button[title] {
+  width: 100%;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  padding: 10px 12px;
+  text-align: left;
+}
+
+html[data-lp-tree='mobile'] [data-settings-leaf='data.loc'] button[title] > svg,
+html[data-lp-tree='mobile'] [data-settings-leaf='data.cache'] button[title] > svg {
+  flex: 0 0 auto;
+  margin-top: 3px;
+}
+
+/* 路径按钮内的路径文本（第一个 span，图标是 svg）：换行显示，不允许省略号切末段 */
+html[data-lp-tree='mobile'] [data-settings-leaf='data.loc'] button[title] > span:first-of-type,
+html[data-lp-tree='mobile'] [data-settings-leaf='data.cache'] button[title] > span:first-of-type {
+  flex: 1 1 100%;
+  min-width: 0;
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  overflow-wrap: anywhere;
+}
+
+/* 「打开」短标签不独占一行时贴在路径后；复制按钮整宽 */
+html[data-lp-tree='mobile'] [data-settings-leaf='data.loc'] .rounded-card > div:has(> button[title]) > button:last-child,
+html[data-lp-tree='mobile'] [data-settings-leaf='data.cache'] .rounded-card > div:has(> button[title]) > button:last-child {
+  width: 100%;
+  flex: 1 1 100%;
+  padding: 10px 14px;
+}
+
+/* 指针文件：label 在上、完整路径在下（路径本身在 DOM 里，只是被省略号切掉末段） */
+html[data-lp-tree='mobile'] [data-settings-leaf='data.loc'] .rounded-card p:has(> span[title]) {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+}
+
+html[data-lp-tree='mobile'] [data-settings-leaf='data.loc'] .rounded-card p > span[title] {
+  flex: 1 1 auto;
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  overflow-wrap: anywhere;
+}
+
+/* 旧数据目录块：说明与两个文字操作按钮纵向堆叠 */
+html[data-lp-tree='mobile'] [data-settings-leaf='data.loc'] .rounded-sub > div {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+
+html[data-lp-tree='mobile'] [data-settings-leaf='data.loc'] .rounded-sub > div > button {
+  width: 100%;
+}
+
+/* 占用条标题与数值允许换行，不互相挤压 */
+html[data-lp-tree='mobile'] [data-settings-leaf='data.loc'] [data-testid='data-storage-bars'] > div:first-child {
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
+
+/* 缓存：操作按钮组纵向排列，文字按钮整宽；刷新图标按钮不拉伸 */
+html[data-lp-tree='mobile'] [data-settings-leaf='data.cache'] .rounded-card > div:has(> button[aria-label]) {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+
+html[data-lp-tree='mobile'] [data-settings-leaf='data.cache'] .rounded-card > div:has(> button[aria-label]) > button:not([aria-label]) {
+  width: 100%;
+  flex: 1 1 100%;
+}
+
+/* 缓存子目录（封面 / 远程首页）：手机单列信息行，长路径换行不省略 */
+html[data-lp-tree='mobile'] [data-settings-leaf='data.cache'] .grid-cols-2 {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+
+html[data-lp-tree='mobile'] [data-settings-leaf='data.cache'] .grid-cols-2 > p {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+}
+
+/* 平板 medium 宽度充足：缓存子目录恢复两列，其余纵向信息行保持不变 */
+html[data-lp-tree='mobile'][data-lp-density='medium'] [data-settings-leaf='data.cache'] .grid-cols-2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+/* 缓存占用数字刷新后的 600ms 高亮（组件在刷新成功后给数值节点加 .lp-m-value-flash） */
+@keyframes lp-m-value-flash {
+  0% {
+    background-color: rgb(var(--accent) / 0.18);
+  }
+  100% {
+    background-color: transparent;
+  }
+}
+
+html[data-lp-tree='mobile'] .lp-m-value-flash {
+  border-radius: 6px;
+  animation: lp-m-value-flash 600ms ease-out;
+}
+
+/* ════════════════════════════════════════════════════════════════════════
+ * 导入与导出（transfer.io 笔记导出 / transfer.backup 备份恢复 /
+ * transfer.sync 多设备同步）：手机树一行一件事。
+ * 桌面树（≥1024）不命中这些选择器，布局逐像素不变。
+ * ════════════════════════════════════════════════════════════════════════ */
+
+html[data-lp-tree='mobile'] [data-settings-leaf^='transfer.'] .lp-m-settings-leaf-body {
+  min-width: 0;
+  max-width: 100%;
+}
+
+html[data-lp-tree='mobile'] [data-settings-leaf^='transfer.'] .p-card {
+  padding-inline: 16px;
+}
+
+/* 长说明 / 状态文字：行高 ≥1.6，允许断行，不与按钮同行 */
+html[data-lp-tree='mobile'] [data-settings-leaf^='transfer.'] p {
+  line-height: 1.6;
+}
+
+html[data-lp-tree='mobile'] [data-settings-leaf^='transfer.'] .lp-m-settings-leaf-body * {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* 输入框 / 下拉 / 文本域：整宽、≥44 高；复选框与单选不拉伸 */
+html[data-lp-tree='mobile'] [data-settings-leaf^='transfer.'] input:not([type='checkbox']):not([type='radio']),
+html[data-lp-tree='mobile'] [data-settings-leaf^='transfer.'] select,
+html[data-lp-tree='mobile'] [data-settings-leaf^='transfer.'] textarea {
+  width: 100%;
+  height: auto;
+  min-height: var(--lp-btn-h-secondary);
+  padding-block: 10px;
+}
+
+/* 所有可点控件 ≥44 高；按钮文字允许换行 */
+html[data-lp-tree='mobile'] [data-settings-leaf^='transfer.'] button {
+  height: auto;
+  min-height: var(--lp-btn-h-secondary);
+  padding-block: 10px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* 路径类值节点整宽（组件加 data-testid 含 path 时） */
+html[data-lp-tree='mobile'] [data-settings-leaf^='transfer.'] [data-testid*='path'] {
+  width: 100%;
+  max-width: 100%;
+}
+
+/* 表单字段：标签 + 提示允许换行；字段间纵向堆叠 */
+html[data-lp-tree='mobile'] [data-settings-leaf^='transfer.'] label > span:first-child {
+  flex-wrap: wrap;
+  row-gap: 2px;
+}
+
+/* 同步表单的两列网格在手机树改单列（字段直接子级是 label） */
+html[data-lp-tree='mobile'] [data-settings-leaf='transfer.sync'] .grid:has(> label) {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* 同步开关行（启用 / 启动时同步）纵向堆叠，每个开关 ≥44 高 */
+html[data-lp-tree='mobile'] [data-settings-leaf='transfer.sync'] .rounded-card > div.flex:has(> label) {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 12px;
+}
+
+html[data-lp-tree='mobile'] [data-settings-leaf='transfer.sync'] .rounded-card > div.flex:has(> label) > label {
+  width: 100%;
+  min-height: var(--lp-btn-h-secondary);
+  align-items: flex-start;
+}
+
+/* 同步操作行（保存 / 测试连接 / 立即同步）：按钮整宽，最后同步时间独占一行 */
+html[data-lp-tree='mobile'] [data-settings-leaf='transfer.sync'] .rounded-card > div:has(> button) {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+
+html[data-lp-tree='mobile'] [data-settings-leaf='transfer.sync'] .rounded-card > div:has(> button) > button {
+  width: 100%;
+  flex: 1 1 100%;
+}
+
+html[data-lp-tree='mobile'] [data-settings-leaf='transfer.sync'] .rounded-card > div:has(> button) > span {
+  width: 100%;
+  margin-left: 0;
+  text-align: left;
+}
+
+/* 同步状态 / 错误 / 上次错误：独占整行，不与按钮并排 */
+html[data-lp-tree='mobile'] [data-settings-leaf='transfer.sync'] .rounded-card > p {
+  width: 100%;
+}
+
+/* 备份与恢复：顶部操作行（创建 / 刷新 / 本地提示）纵向堆叠。
+   根节点下先是说明 <p>，第一张卡片是 first-of-type。 */
+html[data-lp-tree='mobile'] [data-settings-leaf='transfer.backup'] .rounded-card:first-of-type > div:first-child {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+
+html[data-lp-tree='mobile'] [data-settings-leaf='transfer.backup'] .rounded-card:first-of-type > div:first-child > button {
+  width: 100%;
+  flex: 1 1 100%;
+}
+
+html[data-lp-tree='mobile'] [data-settings-leaf='transfer.backup'] .rounded-card:first-of-type > div:first-child > span {
+  width: 100%;
+  margin-left: 0;
+  text-align: left;
+}
+
+/* 备份条目：时间 / 元信息独占一行，恢复 / 打开 / 删除等操作整宽成行 */
+html[data-lp-tree='mobile'] [data-settings-leaf='transfer.backup'] [data-testid='backup-item'] {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+
+html[data-lp-tree='mobile'] [data-settings-leaf='transfer.backup'] [data-testid='backup-item'] > div:first-child {
+  width: 100%;
+  flex: 1 1 auto;
+}
+
+html[data-lp-tree='mobile'] [data-settings-leaf='transfer.backup'] [data-testid='backup-item'] > button,
+html[data-lp-tree='mobile'] [data-settings-leaf='transfer.backup'] [data-testid='backup-item'] > span {
+  width: 100%;
+}
+
+html[data-lp-tree='mobile'] [data-settings-leaf='transfer.backup'] [data-testid='backup-item'] > span {
+  display: flex;
+  gap: 8px;
+}
+
+html[data-lp-tree='mobile'] [data-settings-leaf='transfer.backup'] [data-testid='backup-item'] > span > button {
+  flex: 1 1 0;
+}
+
+/* 远程备份卡片：标题 / 保留份数 / 上传 / 刷新纵向堆叠 */
+html[data-lp-tree='mobile'] [data-settings-leaf='transfer.backup'] .rounded-card > div:has(select) {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+
+html[data-lp-tree='mobile'] [data-settings-leaf='transfer.backup'] .rounded-card > div:has(select) > div:first-child {
+  width: 100%;
+  flex: 1 1 auto;
+}
+
+html[data-lp-tree='mobile'] [data-settings-leaf='transfer.backup'] .rounded-card > div:has(select) > label {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+html[data-lp-tree='mobile'] [data-settings-leaf='transfer.backup'] .rounded-card > div:has(select) > label > select {
+  flex: 1 1 auto;
+}
+
+html[data-lp-tree='mobile'] [data-settings-leaf='transfer.backup'] .rounded-card > div:has(select) > button {
+  width: 100%;
+  flex: 1 1 100%;
+}
+
+/* 远程备份列表条目：文件名 / 时间独占一行，下载按钮整宽 */
+html[data-lp-tree='mobile'] [data-settings-leaf='transfer.backup'] .divide-y-2 > div {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+
+html[data-lp-tree='mobile'] [data-settings-leaf='transfer.backup'] .divide-y-2 > div > div:first-child {
+  width: 100%;
+  flex: 1 1 auto;
+}
+
+html[data-lp-tree='mobile'] [data-settings-leaf='transfer.backup'] .divide-y-2 > div > button {
+  width: 100%;
+}
+
+/* 清理旧备份按钮整宽 */
+html[data-lp-tree='mobile'] [data-settings-leaf='transfer.backup'] .rounded-card > button {
+  width: 100%;
+}
+
+/* 笔记导出：目录 / 令牌输入框与选择 / 保存按钮拆成整宽行 */
+html[data-lp-tree='mobile'] [data-settings-leaf='transfer.io'] [data-testid='notes-export-section'] .flex.gap-2 {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+
+html[data-lp-tree='mobile'] [data-settings-leaf='transfer.io'] [data-testid='notes-export-section'] .flex.gap-2 > span {
+  width: 100%;
+  display: flex;
+  gap: 8px;
+}
+
+html[data-lp-tree='mobile'] [data-settings-leaf='transfer.io'] [data-testid='notes-export-section'] .flex.gap-2 > span > button {
+  flex: 1 1 0;
+}
+
+html[data-lp-tree='mobile'] [data-settings-leaf='transfer.io'] [data-testid='notes-export-section'] .mt-3 > button {
+  width: 100%;
+}
+
+/* ════════════════════════════════════════════════════════════════════════
+ * 第十五批：叶子动作按钮 / 开关行统一到手机四档令牌（与书库、工作台同族）。
+ *
+ * - 叶子内的 Button（.lp-button）统一 600 字重、胶囊圆角（主题档位）；
+ * - primary 变体（保存 / 确认 / 导出等主操作）抬到一级 48 高、15 号、20 横距；
+ * - 只写 min-height，不写固定 height：data.loc / data.cache / transfer 里
+ *   允许换行的路径 / 长文案按钮由前面更高特异性的规则保留 height:auto；
+ * - 开关行标签对齐二级字号 / 字重，开关本体（rounded-pill + 2px 描边）
+ *   已由 Toggle 组件吃主题令牌，这里不重复画边框。
+ * 桌面树不命中。
+ * ════════════════════════════════════════════════════════════════════════ */
+
+html[data-lp-tree='mobile'] .lp-m-settings-leaf-body .lp-button {
+  font-weight: 600;
+  border-radius: var(--lp-radius-pill);
+}
+
+html[data-lp-tree='mobile'] .lp-m-settings-leaf-body .lp-button.bg-accent {
+  min-height: var(--lp-btn-h-primary);
+  padding-inline: var(--lp-btn-px-primary);
+  font-size: var(--lp-btn-fs-primary);
+}
+
+/* 应用锁是共享设置组件：桌面类名与像素保持不变，手机树只在测试钩子上收口四档。 */
+html[data-lp-tree='mobile'] [data-testid='app-lock-card'] [data-testid='app-lock-enable'] {
+  border: 2px solid rgb(var(--lp-accent));
+  border-radius: var(--lp-radius-pill);
+  background: rgb(var(--lp-accent));
+  color: rgb(var(--lp-accent-contrast, 255 255 255));
+}
+
+html[data-lp-tree='mobile'] [data-testid='app-lock-card'] [data-testid='app-lock-change'],
+html[data-lp-tree='mobile'] [data-testid='app-lock-card'] [data-testid='app-lock-disable'],
+html[data-lp-tree='mobile'] [data-testid='app-lock-card'] [data-testid='app-lock-lock-now'] {
+  border: 2px solid rgb(var(--lp-label));
+  border-radius: var(--lp-radius-pill);
+  background: rgb(var(--lp-surface));
+  color: rgb(var(--lp-label));
+}
+
+html[data-lp-tree='mobile'] [data-settings-leaf] .lp-toggle-row {
+  min-height: var(--lp-btn-h-secondary);
+}
+
+html[data-lp-tree='mobile'] [data-settings-leaf] .lp-toggle-row > span > span:first-child {
+  font-size: var(--lp-btn-fs-secondary);
+  font-weight: 600;
+}

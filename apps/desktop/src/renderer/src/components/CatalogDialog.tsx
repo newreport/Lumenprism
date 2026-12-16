@@ -821,7 +821,7 @@ export function CatalogDialog({ onClose, variant = 'dialog' }: CatalogDialogProp
                         onClick={() => void removeCatalog(record)}
                         title={t('catalog.remove')}
                         aria-label={t('catalog.remove')}
-                        className="flex h-6 w-6 shrink-0 items-center justify-center rounded-control text-ink-300 opacity-0 transition-opacity hover:bg-rose-500/10 hover:text-rose-600 group-hover:opacity-100"
+                        className="lp-hover-reveal flex h-6 w-6 shrink-0 items-center justify-center rounded-control text-ink-300 opacity-0 transition-opacity hover:bg-rose-500/10 hover:text-rose-600 group-hover:opacity-100"
                       >
                         <TrashIcon size={12} />
                       </button>
@@ -953,7 +953,7 @@ export function CatalogDialog({ onClose, variant = 'dialog' }: CatalogDialogProp
                                     disabled={preparingId !== null}
                                     title={preparingId === entry.id ? t('catalog.read.preparing') : t('catalog.read.open')}
                                     aria-label={t('catalog.read.open')}
-                                    className="absolute right-1.5 top-1.5 flex h-8 w-8 items-center justify-center rounded-pill border-2 border-ink-900 bg-ink-900/70 text-accent-contrast opacity-0  transition-opacity hover:bg-accent focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-accent/70 group-hover:opacity-100 disabled:opacity-60"
+                                    className="lp-hover-reveal absolute right-1.5 top-1.5 flex h-8 w-8 items-center justify-center rounded-pill border-2 border-ink-900 bg-ink-900/70 text-accent-contrast opacity-0  transition-opacity hover:bg-accent focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-accent/70 group-hover:opacity-100 disabled:opacity-60"
                                   >
                                     {preparingId === entry.id ? (
                                       <RefreshIcon size={13} className="animate-spin" />
@@ -993,7 +993,7 @@ export function CatalogDialog({ onClose, variant = 'dialog' }: CatalogDialogProp
                                     disabled={downloading || targetId.length === 0}
                                     title={downloading ? t('catalog.book.downloading') : t('catalog.book.download')}
                                     aria-label={t('catalog.book.download')}
-                                    className="absolute inset-x-1.5 bottom-1.5 flex h-8 items-center justify-center gap-1 rounded-control border-2 border-ink-900 bg-ink-900/70 text-caption font-medium text-accent-contrast opacity-0  transition-opacity hover:bg-accent group-hover:opacity-100 disabled:opacity-50"
+                                    className="lp-hover-reveal absolute inset-x-1.5 bottom-1.5 flex h-8 items-center justify-center gap-1 rounded-control border-2 border-ink-900 bg-ink-900/70 text-caption font-medium text-accent-contrast opacity-0  transition-opacity hover:bg-accent group-hover:opacity-100 disabled:opacity-50"
                                   >
                                     {downloading ? <CheckIcon size={12} /> : <ImportIcon size={12} />}
                                     {downloading ? t('catalog.book.downloading') : t('catalog.book.download')}

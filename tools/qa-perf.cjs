@@ -45,6 +45,36 @@ const ONLY = (process.env.LP_PERF_ONLY ?? '')
   .split(',')
   .map((item) => item.trim())
   .filter((item) => item.length > 0)
+/** 视口：`LP_PERF_VIEWPORT=390x844` 可把同一套场景搬到 compact / medium 档跑（默认 1440×900）。 */
+const VIEWPORT = (process.env.LP_PERF_VIEWPORT ?? '1440x900')
+  .toLowerCase()
+  .split('x')
+  .map((part) => Number(part))
+const VIEWPORT_TIER = VIEWPORT[0] < 640 ? 'compact' : VIEWPORT[0] < 1024 ? 'medium' : 'expanded'
+
+/**
+ * 分档 ready 预算（ms，中位数）。同一场景在触控档要过一遍更小的合成层与更长的重排，
+ * 绝对值高于 1440 是常态，所以判据必须分档写，否则只能靠「跳过」交差。
+ * 换肤（group=theme）的红线三档一致：300ms，超了要写明原因。
+ */
+const TIER_BUDGET = {
+  compact: { rail: 180, settings: 180, library: 260, reader: 700, theme: 300 },
+  medium: { rail: 150, settings: 150, library: 220, reader: 600, theme: 300 },
+  expanded: { rail: 120, settings: 120, library: 200, reader: 500, theme: 300 }
+}
+
+/**
+ * 首次访问预算（ms，中位数）：只有 `id` 里带 `.first.` 的条目用它。
+ *
+ * 首次切栏 / 首次进设置组要现拉那条路由的 lazy chunk（`rail.*` 的 chunk 是 `import()`
+ * 来的），这段包含网络与解析，绝对值不可能和二次切换同档。把它并入普通预算只会让
+ * 判据失真；单独给一份，仍然逐条判定、超了照红。
+ */
+const TIER_FIRST_BUDGET = {
+  compact: { rail: 700, settings: 400, library: 500, reader: 1200, theme: 600 },
+  medium: { rail: 600, settings: 350, library: 450, reader: 1000, theme: 600 },
+  expanded: { rail: 500, settings: 300, library: 400, reader: 900, theme: 600 }
+}
 const REUSE_DATA = process.env.LP_PERF_REUSE_DATA !== '0'
 const REMOTE = {
   host: process.env.LP_REMOTE_HOST ?? '',
@@ -151,13 +181,28 @@ function pageEngine() {
     sourcesList: () => window.reader.sources.list().then((rows) => ({ sources: rows.length }))
   }
 
-  const applyAction = (action) => {
+  const applyAction = async (action) => {
     if (!action) return 'noop'
     if (Array.isArray(action)) {
-      for (const item of action) applyAction(item)
-      return 'ok'
+      let result = 'ok'
+      for (const item of action) {
+        const outcome = await applyAction(item)
+        if (outcome !== 'ok' && outcome !== 'noop' && result === 'ok') result = outcome
+      }
+      return result
     }
     switch (action.kind) {
+      case 'raf': {
+        // 两步动作之间让出一帧：手机树「先点 dock 进壳、再点页内分段」需要这次重渲染。
+        await raf()
+        return 'ok'
+      }
+      case 'clickIfAny': {
+        // 双树：同一个流程里有的树有这颗按钮（手机设置组的返回位）、有的没有（桌面设置页无返回）。
+        const node = query(action.selector)
+        if (node) node.click()
+        return 'ok'
+      }
       case 'click': {
         const node = query(action.selector)
         if (!node) return 'missing'
@@ -188,6 +233,41 @@ function pageEngine() {
         if (!node) return 'missing'
         node.scrollIntoView({ block: 'center' })
         node.click()
+        return 'ok'
+      }
+      case 'clickRegex': {
+        // 按正则匹配文案点一项：筛选面板的选项文案随语言变（漫画 / 漫畫 / Comics / コミック），
+        // 不能写死。注：页面有 CSP（无 unsafe-eval），所以不用 `new Function` 传脚本。
+        const nodes = queryAll(action.selector)
+        const re = new RegExp(action.pattern)
+        const target = nodes.filter((el) => !el.disabled && re.test((el.textContent || '').trim()))[0]
+        if (!target) return 'missing'
+        target.click()
+        return 'ok'
+      }
+      case 'swipe': {
+        // 触控档漫画默认上下滚动，键盘方向键不换页；用一次真实 Pointer 事件横滑（从右往左）。
+        const el = query('[data-lp-reader-content]') ?? document.body
+        const rect = el.getBoundingClientRect()
+        const y = Math.round(rect.top + rect.height * 0.6)
+        const startX = Math.round(rect.left + rect.width * 0.8)
+        const endX = Math.round(rect.left + rect.width * 0.2)
+        const fire = (type, x) =>
+          el.dispatchEvent(
+            new PointerEvent(type, {
+              pointerId: 1,
+              pointerType: 'touch',
+              isPrimary: true,
+              clientX: x,
+              clientY: y,
+              bubbles: true,
+              cancelable: true,
+              buttons: type === 'pointerup' ? 0 : 1
+            })
+          )
+        fire('pointerdown', startX)
+        for (let step = 1; step <= 6; step += 1) fire('pointermove', startX + ((endX - startX) * step) / 6)
+        fire('pointerup', endX)
         return 'ok'
       }
       case 'key': {
@@ -254,6 +334,9 @@ function pageEngine() {
       }
       case 'rootAttr':
         return rootAttr(descriptor.attr) === descriptor.value
+      /* 第十三批：触控树的封面流 / 爆炸视图已整档删除（手机只留四档），
+         `sceneDegraded` 判据连同 data-lp-shelf-scene 钩子一起退场；桌面树的
+         真画布仍走下面的 sceneReady。 */
       case 'selectValue': {
         const node = query(descriptor.selector)
         return node !== null && node.value === descriptor.value
@@ -296,12 +379,21 @@ function pageEngine() {
         return style.visibility === 'hidden' || style.display === 'none'
       }
       case 'paneReady': {
+        // 桌面树：停靠栏切组 → settings-pane 换 key，叶子全挂载。
+        // 手机树：组列表点一行 → 组详情整页滑入，叶子全挂载（没有 settings-pane）。
         const pane = query('[data-testid="settings-pane"]')
-        const list = query('[data-testid="settings-leaves"]')
-        if (!pane || !list) return false
-        if ((pane.dataset.paneKey ?? '') !== descriptor.key) return false
-        const expected = Number(list.dataset.leafCount ?? '0')
-        return expected > 0 && queryAll('[data-settings-leaf-mounted="true"]').length === expected
+        if (pane) {
+          const list = query('[data-testid="settings-leaves"]')
+          if (!list) return false
+          if ((pane.dataset.paneKey ?? '') !== descriptor.key) return false
+          const expected = Number(list.dataset.leafCount ?? '0')
+          return expected > 0 && queryAll('[data-settings-leaf-mounted="true"]').length === expected
+        }
+        const detail = query('[data-settings-group-detail]')
+        if (!detail) return false
+        if ((detail.dataset.settingsGroupDetail ?? '') !== descriptor.key) return false
+        const leaves = queryAll('[data-settings-leaf]').length
+        return leaves > 0 && queryAll('[data-settings-leaf-mounted="true"]').length === leaves
       }
       case 'sceneReady': {
         const host = query('[data-lp-shelf-scene]')
@@ -335,7 +427,7 @@ function pageEngine() {
       const started = now()
       let actionResult = 'ok'
       try {
-        actionResult = applyAction(spec.action)
+        actionResult = await applyAction(spec.action)
       } catch (error) {
         actionResult = String((error && error.message) || error)
       }
@@ -391,6 +483,8 @@ function persistReport(reason) {
     repo: REPO,
     dataRoot: DATA,
     runs: RUNS,
+    viewport: { width: VIEWPORT[0], height: VIEWPORT[1], tier: VIEWPORT_TIER },
+    budgets: TIER_BUDGET[VIEWPORT_TIER] ?? null,
     partial: reason ?? null,
     bootMs: meta.bootMs,
     bookCount: meta.bookCount,
@@ -407,14 +501,33 @@ function persistReport(reason) {
 }
 
 function record(entry) {
+  // 判据按档位参数化：触控档的窗口更小、合成层更多，同一场景的绝对值本来就比桌面高；
+  // 拿 1440 的常数去卡 390 只会逼出「跳过」。这里每个档位各给一份 ready 中位数预算（ms），
+  // 超预算记 entry.overBudget，收口时计入失败计数，不再用「跳过」交差。
+  // 首次访问（id 含 `.first.`）走单独一份预算，理由见 TIER_FIRST_BUDGET。
+  const first = entry.id.includes('.first.')
+  const table = first ? TIER_FIRST_BUDGET : TIER_BUDGET
+  const budget = (table[VIEWPORT_TIER] ?? {})[entry.group]
+  if (typeof budget === 'number') {
+    entry.budgetMs = budget
+    entry.firstVisit = first
+    entry.overBudget =
+      entry.ready.median !== -1 && entry.ready.median !== null && entry.ready.median > budget
+  }
   results.push(entry)
   console.log(
     `[perf] ${entry.label.padEnd(42, ' ')} ready=${String(round(entry.ready.median)).padStart(7)}ms p95=${String(
       round(entry.ready.p95)
     ).padStart(7)}ms first=${String(round(entry.firstFrame.median)).padStart(6)}ms gap=${String(
       round(entry.gap.median)
-    ).padStart(6)}ms n=${entry.ready.n}${entry.note ? ` :: ${entry.note}` : ''}`
+    ).padStart(6)}ms n=${entry.ready.n}${entry.budgetMs !== undefined ? ` 预算=${entry.budgetMs}ms${entry.overBudget ? ' 超线' : ''}` : ''}${entry.note ? ` :: ${entry.note}` : ''}`
   )
+  if (entry.overBudget === true) {
+    console.log(`[perf] 超预算 ${entry.id}：${round(entry.ready.median)}ms > ${entry.budgetMs}ms（${VIEWPORT_TIER}）`)
+  }
+  if (entry.budgetMs !== undefined && entry.ready.median === -1) {
+    // 超时未到 ready 已经在 measure 里记过备注，这里不重复计数
+  }
 }
 
 /* --------------------------------------------------------------- 主流程 */
@@ -432,13 +545,13 @@ app.whenReady().then(async () => {
     const wc = win.webContents
     win.setOpacity(0)
     win.setPosition(-4000, -4000)
-    win.setContentSize(1440, 900)
+    win.setContentSize(VIEWPORT[0], VIEWPORT[1])
     const raw = (code) => wc.executeJavaScript(code, true)
     const page = (statements) => wc.executeJavaScript(`(async () => { ${statements} })()`, true)
 
     await waitFor(() => page('return typeof window.reader === "object"').catch(() => false), 60000, 'preload API')
     await waitFor(
-      () => page(`return !!document.querySelector('[data-rail="library"]')`).catch(() => false),
+      () => page(`return !!document.querySelector('[data-rail="library"], [data-lp-dock-item][data-dock-key="library"]')`).catch(() => false),
       60000,
       '一级栏'
     )
@@ -448,7 +561,7 @@ app.whenReady().then(async () => {
     await waitForBoolean(
       () =>
         page(
-          `return !!document.querySelector('[data-testid="shelf-scroller"]') && !document.querySelector('[data-testid="shelf-booting"]')`
+          `return !!document.querySelector('[data-testid="shelf-scroller"], [data-testid="library-scroller"]') && !document.querySelector('[data-testid="shelf-booting"]') && !document.querySelector('[data-testid="mobile-shell-skeleton"]')`
         ),
       180000,
       '书库首屏'
@@ -551,6 +664,8 @@ app.whenReady().then(async () => {
     )
 
     const want = (group) => ONLY.length === 0 || ONLY.includes(group)
+    /* 当前落的是哪棵树：手机树（compact / medium 共用）的入口、容器与判据都换了一套。 */
+    const mobileTree = (await page('return document.documentElement.dataset.lpTree ?? ""')) === 'mobile'
 
     /* 某组前置条件没等到时只记备注、不中断整轮，后面的组继续量。 */
     const softWait = async (label, fn, timeoutMs = 30000) => {
@@ -572,7 +687,7 @@ app.whenReady().then(async () => {
      * 不然「上一屏还没卸载」会被记成 1ms 的假快。
      */
     const RAIL_ROOT = {
-      library: '[data-testid="shelf-scroller"]',
+      library: '[data-testid="shelf-scroller"], [data-testid="library-scroller"]',
       continue: '[data-testid="continue-page"]',
       notes: '[data-testid="notes-page"]',
       organize: '[data-testid="tag-panel"], [data-testid="collection-panel"], [data-testid="organize-health-page"]',
@@ -601,8 +716,35 @@ app.whenReady().then(async () => {
       stats: '一级栏 · 统计',
       settings: '一级栏 · 设置'
     }
+    /*
+     * 一级入口：桌面树是左侧一级栏（6 项），手机树是底部 dock（4 项）。
+     * 手机树把「笔记 / 整理 / 统计」收进同一个 dock 位（三合一），所以这三个 key
+     * 先点 dock 的 triple，再点页内分段控件（`[data-lp-workbench="<key>"]`）。
+     */
+    const DOCK_OF = { library: 'library', continue: 'continue', notes: 'triple', organize: 'triple', stats: 'triple', settings: 'settings' }
+    const railSelector = (key) =>
+      `[data-rail="${key}"], [data-lp-dock-item][data-dock-key="${DOCK_OF[key] ?? key}"]`
+    const tripleSegment = (key) =>
+      ['notes', 'organize', 'stats'].includes(key) ? `[data-lp-workbench="${key}"]` : ''
+    /* 流程里切换一级入口：桌面点 rail，手机点 dock；三合一的三个 key 再点一次页内分段。 */
+    const gotoRail = async (key) => {
+      await page(
+        `const el = document.querySelector('[data-rail="${key}"], [data-lp-dock-item][data-dock-key="${DOCK_OF[key] ?? key}"]'); if (el) el.click(); return true`
+      )
+      if (tripleSegment(key)) {
+        await sleep(220)
+        await page(`const seg = document.querySelector('[data-lp-workbench="${key}"]'); if (seg) seg.click(); return true`)
+        await sleep(160)
+      }
+    }
     const goRail = (key, previous) => ({
-      action: { kind: 'click', selector: `[data-rail="${key}"]` },
+      action: tripleSegment(key)
+        ? [
+            { kind: 'click', selector: railSelector(key) },
+            { kind: 'raf' },
+            { kind: 'click', selector: tripleSegment(key) }
+          ]
+        : { kind: 'click', selector: railSelector(key) },
       ready: railReady(key, previous)
     })
 
@@ -643,39 +785,80 @@ app.whenReady().then(async () => {
       { key: 'transfer', label: '导入与导出' },
       { key: 'about', label: '关于与更新' }
     ]
+    /*
+     * 桌面树：停靠栏的氨项常驻，直接点。
+     * 手机树：组列表是根屏，进组详情后组行不在屏上 —— 先点返回位回根屏再点该组。
+     * 返回位在桌面树不存在，用 clickIfAny 兜住。
+     */
     const goDock = (key) => ({
-      action: { kind: 'click', selector: `[data-testid="settings-dock-item"][data-dock-key="${key}"]` },
+      action: [
+        { kind: 'clickIfAny', selector: '[data-testid="settings-back"]' },
+        { kind: 'raf' },
+        { kind: 'click', selector: `[data-testid="settings-dock-item"][data-dock-key="${key}"], [data-settings-group="${key}"]` }
+      ],
       ready: [{ kind: 'paneReady', key }]
     })
 
     if (want('settings')) {
-      await page(`document.querySelector('[data-rail="settings"]').click(); return true`)
-      await softWait('设置页', () => page(`return !!document.querySelector('[data-testid="settings-leaves"]')`))
+      // 离开设置：手机树先点 dock 的书库位（设置页保留 dock，这是唯一稳的出口）；
+      // 桌面树没有 dock，靠左侧一级栏。
+      const leaveSettings = async () => {
+        await page(`
+          const dock = document.querySelector('[data-lp-dock-item][data-dock-key="library"]')
+          if (dock) { dock.click(); return true }
+          const back = document.querySelector('[data-testid="settings-back"]')
+          if (back) { back.click(); return true }
+          const rail = document.querySelector('[data-rail="library"]')
+          if (rail) rail.click()
+          return true
+        `)
+        await sleep(400)
+      }
+
+      await page(`document.querySelector('${railSelector('settings')}').click(); return true`)
+      await softWait('设置页', () =>
+        page(
+          `return !!document.querySelector('[data-testid="settings-leaves"], [data-testid="settings-groups"], [data-testid="settings-pane"]')`
+        )
+      )
       for (const dock of DOCK) {
         await measure({ id: `settings.dock.${dock.key}`, group: 'settings', label: `设置 · 切到「${dock.label}」`, ...goDock(dock.key) })
       }
-      for (const dock of DOCK) {
-        await page(
-          `document.querySelector('[data-testid="settings-dock-item"][data-dock-key="${dock.key}"]').click(); return true`
-        )
-        await sleep(260)
-        const leafKeys = await page(
-          `return [...document.querySelectorAll('[data-settings-leaf]')].map((node) => node.dataset.settingsLeaf)`
-        )
-        for (const leafKey of leafKeys) {
-          await measure({
-            id: `settings.leaf.${leafKey}`,
-            group: 'settings',
-            label: `设置 · 叶子 ${leafKey}`,
-            runs: 3,
-            action: { kind: 'scrollLeaf', key: leafKey },
-            ready: [{ kind: 'inView', selector: `[data-settings-leaf="${leafKey}"]`, maxTop: 260 }]
-          })
+      if (mobileTree) {
+        // 手机树的组详情里叶子是一整条连续列、由页面级 `data-lp-scroll` 容器滚动，
+        // 没有桌面那种「叶子自己滚进 inView(≤260)」的场景，这条判据在两棵树上不等价 —— 本次跳过。
+        console.log('[perf] 本次跳过：设置叶子滚动定位（手机树没有逐叶滚动容器，桌面判据不成立）')
+      } else {
+        for (const dock of DOCK) {
+          await page(`
+            const back = document.querySelector('[data-testid="settings-back"]')
+            if (back) back.click()
+            return true
+          `)
+          await sleep(260)
+          await page(
+            `const row = document.querySelector('[data-testid="settings-dock-item"][data-dock-key="${dock.key}"], [data-settings-group="${dock.key}"]'); if (row) row.click(); return true`
+          )
+          await sleep(260)
+          const leafKeys = await page(
+            `return [...document.querySelectorAll('[data-settings-leaf]')].map((node) => node.dataset.settingsLeaf)`
+          )
+          for (const leafKey of leafKeys) {
+            await measure({
+              id: `settings.leaf.${leafKey}`,
+              group: 'settings',
+              label: `设置 · 叶子 ${leafKey}`,
+              runs: 3,
+              action: { kind: 'scrollLeaf', key: leafKey },
+              ready: [{ kind: 'inView', selector: `[data-settings-leaf="${leafKey}"]`, maxTop: 260 }]
+            })
+          }
         }
       }
+      await leaveSettings()
     }
 
-    /* ---------------------------------------------------- 书库六档格式 */
+    /* ---------------------------------------------------- 书库格式（桌面六档 / 触控四档） */
 
     const FORMAT_READY = {
       flat: [{ kind: 'exists', selector: '[data-testid="shelf-grid"]' }, { kind: 'absent', selector: '[data-testid="shelf-booting"]' }],
@@ -686,32 +869,85 @@ app.whenReady().then(async () => {
       exploded: [{ kind: 'exists', selector: '[data-testid="exploded-shelf"]' }]
     }
 
+    /**
+     * 手机树的书库不是桌面那套组件：它自己用 `data-lp-shelf-format` 标当前档位，
+     * 同一个网格容器里换排布（folder 另有子目录网格），没有
+     * `shelf-grid/folder-card/spine-shelf` 这些桌面 testid。
+     * 判据改成「网格容器的档位属性已经等于目标档」，既真的等到切换完成，
+     * 也不会因为上一轮的属性残留而提前放行。
+     */
+    const MOBILE_FORMAT_READY = (format) => [
+      { kind: 'attr', selector: '[data-lp-shelf-format]', attr: 'data-lp-shelf-format', value: format },
+      { kind: 'absent', selector: '[data-testid="shelf-booting"]' }
+    ]
+
+    /**
+     * 切书库格式：expanded 的视图切换是一排常显胶囊；手机树收进「筛选」抽屉的
+     * 「布局」分区（第十二批把格式/来源/类型/标签都并进同一个 sheet），
+     * 所以触控档先点 `shelf-filter-open` 把抽屉摊开，点完再 `shelf-filter-done` 收起。
+     *
+     * 第十三批触控树只留四档（flat / folder / list / spine）：封面流与爆炸是 three.js
+     * 画布，属于桌面树的六档，手机入口与 `data-lp-shelf-scene` 已删，这里不再测、也不再用
+     * 「降级稳定态」判据（那个钩子已经不存在，继续判只会得到假红）。
+     */
+    const openViewMenu = () =>
+      page(`
+        if (!document.querySelector('[data-layout="flat"]')) {
+          const filter = document.querySelector('[data-testid="shelf-filter-open"]')
+          if (filter) filter.click()
+        }
+        return true
+      `)
+    const closeViewMenu = () =>
+      page(`
+        const done = document.querySelector('[data-testid="shelf-filter-done"]')
+        if (done) done.click()
+        return true
+      `)
+    const clickLayout = (format) => ({ kind: 'click', selector: `[data-layout="${format}"]` })
+    const touchTier = VIEWPORT_TIER !== 'expanded'
+    const PERF_FORMATS = touchTier ? ['flat', 'folder', 'list', 'spine'] : ['flat', 'folder', 'list', 'spine', 'coverflow', 'exploded']
+    const formatReady = (format) => (touchTier ? MOBILE_FORMAT_READY(format) : FORMAT_READY[format])
+
     if (want('library')) {
-      await page(`document.querySelector('[data-rail="library"]').click(); return true`)
-      await softWait('书库', () => page(`return !!document.querySelector('[data-testid="shelf-scroller"]')`))
-      for (const format of ['flat', 'folder', 'list', 'spine', 'coverflow', 'exploded']) {
+      await page(`document.querySelector('${railSelector('library')}').click(); return true`)
+      await softWait('书库', () => page(`return !!document.querySelector('[data-testid="shelf-scroller"], [data-testid="library-scroller"]')`))
+      for (const format of PERF_FORMATS) {
+        await openViewMenu()
+        await sleep(220)
         const entry = await measure({
           id: `library.format.${format}`,
           group: 'library',
           label: `书库 · 切到 ${format}`,
-          action: { kind: 'click', selector: `[data-testid="library-view-switch"] [data-layout="${format}"]` },
-          ready: FORMAT_READY[format]
+          action: clickLayout(format),
+          ready: formatReady(format),
+          note: touchTier ? '触控档四档入口在「筛选」抽屉的布局分区' : ''
         })
-        if (entry.ready.median === -1) fail(`格式 ${format} 没到 ready`)
+        if (touchTier) await closeViewMenu()
+        // n=0 时 median 是 null（不是 -1）：两种「没量到」都要算红，否则超时会静默通过。
+        if (entry.ready.median === -1 || entry.ready.median === null) fail(`格式 ${format} 没到 ready`)
       }
-      for (const format of ['coverflow', 'exploded']) {
-        await measure({
-          id: `library.format.${format}.scene`,
-          group: 'library',
-          label: `书库 · ${format} 画布 ready`,
-          action: { kind: 'click', selector: `[data-testid="library-view-switch"] [data-layout="${format}"]` },
-          ready: [{ kind: 'sceneReady' }],
-          before: { kind: 'click', selector: `[data-testid="library-view-switch"] [data-layout="flat"]` },
-          note: '等 three.js 画布 onCreated 首帧，不是 DOM 就位'
-        })
+      await closeViewMenu()
+      if (!touchTier) {
+        for (const format of ['coverflow', 'exploded']) {
+          await measure({
+            id: `library.format.${format}.scene`,
+            group: 'library',
+            label: `书库 · ${format} 画布 ready`,
+            action: clickLayout(format),
+            ready: [{ kind: 'sceneReady' }],
+            before: clickLayout('flat'),
+            note: '等 three.js 画布 onCreated 首帧，不是 DOM 就位'
+          })
+        }
       }
-      await page(`document.querySelector('[data-testid="library-view-switch"] [data-layout="flat"]').click(); return true`)
+      await openViewMenu()
+      await sleep(220)
+      await page(`const flat = document.querySelector('[data-layout="flat"]'); if (flat) flat.click(); return true`)
       await sleep(900)
+      if (touchTier) await closeViewMenu()
+      /* 手机树没有 `shelf-grid` 这个桌面 testid，网格容器是 `[data-lp-shelf-format]`。 */
+      const shelfRoot = touchTier ? '[data-lp-shelf-format]' : '[data-testid="shelf-grid"]'
       await measure({
         id: 'library.page.next',
         group: 'library',
@@ -719,7 +955,7 @@ app.whenReady().then(async () => {
         action: { kind: 'clickIfEnabled', selector: '[data-testid="shelf-page-next"]' },
         ready: [
           { kind: 'attrChanged', selector: '[data-testid="shelf-pager"]', attr: 'data-page' },
-          { kind: 'count', selector: '[data-testid="shelf-grid"] [data-book-id]', min: 1 }
+          { kind: 'count', selector: `${shelfRoot} [data-book-id]`, min: 1 }
         ],
         before: { kind: 'clickIfEnabled', selector: '[data-testid="shelf-page-prev"]' },
         after: { kind: 'clickIfEnabled', selector: '[data-testid="shelf-page-prev"]' }
@@ -729,18 +965,30 @@ app.whenReady().then(async () => {
         group: 'library',
         label: '书库 · 翻回上一页',
         action: { kind: 'clickIfEnabled', selector: '[data-testid="shelf-page-prev"]' },
-        ready: [{ kind: 'exists', selector: '[data-testid="shelf-grid"]' }, { kind: 'absent', selector: '[data-testid="shelf-booting"]' }],
+        ready: [{ kind: 'exists', selector: shelfRoot }, { kind: 'absent', selector: '[data-testid="shelf-booting"]' }],
         before: { kind: 'clickIfEnabled', selector: '[data-testid="shelf-page-next"]' }
       })
     }
 
     if (want('organize')) {
-      await page(`document.querySelector('[data-rail="organize"]').click(); return true`)
-      await softWait('整理页', () => page(`return !!document.querySelector('[data-testid="tag-panel"]')`))
+      await gotoRail('organize')
+      await softWait('整理页', () => page(`return !!document.querySelector('[data-testid="tag-panel"], [data-testid="mobile-organize-card-tags"]')`))
       const READY = [
         [{ kind: 'exists', selector: '[data-testid="tag-panel"]' }],
         [{ kind: 'exists', selector: '[data-testid="collection-panel"]' }],
         [{ kind: 'exists', selector: '[data-testid="organize-health-page"]' }]
+      ]
+      /* 手机树整理页是「三张分区卡 → 子页」：子页始终隐藏挂载，所以存在性判据
+         恒真、量不出东西，触控档改用「可见」判据 + 卡片点击 + 点回顶部分段。 */
+      const TOUCH_READY = [
+        [{ kind: 'visible', selector: '[data-testid="tag-panel"]' }],
+        [{ kind: 'visible', selector: '[data-testid="collection-panel"]' }],
+        [{ kind: 'visible', selector: '[data-testid="organize-health-page"]' }]
+      ]
+      const TOUCH_CARD = [
+        'mobile-organize-card-tags',
+        'mobile-organize-card-collections',
+        'mobile-organize-card-health'
       ]
       const LABEL = ['标签', '合集', '书库体检']
       for (let index = 0; index < 3; index += 1) {
@@ -748,14 +996,18 @@ app.whenReady().then(async () => {
           id: `organize.sub.${index}`,
           group: 'organize',
           label: `整理 · ${LABEL[index]}`,
-          action: { kind: 'clickIndex', selector: '[data-sub-item]', index },
-          ready: READY[index]
+          action: touchTier
+            ? { kind: 'click', selector: `[data-testid="${TOUCH_CARD[index]}"]` }
+            : { kind: 'clickIndex', selector: '[data-sub-item]', index },
+          ready: touchTier ? TOUCH_READY[index] : READY[index],
+          after: touchTier ? { kind: 'click', selector: '[data-lp-workbench="organize"]' } : undefined,
+          note: touchTier ? '触控档：点分区卡进子页，量完后点回顶部分段' : ''
         })
       }
     }
 
     if (want('continue')) {
-      await page(`document.querySelector('[data-rail="continue"]').click(); return true`)
+      await gotoRail('continue')
       await softWait(
         '续读页',
         () => page(`return !!document.querySelector('[data-testid="continue-grid"], [data-testid="continue-queue"], [data-testid="continue-page"]')`)
@@ -773,7 +1025,7 @@ app.whenReady().then(async () => {
     }
 
     if (want('stats')) {
-      await page(`document.querySelector('[data-rail="stats"]').click(); return true`)
+      await gotoRail('stats')
       await softWait('统计页', () => page(`return !!document.querySelector('[data-testid="stats-page"]')`))
       await measure({
         id: 'stats.scroll.bottom',
@@ -788,9 +1040,13 @@ app.whenReady().then(async () => {
     /* ------------------------------------------------------------ 主题 */
 
     if (want('theme')) {
-      await page(`document.querySelector('[data-rail="settings"]').click(); return true`)
-      await softWait('设置页', () => page(`return !!document.querySelector('[data-testid="settings-leaves"]')`))
-      await page(`document.querySelector('[data-testid="settings-dock-item"][data-dock-key="appearance"]').click(); return true`)
+      await gotoRail('settings')
+      await softWait('设置页', () =>
+        page(`return !!document.querySelector('[data-testid="settings-leaves"], [data-testid="settings-groups"]')`)
+      )
+      await page(
+        `const el = document.querySelector('[data-testid="settings-dock-item"][data-dock-key="appearance"], [data-settings-group="appearance"]'); if (el) el.click(); return true`
+      )
       await sleep(320)
       const themeValues = await page(
         `const select = document.querySelector('[data-testid="theme-plugin-select"]'); return select ? [...select.options].map((option) => option.value) : []`
@@ -802,11 +1058,25 @@ app.whenReady().then(async () => {
             value
           )}; select.dispatchEvent(new Event('change', { bubbles: true })); return true`
         )
-        await sleep(180)
-        fingerprints[value] = await page(`
-          const root = document.documentElement
-          return JSON.stringify({ theme: root.dataset.theme ?? '', icons: root.dataset.lpIcons ?? '', radius: root.dataset.lpRadius ?? '' })
-        `)
+        // 参考指纹必须等「真的落定」再读：固定 180ms 在 expanded 重页面上读到过上一档的残留
+        // （孟菲斯那次记成了 icons=brutal），于是后面整条判定在等一个永远不会出现的值。
+        let last = null
+        let stable = 0
+        for (let attempt = 0; attempt < 40; attempt += 1) {
+          await sleep(80)
+          const now = await page(`
+            const root = document.documentElement
+            return JSON.stringify({ theme: root.dataset.theme ?? '', icons: root.dataset.lpIcons ?? '', radius: root.dataset.lpRadius ?? '' })
+          `)
+          if (now === last) {
+            stable += 1
+            if (stable >= 2) break
+          } else {
+            stable = 0
+            last = now
+          }
+        }
+        fingerprints[value] = last
       }
       for (const value of themeValues) {
         const fingerprint = JSON.parse(fingerprints[value])
@@ -817,9 +1087,11 @@ app.whenReady().then(async () => {
           label: `主题 · ${value === '' ? '内置孟菲斯' : value}`,
           action: { kind: 'selectValue', selector: '[data-testid="theme-plugin-select"]', value },
           ready: [
+            // 判据只看「真的换上了」：`<html>` 上的图标集与圆角档。
+            // 不再要求隐藏 `<select>` 的 value 同步 —— 它是受控镜像，主题一换主题墙会重渲染，
+            // value 的短暂空档会让整条判定超时，量到的是镜子的抖动，不是换肤耗时。
             { kind: 'rootAttr', attr: 'lpIcons', value: fingerprint.icons },
-            { kind: 'rootAttr', attr: 'lpRadius', value: fingerprint.radius },
-            { kind: 'selectValue', selector: '[data-testid="theme-plugin-select"]', value }
+            { kind: 'rootAttr', attr: 'lpRadius', value: fingerprint.radius }
           ],
           before: { kind: 'selectValue', selector: '[data-testid="theme-plugin-select"]', value: previous },
           note: `icons=${fingerprint.icons} radius=${fingerprint.radius} theme=${fingerprint.theme}`
@@ -841,8 +1113,8 @@ app.whenReady().then(async () => {
       })})`)
 
     const resetLibrary = async () => {
-      await page(`document.querySelector('[data-rail="library"]').click(); return true`)
-      await softWait('书库', () => page(`return !!document.querySelector('[data-testid="shelf-scroller"]')`))
+      await gotoRail('library')
+      await softWait('书库', () => page(`return !!document.querySelector('[data-testid="shelf-scroller"], [data-testid="library-scroller"]')`))
       await setSearch('')
       for (let index = 0; index < 60; index += 1) {
         const clicked = await page(`
@@ -861,10 +1133,40 @@ app.whenReady().then(async () => {
      * 打开书不靠标题搜索（标题含空格/括号/大小写，搜不到就白量一场）：
      * 一级二级栏里的分类（全部书籍 → 小说 → 漫画）一点，第一页第一张卡就是该类书。
      */
-    const chooseCategory = async (label) => {
+    const chooseCategory = async (patternSource) => {
+      /*
+       * expanded 用左侧二级栏的 `[data-sub-item]`；compact / medium 没有二级栏，
+       * 分类收在底部筛选面板（`shelf-filter-open` → `[data-filter-section="category"]`）。
+       * 文案按正则匹配四种语言（漫画 / 漫畫 / Comics / コミック）。
+       */
+      const tier = await page(`return document.documentElement.dataset.lpTier || ''`)
+      if (tier !== 'expanded') {
+        await page(`const open = document.querySelector('[data-testid="shelf-filter-open"]'); if (open) open.click(); return true`)
+        const sheetReady = await softWait(
+          '筛选面板',
+          () => page(`return !!document.querySelector('[data-filter-section="category"]')`),
+          8000
+        )
+        if (!sheetReady) return false
+        const picked = await page(
+          `return window.__lpPerf.run(${JSON.stringify({
+            action: {
+              kind: 'clickRegex',
+              selector: '[data-filter-section="category"] button',
+              pattern: patternSource
+            },
+            ready: [],
+            timeout: 8000
+          })})`
+        )
+        await sleep(320)
+        await page(`const done = document.querySelector('[data-testid="shelf-filter-done"]'); if (done) done.click(); return true`)
+        await sleep(900)
+        return picked.actionResult === 'ok'
+      }
       const outcome = await page(
         `return window.__lpPerf.run(${JSON.stringify({
-          action: { kind: 'clickText', selector: '[data-sub-item]', text: label },
+          action: { kind: 'clickText', selector: '[data-sub-item]', text: patternSource },
           ready: [],
           timeout: 10000
         })})`
@@ -874,16 +1176,32 @@ app.whenReady().then(async () => {
     }
 
     const firstCardId = () =>
-      page(`const node = document.querySelector('[data-testid="shelf-grid"] [data-book-id], [data-testid="shelf-list-row"][data-book-id]'); return node ? node.dataset.bookId : null`)
+      page(`
+        const node = document.querySelector(
+          '[data-testid="shelf-grid"] [data-book-id], [data-testid="shelf-list-row"][data-book-id], [data-lp-shelf] [data-book-id], [data-book-card][data-book-id]'
+        )
+        return node ? node.dataset.bookId : null
+      `)
 
-    const openFirstOf = async (categoryLabel, ready, label, idPrefix) => {
-      await page(`document.querySelector('[data-rail="library"]').click(); return true`)
-      await softWait('书库', () => page(`return !!document.querySelector('[data-testid="shelf-scroller"]')`))
+    const openFirstOf = async (categoryPattern, ready, label, idPrefix) => {
+      await gotoRail('library')
+      await softWait('书库', () => page(`return !!document.querySelector('[data-testid="shelf-scroller"], [data-testid="library-scroller"]')`))
       await setSearch('')
-      const picked = await chooseCategory(categoryLabel)
+      const picked = await chooseCategory(categoryPattern)
       const bookId = await firstCardId()
       if (!picked || typeof bookId !== 'string' || bookId.length === 0) {
-        notes.push(`${idPrefix}: 「${categoryLabel}」分类下第一页没有卡片`)
+        // 带上落点再报，省得只看到「没有卡片」却不知道是没选中还是卡片没渲染。
+        const diag = await page(
+          `return JSON.stringify({
+            tier: document.documentElement.dataset.lpTier || '',
+            sheetEntry: !!document.querySelector('[data-testid="shelf-filter-open"]'),
+            subItems: document.querySelectorAll('[data-sub-item]').length,
+            gridCards: document.querySelectorAll('[data-testid="shelf-grid"] [data-book-id]').length,
+            anyCards: document.querySelectorAll('[data-book-card]').length,
+            visible: !!document.querySelector('[data-testid="shelf-scroller"]')
+          })`
+        ).catch(() => '{}')
+        notes.push(`${idPrefix}: 「${categoryPattern}」分类下第一页没有卡片（picked=${picked} bookId=${bookId} ${diag}）`)
         return null
       }
       return measure({
@@ -899,23 +1217,28 @@ app.whenReady().then(async () => {
 
     if (want('reader')) {
       const comicOpened = await openFirstOf(
-        '漫画',
+        '(漫画|漫畫|Comics|コミック)',
         [{ kind: 'exists', selector: '[data-testid="comic-page-image"]' }],
         '阅读器 · 打开漫画（本地）',
         'reader.open.comic.local'
       )
       if (comicOpened !== null) {
+        const touchFlip = VIEWPORT_TIER !== 'expanded'
         const comicFlip = await measure({
           id: 'reader.flip.comic.local',
           group: 'reader',
-          label: '阅读器 · 漫画翻页（本地）',
+          label: `阅读器 · 漫画翻页（本地${touchFlip ? '，横滑' : ''}）`,
           runs: 3,
-          action: { kind: 'key', key: 'ArrowRight' },
+          action: touchFlip ? { kind: 'swipe' } : { kind: 'key', key: 'ArrowRight' },
           ready: [{ kind: 'attrChanged', selector: '[data-testid="comic-page-image"]', attr: 'src' }],
           timeout: 20000,
-          after: { kind: 'key', key: 'ArrowLeft' }
+          after: touchFlip ? undefined : { kind: 'key', key: 'ArrowLeft' }
         })
-        if (comicFlip.ready.median === -1) notes.push('reader.flip.comic.local: 键盘翻页没换图（可能当前是上下滚动模式）')
+        if (comicFlip.ready.median === -1) {
+          notes.push(
+            `reader.flip.comic.local: ${touchFlip ? '横滑' : '键盘'}翻页没换图（可能当前是上下滚动模式，或已到末页）`
+          )
+        }
         const comicId = await page(`const node = document.querySelector('[data-testid="comic-page-image"]'); return node ? 'open' : null`)
         if (comicId === null) notes.push('reader.flip.comic.local: 漫画页图不在，翻页未量到')
         await page(`const back = document.querySelector('[data-testid="reader-back"]'); if (back) back.click(); return true`)
@@ -923,7 +1246,7 @@ app.whenReady().then(async () => {
       }
 
       const novelOpened = await openFirstOf(
-        '小说',
+        '(小说|小說|Novels|小説)',
         [{ kind: 'exists', selector: '[data-testid="novel-chapter-body"]' }],
         '阅读器 · 打开小说（本地）',
         'reader.open.novel.local'
@@ -1006,7 +1329,7 @@ app.whenReady().then(async () => {
             return book ? { id: book.id, title: book.title, kind: book.kind, format: book.format, sourceId: book.sourceId } : null
           })
         `)
-        await page(`document.querySelector('[data-rail="library"]').click(); return true`)
+        await gotoRail('library')
         await softWait('远程源节点', () => page(`return !!document.querySelector('[data-sub-source="${remoteId}"]')`))
         await measure({
           id: 'remote.scope.first',
@@ -1058,6 +1381,11 @@ app.whenReady().then(async () => {
 
     /* ------------------------------------------------------------ 收口 */
 
+    const overBudget = results.filter((entry) => entry.overBudget === true)
+    for (const entry of overBudget) {
+      fail(`超预算 ${entry.id}：${round(entry.ready.median)}ms > ${entry.budgetMs}ms（${VIEWPORT_TIER}）`)
+    }
+
     const file = persistReport(null)
     console.log(`[perf] 原始数据：${file}`)
     console.log(`[perf] 场景 ${results.length} 个 / 备注 ${notes.length} 条 / 失败 ${failed} 项`)
@@ -1095,3 +1423,4 @@ async function waitFor(fn, timeoutMs, label) {
 async function waitForBoolean(fn, timeoutMs, label) {
   return (await waitFor(fn, timeoutMs, label)) === true
 }
+

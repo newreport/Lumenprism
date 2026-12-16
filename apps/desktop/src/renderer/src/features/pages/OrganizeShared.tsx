@@ -5,7 +5,9 @@ import type { BookItem, BookKind } from '@reader/core'
 import { t } from '@/lib/i18n'
 import { cn } from '@/lib/cn'
 import { useAppStore } from '@/store/appStore'
-import { Button, SearchField, SegmentedControl, Select } from '@/ui'
+import { useLayoutTier } from '@/lib/useLayoutTier'
+import { SearchField, SegmentedControl, Select } from '@/ui'
+import { MobileRowAction } from '../mobile/shell/MobileRowAction'
 import { BookPoster, PageCard } from './PageKit'
 
 /** 一本书是否直接带这个标签（子标签的成员由 TagPanel 的计数自行汇总）。 */
@@ -88,6 +90,9 @@ export function AddBooksPanel({
   onConfirm: (ids: string[]) => void
   panelRef: RefObject<HTMLDivElement>
 }): JSX.Element {
+  // 手机整理页候选书行字号收口（mobile-workbench.css 限定 .lp-m-org-subpages）；
+  // 桌面不追加类名。
+  const mobile = useLayoutTier() !== 'expanded'
   const sources = useAppStore((state) => state.sources)
   const [sourceId, setSourceId] = useState('all')
   const [kind, setKind] = useState<KindFilter>('all')
@@ -160,14 +165,14 @@ export function AddBooksPanel({
             </h2>
             <p className="mt-1 text-callout text-ink-500">{t('organize.add.desc')}</p>
           </div>
-          <Button
+          <MobileRowAction
             variant="quiet"
             size="sm"
             aria-expanded={open}
             onClick={() => onOpenChange(!open)}
           >
             {open ? t('common.collapse') : t('common.expand')}
-          </Button>
+          </MobileRowAction>
         </div>
 
         {open ? (
@@ -205,15 +210,15 @@ export function AddBooksPanel({
               containerClassName="mt-2"
             />
 
-            <div className="mt-3 flex items-center justify-between gap-3">
+            <div className="lp-org-confirm-row mt-3 flex items-center justify-between gap-3">
               <p className="text-callout text-ink-500">
                 {visible.length === 0
                   ? t('organize.add.none')
                   : t('organize.add.available', { count: visible.length })}
               </p>
-              <Button variant="primary" size="sm" disabled={picked.size === 0} onClick={confirm}>
+              <MobileRowAction block variant="primary" size="sm" disabled={picked.size === 0} onClick={confirm}>
                 {t('organize.add.confirm', { count: picked.size })}
-              </Button>
+              </MobileRowAction>
             </div>
 
             {visible.length === 0 ? (
@@ -223,6 +228,7 @@ export function AddBooksPanel({
             ) : (
               <div
                 ref={scrollRef}
+                data-lp-scroll
                 data-testid="organize-add-candidates"
                 className="lp-scroll mt-2 max-h-[46vh] min-h-[180px] overflow-y-auto pr-1"
               >
@@ -265,10 +271,20 @@ export function AddBooksPanel({
                             {checked ? '✓' : ''}
                           </span>
                           <span className="min-w-0 flex-1">
-                            <span className="block truncate text-callout font-semibold text-ink-900">
+                            <span
+                              className={cn(
+                                'block truncate text-callout font-semibold text-ink-900',
+                                mobile && 'lp-book-candidate-title'
+                              )}
+                            >
                               {book.title}
                             </span>
-                            <span className="block truncate text-footnote text-ink-400">
+                            <span
+                              className={cn(
+                                'block truncate text-footnote text-ink-400',
+                                mobile && 'lp-book-candidate-meta'
+                              )}
+                            >
                               {book.author ?? '—'} · {book.format.toUpperCase()}
                             </span>
                           </span>
@@ -306,21 +322,21 @@ export function MembersGrid({
         <div className="rounded-card border-2 border-dashed border-dash px-6 py-14 text-center">
           <p className="text-body font-semibold text-ink-900">{t('organize.empty.title')}</p>
           <p className="mt-1 text-callout text-ink-500">{t('organize.empty.desc')}</p>
-          <Button variant="primary" className="mt-4" onClick={onAdd}>
+          <MobileRowAction block variant="primary" className="mt-4" onClick={onAdd}>
             {t('organize.add.action')}
-          </Button>
+          </MobileRowAction>
         </div>
       ) : (
         <>
-          <div className="mb-3 flex items-center justify-between gap-3">
+          <div className="lp-org-member-head mb-3 flex items-center justify-between gap-3">
             <p className="text-callout text-ink-500">
               {mode === 'tag'
                 ? t('organize.count.tag', { count: books.length })
                 : t('organize.count.collection', { count: books.length })}
             </p>
-            <Button variant="primary" size="sm" onClick={onAdd}>
+            <MobileRowAction block variant="primary" size="sm" onClick={onAdd}>
               {t('organize.add.action')}
-            </Button>
+            </MobileRowAction>
           </div>
           <div className="grid gap-4 sm:grid-cols-3 xl:grid-cols-5">
             {visible.map((book) => (

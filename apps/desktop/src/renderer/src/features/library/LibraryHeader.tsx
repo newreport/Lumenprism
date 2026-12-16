@@ -3,7 +3,9 @@ import type { AnchorPoint, MenuItem } from '@/ui'
 import type { ShelfFormat } from '@reader/core'
 import { t } from '@/lib/i18n'
 import { useAppStore } from '@/store/appStore'
-import { Chip, IconButton, Menu, SearchField, SegmentedControl } from '@/ui'
+import { useLayoutTier } from '@/lib/useLayoutTier'
+import { cn } from '@/lib/cn'
+import { Button, Chip, IconButton, Menu, SearchField, SegmentedControl } from '@/ui'
 import { SHELF_SORT_ORDER } from './shelfControls'
 
 export interface LibraryHeaderProps {
@@ -17,6 +19,9 @@ export interface LibraryHeaderProps {
   query: string
   onQueryChange: (value: string) => void
   onMore: (anchor: AnchorPoint, returnFocus: HTMLElement) => void
+  /** 触控档显式「选择」入口：进入 / 退出多选。不传则不渲染（桌面与未接线场景）。 */
+  selectMode?: boolean
+  onSelectMode?: () => void
 }
 
 type FormatKey = ShelfFormat
@@ -45,7 +50,9 @@ export const LibraryHeader = memo(function LibraryHeader({
   collapsed,
   query,
   onQueryChange,
-  onMore
+  onMore,
+  selectMode = false,
+  onSelectMode
 }: LibraryHeaderProps): JSX.Element {
   const route = useAppStore((state) => state.route)
   const sortKey = useAppStore((state) => state.sortKey)
@@ -54,6 +61,11 @@ export const LibraryHeader = memo(function LibraryHeader({
   const setSortDir = useAppStore((state) => state.setSortDir)
   const shelfFormat = useAppStore((state) => state.shelfFormat)
   const setShelfFormat = useAppStore((state) => state.setShelfFormat)
+
+  // 结构级档位：compact / medium（<1024）搜索独占第二行、页头展开时高度自适应、
+  // 标题降为小字、操作只留「选择 + ⋯」；排序 / 视图在 ≤1119 时已收进 ⋯。
+  const tier = useLayoutTier()
+  const isTouchTier = tier !== 'expanded'
 
   const searchRef = useRef<HTMLInputElement>(null)
   const [sortAnchor, setSortAnchor] = useState<AnchorPoint | null>(null)
@@ -98,16 +110,23 @@ export const LibraryHeader = memo(function LibraryHeader({
   return (
     <header
       data-testid="library-header"
+      data-lp-header="true"
+      data-lp-header-tier={tier}
       data-collapsed={collapsed ? 'true' : 'false'}
       className="relative shrink-0 border-b-2 border-ink-900 bg-surface px-page transition-[height] duration-menu ease-ios"
-      style={{ height: collapsed ? 64 : 96 }}
+      style={{ height: collapsed ? 64 : isTouchTier ? undefined : 96 }}
     >
-      <div className="flex min-w-0 items-start gap-3 pt-3">
-        <div className="min-w-[9rem] flex-1">
+      <div className="lp-header-row flex min-w-0 items-start gap-3 pt-3">
+        <div className={cn('min-w-0 flex-1', !isTouchTier && 'min-w-[9rem]')}>
           <div className="flex min-w-0 items-center gap-2">
             <h1
               data-testid="library-title"
-              className={collapsed ? 'min-w-0 truncate text-title-1 text-ink-900' : 'min-w-0 truncate text-large-title text-ink-900'}
+              data-lp-header-title="true"
+              className={cn(
+                'min-w-0 truncate',
+                isTouchTier && 'flex-1',
+                collapsed ? 'text-title-1 text-ink-900' : 'text-large-title text-ink-900'
+              )}
             >
               {title}
             </h1>
@@ -116,7 +135,7 @@ export const LibraryHeader = memo(function LibraryHeader({
             </span>
           </div>
           {collapsed ? null : (
-            <p className="mt-0.5 truncate text-footnote text-ink-500">
+            <p data-lp-header-subtitle="true" className="mt-0.5 truncate text-footnote text-ink-500">
               {t('shelf.subtitle')
                 .replace('{readable}', String(readableCount))
                 .replace('{pending}', String(pendingCount))}
@@ -124,18 +143,43 @@ export const LibraryHeader = memo(function LibraryHeader({
           )}
         </div>
 
-        <div className="flex min-w-0 items-center justify-end gap-2">
-          <SearchField
-            ref={searchRef}
-            data-page-search="library"
-            value={query}
-            onChange={onQueryChange}
-            label={t('shell.search-label')}
-            clearLabel={t('shell.search-clear')}
-            placeholder={t('shell.search-placeholder')}
-            shortcut="Ctrl K"
-            containerClassName="w-[220px] min-w-[120px]"
-          />
+        <div
+          className={cn(
+            'lp-header-actions flex min-w-0 items-center justify-end gap-2',
+            isTouchTier && 'shrink-0'
+          )}
+        >
+          {isTouchTier ? null : (
+            <SearchField
+              ref={searchRef}
+              data-page-search="library"
+              value={query}
+              onChange={onQueryChange}
+              label={t('shell.search-label')}
+              clearLabel={t('shell.search-clear')}
+              placeholder={t('shell.search-placeholder')}
+              shortcut="Ctrl K"
+              containerClassName="w-[220px] min-w-[120px]"
+            />
+          )}
+          {/*
+            触控档显式多选入口：不靠长按猜。选择模式开启后变成「完成」，
+            退出多选并收起底部批量条（状态在 LibraryWorkspace 的 useLibrarySelection）。
+            仅在父层传入 onSelectMode 时渲染；expanded 不挂载，桌面像素不变。
+          */}
+          {isTouchTier && onSelectMode ? (
+            <Button
+              type="button"
+              data-testid="shelf-select-mode"
+              variant={selectMode ? 'primary' : 'secondary'}
+              size="sm"
+              aria-pressed={selectMode}
+              onClick={onSelectMode}
+              className="lp-header-select shrink-0"
+            >
+              {selectMode ? t('common.done') : t('shelf.more.select')}
+            </Button>
+          ) : null}
           {compact ? null : (
             <>
               <Chip
@@ -166,6 +210,7 @@ export const LibraryHeader = memo(function LibraryHeader({
             icon="more"
             label={t('shelf.more')}
             variant="solid"
+            data-lp-header-more="true"
             onClick={(event) => {
               const rect = event.currentTarget.getBoundingClientRect()
               onMore({ x: rect.right - 236, y: rect.bottom + 6, width: 236, height: rect.height }, event.currentTarget)
@@ -173,6 +218,27 @@ export const LibraryHeader = memo(function LibraryHeader({
           />
         </div>
       </div>
+
+      {/*
+        compact / medium：搜索独占第二行（比塞进「⋯」菜单更稳：输入框直接可聚焦、
+        Ctrl/Cmd+K 与清空按钮都在原位）。页头收起（collapsed）时整行隐藏，
+        高度回到 64；展开时 header 高度由内容撑开（style.height=undefined）。
+      */}
+      {isTouchTier && !collapsed ? (
+        <div className="pb-3 pt-1" data-lp-header-search="true">
+          <SearchField
+            ref={searchRef}
+            data-page-search="library"
+            value={query}
+            onChange={onQueryChange}
+            label={t('shell.search-label')}
+            clearLabel={t('shell.search-clear')}
+            placeholder={t('shell.search-placeholder')}
+            shortcut="Ctrl K"
+            containerClassName="w-full"
+          />
+        </div>
+      ) : null}
 
       <Menu
         open={sortAnchor !== null}

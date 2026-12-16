@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from 'react'
 import { useAppStore } from '@/store/appStore'
 import { t } from '@/lib/i18n'
-import { Button } from '@/ui'
+import { MobileRowAction } from '../mobile/shell/MobileRowAction'
 import { TagPanel } from '@/components/TagPanel'
 import { PageCard, PageScaffold } from './PageKit'
 import { AddBooksPanel, MembersGrid, hasTag } from './OrganizeShared'
@@ -37,14 +37,16 @@ export function OrganizeTagsPage(): JSX.Element {
       title={t('organize.sub.tags')}
       subtitle={t('organize.tags-desc')}
       testid="organize-page"
+      mobileHead="actions-only"
       actions={
-        <Button variant="secondary" disabled={tag === null} onClick={openAdd}>
+        <MobileRowAction variant="secondary" disabled={tag === null} onClick={openAdd}>
           {t('organize.add.action')}
-        </Button>
+        </MobileRowAction>
       }
       toolbar={
-        <div className="flex items-center justify-end">
-          <Button
+        <div className="lp-org-toolbar flex items-center justify-end">
+          <MobileRowAction
+            block
             variant="quiet"
             size="sm"
             onClick={() => {
@@ -54,11 +56,11 @@ export function OrganizeTagsPage(): JSX.Element {
             }}
           >
             {t('organize.open-library')}
-          </Button>
+          </MobileRowAction>
         </div>
       }
     >
-      <div className="grid min-h-[60vh] gap-4 xl:grid-cols-[minmax(300px,360px)_minmax(0,1fr)]">
+      <div className="lp-organize-grid grid min-h-[60vh] gap-4 xl:grid-cols-[minmax(300px,360px)_minmax(0,1fr)]">
         <PageCard className="min-w-0 p-0">
           <TagPanel mode="picker" />
         </PageCard>

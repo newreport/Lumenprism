@@ -93,7 +93,7 @@ export function GlobalSearchDialog({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[132] flex items-start justify-center bg-scrim/25 px-6 pt-[8vh] "
+      className="lp-global-search fixed inset-0 z-[132] flex items-start justify-center bg-scrim/25 px-6 pt-[8vh] "
       role="presentation"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose()
@@ -104,7 +104,7 @@ export function GlobalSearchDialog({
         aria-modal="true"
         aria-label={t('search.global-title')}
         data-testid="global-search-dialog"
-        className="flex max-h-[78vh] w-[min(860px,94vw)] flex-col overflow-hidden rounded-card border-2 border-ink-900 bg-surface shadow-l3"
+        className="lp-global-search-panel flex max-h-[78vh] w-[min(860px,94vw)] flex-col overflow-hidden rounded-card border-2 border-ink-900 bg-surface shadow-l3"
       >
         <header className="flex h-14 shrink-0 items-center gap-3 border-b-2 border-dashed border-dash px-5">
           <span className="flex h-8 w-8 items-center justify-center rounded-control bg-accent/15 text-accent">

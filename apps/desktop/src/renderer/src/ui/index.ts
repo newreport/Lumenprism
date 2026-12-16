@@ -1,7 +1,10 @@
+// 基础控件的响应式 / 触控补丁：样式本身由 main.tsx 在 responsive.css 之后统一引入
+// （styles/responsive-ui.css）；这里曾临时 import 过一次，现已归位到 main.tsx。
+
 export { Card } from './Card'
 export type { CardProps } from './Card'
 export { Chip } from './Chip'
-export type { ChipProps } from './Chip'
+export type { ChipProps, ChipSize } from './Chip'
 export { Token } from './Token'
 export type { TokenProps } from './Token'
 export { Button } from './Button'
@@ -34,6 +37,8 @@ export { SearchField } from './SearchField'
 export type { SearchFieldProps } from './SearchField'
 export { Select } from './Select'
 export type { SelectProps, SelectOption } from './Select'
+export { SelectPanel } from './SelectPanel'
+export type { SelectPanelProps } from './SelectPanel'
 export { TextField } from './TextField'
 export type { TextFieldProps } from './TextField'
 export { EmptyState } from './EmptyState'

@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useVirtualizer } from '@tanstack/react-virtual'
 import type { BookItem, CoverSizeMode } from '@reader/core'
 import { isDegradedCardWidth, shelfColumnCount } from '@reader/core'
+import { LONG_PRESS_MS } from '../../../../shared/responsive'
 import { BookCard } from '@/components/BookCard'
 import { FocusRing } from '@/ui'
 import { GripIcon } from '@/components/icons'
@@ -48,6 +49,16 @@ interface ShelfVirtualGridProps {
   books: BookItem[]
   cardWidthPx: number
   cardBoxWidthPx: number
+  /**
+   * 外部（ShelfGrid）按档位 + 实测宽度算好的列数。
+   * 传入时优先使用，保证触控档固定 2–3 / 4–5 列与 CSS 容器查询一致；
+   * 缺省退回旧的 shelfColumnCount 自动估算（桌面行为不变）。
+   */
+  columns?: number
+  /** 列间距（px），缺省 COLUMN_GAP=20 */
+  columnGap?: number
+  /** 行间距（px），缺省 ROW_GAP=24 */
+  rowGap?: number
   coverSizeMode: CoverSizeMode
   tagNamesOf(book: BookItem): string[]
   selectMode: boolean
@@ -61,11 +72,20 @@ interface ShelfVirtualGridProps {
   onReorder?: (draggedId: string, targetId: string) => void
 }
 
+/**
+ * 找最近的滚动祖先。
+ *
+ * **不能再用 `scrollHeight > clientHeight` 当条件**：桌面 1024×768 把「类型」筛成
+ * 「漫画（7 本）」后，容器内容比视口矮，这个条件立刻为假 → 返回 null →
+ * `getScrollElement()` 恒 null → 虚拟器一行都不挂 → 摘要写着 7 本、
+ * `[data-book-card]` 却是 0（第十一批遗留的真 bug，第十二批修掉）。
+ * 判据只该问「这个祖先是不是在滚」，不该问「它现在有没有超出一屏」。
+ */
 function findScrollParent(start: HTMLElement | null): HTMLElement | null {
   let node = start?.parentElement ?? null
   while (node) {
     const style = window.getComputedStyle(node)
-    if (/(auto|scroll)/.test(style.overflowY) && node.scrollHeight > node.clientHeight) return node
+    if (/(auto|scroll)/.test(style.overflowY)) return node
     node = node.parentElement
   }
   return null
@@ -123,7 +143,7 @@ function VirtualGridCard({
     pressTimer.current = window.setTimeout(() => {
       longPressed.current = true
       onLongPress?.(book)
-    }, 500)
+    }, LONG_PRESS_MS)
   }
 
   return (
@@ -190,7 +210,7 @@ function VirtualGridCard({
             event.dataTransfer.effectAllowed = 'move'
             event.dataTransfer.setData('text/plain', book.id)
           }}
-          className="absolute right-2 top-2 z-20 flex h-8 w-8 cursor-grab items-center justify-center rounded-full border-2 border-ink-900 bg-surface text-ink-700 shadow-hard-sm active:cursor-grabbing"
+          className="lp-tap absolute right-2 top-2 z-20 flex h-8 w-8 cursor-grab items-center justify-center rounded-full border-2 border-ink-900 bg-surface text-ink-700 shadow-hard-sm active:cursor-grabbing"
         >
           <GripIcon size={13} />
         </button>
@@ -212,6 +232,9 @@ export function ShelfVirtualGrid({
   books,
   cardWidthPx,
   cardBoxWidthPx,
+  columns: columnsProp,
+  columnGap: columnGapProp,
+  rowGap: rowGapProp,
   coverSizeMode,
   tagNamesOf,
   selectMode,
@@ -222,6 +245,8 @@ export function ShelfVirtualGrid({
   reorderable,
   onReorder
 }: ShelfVirtualGridProps): JSX.Element {
+  const columnGap = columnGapProp ?? COLUMN_GAP
+  const rowGap = rowGapProp ?? ROW_GAP
   const ref = useRef<HTMLDivElement | null>(null)
   const [scrollElement, setScrollElement] = useState<HTMLElement | null>(null)
   const [width, setWidth] = useState(900)
@@ -230,7 +255,8 @@ export function ShelfVirtualGrid({
     const node = ref.current
     if (!node) return
     const scroll = findScrollParent(node)
-    setScrollElement(scroll)
+    // 同一棵树上换了滚动祖先要跟着换；`===` 比较避免每次筛选都触发重渲染。
+    setScrollElement((current) => (current === scroll ? current : scroll))
 
     /*
      * 列数按**滚动容器的可用宽度**算，不按自身宽度。
@@ -255,9 +281,18 @@ export function ShelfVirtualGrid({
     observer.observe(node)
     if (scroll !== null) observer.observe(scroll)
     return () => observer.disconnect()
-  }, [])
+    /*
+     * 依赖 `books.length`：筛选把 85 本砍成 7 本时，这一段（以及它所在的
+     * `ShelfSectionBlock`）可能**重新挂载成新的实例**，旧实例上量到的滚动祖先
+     * 已经不适用。只在挂载时算一次，过滤后的第一帧就会拿到 null 滚动元素。
+     */
+  }, [books.length])
 
-  const columns = shelfColumnCount(width, cardBoxWidthPx, COLUMN_GAP)
+  // 触控档由 ShelfGrid 按容器宽度给固定列数；桌面未传时沿用旧估算。
+  const columns =
+    columnsProp !== undefined && columnsProp > 0
+      ? columnsProp
+      : shelfColumnCount(width, cardBoxWidthPx, columnGap)
   const rows = Math.ceil(books.length / columns)
   const degraded = isDegradedCardWidth(cardWidthPx)
 
@@ -306,8 +341,8 @@ export function ShelfVirtualGrid({
     getScrollElement: () => scrollElement,
     estimateSize: (index) => {
       const height = rowHeights[index] ?? 320
-      // 最后一行没有尾随间距（与直出网格一致），其余行补 ROW_GAP。
-      return height + (index < rows - 1 ? ROW_GAP : 0)
+      // 最后一行没有尾随间距（与直出网格一致），其余行补 rowGap。
+      return height + (index < rows - 1 ? rowGap : 0)
     },
     overscan: SHELF_GRID_OVERSCAN
   })
@@ -349,11 +384,11 @@ export function ShelfVirtualGrid({
               transform: `translateY(${row.start}px)`,
               display: 'grid',
               gridTemplateColumns: `repeat(${columns}, minmax(0, ${cardBoxWidthPx}px))`,
-              columnGap: COLUMN_GAP,
-              rowGap: ROW_GAP,
+              columnGap,
+              rowGap,
               // 行间距放在 padding 上：measureElement 量到的高度含间距，
-              // 最后一行不留尾间距，避免分页器前多出 24px。
-              paddingBottom: isLastRow ? 0 : ROW_GAP
+              // 最后一行不留尾间距，避免分页器前多出尾间距。
+              paddingBottom: isLastRow ? 0 : rowGap
             }}
           >
             {slice.map((book, column) => {

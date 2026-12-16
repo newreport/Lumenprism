@@ -1,0 +1,311 @@
+/**
+ * 第十七批 · 手机树笔记屏（时间线 / 书卡 / 导出）。
+ *
+ * 规则：全部选择器挂 `html[data-lp-tree='mobile']`；类名 lp-v17- 前缀；
+ * 无 !important；无 vh/dvh；颜色只走主题令牌；按钮不截断（nowrap 由
+ * button-scale.css 的 [data-lp-btn] 兜底，这里不写 ellipsis）。
+ */
+
+html[data-lp-tree='mobile'] .lp-v17-notes {
+  display: flex;
+  min-height: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+  background: rgb(var(--lp-bg));
+  color: rgb(var(--lp-label));
+}
+
+
+html[data-lp-tree='mobile'] .lp-v17-notes-scroll {
+  padding: 12px var(--lp-v17-gutter) 28px;
+}
+
+
+html[data-lp-tree='mobile'] .lp-v17-notes-empty-title {
+  margin: 0 0 6px;
+  font-size: 14px;
+  font-weight: 700;
+  color: rgb(var(--lp-label));
+}
+
+
+html[data-lp-tree='mobile'] .lp-v17-notes-empty-body {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: rgb(var(--lp-label-secondary));
+}
+
+
+/* ── 时间线：按日期分组 ─────────────────────────────────────────────── */
+
+html[data-lp-tree='mobile'] .lp-v17-notes-timeline {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+
+html[data-lp-tree='mobile'] .lp-v17-notes-day {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+
+html[data-lp-tree='mobile'] .lp-v17-notes-day-title {
+  margin: 2px 2px 0;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.4;
+  color: rgb(var(--lp-label-tertiary));
+}
+
+
+html[data-lp-tree='mobile'] .lp-v17-notes-day-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+
+html[data-lp-tree='mobile'] .lp-v17-note-row {
+  display: flex;
+  width: 100%;
+  min-height: 44px;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 2px solid rgb(var(--lp-label));
+  border-radius: 14px;
+  background: rgb(var(--lp-surface));
+  color: rgb(var(--lp-label));
+  text-align: left;
+}
+
+
+html[data-lp-tree='mobile'] .lp-v17-note-row-main {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 3px;
+}
+
+
+html[data-lp-tree='mobile'] .lp-v17-note-row-top {
+  display: flex;
+  min-width: 0;
+  align-items: baseline;
+  gap: 8px;
+}
+
+
+html[data-lp-tree='mobile'] .lp-v17-note-row-book {
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.4;
+  color: rgb(var(--lp-label));
+}
+
+
+html[data-lp-tree='mobile'] .lp-v17-note-row-time {
+  flex: 0 0 auto;
+  font-size: 11px;
+  line-height: 1.4;
+  color: rgb(var(--lp-label-tertiary));
+  white-space: nowrap;
+}
+
+
+html[data-lp-tree='mobile'] .lp-v17-note-row-excerpt {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: rgb(var(--lp-label-secondary));
+  overflow-wrap: anywhere;
+}
+
+
+html[data-lp-tree='mobile'] .lp-v17-note-row-chevron {
+  flex: 0 0 auto;
+  color: rgb(var(--lp-label-tertiary));
+}
+
+
+html[data-lp-tree='mobile'] .lp-v17-notes-load-more {
+  margin-top: 4px;
+}
+
+
+/* ── 书卡：每本书一张 ──────────────────────────────────────────────── */
+
+html[data-lp-tree='mobile'] .lp-v17-notes-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+
+html[data-lp-tree='mobile'] .lp-v17-note-book-card {
+  display: flex;
+  width: 100%;
+  min-height: 44px;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  border: 2px solid rgb(var(--lp-label));
+  border-radius: 16px;
+  background: rgb(var(--lp-surface));
+  color: rgb(var(--lp-label));
+  text-align: left;
+}
+
+
+html[data-lp-tree='mobile'] .lp-v17-note-book-cover {
+  display: inline-flex;
+  flex: 0 0 48px;
+  width: 48px;
+  height: 66px;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border: 1px solid rgb(var(--lp-label) / 0.25);
+  border-radius: 8px;
+  background: rgb(var(--lp-bg));
+  color: rgb(var(--lp-label-tertiary));
+}
+
+
+html[data-lp-tree='mobile'] .lp-v17-note-book-cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+
+html[data-lp-tree='mobile'] .lp-v17-note-book-info {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 3px;
+}
+
+
+html[data-lp-tree='mobile'] .lp-v17-note-book-title {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 14px;
+  font-weight: 800;
+  line-height: 1.35;
+  color: rgb(var(--lp-label));
+}
+
+
+html[data-lp-tree='mobile'] .lp-v17-note-book-count {
+  flex: 0 0 auto;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: rgb(var(--lp-accent-deep, var(--lp-accent)));
+}
+
+
+html[data-lp-tree='mobile'] .lp-v17-note-book-summary {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: 12px;
+  line-height: 1.5;
+  color: rgb(var(--lp-label-secondary));
+  overflow-wrap: anywhere;
+}
+
+
+html[data-lp-tree='mobile'] .lp-v17-note-book-chevron {
+  flex: 0 0 auto;
+  color: rgb(var(--lp-label-tertiary));
+}
+
+
+/* ── 导出：整宽按钮行 ─────────────────────────────────────────────── */
+
+html[data-lp-tree='mobile'] .lp-v17-export {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+
+html[data-lp-tree='mobile'] .lp-v17-export-desc {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: rgb(var(--lp-label-secondary));
+}
+
+
+html[data-lp-tree='mobile'] .lp-v17-export-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border: 2px solid rgb(var(--lp-label));
+  border-radius: 16px;
+  background: rgb(var(--lp-surface));
+}
+
+
+html[data-lp-tree='mobile'] .lp-v17-export-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 1.35;
+  color: rgb(var(--lp-label));
+}
+
+
+html[data-lp-tree='mobile'] .lp-v17-export-body {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: rgb(var(--lp-label-secondary));
+}
+
+
+html[data-lp-tree='mobile'] .lp-v17-export-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+
+html[data-lp-tree='mobile'] .lp-v17-export-formats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+
+html[data-lp-tree='mobile'] .lp-v17-export-warning {
+  margin: 0;
+  padding: 12px;
+  border: 2px dashed rgb(var(--lp-label) / 0.3);
+  border-radius: 14px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: rgb(var(--lp-label-secondary));
+}
+

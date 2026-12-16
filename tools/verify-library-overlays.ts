@@ -27,6 +27,7 @@ import { join } from 'node:path'
 
 const REPO = process.cwd()
 const RENDERER = 'apps/desktop/src/renderer/src'
+const RENDERER_ROOT = join(REPO, RENDERER)
 const read = (rel: string): string => readFileSync(join(REPO, RENDERER, rel), 'utf8')
 
 let failures = 0
@@ -50,6 +51,7 @@ const section = read('features/library/ShelfSectionBlock.tsx')
 const selection = read('features/library/useLibrarySelection.ts')
 const empty = read('features/library/LibraryEmptyState.tsx')
 const drop = read('components/DropImportZone.tsx')
+const responsive = read('../../shared/responsive.ts')
 
 check('详情面板从右侧滑出 360px', info.includes('w-[360px]') && info.includes('right-0'))
 check('详情面板不再全屏遮罩', !info.includes('fixed inset-0'))
@@ -101,7 +103,10 @@ check(
 )
 check('批量条是底部浮出的厚材质条', bulk.includes('rounded-panel') && bulk.includes('bottom-6'))
 check('批量条有收藏 / 取消收藏', bulk.includes('data-testid="bulk-favorite"') && bulk.includes('data-testid="bulk-unfavorite"'))
-check('长按 500ms 进入多选', section.includes('}, 500)') && selection.includes('enterSelectMode'))
+check(
+  '长按 500ms 进入多选',
+  section.includes('LONG_PRESS_MS') && selection.includes('enterSelectMode') && responsive.includes('LONG_PRESS_MS = 500')
+)
 check('空态走 5.9 词条', empty.includes("t('shelf.empty."))
 check('拖入蒙版不再用 fixed inset-0', !drop.includes('fixed inset-0'))
 check('浮层栈渲染整栈', host.includes('overlays.map'))
@@ -119,9 +124,14 @@ for (const file of migrated) {
 
 const moreMenu = read('features/library/LibraryMoreMenu.tsx')
 const librarySub = read('features/shell/sub/LibrarySub.tsx')
+// 第十三批之前「书库体检」已从侧栏与 ⋯ 菜单一起搬到「整理」页的整宽卡片
+// （`data-testid="mobile-organize-card-health"`），对话框仍是同一份 LibraryHealthDialog。
+const organizeEntry = read('features/mobile/pages/MobileWorkbenchPage.tsx')
 check(
-  'C-5 书库 ⋯ 菜单不再重复「书库体检」，侧栏入口仍保留',
-  !moreMenu.includes("health.title") && librarySub.includes('itemKey="health"') && librarySub.includes("shell.menu.health")
+  '⋯ 菜单不再重复「书库体检」，体检入口改在整理页且对话框仍在',
+  !moreMenu.includes("t('health.title')") &&
+    organizeEntry.includes('mobile-organize-card-health') &&
+    existsSync(join(RENDERER_ROOT, 'components/LibraryHealthDialog.tsx'))
 )
 
 check('OverlayHost 存在', existsSync(join(REPO, RENDERER, 'ui/OverlayHost.tsx')))

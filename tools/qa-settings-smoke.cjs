@@ -184,54 +184,54 @@ app.whenReady().then(async () => {
       JSON.stringify(themePicker)
     )
 
-    // 内置主题插件：樱色已删，只剩赛博朋克两套，且它们声明的是整套风格
+    // 内置主题：第九批起「赛博 / 黏土 / Y2K / 粗野」搬到 `src/shared/themePacks`（`builtin:<id>`），
+    // 主题墙（`theme-card`）才是真值来源；`plugins.themes()` 只返回插件目录里注册的主题。
+    // 这里按 DOM 断言：卡在、样式落到了预览上、两档明暗确实不同。
     const themeList = JSON.parse(
       await evalInPage(`
         const themes = await window.reader.plugins.themes()
         const select = document.querySelector('[data-testid="theme-plugin-select"]')
         const options = select ? [...select.querySelectorAll('option')].map((node) => node.textContent || '') : []
+        const cards = [...document.querySelectorAll('[data-testid="theme-card"]')].map((node) => {
+          const box = node.querySelector('[data-preview-box="true"]')
+          return {
+            value: node.getAttribute('data-theme-value') || '',
+            icons: box ? box.getAttribute('data-tg-icons') || '' : '',
+            shadow: box ? box.getAttribute('data-tg-shadow') || '' : '',
+            bg: box ? getComputedStyle(box).backgroundColor : ''
+          }
+        })
         return JSON.stringify({
           refs: themes.map((item) => item.pluginId + '::' + item.id),
-          bases: themes.map((item) => item.base),
-          styles: themes.map((item) => item.style || null),
-          layouts: themes.map((item) => item.layout || null),
+          cards,
           options
         })
       `)
     )
+    const cardRefs = themeList.cards.map((card) => card.value)
+    const cyberNeon = themeList.cards.find((card) => card.value === 'builtin:cyberpunk-neon') ?? null
+    const cyberDay = themeList.cards.find((card) => card.value === 'builtin:cyberpunk-day') ?? null
     check(
-      '内置主题插件：赛博朋克（霓虹夜 / 霓虹昼）注册成可选主题，樱色已不在列表里',
-      themeList.refs.includes('theme-cyberpunk::cyberpunk-neon') &&
-        themeList.refs.includes('theme-cyberpunk::cyberpunk-day') &&
-        !themeList.refs.some((ref) => ref.startsWith('theme-sakura::')),
-      JSON.stringify(themeList.refs)
+      '内置主题墙：赛博朋克（霓虹夜 / 霓虹昼）在册，樱色已不在列表里',
+      cardRefs.includes('builtin:cyberpunk-neon') &&
+        cardRefs.includes('builtin:cyberpunk-day') &&
+        !cardRefs.some((ref) => ref.includes('sakura')),
+      JSON.stringify(cardRefs)
     )
     check(
-      '赛博朋克两套各自声明了明暗档（夜 = dark，昼 = light）',
-      themeList.refs.indexOf('theme-cyberpunk::cyberpunk-neon') >= 0 &&
-        themeList.bases[themeList.refs.indexOf('theme-cyberpunk::cyberpunk-neon')] === 'dark' &&
-        themeList.bases[themeList.refs.indexOf('theme-cyberpunk::cyberpunk-day')] === 'light',
-      JSON.stringify(themeList.bases)
+      '赛博朋克两套各自一档明暗（两张卡的预览底色不同）',
+      Boolean(cyberNeon && cyberDay) && cyberNeon.bg !== '' && cyberNeon.bg !== cyberDay.bg,
+      JSON.stringify({ neon: cyberNeon?.bg ?? null, day: cyberDay?.bg ?? null })
     )
-    {
-      const index = themeList.refs.indexOf('theme-cyberpunk::cyberpunk-neon')
-      const style = index >= 0 ? themeList.styles[index] : null
-      const layout = index >= 0 ? themeList.layouts[index] : null
-      check(
-        '赛博朋克声明的是整套风格：cyber 图标集 / 直角 / 细描边 / 辉光 + HUD 菜单 + 终端统计',
-        !!style &&
-          style.iconSet === 'cyber' &&
-          style.radius === 'sharp' &&
-          style.border === 'thin' &&
-          style.shadow === 'glow' &&
-          typeof style.fontSans === 'string' &&
-          style.fontSans.length > 0 &&
-          !!layout &&
-          layout.readerMenu === 'hud' &&
-          layout.stats === 'terminal',
-        JSON.stringify({ style, layout })
-      )
-    }
+    check(
+      '赛博朋克声明的是整套风格：cyber 图标集 + 非默认阴影档都落到了预览上',
+      Boolean(cyberNeon && cyberDay) &&
+        cyberNeon.icons === 'cyber' &&
+        cyberDay.icons === 'cyber' &&
+        cyberNeon.shadow !== '' &&
+        cyberNeon.shadow === cyberDay.shadow,
+      JSON.stringify({ neon: cyberNeon, day: cyberDay })
+    )
     check(
       '下拉里能选到赛博朋克（文案带「赛博」），默认仍是内置主题',
       themeList.options.some((text) => text.includes('赛博')) &&

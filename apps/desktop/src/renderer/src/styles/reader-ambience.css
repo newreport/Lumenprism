@@ -1,0 +1,496 @@
+/*
+ * ── 阅读器沉浸氛围（按主题造型档位变化）──────────────────────────────────
+ *
+ * 只覆盖「阅读氛围」七部位：画布外底色 / 页衬页影 / 漫画页间距 / 顶栏 /
+ * HUD 指令条 / 底部进度 / 沉浸暗角。
+ *
+ * 硬约束：
+ *  - 所有视觉规则都挂在非默认档位（cyber=sharp/thin/glow、clay=clay/none/clay、
+ *    y2k=bubble/gloss/gloss、brutal=square/bold/sticker）下；内置孟菲斯
+ *    （round/thick/hard/default）不写任何规则，像素零变化。
+ *  - 只用渐变、box-shadow、描边与少量密度间距；不写 hex、不用 backdrop-filter、
+ *    不写 animation / keyframes。
+ *  - 所有 transition 时长 ≤ 200ms；系统 prefers-reduced-motion 与应用内
+ *    reduceMotion（ReaderView 镜像为 html[data-lp-motion-reduced]）下归零。
+ *  - 沉浸暗角只认阅读器根上既有的 data-lp-reader-chrome='immersive'
+ *    （项目没有独立的 data-lp-immersive，不新造状态）。
+ *
+ * 既有钩子（无需改结构）：
+ *  - 漫画滚动 [data-lp-comic-scroll] / 页项 [data-lp-comic-page-index] /
+ *    页体 [data-lp-comic-page] / 全景 [data-lp-comic-panorama]
+ *  - 漫画单双页 [data-lp-comic-pager] / 半页 [data-lp-spread-half] /
+ *    翻页开关 [data-lp-page-turn-anim]（none/slide/fade/simulate）
+ *  - PDF 页 [data-testid='pdf-page'] 内 .lp-page-image
+ *  - 小说根 [data-lp-reader-kind='novel']、流 [data-lp-novel-flow]、
+ *    翻页页 [data-testid='novel-paged-page']
+ *  - 顶栏 [data-lp-reader-topbar]、HUD [data-lp-reader-hud]、
+ *    底栏 [data-lp-reader-bottombar]
+ *  - 进度轨道 / 填充：data-lp-reader-progress-track / -fill（ReaderShell 新增）
+ */
+
+/* ── 减弱动效兜底：应用内开关（ReaderView 镜像）与系统偏好都关掉过渡 ─────── */
+html[data-lp-motion-reduced='true'] [data-lp-reader-kind] *,
+html[data-lp-motion-reduced='true'] [data-lp-reader-kind] *::before,
+html[data-lp-motion-reduced='true'] [data-lp-reader-kind] *::after {
+  transition-duration: 0.01ms !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-lp-reader-kind] *,
+  [data-lp-reader-kind] *::before,
+  [data-lp-reader-kind] *::after {
+    transition: none !important;
+  }
+}
+
+/* ════════════════════════════════════════════════════════════════════════
+ * CYBER · 赛博：近黑扫描线画布、霓虹细边页影、数据缝、指令条、扫描进度、冷光暗角
+ * ════════════════════════════════════════════════════════════════════════ */
+
+/* 画布外底色：漫画 / PDF 阅读区（始终深色的阅读器画布令牌）叠扫描线与冷色顶光 */
+html[data-lp-radius='sharp'] [data-lp-reader-kind='comic'] .bg-reader-canvas {
+  background-color: var(--lp-reader-canvas-bg);
+  background-image:
+    repeating-linear-gradient(
+      0deg,
+      rgb(255 255 255 / 0.028) 0,
+      rgb(255 255 255 / 0.028) 1px,
+      transparent 1px,
+      transparent 3px
+    ),
+    radial-gradient(120% 90% at 50% 0%, rgb(var(--accent) / 0.12), transparent 62%);
+}
+
+/* 小说根是内联纸面底色，只叠冷色扫描纹理与顶光，不强行翻黑（正文对比度不变） */
+html[data-lp-radius='sharp'] [data-lp-reader-kind='novel'] {
+  background-image:
+    repeating-linear-gradient(
+      0deg,
+      rgb(var(--ink-900) / 0.025) 0,
+      rgb(var(--ink-900) / 0.025) 1px,
+      transparent 1px,
+      transparent 3px
+    ),
+    radial-gradient(120% 80% at 50% 0%, rgb(var(--accent) / 0.08), transparent 60%) !important;
+}
+
+/* 页衬 / 页影：1px 霓虹描边 + 冷辉光 + 深投影 */
+html[data-lp-radius='sharp'] [data-lp-comic-scroll] [data-lp-comic-page],
+html[data-lp-radius='sharp'] [data-lp-comic-pager] [data-lp-spread-half],
+html[data-lp-radius='sharp'] [data-testid='pdf-page'] .lp-page-image {
+  box-shadow:
+    0 0 0 1px rgb(var(--accent) / 0.32),
+    0 0 22px -6px rgb(var(--accent) / 0.5),
+    0 14px 30px -16px rgb(0 0 0 / 0.85);
+}
+
+/* 小说翻页模式没有独立纸卡，只给正文碎片一层冷色投影 */
+html[data-lp-radius='sharp']
+  [data-lp-reader-kind='novel'][data-lp-novel-flow='paged']
+  [data-testid='novel-paged-page'] {
+  box-shadow: 0 18px 40px -24px rgb(var(--accent) / 0.55);
+}
+
+/* 页间距：滚动模式页与页之间的霓虹数据缝（全景模式无间距，不画） */
+html[data-lp-radius='sharp']
+  [data-lp-comic-scroll][data-lp-comic-panorama='false']
+  [data-lp-comic-page-index]::after {
+  content: '';
+  position: absolute;
+  left: 10%;
+  right: 10%;
+  bottom: 0;
+  height: 1px;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgb(var(--accent) / 0.55),
+    transparent
+  );
+  box-shadow: 0 0 8px rgb(var(--accent) / 0.45);
+}
+
+/* 顶栏：冷色顶光渐层 + 1px 细描边 + 下沉辉光，按钮密度收紧 */
+html[data-lp-radius='sharp'] [data-lp-reader-topbar] {
+  background-image: linear-gradient(
+    180deg,
+    rgb(var(--accent) / 0.12),
+    rgb(var(--surface) / 0) 70%
+  );
+  border-bottom-width: 1px;
+  border-bottom-color: rgb(var(--accent) / 0.35);
+  box-shadow: 0 10px 26px -18px rgb(var(--accent) / 0.65);
+  gap: 4px;
+  padding-inline: 6px;
+}
+
+/* HUD 指令条：同语言的上沿细光 + 向上辉光 */
+html[data-lp-radius='sharp'] [data-lp-reader-hud] {
+  background-image: linear-gradient(
+    180deg,
+    rgb(var(--accent) / 0.1),
+    rgb(var(--surface) / 0) 75%
+  );
+  border-top-width: 1px;
+  border-top-color: rgb(var(--accent) / 0.35);
+  box-shadow: 0 -8px 24px -18px rgb(var(--accent) / 0.6);
+  gap: 4px;
+  padding-inline: 6px;
+}
+
+/* 底部进度：扫描轨道 + 发光填充 */
+html[data-lp-radius='sharp'] [data-lp-reader-progress-track] {
+  background-color: rgb(var(--accent) / 0.16);
+  box-shadow: inset 0 0 0 1px rgb(var(--accent) / 0.25);
+}
+
+html[data-lp-radius='sharp'] [data-lp-reader-progress-fill] {
+  background-image: linear-gradient(
+    90deg,
+    rgb(var(--accent-deep)),
+    rgb(var(--accent))
+  );
+  box-shadow: 0 0 10px rgb(var(--accent) / 0.7);
+}
+
+/* 沉浸暗角：四边压暗 + 一圈冷色内描边 */
+html[data-lp-radius='sharp'] [data-lp-reader-chrome='immersive']::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  pointer-events: none;
+  background: radial-gradient(
+    120% 100% at 50% 45%,
+    transparent 52%,
+    rgb(0 0 0 / 0.5) 100%
+  );
+  box-shadow:
+    inset 0 0 0 1px rgb(var(--accent) / 0.22),
+    inset 0 0 120px 24px rgb(0 0 0 / 0.45);
+}
+
+/* ════════════════════════════════════════════════════════════════════════
+ * CLAY · 黏土：暖陶渐变桌面、鼓起内高光纸页、柔缝、圆润陶条、软鼓进度、暖暗角
+ * ════════════════════════════════════════════════════════════════════════ */
+
+html[data-lp-radius='clay'] [data-lp-reader-kind='comic'] .bg-reader-canvas {
+  background-color: var(--lp-reader-canvas-bg);
+  background-image:
+    radial-gradient(120% 90% at 18% 0%, rgb(214 188 158 / 0.16), transparent 55%),
+    radial-gradient(100% 90% at 88% 100%, rgb(150 104 66 / 0.2), transparent 60%);
+}
+
+html[data-lp-radius='clay'] [data-lp-reader-kind='novel'] {
+  background-image:
+    radial-gradient(120% 80% at 15% 0%, rgb(214 188 158 / 0.28), transparent 55%),
+    radial-gradient(100% 80% at 90% 100%, rgb(150 104 66 / 0.16), transparent 60%) !important;
+}
+
+html[data-lp-radius='clay'] [data-lp-comic-scroll] [data-lp-comic-page],
+html[data-lp-radius='clay'] [data-lp-comic-pager] [data-lp-spread-half],
+html[data-lp-radius='clay'] [data-testid='pdf-page'] .lp-page-image {
+  box-shadow:
+    0 18px 34px -20px rgb(120 84 56 / 0.55),
+    inset 0 1px 0 rgb(255 255 255 / 0.55);
+}
+
+html[data-lp-radius='clay']
+  [data-lp-reader-kind='novel'][data-lp-novel-flow='paged']
+  [data-testid='novel-paged-page'] {
+  box-shadow:
+    0 20px 40px -24px rgb(120 84 56 / 0.45),
+    inset 0 1px 0 rgb(255 255 255 / 0.4);
+}
+
+html[data-lp-radius='clay']
+  [data-lp-comic-scroll][data-lp-comic-panorama='false']
+  [data-lp-comic-page-index]::after {
+  content: '';
+  position: absolute;
+  left: 6%;
+  right: 6%;
+  bottom: 0;
+  height: 12px;
+  pointer-events: none;
+  background: linear-gradient(
+    180deg,
+    transparent,
+    rgb(196 154 116 / 0.28) 50%,
+    transparent
+  );
+}
+
+html[data-lp-radius='clay'] [data-lp-reader-topbar] {
+  background-image: linear-gradient(
+    180deg,
+    rgb(255 255 255 / 0.5),
+    rgb(255 255 255 / 0.06)
+  );
+  border-bottom-width: 0;
+  box-shadow:
+    0 12px 26px -18px rgb(120 84 56 / 0.55),
+    inset 0 1px 0 rgb(255 255 255 / 0.7);
+  gap: 8px;
+  padding-inline: 12px;
+}
+
+html[data-lp-radius='clay'] [data-lp-reader-hud] {
+  background-image: linear-gradient(
+    180deg,
+    rgb(255 255 255 / 0.42),
+    rgb(255 255 255 / 0.05)
+  );
+  border-top-width: 0;
+  box-shadow:
+    0 -12px 26px -18px rgb(120 84 56 / 0.55),
+    inset 0 1px 0 rgb(255 255 255 / 0.6);
+  gap: 8px;
+  padding-inline: 12px;
+}
+
+html[data-lp-radius='clay'] [data-lp-reader-progress-track] {
+  background-color: rgb(var(--paper-200) / 0.8);
+  box-shadow:
+    inset 0 2px 4px rgb(120 84 56 / 0.28),
+    inset 0 -1px 0 rgb(255 255 255 / 0.5);
+}
+
+html[data-lp-radius='clay'] [data-lp-reader-progress-fill] {
+  background-image: linear-gradient(
+    180deg,
+    rgb(255 255 255 / 0.45),
+    rgb(var(--accent) / 0.92)
+  );
+  box-shadow: 0 2px 8px -2px rgb(var(--accent) / 0.6);
+}
+
+html[data-lp-radius='clay'] [data-lp-reader-chrome='immersive']::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  pointer-events: none;
+  background: radial-gradient(
+    120% 100% at 50% 45%,
+    transparent 55%,
+    rgb(120 84 56 / 0.22) 100%
+  );
+  box-shadow: inset 0 0 130px 28px rgb(120 84 56 / 0.2);
+}
+
+/* ════════════════════════════════════════════════════════════════════════
+ * Y2K · 电镀糖玻璃：冰蓝渐变桌面、外发光 + 顶部亮面、亮面分隔、电镀条、糖玻璃进度、冰光暗角
+ * ════════════════════════════════════════════════════════════════════════ */
+
+html[data-lp-radius='bubble'] [data-lp-reader-kind='comic'] .bg-reader-canvas {
+  background-color: var(--lp-reader-canvas-bg);
+  background-image:
+    radial-gradient(120% 90% at 18% 0%, rgb(150 205 255 / 0.2), transparent 55%),
+    radial-gradient(100% 90% at 88% 100%, rgb(196 170 255 / 0.18), transparent 60%);
+}
+
+html[data-lp-radius='bubble'] [data-lp-reader-kind='novel'] {
+  background-image:
+    radial-gradient(120% 80% at 15% 0%, rgb(150 205 255 / 0.22), transparent 55%),
+    radial-gradient(100% 80% at 90% 100%, rgb(196 170 255 / 0.16), transparent 60%) !important;
+}
+
+html[data-lp-radius='bubble'] [data-lp-comic-scroll] [data-lp-comic-page],
+html[data-lp-radius='bubble'] [data-lp-comic-pager] [data-lp-spread-half],
+html[data-lp-radius='bubble'] [data-testid='pdf-page'] .lp-page-image {
+  box-shadow:
+    0 18px 40px -20px rgb(80 150 255 / 0.6),
+    0 0 26px -12px rgb(160 210 255 / 0.55),
+    inset 0 1px 0 rgb(255 255 255 / 0.6);
+}
+
+html[data-lp-radius='bubble']
+  [data-lp-reader-kind='novel'][data-lp-novel-flow='paged']
+  [data-testid='novel-paged-page'] {
+  box-shadow:
+    0 20px 44px -24px rgb(80 150 255 / 0.55),
+    inset 0 1px 0 rgb(255 255 255 / 0.5);
+}
+
+html[data-lp-radius='bubble']
+  [data-lp-comic-scroll][data-lp-comic-panorama='false']
+  [data-lp-comic-page-index]::after {
+  content: '';
+  position: absolute;
+  left: 8%;
+  right: 8%;
+  bottom: 0;
+  height: 2px;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgb(160 210 255 / 0.75),
+    rgb(255 255 255 / 0.85),
+    rgb(160 210 255 / 0.75),
+    transparent
+  );
+  box-shadow: 0 0 10px rgb(160 210 255 / 0.5);
+}
+
+html[data-lp-radius='bubble'] [data-lp-reader-topbar] {
+  background-image: linear-gradient(
+    180deg,
+    rgb(255 255 255 / 0.55),
+    rgb(255 255 255 / 0.08) 46%,
+    rgb(255 255 255 / 0.28)
+  );
+  border-bottom-width: 1px;
+  border-bottom-color: rgb(0 0 0 / 0.18);
+  box-shadow:
+    0 12px 30px -18px rgb(80 150 255 / 0.65),
+    inset 0 1px 0 rgb(255 255 255 / 0.8);
+  gap: 6px;
+  padding-inline: 10px;
+}
+
+html[data-lp-radius='bubble'] [data-lp-reader-hud] {
+  background-image: linear-gradient(
+    180deg,
+    rgb(255 255 255 / 0.48),
+    rgb(255 255 255 / 0.07) 46%,
+    rgb(255 255 255 / 0.24)
+  );
+  border-top-width: 1px;
+  border-top-color: rgb(0 0 0 / 0.18);
+  box-shadow:
+    0 -12px 30px -18px rgb(80 150 255 / 0.6),
+    inset 0 1px 0 rgb(255 255 255 / 0.75);
+  gap: 6px;
+  padding-inline: 10px;
+}
+
+html[data-lp-radius='bubble'] [data-lp-reader-progress-track] {
+  background-color: rgb(255 255 255 / 0.16);
+  box-shadow:
+    inset 0 1px 3px rgb(0 0 0 / 0.18),
+    inset 0 1px 0 rgb(255 255 255 / 0.55);
+}
+
+html[data-lp-radius='bubble'] [data-lp-reader-progress-fill] {
+  background-image: linear-gradient(
+    180deg,
+    rgb(255 255 255 / 0.7),
+    rgb(var(--accent) / 0.9)
+  );
+  box-shadow: 0 0 12px rgb(160 210 255 / 0.65);
+}
+
+html[data-lp-radius='bubble'] [data-lp-reader-chrome='immersive']::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  pointer-events: none;
+  background: radial-gradient(
+    120% 100% at 50% 45%,
+    transparent 55%,
+    rgb(90 150 255 / 0.18) 100%
+  );
+  box-shadow:
+    inset 0 0 120px 22px rgb(90 150 255 / 0.18),
+    inset 0 0 0 1px rgb(255 255 255 / 0.28);
+}
+
+/* ════════════════════════════════════════════════════════════════════════
+ * BRUTAL · 新粗野：纯纸白硬底（无渐变）、实心偏移页块、2px 硬缝、粗硬条、粗条进度、硬边暗角
+ * ════════════════════════════════════════════════════════════════════════ */
+
+html[data-lp-radius='square'] [data-lp-reader-kind='comic'] .bg-reader-canvas {
+  background-color: rgb(var(--paper-100));
+  background-image: none;
+}
+
+html[data-lp-radius='square'] [data-lp-comic-scroll] [data-lp-comic-page],
+html[data-lp-radius='square'] [data-lp-comic-pager] [data-lp-spread-half],
+html[data-lp-radius='square'] [data-testid='pdf-page'] .lp-page-image {
+  box-shadow: 6px 6px 0 0 rgb(var(--ink-900));
+}
+
+html[data-lp-radius='square']
+  [data-lp-reader-kind='novel'][data-lp-novel-flow='paged']
+  [data-testid='novel-paged-page'] {
+  box-shadow: 4px 4px 0 0 rgb(var(--ink-900));
+}
+
+html[data-lp-radius='square']
+  [data-lp-comic-scroll][data-lp-comic-panorama='false']
+  [data-lp-comic-page-index]::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  pointer-events: none;
+  background: rgb(var(--ink-900));
+}
+
+html[data-lp-radius='square'] [data-lp-reader-topbar] {
+  border-bottom-width: 2px;
+  border-bottom-color: rgb(var(--ink-900));
+  box-shadow: 0 3px 0 0 rgb(var(--ink-900));
+  gap: 4px;
+  padding-inline: 8px;
+}
+
+html[data-lp-radius='square'] [data-lp-reader-hud] {
+  border-top-width: 2px;
+  border-top-color: rgb(var(--ink-900));
+  box-shadow: 0 -3px 0 0 rgb(var(--ink-900));
+  gap: 4px;
+  padding-inline: 8px;
+}
+
+html[data-lp-radius='square'] [data-lp-reader-progress-track] {
+  height: 6px;
+  border-radius: 0;
+  background-color: rgb(var(--paper-200));
+  box-shadow: inset 0 0 0 2px rgb(var(--ink-900));
+}
+
+html[data-lp-radius='square'] [data-lp-reader-progress-fill] {
+  height: 6px;
+  border-radius: 0;
+  background-image: none;
+  background-color: rgb(var(--ink-900));
+  box-shadow: none;
+}
+
+html[data-lp-radius='square'] [data-lp-reader-chrome='immersive']::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  pointer-events: none;
+  background: none;
+  box-shadow: inset 0 0 0 4px rgb(var(--ink-900));
+}
+
+/* ════════════════════════════════════════════════════════════════════════
+ * 翻页过渡：只在漫画既有翻页动画开关非 none 时，给页衬加 ≤200ms 的阴影过渡。
+ * 小说翻页由 JS / framer-motion 驱动，其独立开关不暴露给 CSS，故这里不新增
+ * 小说翻页过渡（见交付说明「只能做到 X」）。
+ * ════════════════════════════════════════════════════════════════════════ */
+
+html[data-lp-radius='sharp']
+  [data-lp-comic-pager][data-lp-page-turn-anim]:not([data-lp-page-turn-anim='none'])
+  [data-lp-spread-half],
+html[data-lp-radius='clay']
+  [data-lp-comic-pager][data-lp-page-turn-anim]:not([data-lp-page-turn-anim='none'])
+  [data-lp-spread-half],
+html[data-lp-radius='bubble']
+  [data-lp-comic-pager][data-lp-page-turn-anim]:not([data-lp-page-turn-anim='none'])
+  [data-lp-spread-half],
+html[data-lp-radius='square']
+  [data-lp-comic-pager][data-lp-page-turn-anim]:not([data-lp-page-turn-anim='none'])
+  [data-lp-spread-half] {
+  transition: box-shadow 160ms var(--lp-ease);
+}

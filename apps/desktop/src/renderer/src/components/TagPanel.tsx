@@ -7,6 +7,7 @@ import { ChevronRightIcon, EditIcon, MergeIcon, PlusIcon, SubtreeIcon, TrashIcon
 import { ConfirmDialog } from './ConfirmDialog'
 import { t, useT } from '@/lib/i18n'
 import { buildDescendants } from '@/lib/tagTree'
+import { useTouchLayout } from '@/lib/useLayoutTier'
 
 interface TagPanelProps {
   onClose?(): void
@@ -58,6 +59,13 @@ function buildTree(tags: TagNode[]): TagTreeNode[] {
 
 export function TagPanel({ onClose, mode = 'drawer' }: TagPanelProps): JSX.Element {
   const picker = mode === 'picker'
+  /**
+   * 手机树：子页胶囊已写「标签」，同名标题与说明真删（不是 CSS 隐藏）。
+   * `touchLayout` 是「在手机树上」的原始判定，`touch` 是「抽屉变体且在手机树上」——
+   * picker 变体（整理页标签子页）也要按手机树去掉 h2，所以两者分开。
+   */
+  const touchLayout = useTouchLayout()
+  const touch = touchLayout && !picker
   // 删除确认文案是 useMemo 缓存出来的，必须跟着语言变化重建
   const t = useT()
   const tags = useAppStore((state) => state.tags)
@@ -266,11 +274,16 @@ export function TagPanel({ onClose, mode = 'drawer' }: TagPanelProps): JSX.Eleme
       data-testid="tag-panel"
       className={cn(
         'flex w-full min-w-0 flex-col bg-surface',
-        picker ? 'max-h-[calc(100vh-11rem)]' : 'h-full w-[300px] shrink-0 border-l-2 border-ink-900'
+        picker ? 'max-h-[calc(var(--lp-vh)-11rem)]' : 'h-full w-[300px] shrink-0 border-l-2 border-ink-900'
       )}
     >
       <div className="flex items-center justify-between px-4 pb-2 pt-5">
-        <h2 className="text-title-3 font-semibold tracking-tight text-ink-700">{t('common.tag')}</h2>
+        {/* 第十四批：手机树子页胶囊已经写了「标签」，这里真删同名 h2（不再用 CSS 隐藏）。
+            picker 变体（整理页左栏选择器）同样算手机树子页：胶囊已经指明当前是「标签」，
+            再画一个同名 h2 就是重复标题，且会和分段条抢同一行。 */}
+        {touch || (picker && touchLayout) ? null : (
+          <h2 className="text-title-3 font-semibold tracking-tight text-ink-700">{t('common.tag')}</h2>
+        )}
         {!picker ? (
           <button
             type="button"
@@ -283,8 +296,10 @@ export function TagPanel({ onClose, mode = 'drawer' }: TagPanelProps): JSX.Eleme
         ) : null}
       </div>
 
-      <p className="px-4 text-caption leading-relaxed text-ink-400">
-        {t('tags.subtitle')}</p>
+      {touch ? null : (
+        <p className="px-4 text-caption leading-relaxed text-ink-400">
+          {t('tags.subtitle')}</p>
+      )}
 
       {/* 新建：输入框 + 父级指示 */}
       <div className="mt-3 px-3">
@@ -368,7 +383,7 @@ export function TagPanel({ onClose, mode = 'drawer' }: TagPanelProps): JSX.Eleme
       <div
         className={cn(
           'lp-hide-scrollbar mt-3 min-h-0 overflow-y-auto px-2',
-          picker ? 'max-h-[calc(100vh-20rem)]' : 'flex-1'
+          picker ? 'max-h-[calc(var(--lp-vh)-20rem)]' : 'flex-1'
         )}
       >
         {tags.length === 0 ? (

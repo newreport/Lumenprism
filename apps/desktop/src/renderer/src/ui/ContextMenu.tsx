@@ -61,6 +61,9 @@ export function ContextMenu({
         event.preventDefault()
         openAt({ x: event.clientX, y: event.clientY })
       }}
+      // 触控档由调用方长按（LONG_PRESS_MS）触发：本组件不依赖 hover。
+      // 长按的 pointerdown 在菜单挂载前就已派发完毕，Menu 的点外关闭监听
+      // （useDismissable，effect 内注册）不会把同一次触摸误判成「点外」而立刻关闭。
       onKeyDown={(event) => {
         if (disabled || controlled) return
         if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {

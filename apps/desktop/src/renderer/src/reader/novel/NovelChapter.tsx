@@ -3,6 +3,7 @@ import type { Annotation, NovelBlock, NovelDirection, NovelRun } from '@reader/c
 import { bionicSegments, detectCodeLanguage, novelBlockSpans, sliceTextByAnnotations, tokenizeCode, type CodeTokenKind } from '@reader/core'
 import { novelDirectionStyle, type NovelTokens } from './novelTheme'
 import { t, useLocale } from '@/lib/i18n'
+import { useTouchLayout } from '@/lib/useLayoutTier'
 
 const MONO_FONT = "'SFMono-Regular', 'Cascadia Mono', 'Consolas', 'Menlo', monospace"
 
@@ -52,11 +53,13 @@ function BionicText({ text, enabled }: { text: string; enabled: boolean }): JSX.
 function RunText({
   block,
   style,
-  bionic = false
+  bionic = false,
+  clamp
 }: {
   block: NovelBlock
   style?: CSSProperties
   bionic?: boolean
+  clamp?: MobileFontClamp
 }): JSX.Element {
   if (block.runs === undefined || block.runs.length === 0) {
     return <BionicText text={block.text} enabled={bionic} />
@@ -64,7 +67,7 @@ function RunText({
   return (
     <>
       {block.runs.map((run, index) => (
-        <span key={index} style={runStyle(run, style)}>
+        <span key={index} style={runStyle(run, style, clamp)}>
           <BionicText text={run.text} enabled={bionic} />
         </span>
       ))}
@@ -72,7 +75,43 @@ function RunText({
   )
 }
 
-function runStyle(run: NovelRun, base?: CSSProperties): CSSProperties {
+/**
+ * 手机树正文字号收敛（第十六批）。
+ *
+ * EPUB 的字号（内联 style 或外部 CSS）会被解析器合并进每个 run —— 包括
+ * `<p>` / `<div>` 块级声明。真机上「作者：」「≡≡≡」等行因此被撑到 60px+。
+ * 桌面树不启用，保持 EPUB 原样；手机树按块上下文把绝对字号压回上限：
+ *  - 正文 / 引用 / 代码：不超过基准正文（maxEm = 1）；
+ *  - 标题：不超过基准正文的 1.6 倍（标题块自身的 scale 最大 1.42）。
+ * 相对单位（em / rem / %）按所在块的 em 上下文换算：标题 scale、引用 0.94、
+ * 代码 0.86。pt 等解析器本就丢弃的单位不会进到这里。
+ */
+interface MobileFontClamp {
+  basePx: number
+  contextEm: number
+  maxEm: number
+}
+
+function clampRunFontSize(raw: string | number, clamp: MobileFontClamp): string | number {
+  if (typeof raw === 'number') return raw
+  const match = /^(\d+(?:\.\d+)?)(px|em|rem|%)?$/i.exec(raw.trim())
+  if (match === null) return raw
+  const value = Number(match[1])
+  const unit = (match[2] ?? 'px').toLowerCase()
+  const contextPx = clamp.basePx * clamp.contextEm
+  const absolutePx =
+    unit === 'px' ? value : unit === '%' ? (value / 100) * contextPx : value * contextPx
+  const capPx = clamp.basePx * clamp.maxEm
+  if (!Number.isFinite(absolutePx) || absolutePx <= 0 || absolutePx <= capPx) return raw
+  return `${Math.round(capPx * 100) / 100}px`
+}
+
+function runStyle(
+  run: NovelRun,
+  base?: CSSProperties,
+  clamp?: MobileFontClamp
+): CSSProperties {
+  const declaredFontSize = run.fontSize ?? base?.fontSize
   return {
     ...base,
     color: run.color ?? base?.color,
@@ -81,7 +120,10 @@ function runStyle(run: NovelRun, base?: CSSProperties): CSSProperties {
     fontStyle: run.italic === true ? 'italic' : base?.fontStyle,
     textDecoration: run.underline === true ? 'underline' : base?.textDecoration,
     fontFamily: run.fontFamily ?? base?.fontFamily,
-    fontSize: run.fontSize ?? base?.fontSize
+    fontSize:
+      clamp !== undefined && declaredFontSize !== undefined
+        ? clampRunFontSize(declaredFontSize, clamp)
+        : declaredFontSize
   }
 }
 
@@ -134,6 +176,7 @@ function AnnotatedText({
   annotations,
   style,
   bionic = false,
+  clamp,
   onAnnotationClick
 }: {
   block: NovelBlock
@@ -141,11 +184,12 @@ function AnnotatedText({
   annotations: readonly Annotation[]
   style?: CSSProperties
   bionic?: boolean
+  clamp?: MobileFontClamp
   onAnnotationClick?: (id: string) => void
 }): JSX.Element {
   const segments = sliceTextByAnnotations(block.text, blockStart, annotations)
   if (!annotations.some((item) => item.deletedAt === null)) {
-    return <RunText block={block} style={style} bionic={bionic} />
+    return <RunText block={block} style={style} bionic={bionic} clamp={clamp} />
   }
   let cursor = 0
   return (
@@ -159,7 +203,10 @@ function AnnotatedText({
           ? annotations.find((item) => item.id === segment.annotationIds[segment.annotationIds.length - 1])
           : undefined
         const content = slices.map((slice, sliceIndex) => (
-          <span key={sliceIndex} style={runStyle(slice.run ?? ({} as NovelRun), style)}>
+          <span
+            key={sliceIndex}
+            style={runStyle(slice.run ?? ({} as NovelRun), style, clamp)}
+          >
             <BionicText text={slice.text} enabled={bionic} />
           </span>
         ))
@@ -279,6 +326,7 @@ function BlockView({
   bookId,
   tokens,
   fontSize,
+  mobile,
   bionic,
   annotations,
   onAnnotationClick
@@ -289,10 +337,16 @@ function BlockView({
   bookId: string
   tokens: NovelTokens
   fontSize: number
+  /** 手机树：收敛 EPUB 自带字号；桌面树为 false，行为不变。 */
+  mobile: boolean
   bionic: boolean
   annotations: readonly Annotation[]
   onAnnotationClick?: (id: string) => void
 }): JSX.Element | null {
+  // 正文 / 引用 / 代码的 run 字号上限都是基准正文；标题按 1.6 倍。
+  const bodyClamp: MobileFontClamp | undefined = mobile
+    ? { basePx: fontSize, contextEm: 1, maxEm: 1 }
+    : undefined
   switch (block.type) {
     case 'paragraph':
       return (
@@ -312,6 +366,7 @@ function BlockView({
             blockStart={blockStart}
             annotations={annotations}
             bionic={bionic}
+            clamp={bodyClamp}
             onAnnotationClick={onAnnotationClick}
           />
         </p>
@@ -320,6 +375,10 @@ function BlockView({
     case 'heading': {
       const level = Math.min(6, Math.max(1, block.level ?? 2))
       const scale = level === 1 ? 1.42 : level === 2 ? 1.24 : level === 3 ? 1.12 : 1.04
+      // 标题块自身最大 1.42em；EPUB 写在 run 上的字号按 1.6 倍正文封顶。
+      const headingClamp: MobileFontClamp | undefined = mobile
+        ? { basePx: fontSize, contextEm: scale, maxEm: 1.6 }
+        : undefined
       return (
         <p
           role="heading"
@@ -339,13 +398,17 @@ function BlockView({
             block={block}
             blockStart={blockStart}
             annotations={annotations}
+            clamp={headingClamp}
             onAnnotationClick={onAnnotationClick}
           />
         </p>
       )
     }
 
-    case 'quote':
+    case 'quote': {
+      const quoteClamp: MobileFontClamp | undefined = mobile
+        ? { basePx: fontSize, contextEm: 0.94, maxEm: 1 }
+        : undefined
       return (
         <blockquote
           data-novel-block={index}
@@ -372,12 +435,17 @@ function BlockView({
             annotations={annotations}
             style={{ color: tokens.sub }}
             bionic={bionic}
+            clamp={quoteClamp}
             onAnnotationClick={onAnnotationClick}
           />
         </blockquote>
       )
+    }
 
-    case 'pre':
+    case 'pre': {
+      const preClamp: MobileFontClamp | undefined = mobile
+        ? { basePx: fontSize, contextEm: 0.86, maxEm: 1 }
+        : undefined
       return (
         <div
           style={{
@@ -419,6 +487,7 @@ function BlockView({
                 blockStart={blockStart}
                 annotations={annotations}
                 style={{ color: tokens.text }}
+                clamp={preClamp}
                 onAnnotationClick={onAnnotationClick}
               />
             ) : (
@@ -427,11 +496,18 @@ function BlockView({
           </pre>
         </div>
       )
+    }
 
     case 'divider':
       return (
-        <div style={{ marginBlock: '1.6em', display: 'flex', justifyContent: 'center' }}>
-          <span style={{ display: 'block', inlineSize: '40%', blockSize: 1, background: tokens.line }} />
+        <div
+          data-novel-divider={index}
+          style={{ marginBlock: '1.6em', display: 'flex', justifyContent: 'center' }}
+        >
+          <span
+            data-novel-divider-line={index}
+            style={{ display: 'block', inlineSize: '40%', blockSize: 1, background: tokens.line }}
+          />
         </div>
       )
 
@@ -498,6 +574,8 @@ export const NovelChapterBody = memo(function NovelChapterBody({
 }): JSX.Element {
   // 本组件是 memo：不订阅语言的话，切语言后正文里的「插图」等固定文案会停在旧语言
   useLocale()
+  // 手机树才收敛 EPUB 字号；桌面树（含平板宽窗）保持原排版。
+  const mobile = useTouchLayout()
   const spans = novelBlockSpans(blocks)
   const hasFocus = focusMode && focusActiveBlock !== null
   const chapterFocused = hasFocus && focusActiveChapter === chapterIndex
@@ -505,6 +583,7 @@ export const NovelChapterBody = memo(function NovelChapterBody({
   return (
     <div
       data-testid="novel-chapter-body"
+      data-lp-novel-body="true"
       data-novel-direction={direction}
       data-novel-focus-mode={focusMode ? 'true' : 'false'}
       data-novel-focus-active={chapterFocused ? focusActiveBlock : ''}
@@ -530,6 +609,7 @@ export const NovelChapterBody = memo(function NovelChapterBody({
             bookId={bookId}
             tokens={tokens}
             fontSize={fontSize}
+            mobile={mobile}
             bionic={bionic}
             annotations={annotations}
             onAnnotationClick={onAnnotationClick}

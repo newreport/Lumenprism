@@ -1,0 +1,1130 @@
+/* ==== 主题 · 控件 ===== */
+
+/* ============================================================================
+ * 主题 · 控件级深度定制（theme-controls.css）
+ *
+ * 只做「控件级」的造型加深：按钮三 tone × 四态、开关 / 滑杆 / 分段 / 输入 /
+ * 搜索 / 标签 / 卡片 / 弹窗 / 抽屉 / 菜单 / 右键 / 气泡 / 提示 / Toast /
+ * 进度环 / 空状态 / 页签 / 行悬停 / 滚动条 / 焦点环 / 禁用 / 骨架屏 / 自绘下拉。
+ *
+ * 门控约定：每条规则的每个选择器都以非默认档位属性开头
+ *   cyber  = sharp / thin / glow
+ *   clay   = clay / none / clay
+ *   y2k    = bubble / gloss / gloss / wide
+ *   brutal = square / bold / sticker / heavy
+ * 内置孟菲斯 round / thick / hard / default 不匹配任何选择器，零像素变化。
+ *
+ * 颜色只允许 rgb(var(--token) / alpha) 与 currentColor / transparent；
+ * 不使用背景模糊滤镜、不使用强制覆盖声明、不写十六进制色值。
+ *
+ * 前向钩子（当前 DOM 尚未渲染，待自绘下拉 / 表格落地；已在
+ * tools/verify-control-coverage.cjs 的 FORWARD_HOOKS 登记）：
+ *   .lp-select-panel[data-lp-popover="select"]
+ *   .lp-select-option[data-selected] / [data-active]
+ *   .lp-select-check / .lp-select-group-label / .lp-table-row
+ * ========================================================================== */
+
+/* ════════════════════════════════════════════════════════════════════════
+ * CYBERPUNK · sharp / thin / glow
+ * 独有语汇：切角 clip-path、1px 细描边、霓虹外发光（drop-shadow / 辉光阴影）、
+ * 扫描线纹理（repeating-linear-gradient 低透明）、终端等宽数字。
+ * ════════════════════════════════════════════════════════════════════════ */
+
+/* cyber · Button primary / ghost / danger · 基础切角与终端数字 */
+[data-lp-radius='sharp'] .lp-pressable.bg-accent,
+[data-lp-radius='sharp'] .lp-pressable.bg-transparent.border-transparent,
+[data-lp-radius='sharp'] .lp-pressable.bg-c1 {
+  clip-path: polygon(7px 0, 100% 0, 100% calc(100% - 7px), calc(100% - 7px) 100%, 0 100%, 0 7px);
+  font-variant-numeric: tabular-nums;
+}
+
+/* cyber · Button 三 tone · hover 霓虹增强 */
+[data-lp-radius='sharp'] .lp-pressable.bg-accent:hover,
+[data-lp-radius='sharp'] .lp-pressable.bg-transparent.border-transparent:hover,
+[data-lp-radius='sharp'] .lp-pressable.bg-c1:hover {
+  filter: drop-shadow(0 0 7px rgb(var(--accent) / 0.45));
+}
+[data-lp-radius='sharp'] .lp-pressable.bg-c1:hover {
+  filter: drop-shadow(0 0 7px rgb(var(--rose) / 0.52));
+}
+
+/* cyber · Button 三 tone · active 内压 */
+[data-lp-radius='sharp'] .lp-pressable.bg-accent:active,
+[data-lp-radius='sharp'] .lp-pressable.bg-transparent.border-transparent:active,
+[data-lp-radius='sharp'] .lp-pressable.bg-c1:active {
+  transform: translate(1px, 1px);
+  box-shadow: inset 0 2px 6px rgb(var(--ink-900) / 0.28);
+}
+
+/* cyber · Button 三 tone · disabled 去辉光 */
+[data-lp-radius='sharp'] .lp-pressable.bg-accent:disabled,
+[data-lp-radius='sharp'] .lp-pressable.bg-transparent.border-transparent:disabled,
+[data-lp-radius='sharp'] .lp-pressable.bg-c1:disabled {
+  filter: none;
+  box-shadow: none;
+  transform: none;
+}
+
+/* cyber · Button 三 tone · focus 霓虹焦点环 */
+[data-lp-radius='sharp'] .lp-pressable.bg-accent:focus-visible,
+[data-lp-radius='sharp'] .lp-pressable.bg-transparent.border-transparent:focus-visible,
+[data-lp-radius='sharp'] .lp-pressable.bg-c1:focus-visible {
+  outline: 1px solid rgb(var(--accent));
+  outline-offset: 2px;
+  box-shadow: 0 0 0 3px rgb(var(--accent) / 0.22), 0 0 14px rgb(var(--accent) / 0.4);
+}
+
+/* cyber · IconButton 切角 + hover 辉光 */
+[data-lp-radius='sharp'] button.lp-pressable.rounded-full {
+  clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px);
+}
+[data-lp-radius='sharp'] button.lp-pressable.rounded-full:hover {
+  filter: drop-shadow(0 0 6px rgb(var(--accent) / 0.45));
+}
+[data-lp-radius='sharp'] button.lp-pressable.rounded-full:active {
+  transform: translate(1px, 1px);
+}
+[data-lp-radius='sharp'] button.lp-pressable.rounded-full:focus-visible {
+  outline: 1px solid rgb(var(--accent));
+  outline-offset: 2px;
+  box-shadow: 0 0 0 3px rgb(var(--accent) / 0.22);
+}
+
+/* cyber · Toggle 滑轨 / 拇指：细边 + 选中辉光 */
+[data-lp-border='thin'] [role='switch'] {
+  border-width: 1px;
+}
+[data-lp-shadow='glow'] [role='switch'][aria-checked='true'] {
+  box-shadow: 0 0 10px rgb(var(--accent) / 0.55), inset 0 0 6px rgb(var(--accent) / 0.25);
+}
+[data-lp-radius='sharp'] [role='switch'] > span {
+  clip-path: polygon(4px 0, 100% 0, 100% calc(100% - 4px), calc(100% - 4px) 100%, 0 100%, 0 4px);
+}
+
+/* cyber · Slider 轨（填充段 + 刻度纹理）/ 拇指 */
+[data-lp-radius='sharp'] .lp-slider::-webkit-slider-runnable-track {
+  height: 4px;
+  background-image:
+    repeating-linear-gradient(90deg, rgb(var(--ink-900) / 0.2) 0 1px, transparent 1px 8px),
+    linear-gradient(
+      to right,
+      rgb(var(--accent)) 0 var(--lp-slider-value, 0%),
+      var(--lp-fill-strong) var(--lp-slider-value, 0%) 100%
+    );
+}
+[data-lp-radius='sharp'] .lp-slider::-webkit-slider-thumb {
+  clip-path: polygon(3px 0, 100% 0, 100% calc(100% - 3px), calc(100% - 3px) 100%, 0 100%, 0 3px);
+  box-shadow: 0 0 8px rgb(var(--accent) / 0.6);
+}
+[data-lp-radius='sharp'] .lp-slider:focus-visible::-webkit-slider-thumb {
+  box-shadow: 0 0 0 3px rgb(var(--accent) / 0.25), 0 0 12px rgb(var(--accent) / 0.6);
+}
+
+/* cyber · SegmentedControl 容器切角 + 选中辉光 */
+[data-lp-radius='sharp'] [role='radiogroup'] {
+  clip-path: polygon(7px 0, 100% 0, 100% calc(100% - 7px), calc(100% - 7px) 100%, 0 100%, 0 7px);
+}
+[data-lp-shadow='glow'] [role='radio'][aria-checked='true'] {
+  box-shadow: inset 0 0 8px rgb(var(--accent) / 0.28), 0 0 10px rgb(var(--accent) / 0.35);
+}
+
+/* cyber · TextField 聚焦辉光 + placeholder */
+[data-lp-radius='sharp'] input:not([type])::placeholder {
+  color: rgb(var(--ink-400) / 0.9);
+}
+[data-lp-shadow='glow'] input:not([type]):focus-visible {
+  box-shadow: 0 0 0 3px rgb(var(--accent) / 0.2), 0 0 14px rgb(var(--accent) / 0.35);
+}
+
+/* cyber · SearchField 聚焦描边辉光 + placeholder */
+[data-lp-radius='sharp'] [role='search'] input[type='search']::placeholder {
+  color: rgb(var(--ink-400) / 0.9);
+}
+[data-lp-shadow='glow'] [role='search']:focus-within {
+  box-shadow: 0 0 0 3px rgb(var(--accent) / 0.2), 0 0 14px rgb(var(--accent) / 0.35);
+}
+
+/* cyber · Chip 切角 + 选中辉光 */
+[data-lp-radius='sharp'] button[aria-pressed].rounded-pill {
+  clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px);
+}
+[data-lp-shadow='glow'] button[aria-pressed='true'].rounded-pill {
+  box-shadow: 0 0 10px rgb(var(--accent) / 0.45);
+}
+
+/* cyber · Card 内侧霓虹细线 + 外辉光 */
+[data-lp-shadow='glow'] .rounded-card {
+  box-shadow:
+    inset 0 0 0 1px rgb(var(--accent) / 0.28),
+    0 0 16px rgb(var(--accent) / 0.2);
+}
+
+/* cyber · Dialog 切角 + 扫描线 + 辉光 */
+[data-lp-radius='sharp'] .lp-dialog-enter {
+  clip-path: polygon(12px 0, 100% 0, 100% calc(100% - 12px), calc(100% - 12px) 100%, 0 100%, 0 12px);
+  filter: drop-shadow(0 0 18px rgb(var(--accent) / 0.3));
+}
+[data-lp-radius='sharp'] .lp-dialog-enter::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background-image: repeating-linear-gradient(
+    0deg,
+    rgb(var(--ink-900) / 0.06) 0 1px,
+    transparent 1px 4px
+  );
+}
+
+/* cyber · Sheet 扫描线 + 辉光（底部抽屉不切底角） */
+[data-lp-shadow='glow'] .lp-sheet-enter {
+  filter: drop-shadow(0 0 16px rgb(var(--accent) / 0.28));
+}
+[data-lp-radius='sharp'] .lp-sheet-enter::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background-image: repeating-linear-gradient(
+    0deg,
+    rgb(var(--ink-900) / 0.06) 0 1px,
+    transparent 1px 4px
+  );
+}
+
+/* cyber · Menu / ContextMenu 面板：切角 + 扫描线 + 辉光 */
+[data-lp-radius='sharp'] [data-lp-menu] {
+  clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
+  filter: drop-shadow(0 0 12px rgb(var(--accent) / 0.3));
+}
+[data-lp-radius='sharp'] [data-lp-menu]::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background-image: repeating-linear-gradient(
+    0deg,
+    rgb(var(--ink-900) / 0.06) 0 1px,
+    transparent 1px 4px
+  );
+}
+/* ContextMenu 右键菜单复用同一 [data-lp-menu] 面板，规则与 Menu 相同 */
+
+/* cyber · Popover 气泡：切角 + 扫描线 */
+[data-lp-radius='sharp'] [role='dialog'].lp-menu-enter {
+  clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
+  filter: drop-shadow(0 0 12px rgb(var(--accent) / 0.28));
+}
+
+/* cyber · Tooltip 切角 + 辉光 */
+[data-lp-radius='sharp'] [role='tooltip'] {
+  clip-path: polygon(5px 0, 100% 0, 100% calc(100% - 5px), calc(100% - 5px) 100%, 0 100%, 0 5px);
+  box-shadow: 0 0 10px rgb(var(--accent) / 0.35);
+}
+
+/* cyber · Toast 面板 + 四 tone 图标辉光 */
+[data-lp-shadow='glow'] .lp-toast-enter {
+  clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
+  filter: drop-shadow(0 0 12px rgb(var(--accent) / 0.25));
+}
+[data-lp-shadow='glow'] .lp-toast-enter .bg-rose-soft,
+[data-lp-shadow='glow'] .lp-toast-enter .bg-amber-soft,
+[data-lp-shadow='glow'] .lp-toast-enter .bg-green-soft,
+[data-lp-shadow='glow'] .lp-toast-enter .bg-fill {
+  box-shadow: 0 0 0 1px currentColor, 0 0 10px rgb(var(--accent) / 0.18);
+}
+
+/* cyber · ProgressRing 霓虹描边 */
+[data-lp-radius='sharp'] [role='progressbar'] svg {
+  filter: drop-shadow(0 0 4px rgb(var(--accent) / 0.55));
+}
+
+/* cyber · EmptyState 图标盘切角 */
+[data-lp-radius='sharp'] .rounded-full.shadow-hard-sm {
+  clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
+}
+
+/* cyber · Tabs 页签切角 + 选中辉光 */
+[data-lp-radius='sharp'] [role='tab'] {
+  clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px);
+}
+[data-lp-shadow='glow'] [role='tab'][aria-selected='true'] {
+  box-shadow: 0 0 10px rgb(var(--accent) / 0.4);
+}
+
+/* cyber · 表格 / 列表行 hover：终端青底 */
+[data-lp-radius='sharp'] .lp-table-row:hover,
+[data-lp-radius='sharp'] tbody tr:hover,
+[data-lp-radius='sharp'] [role='row']:hover {
+  background-color: rgb(var(--accent) / 0.12);
+}
+
+/* cyber · 滚动条 */
+[data-lp-radius='sharp'] ::-webkit-scrollbar-thumb {
+  background-color: rgb(var(--accent) / 0.32);
+}
+[data-lp-radius='sharp'] ::-webkit-scrollbar-thumb:hover {
+  background-color: rgb(var(--accent) / 0.45);
+}
+
+/* cyber · 全局焦点环（任何主题都不许丢） */
+[data-lp-radius='sharp'] :focus-visible {
+  outline: 1px solid rgb(var(--accent));
+  outline-offset: 2px;
+  box-shadow: 0 0 0 3px rgb(var(--accent) / 0.22);
+}
+
+/* cyber · 禁用态：去饱和、去辉光 */
+[data-lp-radius='sharp'] .lp-pressable:disabled,
+[data-lp-radius='sharp'] input:disabled,
+[data-lp-radius='sharp'] select:disabled,
+[data-lp-radius='sharp'] textarea:disabled {
+  filter: saturate(0.55);
+  box-shadow: none;
+}
+
+/* cyber · 骨架屏：青色微光底 */
+[data-lp-radius='sharp'] .animate-pulse {
+  background-color: rgb(var(--accent) / 0.1);
+}
+
+/* cyber · 自绘下拉面板 / 选项 / 勾选 / 分组 / 滚动条（前向钩子） */
+[data-lp-radius='sharp'] .lp-select-panel[data-lp-popover='select'] {
+  clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
+  filter: drop-shadow(0 0 12px rgb(var(--accent) / 0.3));
+}
+[data-lp-radius='sharp'] .lp-select-option {
+  border-radius: var(--lp-radius-sub);
+  clip-path: polygon(4px 0, 100% 0, 100% calc(100% - 4px), calc(100% - 4px) 100%, 0 100%, 0 4px);
+}
+[data-lp-radius='sharp'] .lp-select-option[data-active] {
+  background-color: rgb(var(--accent) / 0.14);
+}
+[data-lp-radius='sharp'] .lp-select-option[data-selected] {
+  color: rgb(var(--accent));
+  font-weight: 600;
+}
+[data-lp-radius='sharp'] .lp-select-option[data-selected] .lp-select-check,
+[data-lp-radius='sharp'] .lp-select-option[data-selected] svg {
+  color: rgb(var(--accent));
+}
+[data-lp-radius='sharp'] .lp-select-group-label {
+  color: rgb(var(--ink-400) / 0.9);
+  font-family: var(--lp-font-mono);
+  letter-spacing: 0.04em;
+}
+[data-lp-radius='sharp'] .lp-select-panel::-webkit-scrollbar-thumb {
+  background-color: rgb(var(--accent) / 0.32);
+}
+
+/* ════════════════════════════════════════════════════════════════════════
+ * CLAY · clay / none / clay
+ * 独有语汇：内高光鼓起（inset 白高光 + 双向软阴影）、大圆角、无描边、
+ * 黏土渐层（顶部柔光）、悬停轻上浮。
+ * ════════════════════════════════════════════════════════════════════════ */
+
+/* clay · Button 三 tone · 鼓起内高光 */
+[data-lp-shadow='clay'] .lp-pressable.bg-accent,
+[data-lp-shadow='clay'] .lp-pressable.bg-transparent.border-transparent,
+[data-lp-shadow='clay'] .lp-pressable.bg-c1 {
+  box-shadow:
+    inset 0 2px 3px var(--lp-clay-hi, rgb(var(--paper-100) / 0.9)),
+    inset 0 -3px 5px var(--lp-clay-lo, rgb(var(--ink-900) / 0.12)),
+    0 5px 12px -6px var(--lp-clay-outer, rgb(var(--ink-900) / 0.18));
+}
+
+/* clay · Button 三 tone · hover 上浮 */
+[data-lp-radius='clay'] .lp-pressable.bg-accent:hover,
+[data-lp-radius='clay'] .lp-pressable.bg-transparent.border-transparent:hover,
+[data-lp-radius='clay'] .lp-pressable.bg-c1:hover {
+  transform: translateY(-1px);
+  box-shadow:
+    inset 0 2px 3px var(--lp-clay-hi, rgb(var(--paper-100) / 0.9)),
+    inset 0 -3px 5px var(--lp-clay-lo, rgb(var(--ink-900) / 0.12)),
+    0 8px 16px -8px var(--lp-clay-outer, rgb(var(--ink-900) / 0.22));
+}
+
+/* clay · Button 三 tone · active 压平 */
+[data-lp-shadow='clay'] .lp-pressable.bg-accent:active,
+[data-lp-shadow='clay'] .lp-pressable.bg-transparent.border-transparent:active,
+[data-lp-shadow='clay'] .lp-pressable.bg-c1:active {
+  transform: translateY(0);
+  box-shadow:
+    inset 0 2px 5px var(--lp-clay-lo, rgb(var(--ink-900) / 0.14)),
+    0 2px 5px -3px var(--lp-clay-outer, rgb(var(--ink-900) / 0.18));
+}
+
+/* clay · Button 三 tone · disabled 去阴影 */
+[data-lp-shadow='clay'] .lp-pressable.bg-accent:disabled,
+[data-lp-shadow='clay'] .lp-pressable.bg-transparent.border-transparent:disabled,
+[data-lp-shadow='clay'] .lp-pressable.bg-c1:disabled {
+  box-shadow: none;
+  transform: none;
+}
+
+/* clay · Button 三 tone · focus 柔光环 */
+[data-lp-radius='clay'] .lp-pressable.bg-accent:focus-visible,
+[data-lp-radius='clay'] .lp-pressable.bg-transparent.border-transparent:focus-visible,
+[data-lp-radius='clay'] .lp-pressable.bg-c1:focus-visible {
+  outline: 2px solid rgb(var(--accent));
+  outline-offset: 2px;
+  box-shadow: 0 0 0 4px rgb(var(--accent) / 0.18);
+}
+
+/* clay · IconButton 鼓起 */
+[data-lp-shadow='clay'] button.lp-pressable.rounded-full {
+  box-shadow:
+    inset 0 2px 3px var(--lp-clay-hi, rgb(var(--paper-100) / 0.9)),
+    inset 0 -3px 5px var(--lp-clay-lo, rgb(var(--ink-900) / 0.12)),
+    0 4px 10px -5px var(--lp-clay-outer, rgb(var(--ink-900) / 0.18));
+}
+[data-lp-radius='clay'] button.lp-pressable.rounded-full:hover {
+  transform: translateY(-1px);
+}
+[data-lp-shadow='clay'] button.lp-pressable.rounded-full:active {
+  box-shadow: inset 0 2px 5px var(--lp-clay-lo, rgb(var(--ink-900) / 0.14));
+}
+[data-lp-radius='clay'] button.lp-pressable.rounded-full:focus-visible {
+  outline: 2px solid rgb(var(--accent));
+  outline-offset: 2px;
+}
+
+/* clay · Toggle 滑轨凹槽 + 拇指鼓起 */
+[data-lp-shadow='clay'] [role='switch'] {
+  box-shadow: inset 0 2px 4px var(--lp-clay-lo, rgb(var(--ink-900) / 0.14));
+}
+[data-lp-shadow='clay'] [role='switch'] > span {
+  box-shadow:
+    inset 0 1px 2px var(--lp-clay-hi, rgb(var(--paper-100) / 0.9)),
+    0 2px 5px -2px var(--lp-clay-outer, rgb(var(--ink-900) / 0.2));
+}
+
+/* clay · Slider 轨道凹槽 + 拇指鼓起 */
+[data-lp-shadow='clay'] .lp-slider::-webkit-slider-runnable-track {
+  box-shadow: inset 0 1px 3px var(--lp-clay-lo, rgb(var(--ink-900) / 0.14));
+}
+[data-lp-shadow='clay'] .lp-slider::-webkit-slider-thumb {
+  box-shadow:
+    inset 0 1px 2px var(--lp-clay-hi, rgb(var(--paper-100) / 0.9)),
+    0 3px 6px -2px var(--lp-clay-outer, rgb(var(--ink-900) / 0.2));
+}
+
+/* clay · SegmentedControl 凹槽容器 + 选中鼓起 */
+[data-lp-shadow='clay'] [role='radiogroup'] {
+  box-shadow: inset 0 2px 5px var(--lp-clay-lo, rgb(var(--ink-900) / 0.14));
+}
+[data-lp-shadow='clay'] [role='radio'][aria-checked='true'] {
+  box-shadow:
+    inset 0 1px 2px var(--lp-clay-hi, rgb(var(--paper-100) / 0.9)),
+    0 3px 8px -4px var(--lp-clay-outer, rgb(var(--ink-900) / 0.22));
+}
+
+/* clay · TextField 凹槽 + 聚焦柔光 */
+[data-lp-shadow='clay'] input:not([type]) {
+  box-shadow: inset 0 2px 5px var(--lp-clay-lo, rgb(var(--ink-900) / 0.14));
+}
+[data-lp-radius='clay'] input:not([type])::placeholder {
+  color: rgb(var(--ink-400) / 0.9);
+}
+[data-lp-radius='clay'] input:not([type]):focus-visible {
+  box-shadow:
+    inset 0 2px 5px var(--lp-clay-lo, rgb(var(--ink-900) / 0.14)),
+    0 0 0 3px rgb(var(--accent) / 0.18);
+}
+
+/* clay · SearchField 凹槽 + 聚焦 */
+[data-lp-shadow='clay'] [role='search'] {
+  box-shadow: inset 0 2px 5px var(--lp-clay-lo, rgb(var(--ink-900) / 0.14));
+}
+[data-lp-radius='clay'] [role='search'] input[type='search']::placeholder {
+  color: rgb(var(--ink-400) / 0.9);
+}
+[data-lp-radius='clay'] [role='search']:focus-within {
+  box-shadow:
+    inset 0 2px 5px var(--lp-clay-lo, rgb(var(--ink-900) / 0.14)),
+    0 0 0 3px rgb(var(--accent) / 0.18);
+}
+
+/* clay · Chip 鼓起 / 选中压入 */
+[data-lp-shadow='clay'] button[aria-pressed].rounded-pill {
+  box-shadow:
+    inset 0 1px 2px var(--lp-clay-hi, rgb(var(--paper-100) / 0.9)),
+    0 3px 8px -4px var(--lp-clay-outer, rgb(var(--ink-900) / 0.2));
+}
+[data-lp-shadow='clay'] button[aria-pressed='true'].rounded-pill {
+  box-shadow: inset 0 2px 4px var(--lp-clay-lo, rgb(var(--ink-900) / 0.16));
+}
+
+/* clay · Card 顶部黏土渐层 */
+[data-lp-radius='clay'] .rounded-card {
+  background-image: linear-gradient(
+    180deg,
+    rgb(var(--paper-100) / 0.55),
+    rgb(var(--paper-100) / 0) 42%
+  );
+}
+
+/* clay · Dialog / Sheet / Menu / ContextMenu / Popover / Tooltip / Toast / Select 顶部柔光渐层 */
+[data-lp-radius='clay'] .lp-dialog-enter,
+[data-lp-radius='clay'] .lp-sheet-enter,
+[data-lp-radius='clay'] [data-lp-menu],
+[data-lp-radius='clay'] [role='dialog'].lp-menu-enter,
+[data-lp-radius='clay'] [role='tooltip'],
+[data-lp-radius='clay'] .lp-toast-enter,
+[data-lp-radius='clay'] .lp-select-panel[data-lp-popover='select'] {
+  background-image: linear-gradient(
+    180deg,
+    rgb(var(--paper-100) / 0.52),
+    rgb(var(--paper-100) / 0) 38%
+  );
+}
+
+/* clay · Dialog / Sheet 内高光鼓起（外阴影沿用 l3） */
+[data-lp-shadow='clay'] .lp-dialog-enter,
+[data-lp-shadow='clay'] .lp-sheet-enter {
+  box-shadow:
+    inset 0 2px 3px var(--lp-clay-hi, rgb(var(--paper-100) / 0.9)),
+    inset 0 -4px 8px var(--lp-clay-lo, rgb(var(--ink-900) / 0.1)),
+    var(--lp-shadow-l3);
+}
+
+/* clay · Toast 四 tone 图标软环 */
+[data-lp-shadow='clay'] .lp-toast-enter .bg-rose-soft,
+[data-lp-shadow='clay'] .lp-toast-enter .bg-amber-soft,
+[data-lp-shadow='clay'] .lp-toast-enter .bg-green-soft,
+[data-lp-shadow='clay'] .lp-toast-enter .bg-fill {
+  box-shadow:
+    inset 0 1px 2px var(--lp-clay-hi, rgb(var(--paper-100) / 0.9)),
+    0 2px 6px -3px var(--lp-clay-outer, rgb(var(--ink-900) / 0.2));
+}
+
+/* clay · ProgressRing 软投影 */
+[data-lp-radius='clay'] [role='progressbar'] svg {
+  filter: drop-shadow(0 2px 3px rgb(var(--ink-900) / 0.18));
+}
+
+/* clay · EmptyState 图标盘鼓起 */
+[data-lp-shadow='clay'] .rounded-full.shadow-hard-sm {
+  box-shadow:
+    inset 0 2px 3px var(--lp-clay-hi, rgb(var(--paper-100) / 0.9)),
+    inset 0 -3px 5px var(--lp-clay-lo, rgb(var(--ink-900) / 0.12)),
+    0 5px 12px -6px var(--lp-clay-outer, rgb(var(--ink-900) / 0.18));
+}
+
+/* clay · Tabs 选中鼓起 */
+[data-lp-shadow='clay'] [role='tab'][aria-selected='true'] {
+  box-shadow:
+    inset 0 1px 2px var(--lp-clay-hi, rgb(var(--paper-100) / 0.9)),
+    0 3px 8px -4px var(--lp-clay-outer, rgb(var(--ink-900) / 0.22));
+}
+
+/* clay · 表格 / 列表行 hover */
+[data-lp-radius='clay'] .lp-table-row:hover,
+[data-lp-radius='clay'] tbody tr:hover,
+[data-lp-radius='clay'] [role='row']:hover {
+  background-color: rgb(var(--accent) / 0.1);
+}
+
+/* clay · 滚动条 */
+[data-lp-radius='clay'] ::-webkit-scrollbar-thumb {
+  background-color: rgb(var(--ink-900) / 0.18);
+}
+[data-lp-radius='clay'] ::-webkit-scrollbar-thumb:hover {
+  background-color: rgb(var(--ink-900) / 0.28);
+}
+
+/* clay · 全局焦点环 */
+[data-lp-radius='clay'] :focus-visible {
+  outline: 2px solid rgb(var(--accent));
+  outline-offset: 2px;
+  box-shadow: 0 0 0 4px rgb(var(--accent) / 0.16);
+}
+
+/* clay · 禁用态 */
+[data-lp-radius='clay'] .lp-pressable:disabled,
+[data-lp-radius='clay'] input:disabled,
+[data-lp-radius='clay'] select:disabled,
+[data-lp-radius='clay'] textarea:disabled {
+  box-shadow: none;
+  transform: none;
+}
+
+/* clay · 骨架屏内凹 */
+[data-lp-shadow='clay'] .animate-pulse {
+  box-shadow: inset 0 2px 5px var(--lp-clay-lo, rgb(var(--ink-900) / 0.12));
+}
+
+/* clay · 自绘下拉 */
+[data-lp-shadow='clay'] .lp-select-panel[data-lp-popover='select'] {
+  box-shadow:
+    inset 0 2px 4px var(--lp-clay-hi, rgb(var(--paper-100) / 0.9)),
+    inset 0 -4px 8px var(--lp-clay-lo, rgb(var(--ink-900) / 0.1)),
+    0 12px 28px -12px var(--lp-clay-outer, rgb(var(--ink-900) / 0.2));
+}
+[data-lp-radius='clay'] .lp-select-option[data-active] {
+  background-color: rgb(var(--accent) / 0.12);
+  box-shadow: inset 0 2px 4px var(--lp-clay-lo, rgb(var(--ink-900) / 0.12));
+}
+[data-lp-radius='clay'] .lp-select-option[data-selected] {
+  color: rgb(var(--accent-deep));
+  font-weight: 600;
+}
+[data-lp-radius='clay'] .lp-select-option[data-selected] .lp-select-check,
+[data-lp-radius='clay'] .lp-select-option[data-selected] svg {
+  color: rgb(var(--accent));
+}
+[data-lp-radius='clay'] .lp-select-group-label {
+  color: rgb(var(--ink-400) / 0.9);
+  letter-spacing: 0.02em;
+}
+[data-lp-radius='clay'] .lp-select-panel::-webkit-scrollbar-thumb {
+  background-color: rgb(var(--ink-900) / 0.18);
+}
+
+/* ════════════════════════════════════════════════════════════════════════
+ * Y2K · bubble / gloss / gloss / wide
+ * 独有语汇：顶部亮面渐层（糖玻璃，只用渐变不用背景模糊）、胶囊圆角、
+ * 青色选中底（accent 即青，配 accent-contrast 深字）、外发光、宽字距。
+ * ════════════════════════════════════════════════════════════════════════ */
+
+/* y2k · Button 三 tone · 顶部糖玻璃亮面 */
+[data-lp-shadow='gloss'] .lp-pressable.bg-accent,
+[data-lp-shadow='gloss'] .lp-pressable.bg-transparent.border-transparent,
+[data-lp-shadow='gloss'] .lp-pressable.bg-c1 {
+  background-image: linear-gradient(
+    180deg,
+    rgb(var(--paper-100) / 0.34),
+    rgb(var(--paper-100) / 0) 55%
+  );
+}
+[data-lp-shadow='gloss'][data-theme='dark'] .lp-pressable.bg-accent,
+[data-lp-shadow='gloss'][data-theme='dark'] .lp-pressable.bg-transparent.border-transparent,
+[data-lp-shadow='gloss'][data-theme='dark'] .lp-pressable.bg-c1,
+[data-lp-shadow='gloss'][data-theme='black'] .lp-pressable.bg-accent,
+[data-lp-shadow='gloss'][data-theme='black'] .lp-pressable.bg-transparent.border-transparent,
+[data-lp-shadow='gloss'][data-theme='black'] .lp-pressable.bg-c1 {
+  background-image: linear-gradient(
+    180deg,
+    rgb(var(--ink-900) / 0.18),
+    rgb(var(--ink-900) / 0) 55%
+  );
+}
+
+/* y2k · Button hover 外发光 */
+[data-lp-shadow='gloss'] .lp-pressable.bg-accent:hover,
+[data-lp-shadow='gloss'] .lp-pressable.bg-transparent.border-transparent:hover,
+[data-lp-shadow='gloss'] .lp-pressable.bg-c1:hover {
+  box-shadow:
+    inset 0 2px 3px rgb(var(--paper-100) / 0.52),
+    0 0 16px rgb(var(--accent) / 0.35);
+}
+
+/* y2k · Button active 内压 */
+[data-lp-shadow='gloss'] .lp-pressable.bg-accent:active,
+[data-lp-shadow='gloss'] .lp-pressable.bg-transparent.border-transparent:active,
+[data-lp-shadow='gloss'] .lp-pressable.bg-c1:active {
+  box-shadow: inset 0 2px 5px rgb(var(--accent-deep) / 0.3);
+}
+
+/* y2k · Button disabled 去亮面 */
+[data-lp-shadow='gloss'] .lp-pressable.bg-accent:disabled,
+[data-lp-shadow='gloss'] .lp-pressable.bg-transparent.border-transparent:disabled,
+[data-lp-shadow='gloss'] .lp-pressable.bg-c1:disabled {
+  background-image: none;
+  box-shadow: none;
+}
+
+/* y2k · Button focus 青色光环 */
+[data-lp-radius='bubble'] .lp-pressable.bg-accent:focus-visible,
+[data-lp-radius='bubble'] .lp-pressable.bg-transparent.border-transparent:focus-visible,
+[data-lp-radius='bubble'] .lp-pressable.bg-c1:focus-visible {
+  outline: 2px solid rgb(var(--accent));
+  outline-offset: 2px;
+  box-shadow: 0 0 0 4px rgb(var(--accent) / 0.22), 0 0 14px rgb(var(--accent) / 0.35);
+}
+
+/* y2k · IconButton 亮面 */
+[data-lp-shadow='gloss'] button.lp-pressable.rounded-full {
+  background-image: linear-gradient(
+    180deg,
+    rgb(var(--paper-100) / 0.4),
+    rgb(var(--paper-100) / 0) 58%
+  );
+}
+[data-lp-shadow='gloss'] button.lp-pressable.rounded-full:hover {
+  box-shadow: 0 0 14px rgb(var(--accent) / 0.35);
+}
+[data-lp-shadow='gloss'] button.lp-pressable.rounded-full:active {
+  box-shadow: inset 0 2px 5px rgb(var(--accent-deep) / 0.28);
+}
+[data-lp-radius='bubble'] button.lp-pressable.rounded-full:focus-visible {
+  outline: 2px solid rgb(var(--accent));
+  outline-offset: 2px;
+}
+
+/* y2k · Toggle 滑轨亮面 + 拇指糖球 */
+[data-lp-shadow='gloss'] [role='switch'] {
+  background-image: linear-gradient(
+    180deg,
+    rgb(var(--paper-100) / 0.52),
+    rgb(var(--paper-100) / 0) 60%
+  );
+}
+[data-lp-shadow='gloss'] [role='switch'][aria-checked='true'] {
+  box-shadow: 0 0 12px rgb(var(--accent) / 0.45);
+}
+[data-lp-shadow='gloss'] [role='switch'] > span {
+  background-image: linear-gradient(
+    180deg,
+    rgb(var(--paper-100) / 0.85),
+    rgb(var(--paper-100) / 0.14) 60%
+  );
+  box-shadow: 0 2px 6px rgb(var(--accent) / 0.35);
+}
+
+/* y2k · Slider 轨道亮面 + 填充段（沿用 --lp-slider-value） */
+[data-lp-shadow='gloss'] .lp-slider::-webkit-slider-runnable-track {
+  background-image:
+    linear-gradient(
+      180deg,
+      rgb(var(--paper-100) / 0.45),
+      rgb(var(--paper-100) / 0) 60%
+    ),
+    linear-gradient(
+      to right,
+      rgb(var(--accent)) 0 var(--lp-slider-value, 0%),
+      var(--lp-fill-strong) var(--lp-slider-value, 0%) 100%
+    );
+}
+[data-lp-shadow='gloss'] .lp-slider::-webkit-slider-thumb {
+  background-image: linear-gradient(
+    180deg,
+    rgb(var(--paper-100) / 0.9),
+    rgb(var(--paper-100) / 0.2) 60%
+  );
+  box-shadow: 0 0 10px rgb(var(--accent) / 0.45);
+}
+
+/* y2k · SegmentedControl 亮面容器 + 青色选中 */
+[data-lp-shadow='gloss'] [role='radiogroup'] {
+  background-image: linear-gradient(
+    180deg,
+    rgb(var(--paper-100) / 0.45),
+    rgb(var(--paper-100) / 0) 55%
+  );
+}
+[data-lp-shadow='gloss'] [role='radio'][aria-checked='true'] {
+  box-shadow:
+    inset 0 1px 2px rgb(var(--paper-100) / 0.6),
+    0 0 12px rgb(var(--accent) / 0.4);
+}
+
+/* y2k · TextField 顶部亮面 + 聚焦青光 */
+[data-lp-shadow='gloss'] input:not([type]) {
+  background-image: linear-gradient(
+    180deg,
+    rgb(var(--paper-100) / 0.4),
+    rgb(var(--paper-100) / 0) 50%
+  );
+}
+[data-lp-radius='bubble'] input:not([type])::placeholder {
+  color: rgb(var(--ink-400) / 0.9);
+}
+[data-lp-shadow='gloss'] input:not([type]):focus-visible {
+  box-shadow: 0 0 0 3px rgb(var(--accent) / 0.22), 0 0 14px rgb(var(--accent) / 0.3);
+}
+
+/* y2k · SearchField 亮面 + 聚焦 */
+[data-lp-shadow='gloss'] [role='search'] {
+  background-image: linear-gradient(
+    180deg,
+    rgb(var(--paper-100) / 0.4),
+    rgb(var(--paper-100) / 0) 50%
+  );
+}
+[data-lp-radius='bubble'] [role='search'] input[type='search']::placeholder {
+  color: rgb(var(--ink-400) / 0.9);
+}
+[data-lp-shadow='gloss'] [role='search']:focus-within {
+  box-shadow: 0 0 0 3px rgb(var(--accent) / 0.22), 0 0 14px rgb(var(--accent) / 0.3);
+}
+
+/* y2k · Chip 亮面 + 青色选中 */
+[data-lp-shadow='gloss'] button[aria-pressed].rounded-pill {
+  background-image: linear-gradient(
+    180deg,
+    rgb(var(--paper-100) / 0.4),
+    rgb(var(--paper-100) / 0) 55%
+  );
+}
+[data-lp-shadow='gloss'] button[aria-pressed='true'].rounded-pill {
+  box-shadow:
+    inset 0 1px 2px rgb(var(--paper-100) / 0.6),
+    0 0 12px rgb(var(--accent) / 0.4);
+}
+
+/* y2k · Card 斜向亮面（与 styles.css 同语汇，这里补齐令牌化写法） */
+[data-lp-shadow='gloss'] .rounded-card {
+  background-image: linear-gradient(
+    158deg,
+    rgb(var(--paper-100) / 0.52) 0%,
+    rgb(var(--paper-100) / 0.06) 38%,
+    rgb(var(--paper-100) / 0) 60%
+  );
+}
+
+/* y2k · Dialog / Sheet / Menu / ContextMenu / Popover / Tooltip / Toast / Select 糖玻璃亮面 */
+[data-lp-shadow='gloss'] .lp-dialog-enter,
+[data-lp-shadow='gloss'] .lp-sheet-enter,
+[data-lp-shadow='gloss'] [data-lp-menu],
+[data-lp-shadow='gloss'] [role='dialog'].lp-menu-enter,
+[data-lp-shadow='gloss'] [role='tooltip'],
+[data-lp-shadow='gloss'] .lp-toast-enter,
+[data-lp-shadow='gloss'] .lp-select-panel[data-lp-popover='select'] {
+  background-image: linear-gradient(
+    158deg,
+    rgb(var(--paper-100) / 0.42) 0%,
+    rgb(var(--paper-100) / 0.06) 40%,
+    rgb(var(--paper-100) / 0) 62%
+  );
+}
+
+/* y2k · Toast 四 tone 亮环 */
+[data-lp-shadow='gloss'] .lp-toast-enter .bg-rose-soft,
+[data-lp-shadow='gloss'] .lp-toast-enter .bg-amber-soft,
+[data-lp-shadow='gloss'] .lp-toast-enter .bg-green-soft,
+[data-lp-shadow='gloss'] .lp-toast-enter .bg-fill {
+  box-shadow:
+    inset 0 1px 2px rgb(var(--paper-100) / 0.85),
+    0 0 10px rgb(var(--accent) / 0.22);
+}
+
+/* y2k · ProgressRing 青光 */
+[data-lp-shadow='gloss'] [role='progressbar'] svg {
+  filter: drop-shadow(0 0 6px rgb(var(--accent) / 0.45));
+}
+
+/* y2k · EmptyState 糖球盘 */
+[data-lp-shadow='gloss'] .rounded-full.shadow-hard-sm {
+  background-image: linear-gradient(
+    180deg,
+    rgb(var(--paper-100) / 0.6),
+    rgb(var(--paper-100) / 0.06) 60%
+  );
+}
+
+/* y2k · Tabs 青色选中 + 宽字距 */
+[data-lp-type='wide'] [role='tab'] {
+  letter-spacing: 0.02em;
+}
+[data-lp-shadow='gloss'] [role='tab'][aria-selected='true'] {
+  box-shadow:
+    inset 0 1px 2px rgb(var(--paper-100) / 0.6),
+    0 0 12px rgb(var(--accent) / 0.4);
+}
+
+/* y2k · 表格 / 列表行 hover */
+[data-lp-radius='bubble'] .lp-table-row:hover,
+[data-lp-radius='bubble'] tbody tr:hover,
+[data-lp-radius='bubble'] [role='row']:hover {
+  background-color: rgb(var(--accent) / 0.14);
+}
+
+/* y2k · 滚动条渐变 */
+[data-lp-shadow='gloss'] ::-webkit-scrollbar-thumb {
+  background-image: linear-gradient(
+    180deg,
+    rgb(var(--accent) / 0.52),
+    rgb(var(--accent) / 0.25)
+  );
+}
+
+/* y2k · 全局焦点环 */
+[data-lp-radius='bubble'] :focus-visible {
+  outline: 2px solid rgb(var(--accent));
+  outline-offset: 2px;
+  box-shadow: 0 0 0 4px rgb(var(--accent) / 0.2);
+}
+
+/* y2k · 禁用态去亮面 */
+[data-lp-radius='bubble'] .lp-pressable:disabled,
+[data-lp-radius='bubble'] input:disabled,
+[data-lp-radius='bubble'] select:disabled,
+[data-lp-radius='bubble'] textarea:disabled {
+  background-image: none;
+  box-shadow: none;
+}
+
+/* y2k · 骨架屏亮面 */
+[data-lp-shadow='gloss'] .animate-pulse {
+  background-image: linear-gradient(
+    180deg,
+    rgb(var(--paper-100) / 0.45),
+    rgb(var(--paper-100) / 0) 60%
+  );
+}
+
+/* y2k · 自绘下拉 */
+[data-lp-shadow='gloss'] .lp-select-panel[data-lp-popover='select'] {
+  box-shadow:
+    inset 0 2px 3px rgb(var(--paper-100) / 0.85),
+    inset 0 -3px 6px rgb(var(--accent-deep) / 0.18),
+    0 12px 28px -12px rgb(var(--accent) / 0.3);
+}
+[data-lp-radius='bubble'] .lp-select-option[data-active] {
+  background-color: rgb(var(--accent) / 0.16);
+}
+[data-lp-radius='bubble'] .lp-select-option[data-selected] {
+  color: rgb(var(--accent-deep));
+  font-weight: 600;
+  background-image: linear-gradient(
+    180deg,
+    rgb(var(--paper-100) / 0.4),
+    rgb(var(--paper-100) / 0) 60%
+  );
+}
+[data-lp-radius='bubble'] .lp-select-option[data-selected] .lp-select-check,
+[data-lp-radius='bubble'] .lp-select-option[data-selected] svg {
+  color: rgb(var(--accent-deep));
+}
+[data-lp-type='wide'] .lp-select-group-label {
+  letter-spacing: 0.04em;
+}
+[data-lp-shadow='gloss'] .lp-select-panel::-webkit-scrollbar-thumb {
+  background-image: linear-gradient(
+    180deg,
+    rgb(var(--accent) / 0.52),
+    rgb(var(--accent) / 0.25)
+  );
+}
+
+/* ════════════════════════════════════════════════════════════════════════
+ * NEO-BRUTALIST · square / bold / sticker / heavy
+ * 独有语汇：2px 直角描边、零模糊实心偏移硬投影、hover 位移 1px、
+ * active 位移 2px、亮黄选中（accent 即亮黄，配墨色 contrast）。
+ * 主面不使用渐层。
+ * ════════════════════════════════════════════════════════════════════════ */
+
+/* brutal · Button 三 tone · 贴纸硬投影 */
+[data-lp-shadow='sticker'] .lp-pressable.bg-accent,
+[data-lp-shadow='sticker'] .lp-pressable.bg-transparent.border-transparent,
+[data-lp-shadow='sticker'] .lp-pressable.bg-c1 {
+  box-shadow: 4px 4px 0 var(--lp-edge, rgb(var(--ink-900) / 1));
+}
+
+/* brutal · Button hover 位移 1px + 投影加大 */
+[data-lp-radius='square'] .lp-pressable.bg-accent:hover,
+[data-lp-radius='square'] .lp-pressable.bg-transparent.border-transparent:hover,
+[data-lp-radius='square'] .lp-pressable.bg-c1:hover {
+  transform: translate(-1px, -1px);
+  box-shadow: 5px 5px 0 var(--lp-edge, rgb(var(--ink-900) / 1));
+}
+
+/* brutal · Button active 位移 2px + 投影收小 */
+[data-lp-radius='square'] .lp-pressable.bg-accent:active,
+[data-lp-radius='square'] .lp-pressable.bg-transparent.border-transparent:active,
+[data-lp-radius='square'] .lp-pressable.bg-c1:active {
+  transform: translate(2px, 2px);
+  box-shadow: 2px 2px 0 var(--lp-edge, rgb(var(--ink-900) / 1));
+}
+
+/* brutal · Button disabled 去位移与硬投影 */
+[data-lp-radius='square'] .lp-pressable.bg-accent:disabled,
+[data-lp-radius='square'] .lp-pressable.bg-transparent.border-transparent:disabled,
+[data-lp-radius='square'] .lp-pressable.bg-c1:disabled {
+  transform: none;
+  box-shadow: none;
+}
+
+/* brutal · Button focus 墨色硬环 */
+[data-lp-radius='square'] .lp-pressable.bg-accent:focus-visible,
+[data-lp-radius='square'] .lp-pressable.bg-transparent.border-transparent:focus-visible,
+[data-lp-radius='square'] .lp-pressable.bg-c1:focus-visible {
+  outline: 2px solid var(--lp-edge, rgb(var(--ink-900) / 1));
+  outline-offset: 2px;
+  box-shadow: 4px 4px 0 var(--lp-edge, rgb(var(--ink-900) / 1));
+}
+
+/* brutal · IconButton 贴纸 */
+[data-lp-shadow='sticker'] button.lp-pressable.rounded-full {
+  box-shadow: 3px 3px 0 var(--lp-edge, rgb(var(--ink-900) / 1));
+}
+[data-lp-radius='square'] button.lp-pressable.rounded-full:hover {
+  transform: translate(-1px, -1px);
+  box-shadow: 4px 4px 0 var(--lp-edge, rgb(var(--ink-900) / 1));
+}
+[data-lp-radius='square'] button.lp-pressable.rounded-full:active {
+  transform: translate(2px, 2px);
+  box-shadow: 1px 1px 0 var(--lp-edge, rgb(var(--ink-900) / 1));
+}
+[data-lp-radius='square'] button.lp-pressable.rounded-full:focus-visible {
+  outline: 2px solid var(--lp-edge, rgb(var(--ink-900) / 1));
+  outline-offset: 2px;
+}
+
+/* brutal · Toggle 滑轨硬边 + 拇指硬块 */
+[data-lp-border='bold'] [role='switch'] {
+  border-width: 2.5px;
+}
+[data-lp-shadow='sticker'] [role='switch'] > span {
+  box-shadow: 2px 2px 0 var(--lp-edge, rgb(var(--ink-900) / 1));
+}
+
+/* brutal · Slider 轨道 + 方形拇指硬投影（保留填充段） */
+[data-lp-radius='square'] .lp-slider::-webkit-slider-runnable-track {
+  height: 4px;
+  background-image: linear-gradient(
+    to right,
+    rgb(var(--accent)) 0 var(--lp-slider-value, 0%),
+    var(--lp-fill-strong) var(--lp-slider-value, 0%) 100%
+  );
+}
+[data-lp-shadow='sticker'] .lp-slider::-webkit-slider-thumb {
+  border-radius: var(--lp-radius-control);
+  box-shadow: 2px 2px 0 var(--lp-edge, rgb(var(--ink-900) / 1));
+}
+
+/* brutal · SegmentedControl 贴纸容器 + 选中硬块 */
+[data-lp-shadow='sticker'] [role='radiogroup'] {
+  box-shadow: 4px 4px 0 var(--lp-edge, rgb(var(--ink-900) / 1));
+}
+[data-lp-shadow='sticker'] [role='radio'][aria-checked='true'] {
+  box-shadow: 2px 2px 0 var(--lp-edge, rgb(var(--ink-900) / 1));
+}
+
+/* brutal · TextField 聚焦硬偏移 */
+[data-lp-shadow='sticker'] input:not([type]):focus-visible {
+  box-shadow: 3px 3px 0 var(--lp-edge, rgb(var(--ink-900) / 1));
+}
+[data-lp-radius='square'] input:not([type])::placeholder {
+  color: rgb(var(--ink-400) / 0.9);
+}
+
+/* brutal · SearchField 聚焦硬偏移 */
+[data-lp-shadow='sticker'] [role='search']:focus-within {
+  box-shadow: 3px 3px 0 var(--lp-edge, rgb(var(--ink-900) / 1));
+}
+[data-lp-radius='square'] [role='search'] input[type='search']::placeholder {
+  color: rgb(var(--ink-400) / 0.9);
+}
+
+/* brutal · Chip 贴纸 + 选中硬块 */
+[data-lp-shadow='sticker'] button[aria-pressed].rounded-pill {
+  box-shadow: 3px 3px 0 var(--lp-edge, rgb(var(--ink-900) / 1));
+}
+[data-lp-shadow='sticker'] button[aria-pressed='true'].rounded-pill {
+  box-shadow: 2px 2px 0 var(--lp-edge, rgb(var(--ink-900) / 1));
+}
+
+/* brutal · Card 实心偏移块 */
+[data-lp-shadow='sticker'] .rounded-card {
+  box-shadow: 6px 6px 0 var(--lp-edge, rgb(var(--ink-900) / 1));
+}
+
+/* brutal · Dialog / Sheet 大偏移硬块 */
+[data-lp-shadow='sticker'] .lp-dialog-enter {
+  box-shadow: 8px 8px 0 var(--lp-edge, rgb(var(--ink-900) / 1));
+}
+[data-lp-shadow='sticker'] .lp-sheet-enter {
+  box-shadow: 8px 8px 0 var(--lp-edge, rgb(var(--ink-900) / 1));
+}
+
+/* brutal · Menu / ContextMenu / Popover 硬块 */
+[data-lp-shadow='sticker'] [data-lp-menu],
+[data-lp-shadow='sticker'] [role='dialog'].lp-menu-enter {
+  box-shadow: 5px 5px 0 var(--lp-edge, rgb(var(--ink-900) / 1));
+}
+
+/* brutal · Tooltip 小硬块 */
+[data-lp-shadow='sticker'] [role='tooltip'] {
+  box-shadow: 3px 3px 0 var(--lp-edge, rgb(var(--ink-900) / 1));
+}
+
+/* brutal · Toast 硬块 + 四 tone 左侧实色条 */
+[data-lp-shadow='sticker'] .lp-toast-enter {
+  box-shadow: 4px 4px 0 var(--lp-edge, rgb(var(--ink-900) / 1));
+}
+[data-lp-shadow='sticker'] .lp-toast-enter .bg-rose-soft,
+[data-lp-shadow='sticker'] .lp-toast-enter .bg-amber-soft,
+[data-lp-shadow='sticker'] .lp-toast-enter .bg-green-soft,
+[data-lp-shadow='sticker'] .lp-toast-enter .bg-fill {
+  box-shadow: inset 3px 0 0 currentColor;
+}
+
+/* brutal · ProgressRing 硬投影 */
+[data-lp-shadow='sticker'] [role='progressbar'] svg {
+  filter: drop-shadow(2px 2px 0 var(--lp-edge, rgb(var(--ink-900) / 1)));
+}
+
+/* brutal · EmptyState 图标盘硬块 */
+[data-lp-shadow='sticker'] .rounded-full.shadow-hard-sm {
+  box-shadow: 4px 4px 0 var(--lp-edge, rgb(var(--ink-900) / 1));
+}
+
+/* brutal · Tabs 选中硬块 */
+[data-lp-shadow='sticker'] [role='tab'][aria-selected='true'] {
+  box-shadow: 2px 2px 0 var(--lp-edge, rgb(var(--ink-900) / 1));
+}
+
+/* brutal · 表格 / 列表行 hover：亮黄底 */
+[data-lp-radius='square'] .lp-table-row:hover,
+[data-lp-radius='square'] tbody tr:hover,
+[data-lp-radius='square'] [role='row']:hover {
+  background-color: rgb(var(--accent) / 0.35);
+}
+
+/* brutal · 滚动条直角 */
+[data-lp-radius='square'] ::-webkit-scrollbar-thumb {
+  border-radius: var(--lp-radius-control);
+  background-color: rgb(var(--ink-900) / 0.35);
+}
+[data-lp-radius='square'] ::-webkit-scrollbar-thumb:hover {
+  background-color: rgb(var(--ink-900) / 0.52);
+}
+
+/* brutal · 全局焦点环：墨色硬边 */
+[data-lp-radius='square'] :focus-visible {
+  outline: 2px solid var(--lp-edge, rgb(var(--ink-900) / 1));
+  outline-offset: 2px;
+}
+
+/* brutal · 禁用态去位移与硬块 */
+[data-lp-radius='square'] .lp-pressable:disabled,
+[data-lp-radius='square'] input:disabled,
+[data-lp-radius='square'] select:disabled,
+[data-lp-radius='square'] textarea:disabled {
+  transform: none;
+  box-shadow: none;
+}
+
+/* brutal · 骨架屏亮黄底 */
+[data-lp-radius='square'] .animate-pulse {
+  background-color: rgb(var(--accent) / 0.18);
+}
+
+/* brutal · 自绘下拉 */
+[data-lp-shadow='sticker'] .lp-select-panel[data-lp-popover='select'] {
+  box-shadow: 5px 5px 0 var(--lp-edge, rgb(var(--ink-900) / 1));
+}
+[data-lp-radius='square'] .lp-select-option[data-active] {
+  background-color: rgb(var(--accent) / 0.35);
+}
+[data-lp-radius='square'] .lp-select-option[data-selected] {
+  font-weight: 800;
+  box-shadow: 2px 2px 0 var(--lp-edge, rgb(var(--ink-900) / 1));
+}
+[data-lp-radius='square'] .lp-select-option[data-selected] .lp-select-check,
+[data-lp-radius='square'] .lp-select-option[data-selected] svg {
+  color: rgb(var(--ink-900));
+}
+[data-lp-type='heavy'] .lp-select-group-label {
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+[data-lp-radius='square'] .lp-select-panel::-webkit-scrollbar-thumb {
+  border-radius: var(--lp-radius-control);
+  background-color: rgb(var(--ink-900) / 0.35);
+}

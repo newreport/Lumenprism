@@ -9,7 +9,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { DictionaryLookupResult, DictionaryStatus } from '../../../../shared/ipc'
 import type { AnkiCardSource } from '@reader/core'
 import { cn } from '@/lib/cn'
-import { BookIcon, SearchIcon, XIcon } from '@/components/icons'
+import { Icon } from '@/ui'
 import { t } from '@/lib/i18n'
 import { AnkiExportDialog } from './AnkiExportDialog'
 
@@ -135,7 +135,7 @@ export function DictionaryPanel({
         {embedded ? null : (
         <header className="flex shrink-0 items-center gap-2 border-b-2 border-ink-900/15 px-4 py-3">
           <span className="flex h-7 w-7 items-center justify-center rounded-full bg-cream text-ink-900">
-            <BookIcon size={14} />
+            <Icon name="book" size={16} />
           </span>
           <div className="min-w-0 flex-1">
             <p className="text-callout font-semibold">{t('dictionary.title')}</p>
@@ -157,7 +157,7 @@ export function DictionaryPanel({
             onClick={onClose}
             className="flex h-7 w-7 items-center justify-center rounded-full text-ink-500 hover:bg-cream hover:text-ink-900"
           >
-            <XIcon size={14} />
+            <Icon name="close" size={16} />
           </button>
         </header>
         )}
@@ -186,7 +186,7 @@ export function DictionaryPanel({
               onClick={() => void search()}
               className="flex h-9 items-center gap-1 rounded-pill border-2 border-ink-900 bg-accent px-3 text-footnote font-medium text-accent-contrast disabled:opacity-40"
             >
-              <SearchIcon size={12} />
+              <Icon name="search" size={16} />
               {t('dictionary.search')}
             </button>
           </div>

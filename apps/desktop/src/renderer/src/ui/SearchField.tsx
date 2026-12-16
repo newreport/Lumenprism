@@ -1,6 +1,7 @@
 import { forwardRef } from 'react'
 import type { InputHTMLAttributes } from 'react'
 import { cn } from '@/lib/cn'
+import { useCompactLayout } from '@/lib/useLayoutTier'
 import { Icon } from './icons'
 import { IconButton } from './IconButton'
 
@@ -33,10 +34,14 @@ export const SearchField = forwardRef<HTMLInputElement, SearchFieldProps>(functi
     onClear,
     containerClassName,
     className,
+    inputMode,
+    enterKeyHint,
     ...rest
   },
   ref
 ) {
+  // 手机档弹出搜索键盘、回车键显示「搜索」；调用方显式传入时以调用方为准。
+  const compact = useCompactLayout()
   return (
     <div
       role="search"
@@ -53,6 +58,8 @@ export const SearchField = forwardRef<HTMLInputElement, SearchFieldProps>(functi
         value={value}
         aria-label={label}
         placeholder={placeholder}
+        inputMode={inputMode ?? (compact ? 'search' : undefined)}
+        enterKeyHint={enterKeyHint ?? (compact ? 'search' : undefined)}
         onChange={(event) => onChange(event.currentTarget.value)}
         onKeyDown={(event) => {
           if (event.key === 'Enter') onSubmit?.(value)

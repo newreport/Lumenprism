@@ -1,0 +1,251 @@
+/*
+ * 手机树按钮尺度四档（第十五批）。
+ *
+ * 唯一真值：高度 / 字号 / 左右内边距 / 图标尺寸全部集中在本文件的
+ * `html[data-lp-tree='mobile']` 自定义属性里；组件（Button / IconButton / Chip）
+ * 只负责挂 `lp-btn--<档>` / `lp-icon-button--<档>` / `lp-chip--<档>` 钩子与
+ * `data-lp-btn="<档>"`，不各自写死尺寸。
+ *
+ * 圆角 / 描边 / 阴影 / 颜色不在本文件写死：
+ *  - 圆角走组件既有 `rounded-pill`（= var(--lp-radius-pill)，随 radius 档位变化）；
+ *  - 描边走 `border-2 border-ink-900`，宽度由 [data-lp-border] 档位（thin/none/bold）覆盖；
+ *  - 阴影走 `shadow-hard-sm` / hover 位移，由 [data-lp-shadow] 档位覆盖；
+ *  - 颜色走 bg-accent / bg-surface / text-* 等主题工具类。
+ * 桌面树（≥1024）不命中本文件任何选择器，sm/md/lg 像素基线保持不变。
+ *
+ * 四档语义：
+ *  primary   一级：页面主操作（继续阅读 / 保存 / 确认），48 高、15 号、20 横距、20 图标；
+ *  secondary 二级：列表行动作 / 筛选 / 分页，44 高、14 号、16 横距、18 图标；
+ *  icon      三级：纯图标 / 页头动作，必须方形 44×44，图标 20；
+ *  chip      胶囊：分类 / 页签文字按钮，36 高、13 号、12 横距、16 图标。
+ */
+
+html[data-lp-tree='mobile'] {
+  --lp-btn-h-primary: 48px;
+  --lp-btn-fs-primary: 15px;
+  --lp-btn-px-primary: 20px;
+  --lp-btn-icon-primary: 20px;
+
+  --lp-btn-h-secondary: 44px;
+  --lp-btn-fs-secondary: 14px;
+  --lp-btn-px-secondary: 16px;
+  --lp-btn-icon-secondary: 18px;
+
+  --lp-btn-h-icon: 44px;
+  --lp-btn-icon-icon: 20px;
+
+  --lp-btn-h-chip: 36px;
+  --lp-btn-fs-chip: 13px;
+  --lp-btn-px-chip: 12px;
+  --lp-btn-icon-chip: 16px;
+}
+
+/* ── Button 四档（含带文字的图标按钮；纯图标请用 icon 档）────────────────── */
+
+html[data-lp-tree='mobile'] .lp-btn--primary {
+  height: var(--lp-btn-h-primary);
+  min-height: var(--lp-btn-h-primary);
+  padding-inline: var(--lp-btn-px-primary);
+  font-size: var(--lp-btn-fs-primary);
+  gap: 8px;
+}
+
+html[data-lp-tree='mobile'] .lp-btn--secondary {
+  height: var(--lp-btn-h-secondary);
+  min-height: var(--lp-btn-h-secondary);
+  padding-inline: var(--lp-btn-px-secondary);
+  font-size: var(--lp-btn-fs-secondary);
+  gap: 8px;
+}
+
+html[data-lp-tree='mobile'] .lp-btn--chip {
+  height: var(--lp-btn-h-chip);
+  min-height: var(--lp-btn-h-chip);
+  padding-inline: var(--lp-btn-px-chip);
+  font-size: var(--lp-btn-fs-chip);
+  gap: 6px;
+}
+
+/* 三级：方形图标按钮。padding 清零，宽高一致，图标居中。 */
+html[data-lp-tree='mobile'] .lp-btn--icon {
+  width: var(--lp-btn-h-icon);
+  height: var(--lp-btn-h-icon);
+  min-width: var(--lp-btn-h-icon);
+  min-height: var(--lp-btn-h-icon);
+  padding: 0;
+  gap: 0;
+}
+
+/* 图标尺寸跟随档位（Icon 组件的 width/height 属性会被 CSS 覆盖）。 */
+html[data-lp-tree='mobile'] .lp-btn--primary .lp-icon,
+html[data-lp-tree='mobile'] .lp-btn--primary svg {
+  width: var(--lp-btn-icon-primary);
+  height: var(--lp-btn-icon-primary);
+  flex: 0 0 auto;
+}
+
+html[data-lp-tree='mobile'] .lp-btn--secondary .lp-icon,
+html[data-lp-tree='mobile'] .lp-btn--secondary svg {
+  width: var(--lp-btn-icon-secondary);
+  height: var(--lp-btn-icon-secondary);
+  flex: 0 0 auto;
+}
+
+html[data-lp-tree='mobile'] .lp-btn--chip .lp-icon,
+html[data-lp-tree='mobile'] .lp-btn--chip svg {
+  width: var(--lp-btn-icon-chip);
+  height: var(--lp-btn-icon-chip);
+  flex: 0 0 auto;
+}
+
+html[data-lp-tree='mobile'] .lp-btn--icon .lp-icon,
+html[data-lp-tree='mobile'] .lp-btn--icon svg {
+  width: var(--lp-btn-icon-icon);
+  height: var(--lp-btn-icon-icon);
+  flex: 0 0 auto;
+}
+
+/* ── IconButton 三级（页头 / 工具条纯图标）──────────────────────────────── */
+
+html[data-lp-tree='mobile'] .lp-icon-button--icon {
+  width: var(--lp-btn-h-icon);
+  height: var(--lp-btn-h-icon);
+  min-width: var(--lp-btn-h-icon);
+  min-height: var(--lp-btn-h-icon);
+  padding: 0;
+  border-radius: var(--lp-radius-pill);
+}
+
+html[data-lp-tree='mobile'] .lp-icon-button--icon .lp-icon,
+html[data-lp-tree='mobile'] .lp-icon-button--icon svg {
+  width: var(--lp-btn-icon-icon);
+  height: var(--lp-btn-icon-icon);
+}
+
+/* ── Chip 胶囊档 / 二级档（筛选、分类、页签文字按钮）────────────────────── */
+
+html[data-lp-tree='mobile'] .lp-chip--chip {
+  height: var(--lp-btn-h-chip);
+  min-height: var(--lp-btn-h-chip);
+  padding-inline: var(--lp-btn-px-chip);
+  font-size: var(--lp-btn-fs-chip);
+  gap: 6px;
+}
+
+html[data-lp-tree='mobile'] .lp-chip--chip .lp-icon,
+html[data-lp-tree='mobile'] .lp-chip--chip svg {
+  width: var(--lp-btn-icon-chip);
+  height: var(--lp-btn-icon-chip);
+  flex: 0 0 auto;
+}
+
+html[data-lp-tree='mobile'] .lp-chip--secondary {
+  height: var(--lp-btn-h-secondary);
+  min-height: var(--lp-btn-h-secondary);
+  padding-inline: var(--lp-btn-px-secondary);
+  font-size: var(--lp-btn-fs-secondary);
+  gap: 8px;
+}
+
+html[data-lp-tree='mobile'] .lp-chip--secondary .lp-icon,
+html[data-lp-tree='mobile'] .lp-chip--secondary svg {
+  width: var(--lp-btn-icon-secondary);
+  height: var(--lp-btn-icon-secondary);
+  flex: 0 0 auto;
+}
+
+/* dock 不是四档按钮，但图标必须是真实 SVG 且固定 20px，避免旧 Unicode 字形回退成方块。 */
+html[data-lp-tree='mobile'] .lp-m-dock-item svg {
+  width: 20px;
+  height: 20px;
+  flex: 0 0 auto;
+}
+
+/* ── 兜底：`data-lp-btn` 单独出现也必须落地 ──────────────────────────────
+   `data-lp-btn` 是四档的**唯一勾点**（组件类名可能被 caller 的 className 覆盖掉，
+   也可能有的地方只写了属性）。这里按属性再落一遍高度 / 字号 / 横距 / 数量级，
+   并统一 `box-sizing: border-box` + 纵向居中 + `padding-block: 0`：
+   上一版胶囊 36 高装 13 号 1.6 行高（=20.8）加 8 纵距，内容 36.8 > 盒子 36，
+   竖向被裁 0.8px，横向 scrollWidth 多 2px —— 都是「盒子给了数、内容没跟着收」。 */
+
+html[data-lp-tree='mobile'] [data-lp-btn] {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1.15;
+  padding-block: 0;
+  /* 档位按钮是「一个词」的按钮，不折行。第五轮快照里「全部书籍」在 36 高胶囊里
+     折成两行（内容 38 > 盒 32），竖向被裁、横向 ellipsis —— 就是因为没 nowrap。 */
+  white-space: nowrap;
+}
+
+html[data-lp-tree='mobile'] [data-lp-btn='primary'] {
+  height: var(--lp-btn-h-primary);
+  min-height: var(--lp-btn-h-primary);
+  padding-inline: var(--lp-btn-px-primary);
+  font-size: var(--lp-btn-fs-primary);
+}
+
+html[data-lp-tree='mobile'] [data-lp-btn='secondary'],
+/* 桌面的 sm / md 两个尺寸在手机树上也归到二级：组件里还有几十处直接写 size="sm"，
+   不归的话同一屏会出现 48 和 44 两种高度（settings-about 实测差 4px 被判红）。 */
+html[data-lp-tree='mobile'] [data-lp-btn='sm'],
+html[data-lp-tree='mobile'] [data-lp-btn='md'] {
+  height: var(--lp-btn-h-secondary);
+  min-height: var(--lp-btn-h-secondary);
+  padding-inline: var(--lp-btn-px-secondary);
+  font-size: var(--lp-btn-fs-secondary);
+}
+
+/* 桌面 lg 归到一级（48/15）。 */
+html[data-lp-tree='mobile'] [data-lp-btn='lg'] {
+  height: var(--lp-btn-h-primary);
+  min-height: var(--lp-btn-h-primary);
+  padding-inline: var(--lp-btn-px-primary);
+  font-size: var(--lp-btn-fs-primary);
+}
+
+html[data-lp-tree='mobile'] [data-lp-btn='chip'] {
+  height: var(--lp-btn-h-chip);
+  min-height: var(--lp-btn-h-chip);
+  padding-inline: var(--lp-btn-px-chip);
+  font-size: var(--lp-btn-fs-chip);
+}
+
+/* 三级：方形图标钮。padding 必须真的为 0 —— 44 的框减掉 2px 描边只剩 40 的
+   内容盒，若还留着 11px 横向内距，20 图标 + 22 内距 = 42，横向立刻溢出 2px
+   （第四轮快照里「筛选」按钮就是这么被判红的）。 */
+html[data-lp-tree='mobile'] [data-lp-btn='icon'] {
+  width: var(--lp-btn-h-icon);
+  height: var(--lp-btn-h-icon);
+  min-width: var(--lp-btn-h-icon);
+  min-height: var(--lp-btn-h-icon);
+  padding: 0;
+  gap: 0;
+}
+
+html[data-lp-tree='mobile'] .lp-icon-button--icon[data-lp-btn='icon'],
+html[data-lp-tree='mobile'] .lp-btn--icon[data-lp-btn='icon'] {
+  padding: 0;
+}
+
+html[data-lp-tree='mobile'] [data-lp-btn='icon'] .lp-icon,
+html[data-lp-tree='mobile'] [data-lp-btn='icon'] svg {
+  width: var(--lp-btn-icon-icon);
+  height: var(--lp-btn-icon-icon);
+  flex: 0 0 auto;
+}
+
+/* 44×44 的按钮本体已经是完整热区，`.lp-tap::after` 那层 44 的透明伪元素只会在
+   横向多算 2px（实测 scrollWidth 42 > clientWidth 40，被判横向溢出）。命中区不变。 */
+html[data-lp-tree='mobile'] [data-lp-btn='icon'].lp-tap::after {
+  content: none;
+}
+
+/* 行内菜单项（小说 / 漫画抽屉）不是四档按钮，48 高由各自的抽屉样式给，
+   这里只保证不被按钮档位压成 44。 */
+html[data-lp-tree='mobile'] [data-lp-compact-menu-item] {
+  height: 48px;
+  min-height: 48px;
+}

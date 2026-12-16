@@ -91,15 +91,18 @@ export function LibrarySub(): JSX.Element {
   }, [sourceQuery, sources])
 
   return (
-    <aside className="flex w-sidebar shrink-0 flex-col border-r-2 border-ink-900 bg-surface">
-      <div className="flex h-12 shrink-0 items-center justify-between border-b-2 border-ink-900 px-3">
+    <aside
+      data-lp-subnav="library"
+      className="lp-sub-sidebar flex w-sidebar shrink-0 flex-col border-r-2 border-ink-900 bg-surface"
+    >
+      <div className="lp-sub-header flex h-12 shrink-0 items-center justify-between border-b-2 border-ink-900 px-3">
         <span className="text-callout font-semibold text-ink-900">{t('shell.library')}</span>
         <span className="rounded-pill border-2 border-ink-900 bg-cream px-2 text-caption font-semibold text-ink-700">
           {books.length}
         </span>
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-4 lp-scroll" data-testid="library-source-tree" role="tree">
+      <div data-lp-scroll className="lp-sub-scroll min-h-0 flex-1 overflow-y-auto px-2 pb-4 lp-scroll" data-testid="library-source-tree" role="tree">
         <div className="mt-3 flex items-center justify-between px-2 pb-1">
           <h2 className="text-caption font-semibold tracking-caption text-ink-400">{t('filter.source')}</h2>
           <span className="lp-tnum text-caption font-semibold text-ink-400">{sources.length}</span>

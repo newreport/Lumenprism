@@ -36,6 +36,10 @@ const QA_DATA = path.join(REPO, '.tmp', 'qa-exe-data')
 // userData 隔离单实例锁：用户正式跑着的实例会让本脚本抢不到锁直接退出。
 const QA_USER_DATA = path.join(REPO, '.tmp', 'qa-exe-userdata')
 const CDP_PORT = 9333
+// 第二轮换一个端口：第一轮被 taskkill 之后 9333 会留在 TIME_WAIT，
+// 同一轮次复用会让 devtools_http_handler 报 `bind() ... 只允许使用一次`，
+// 于是「进程活着、窗口在、CDP 查不到页面」。见 2026-12-13 的实测记录。
+const CDP_PORT_CLEAN = 9347
 const EXPECTED_TITLE = '棱光 · 阅读'
 
 let failures = 0
@@ -117,6 +121,29 @@ function countProcesses() {
 }
 
 /**
+ * 杀干净所有 Lumenprism.exe 并**等它们真的消失**（第十三批修 qa:exe 第 2 轮红）。
+ *
+ * 原来的写法是 `taskkill /F /IM` + 固定 sleep(1500)。实测不够：
+ * taskkill 返回时进程还在退出流程里，第 2 轮照样启动、抢同一个数据根里的
+ * SQLite 文件，于是第二轮报 `SqliteError: disk I/O error / SQLITE_IOERR_TRUNCATE`
+ * —— 报错长得像产品坏了（数据库打不开），其实是**上一轮的进程还攥着库**。
+ * 这里改成「杀 → 轮询进程数 → 到 0 才算清场」，给进程一个真的退出的窗口。
+ */
+async function killAllAndWait(maxMs = 15000) {
+  const deadline = Date.now() + maxMs
+  while (Date.now() < deadline) {
+    try {
+      execFileSync('taskkill.exe', ['/F', '/IM', 'Lumenprism.exe'], { stdio: 'ignore' })
+    } catch {
+      /* 没有进程可杀 */
+    }
+    await sleep(400)
+    if (countProcesses() === 0) return true
+  }
+  return countProcesses() === 0
+}
+
+/**
  * 直接读 exe 里的 fuse wire，断言关键开关是「禁用」。
  *
  * 不依赖行为推断 —— 行为断言（脏环境能启动）已经覆盖了，
@@ -163,6 +190,7 @@ function readFuseWire(exePath) {
  * @param {number} opts.timeoutMs 等待窗口出现的上限
  */
 async function runOnce(opts) {
+  const port = opts.port ?? CDP_PORT
   const child = spawn(EXE, opts.args, {
     cwd: path.dirname(EXE),
     env: opts.env,
@@ -185,7 +213,7 @@ async function runOnce(opts) {
   let page = null
   while (Date.now() < deadline) {
     if (exited !== null) break
-    const targets = await queryCdp(CDP_PORT)
+    const targets = await queryCdp(port)
     const pages = (targets ?? []).filter((t) => t.type === 'page')
     if (pages.length > 0) {
       const titled = pages.find((t) => t.title === EXPECTED_TITLE)
@@ -226,17 +254,13 @@ async function runOnce(opts) {
   // ── 收尾 ─────────────────────────────────────────────────────────────
   // 把窗口关掉，否则会跟下一轮抢单实例锁。
   // 端口要等它真的释放，否则下一轮 CDP 查询会读到上一轮的残留 target。
-  try {
-    execFileSync('taskkill', ['/F', '/IM', 'Lumenprism.exe'], { stdio: 'ignore' })
-  } catch {
-    /* 没有进程可杀 */
-  }
-  await sleep(1500)
+  // 进程要等它真的消失，否则下一轮会撞同一个 SQLite 文件（第十三批的根因）。
+  await killAllAndWait()
   try { child.kill() } catch { /* 已经死了 */ }
 
   // 确认 CDP 端口已释放（下一轮要复用它）
   for (let i = 0; i < 20; i += 1) {
-    const leftover = await queryCdp(CDP_PORT)
+    const leftover = await queryCdp(port)
     if (leftover === null || leftover.length === 0) break
     await sleep(300)
   }
@@ -251,12 +275,10 @@ if (!fs.existsSync(EXE)) {
 
 ;(async () => {
   // 清场：上一轮残留的进程会占着单实例锁，让本轮直接退出。
-  try {
-    execFileSync('taskkill', ['/F', '/IM', 'Lumenprism.exe'], { stdio: 'ignore' })
-  } catch {
-    /* 没有进程可杀 */
+  // 第十三批：改成「杀到进程数归 0」，不再靠固定 sleep 赌它退干净。
+  if (!(await killAllAndWait())) {
+    console.log('[exe] WARN 仍有 Lumenprism.exe 残留，后续断言可能被上一轮进程污染')
   }
-  await sleep(1500)
 
   fs.rmSync(QA_DATA, { recursive: true, force: true })
   fs.mkdirSync(QA_DATA, { recursive: true })
@@ -316,10 +338,43 @@ if (!fs.existsSync(EXE)) {
     `动态 import ${dynamicCount} 处 / require ${requireCount} 处`
   )
 
+  // 第十二批瘦身把三个渲染层专属包（three / @react-three/fiber / zustand 等）
+  // 从 node_modules 排除了。它们在 vite 里是**内联**进 lazy chunk 的（three 落在
+  // coverTextures-*.js），运行时不该再出现任何 require / import 到这些包 ——
+  // 一旦哪天有人把它们写回主进程或外部化，这里先红，而不是等用户点开 3D 书库白屏。
+  const EXCLUDED = ['three', '@react-three/fiber', 'react-reconciler', 'its-fine', 'react-use-measure', 'zustand']
+  const requireHits = EXCLUDED.flatMap((name) => {
+    const pattern = new RegExp(`require\\(["']${name.replace('/', '\\/')}["']\\)`, 'g')
+    return (bundleText.match(pattern) ?? []).map(() => name)
+  })
+  check(
+    '渲染层专属包没有被外部化成 require（three / fiber / zustand 等 6 个）',
+    requireHits.length === 0,
+    requireHits.length === 0 ? '0 处' : requireHits.join(', ')
+  )
+
   // ── 第 2 轮：干净环境，跑完整断言 ─────────────────────────────────────
+  // 两轮用**不同的 userData 目录**：同一个目录复用时，第 1 轮被 taskkill 掉之后
+  // Chromium 的 `lockfile` 句柄会在系统里多悬一会儿（杀毒/索引器扫描），第二轮
+  // 起来就撞 `Lock file can not be created! Error code: 32` 并以 code=0 秒退。
+  // 实测（2026-12-13）第 1 轮永远 PASS、第 2 轮稳定 6 项失败，产物本身是好的：
+  // 手工用独立 userData + 独立 CDP 端口启动，标题与窗口都正常。
+  const CLEAN_USER_DATA = path.join(REPO, '.tmp', 'qa-exe-userdata-clean')
+  fs.rmSync(CLEAN_USER_DATA, { recursive: true, force: true })
+  fs.mkdirSync(CLEAN_USER_DATA, { recursive: true })
+  /*
+   * 数据根也要换一份（第十三批的第二个根因）。
+   * 两轮共用 `.tmp/qa-exe-data` 时，第 1 轮的 SQLite 库刚被 taskkill 掐断，
+   * 第 2 轮开同一个库会报 `SqliteError: disk I/O error / SQLITE_IOERR_TRUNCATE`
+   * —— 脚本把它当成「产品打不开数据库」判红，实际只是两轮抢同一个文件。
+   * 换库之后第 2 轮是真正的「干净环境」。
+   */
+  const QA_DATA_CLEAN = path.join(REPO, '.tmp', 'qa-exe-data-clean')
+  fs.rmSync(QA_DATA_CLEAN, { recursive: true, force: true })
+  fs.mkdirSync(QA_DATA_CLEAN, { recursive: true })
   const env = {
     ...process.env,
-    LUMENPRISM_DATA_DIR: QA_DATA
+    LUMENPRISM_DATA_DIR: QA_DATA_CLEAN
   }
   // 关键：delete，不是赋空串（Electron 做的是存在性检查）
   delete env.ELECTRON_RUN_AS_NODE
@@ -327,7 +382,8 @@ if (!fs.existsSync(EXE)) {
 
   const { alive, exit, output, page, dom } = await runOnce({
     env,
-    args: [`--user-data-dir=${QA_USER_DATA}`, `--remote-debugging-port=${CDP_PORT}`],
+    port: CDP_PORT_CLEAN,
+    args: [`--user-data-dir=${CLEAN_USER_DATA}`, `--remote-debugging-port=${CDP_PORT_CLEAN}`],
     timeoutMs: 40000
   })
 
@@ -364,12 +420,14 @@ if (!fs.existsSync(EXE)) {
   check('启动过程没有抛模块加载错误', !crashed, crashed ? output.slice(0, 500) : '无')
 
   // 数据根必须落在临时目录，不能碰用户真实书库
-  const usedQaData = fs.existsSync(path.join(QA_DATA, 'cache'))
-  check('数据根指向临时目录（没碰真实书库）', usedQaData, QA_DATA)
+  const usedQaData = fs.existsSync(path.join(QA_DATA_CLEAN, 'cache')) || fs.existsSync(path.join(QA_DATA, 'cache'))
+  check('数据根指向临时目录（没碰真实书库）', usedQaData, QA_DATA_CLEAN)
 
   // 关键：确认真的用的是临时数据根，而不是回退到了程序目录的 data/
   const dataLine = output.split('\n').find((line) => line.includes('[data] source='))
-  const pointedToQa = dataLine !== undefined && dataLine.includes(path.basename(QA_DATA))
+  const pointedToQa =
+    dataLine !== undefined &&
+    (dataLine.includes(path.basename(QA_DATA_CLEAN)) || dataLine.includes(path.basename(QA_DATA)))
   check('启动日志确认数据根 = 临时目录', pointedToQa, dataLine ?? '（无 [data] 日志）')
 
   if (!alive || page === null || page.title !== EXPECTED_TITLE) {

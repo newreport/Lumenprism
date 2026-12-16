@@ -153,6 +153,19 @@ const extraWindowApi = {
       ipcRenderer.removeListener(WINDOW_FULLSCREEN_CHANNEL, handler)
     }
   },
+  /**
+   * 托盘菜单「设置…」：主进程把窗口 show/focus 后推送，渲染层跳到设置页。
+   * 仅桌面主进程会发；Web 桥没有托盘，该监听不会触发。
+   */
+  onOpenSettings(listener: () => void): () => void {
+    const handler = (_event: IpcRendererEvent): void => {
+      listener()
+    }
+    ipcRenderer.on(IPC.windowOpenSettings, handler)
+    return () => {
+      ipcRenderer.removeListener(IPC.windowOpenSettings, handler)
+    }
+  },
 }
 
 const api: ReaderApi = {

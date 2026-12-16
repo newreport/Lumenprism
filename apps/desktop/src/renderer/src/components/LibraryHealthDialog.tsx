@@ -5,6 +5,7 @@ import type { HealthBook, LibraryHealthReport, MetadataGap } from '@reader/core'
 import { cn } from '@/lib/cn'
 import { formatBytes, formatFormat } from '@/lib/format'
 import { t } from '@/lib/i18n'
+import { useTouchLayout } from '@/lib/useLayoutTier'
 import { useAppStore } from '@/store/appStore'
 import { ConfirmDialog } from './ConfirmDialog'
 
@@ -165,6 +166,8 @@ export function LibraryHealthDialog({
   const deleteBooks = useAppStore((state) => state.deleteBooks)
   const pushToast = useAppStore((state) => state.pushToast)
   const isPage = variant === 'page'
+  /** 手机整理页（page 变体）：子页胶囊已写「书库体检」，页头 h2 + 说明不渲染。 */
+  const compactHead = isPage && useTouchLayout()
 
   useEffect(() => {
     let cancelled = false
@@ -262,6 +265,8 @@ export function LibraryHealthDialog({
         isPage ? 'min-h-full' : 'max-h-[86vh] w-full max-w-[760px]'
       )}
     >
+      {/* 第十四批：手机整理页的子页胶囊已写「书库体检」，页头 h2 + 说明真删（不渲染，不是 CSS 隐藏）。 */}
+      {compactHead ? null : (
       <div className="flex items-center justify-between border-b-2 border-dashed border-dash px-5 py-4">
         <div>
           <h2 className="text-title-3 font-semibold tracking-tight text-ink-900">{t('health.title')}</h2>
@@ -279,6 +284,7 @@ export function LibraryHealthDialog({
           )}
         </div>
       </div>
+      )}
 
       <div className={cn('min-h-0 flex-1 overflow-y-auto px-5 py-4', isPage && 'flex-none overflow-visible')}>
         {error !== null ? (

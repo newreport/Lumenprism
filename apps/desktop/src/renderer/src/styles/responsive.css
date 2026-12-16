@@ -1,0 +1,112 @@
+/**
+ * 响应式基座（最后加载）。
+ *
+ * 第十一批改口径：**两棵树**（`desktop` ≥1024 / `mobile` <1024），不再有「一套 DOM
+ * 加三档覆盖」这回事。本文件只保留两棵树都要用的公共底座：
+ *
+ * - 安全区与触控热区令牌（`--lp-safe-*` / `--lp-touch` / `--lp-touch-gap`）；
+ * - 滚动容器语义（惯性滚动、不把滚动传给父级、下拉不触发刷新）；
+ * - `(hover:none)` 下「悬停才出现」的控件常显、纯装饰悬停提示不渲染；
+ * - `.lp-tap` 热区外扩工具类。
+ *
+ * 桌面树（≥1024）一条规则都不命中：这里没有 `data-lp-tier` 覆盖，也没有任何
+ * 「给底部栏让位」的 margin —— 桌面不再为手机让位。手机树细则全部在
+ * `styles/mobile*.css` 里，挂在 `html[data-lp-tree='mobile']`。
+ *
+ * 优先级仍与第十批一致：本文件晚于主题文件加载，只写布局尺寸，不写颜色 / 阴影 / 字体。
+ */
+
+:root {
+  /* 安全区：刘海屏 / 手势条。桌面与未支持 env() 的宿主都回退 0px。 */
+  --lp-safe-top: env(safe-area-inset-top, 0px);
+  --lp-safe-bottom: env(safe-area-inset-bottom, 0px);
+  --lp-safe-left: env(safe-area-inset-left, 0px);
+  --lp-safe-right: env(safe-area-inset-right, 0px);
+  /* 触控热区：视觉可以 32，热区必须 ≥44（数字与 shared/responsive.ts 的 TOUCH_TARGET_MIN 一致） */
+  --lp-touch: 44px;
+  --lp-touch-gap: 8px;
+  /* 底部 dock 高度（只有手机树有实体，值在 styles/mobile.css 定义） */
+  --lp-tabbar-h: 60px;
+}
+
+/* ── 容器：让「列数」按可用宽度算，而不是按视口 ───────────────────────── */
+
+[data-lp-main],
+[data-lp-mobile-main] {
+  container-type: inline-size;
+  container-name: lp-main;
+}
+
+[data-lp-shelf] {
+  container-type: inline-size;
+  container-name: lp-shelf;
+}
+
+[data-lp-leaves] {
+  container-type: inline-size;
+  container-name: lp-leaves;
+}
+
+[data-lp-reader-stage] {
+  container-type: inline-size;
+  container-name: lp-reader;
+}
+
+/* ── 滚动容器：惯性滚动 + 不把滚动传给父级 + 下拉不触发浏览器刷新 ──────── */
+
+[data-lp-scroll] {
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  overscroll-behavior-y: contain;
+}
+
+/* ── 触控设备：hover 一律不作为唯一入口 ──────────────────────────────── */
+
+/*
+ * 任何「只在悬停时出现」的操作条都必须同时满足：
+ *   · 触控下常显，或长按 500ms 出现（`ButtonCard` 的长按菜单已经这么做）；
+ *   · 有 `data-lp-hover-only` 标记的纯装饰性悬停提示，在 hover:none 下直接不渲染。
+ */
+@media (hover: none) {
+  html [data-lp-hover-only] {
+    display: none;
+  }
+
+  /* 触控设备上 hover 态不生效：避免点一下之后那个「悬停态」黏在屏幕上 */
+  [data-lp-no-sticky-hover]:hover {
+    transform: none;
+  }
+}
+
+/* ── 触控热区工具类 ─────────────────────────────────────────────────── */
+
+/*
+ * `.lp-tap`：视觉尺寸由内容决定，热区撑到 44×44（用伪元素外扩，不改布局）。
+ * 用在图标按钮 / 卡片右上角的小按钮上；不要给整张卡片套。
+ */
+.lp-tap {
+  position: relative;
+}
+
+.lp-tap::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: max(100%, var(--lp-touch));
+  height: max(100%, var(--lp-touch));
+  transform: translate(-50%, -50%);
+  /* 只负责接住手指，不参与绘制 */
+  background: transparent;
+  pointer-events: auto;
+}
+
+/* ── 底部安全区：Toast / 浮层 / 抽屉都要让开手势条 ───────────────────── */
+
+[data-lp-safe-bottom] {
+  padding-bottom: var(--lp-safe-bottom);
+}
+
+[data-lp-safe-top] {
+  padding-top: var(--lp-safe-top);
+}

@@ -220,7 +220,40 @@ function testHtml(): void {
   check('C9 登录页是表单 POST 到 /__auth/login', /<form[^>]*method="post"[^>]*action="\/__auth\/login"/.test(page))
   check('C10 登录页带 next 隐藏域', page.includes('name="next"'))
   check('C11 登录页转义错误文案', loginPageHtml({ error: '<img onerror=x>' }).includes('&lt;img'))
-  check('C12 登录页不含脚本（桥没加载也能登录）', !/<script/i.test(page))
+  /*
+   * 第十三批：登录页多了「直达链接」脚本（`#/p=<token>`）。
+   * 原来这里断言「登录页不含脚本」，现在只保留它真正要守的东西 ——
+   * **表单兜底**：脚本被禁用 / 桥没加载时，密码框 + POST 仍然可用。
+   */
+  check(
+    'C12 登录页表单兜底（无脚本也能登录）',
+    page.includes('<form class="card" id="web-login-form"') &&
+      page.includes('method="post"') &&
+      page.includes('name="token"') &&
+      !page.includes('onsubmit=')
+  )
+  check(
+    'C12b 直达链接从 hash 取 token（片段不发服务器）',
+    page.includes('function readDirectToken()') &&
+      page.includes('/[#&?][/]?p=([^&]+)/.exec(hash)') &&
+      page.includes('decodeURIComponent(match[1])')
+  )
+  check(
+    'C12c 直达链接走同一个 /__auth/login，成功后 replaceState 抹掉 token',
+    page.includes("fetch('/__auth/login'") &&
+      page.includes("stripTokenFromUrl()") &&
+      page.includes("window.history.replaceState(null, '', window.location.pathname + window.location.search)") &&
+      page.includes('window.location.replace(next)')
+  )
+  check(
+    'C12d 401 收起自动登录、429/5xx/断网给通用提示',
+    page.includes('response.status === 401 ? \'invalid\' : \'unavailable\'') && page.includes("showManual('unavailable')")
+  )
+  check(
+    'C12e 带 token 时首帧先藏密码框（lp-direct-login），失败再移除',
+    page.includes("document.documentElement.classList.add('lp-direct-login')") &&
+      page.includes("document.documentElement.classList.remove('lp-direct-login')")
+  )
   check('C13 孟菲斯：2px 描边 + 硬投影 + 奶油底', page.includes('border: 2px solid #1b1b1f') && page.includes('box-shadow: 8px 8px 0 #1b1b1f') && page.includes('#f6efe2'))
   check('C14 桥缺失时给说明脚本而不是 500', bridgeMissingScript().includes('window.__lpWebBridgeMissing'))
 }
@@ -674,6 +707,12 @@ async function testHttp(): Promise<void> {
     const loginPage = await fetch(`${harness.base}/login`)
     const loginHtml = await loginPage.text()
     check('F9 /login 匿名可访问', loginPage.status === 200 && loginHtml.includes('/__auth/login'))
+    check(
+      'F9b 匿名登录页带直达脚本（#/p= → JSON POST → replaceState）',
+      loginHtml.includes('function readDirectToken()') &&
+        loginHtml.includes("fetch('/__auth/login'") &&
+        loginHtml.includes('window.history.replaceState')
+    )
 
     const cookie = await login(harness)
     check('F12 登录成功发会话 Cookie', cookie.startsWith(`${WEB_COOKIE_NAME}=`))

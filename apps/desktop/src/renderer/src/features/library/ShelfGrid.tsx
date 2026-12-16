@@ -18,9 +18,22 @@ import {
   type SectionPlan
 } from '@/lib/groupCollapse'
 import { useMediaQuery } from '@/lib/useViewport'
+import { useLayoutTier } from '@/lib/useLayoutTier'
 import { useAppStore } from '@/store/appStore'
 import { t } from '@/lib/i18n'
-import { EMPTY_KEY_SET, GRID_GAP_X, GRID_GAP_Y, LIST_COMPACT_QUERY, LIST_STYLE, libraryCardWidthPx, sectionize } from './shelfGridLayout'
+import {
+  EMPTY_KEY_SET,
+  GRID_GAP_X,
+  GRID_GAP_Y,
+  LIST_COMPACT_QUERY,
+  LIST_STYLE,
+  libraryCardWidthPx,
+  sectionize,
+  shelfTierCardBoxWidth,
+  shelfTierColumns,
+  shelfTierGapX,
+  shelfTierGapY
+} from './shelfGridLayout'
 import { SkeletonCard } from './ShelfSkeleton'
 import { ShelfPager } from './ShelfPager'
 import { FALLBACK_PLAN, SectionBlock } from './ShelfSectionBlock'
@@ -118,30 +131,21 @@ export function ShelfGrid({
 }: ShelfGridProps): JSX.Element {
   const gridRef = useRef<HTMLDivElement | null>(null)
   const compactList = useMediaQuery(LIST_COMPACT_QUERY)
+  // 结构级档位：compact/medium 走固定列数 + 容器查询；expanded 保持旧 auto-fill。
+  const tier = useLayoutTier()
+  const tierGapX = shelfTierGapX(tier)
+  const tierGapY = shelfTierGapY(tier)
   /** 上层已经切好页；这里不再二次 slice，避免「全量数组进了网格」。 */
   const pageBooks = books
   const cardWidthPx = useMemo(() => libraryCardWidthPx(shelfCardScale), [shelfCardScale])
-  const containerStyle = useMemo(
-    () =>
-      layout === 'list'
-        ? LIST_STYLE
-        : layout === 'spine'
-          ? ({ display: 'flex', flexDirection: 'column', gap: '22px' } as React.CSSProperties)
-          : ({
-              display: 'grid',
-              gridTemplateColumns: `repeat(auto-fill, minmax(${cardWidthPx}px, 1fr))`,
-              columnGap: `${GRID_GAP_X}px`,
-              rowGap: `${GRID_GAP_Y}px`
-            } as React.CSSProperties),
-    [cardWidthPx, layout]
-  )
 
   /**
-   * 网格实际列宽。
+   * 网格实际可用宽度。
    *
    * `shelfGridStyle` 用的是 `minmax(卡宽, 1fr)`：窗口比整列宽时，每列会被拉宽，
    * 实际卡宽并不等于 `cardWidthPx`。固定卡片高度必须按**实际列宽**算，否则
-   * 宽屏下封面框会变成「更宽但没更高」的变形比例。
+   * 宽屏下封面框会变成「更宽但没更高」的变形比例。触控档也用它定列数
+   * （列数真值在 JS 里，CSS 不再用 !important 覆盖 inline 轨道）。
    */
   const [gridContentWidth, setGridContentWidth] = useState(0)
   useLayoutEffect(() => {
@@ -164,23 +168,55 @@ export function ShelfGrid({
   }, [layout])
 
   /**
-   * 当前网格列数（与 CSS `repeat(auto-fill, minmax(cardWidthPx, 1fr))` 同口径）。
-   * 传给 SectionBlock 决定「本数 > 列数×2」是否虚拟化；首帧未测量时为 0。
+   * 当前网格列数。
+   *
+   * expanded：与 CSS `repeat(auto-fill, minmax(cardWidthPx, 1fr))` 同口径；
+   * compact/medium：按可用宽度落在 2–3 / 4–5（阈值见 shelfGridLayout.ts 的
+   * SHELF_TIER_GRID，未测量时给该档窄列数）。
    */
+  const tierColumns = tier === 'expanded' ? 0 : (shelfTierColumns(tier, gridContentWidth) ?? 2)
+
+  const containerStyle = useMemo<React.CSSProperties>(() => {
+    if (layout === 'list') return LIST_STYLE
+    if (layout === 'spine') {
+      return { display: 'flex', flexDirection: 'column', gap: '22px' }
+    }
+    if (tier === 'expanded') {
+      // 桌面像素基线：列数、间距、minmax 全部维持原样。
+      return {
+        display: 'grid',
+        gridTemplateColumns: `repeat(auto-fill, minmax(${cardWidthPx}px, 1fr))`,
+        columnGap: `${GRID_GAP_X}px`,
+        rowGap: `${GRID_GAP_Y}px`
+      }
+    }
+    return {
+      display: 'grid',
+      gridTemplateColumns: `repeat(${tierColumns}, minmax(0, 1fr))`,
+      columnGap: `${tierGapX}px`,
+      rowGap: `${tierGapY}px`
+    }
+  }, [cardWidthPx, layout, tier, tierColumns, tierGapX, tierGapY])
+
   const gridColumns = useMemo(() => {
     if (layout !== 'flat' && layout !== 'folder') return 0
+    if (tier !== 'expanded') return tierColumns
     if (gridContentWidth <= 0) return 0
     const gap = GRID_GAP_X
     return Math.max(1, Math.floor((gridContentWidth + gap) / (cardWidthPx + gap)))
-  }, [cardWidthPx, gridContentWidth, layout])
+  }, [cardWidthPx, gridContentWidth, layout, tier, tierColumns])
 
   const cardBoxWidthPx = useMemo(() => {
-    if ((layout !== 'flat' && layout !== 'folder') || gridContentWidth <= 0 || gridColumns <= 0) {
+    if ((layout !== 'flat' && layout !== 'folder') || gridColumns <= 0) {
       return cardWidthPx
     }
-    const gap = GRID_GAP_X
-    return Math.max(1, (gridContentWidth - gap * (gridColumns - 1)) / gridColumns)
-  }, [cardWidthPx, gridContentWidth, layout, gridColumns])
+    if (gridContentWidth <= 0) return cardWidthPx
+    if (tier === 'expanded') {
+      const gap = GRID_GAP_X
+      return Math.max(1, (gridContentWidth - gap * (gridColumns - 1)) / gridColumns)
+    }
+    return shelfTierCardBoxWidth(gridContentWidth, gridColumns, tierGapX, cardWidthPx)
+  }, [cardWidthPx, gridContentWidth, layout, gridColumns, tier, tierGapX])
 
   /**
    * 当前挂载源的扫描进度（第二轮需求）。
@@ -477,8 +513,19 @@ export function ShelfGrid({
     }
   }
 
+  const isBookGrid = layout === 'flat' || layout === 'folder'
+
   return (
-    <div ref={gridRef} style={containerStyle} onKeyDown={handleShelfKeyDown} data-shelf-keyboard="true" data-testid="shelf-grid">
+    <div
+      ref={gridRef}
+      style={containerStyle}
+      onKeyDown={handleShelfKeyDown}
+      data-shelf-keyboard="true"
+      data-testid="shelf-grid"
+      data-lp-shelf-tier={tier}
+      data-lp-shelf-columns={isBookGrid && gridColumns > 0 ? String(gridColumns) : undefined}
+      className={isBookGrid ? 'lp-shelf-grid' : layout === 'list' ? 'lp-shelf-list' : undefined}
+    >
       {layout === 'list' && onSort ? (
         <ShelfListHeader sortKey={sortKey} sortDir={sortDir} onSort={onSort} />
       ) : null}
@@ -504,6 +551,8 @@ export function ShelfGrid({
             cardWidthPx={cardWidthPx}
             cardBoxWidthPx={cardBoxWidthPx}
             gridColumns={gridColumns}
+            gridGapX={tier === 'expanded' ? GRID_GAP_X : tierGapX}
+            gridGapY={tier === 'expanded' ? GRID_GAP_Y : tierGapY}
             compactList={compactList}
             canDrill={onDrill !== undefined && drillableKeys?.has(section.key) === true}
             onDrill={onDrill}

@@ -25,6 +25,7 @@ export function ReaderMoreMenu({ items }: { items: ReaderMoreItem[] }): JSX.Elem
           key={item.key}
           type="button"
           data-testid={item.testId}
+          data-lp-reader-menu-item="true"
           data-checked={item.checked === true ? 'true' : undefined}
           disabled={item.disabled}
           onClick={item.onSelect}
@@ -38,7 +39,20 @@ export function ReaderMoreMenu({ items }: { items: ReaderMoreItem[] }): JSX.Elem
         >
           {item.icon !== undefined ? <Icon name={item.icon} size={16} className="shrink-0" /> : null}
           <span className="min-w-0 flex-1 truncate">{item.label}</span>
-          {item.checked === true ? <span className="shrink-0 text-caption">✓</span> : null}
+          {item.checked === true ? (
+            <>
+              {/* 桌面保留文本对勾；手机树由 mobile-reader.css 换成真实 SVG，避免缺字形方框。 */}
+              <span aria-hidden className="lp-menu-check-text shrink-0 text-caption">
+                ✓
+              </span>
+              <Icon
+                name="check"
+                size={16}
+                aria-hidden
+                className="lp-menu-check-icon hidden shrink-0"
+              />
+            </>
+          ) : null}
         </button>
       ))}
     </>

@@ -1,0 +1,1337 @@
+/*第十七批 手机阅读器：漫画 + 小说（触控档）*/\n/**
+ * 手机树阅读器外壳细则（第十一批 · 阅读器外壳扎实化）。
+ *
+ * 只服务 `html[data-lp-tree='mobile']`（compact <640 与 medium 640–1023 共用）。
+ * 桌面树（≥1024）一条都不命中；所有平板差异挂
+ * `html[data-lp-tree='mobile'][data-lp-density='medium']`。
+ *
+ * 硬规则：
+ *  - 不写颜色字面量，颜色 / 阴影 / 字体一律走 Tailwind 语义类或 `rgb(var(--lp-*))`；
+ *  - `!important` 用量为 0（verify:responsive 守）；
+ *  - 可点元素热区 ≥44×44，视觉尺寸与命中区域分离（细进度条用伪元素扩热区）；
+ *  - 几何契约：顶栏单行、底栏 ≤32px + 安全区、抽屉 ≤60dvh、页签横滑。
+ *
+ * 加载顺序：本文件在 responsive-reader.css 之前由 main.tsx 引入，因此需要覆盖
+ * 旧 `html[data-lp-tier='compact']` 规则时，选择器额外带 `[data-lp-density]`
+ * 提高特异性（两棵树的 html 上都有 data-lp-tree / data-lp-density）。
+ */
+
+/* ── 阅读舞台：纵向滚动不把滚动链传给外层，避免下拉刷新 / 页面回弹 ─────────── */
+
+html[data-lp-tree='mobile'][data-lp-density] [data-lp-reader-stage] {
+  overscroll-behavior: contain;
+}
+
+
+html[data-lp-tree='mobile'][data-lp-density] [data-lp-reader-content] {
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+
+/* ── 顶栏：单行（返回 / 书名·页码 / 星标 / ⋯），书名省略、页码不换行 ──────── */
+
+html[data-lp-tree='mobile'][data-lp-density] [data-lp-reader-topbar] {
+  min-height: 48px;
+  padding-top: var(--lp-safe-top);
+  gap: 8px;
+}
+
+
+/* 书名块：第一行书名省略，第二行页码 / 百分比不被压缩。 */
+html[data-lp-tree='mobile'][data-lp-density] .lp-reader-title {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+
+html[data-lp-tree='mobile'][data-lp-density] .lp-reader-title > :first-child {
+  flex: 1 1 0%;
+  min-width: 0;
+}
+
+
+html[data-lp-tree='mobile'][data-lp-density] .lp-reader-title > :last-child {
+  flex: 0 0 auto;
+  margin-top: 0;
+  white-space: nowrap;
+}
+
+
+/* 右侧操作区始终保留 ⋯（组件在触控档无条件渲染 compact-more），不允许空槽。 */
+html[data-lp-tree='mobile'][data-lp-density] [data-lp-reader-topbar] [data-lp-reader-slot='actions'] {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+
+/* ⋯ 菜单基础：纵向滚动 + 惯性；宽度 / 高度 / 列数按密度分档（见下）。
+   组件自带的 w-[min(86vw,300px)] / max-h-[calc(var(--lp-vh) * 0.7)] 是无密度兜底，
+   这里选择器带 [data-lp-density]，特异性更高，手机 / 平板分别覆盖。 */
+html[data-lp-tree='mobile'][data-lp-density] [data-lp-reader-compact-menu] {
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+}
+
+
+/* 手机（<640，compact）：单列纵向滚动，宽 = 屏宽 - 24，最长边 ≤80vh。 */
+html[data-lp-tree='mobile'][data-lp-density='compact'] [data-lp-reader-compact-menu] {
+  width: calc(100vw - 24px);
+  max-width: calc(100vw - 24px);
+  max-height: calc(var(--lp-vh) * 0.8);
+}
+
+
+/* 菜单动作行：最小 44×44 触控热区，行高 ≥20（小说 h-9 行在手机被抬到 44）。 */
+html[data-lp-tree='mobile'][data-lp-density] [data-lp-reader-compact-menu] [data-lp-reader-menu-item] {
+  min-width: 44px;
+  min-height: 44px;
+  line-height: 20px;
+}
+
+
+html[data-lp-tree='mobile'][data-lp-density] [data-lp-compact-primary] {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid rgb(var(--lp-separator));
+}
+
+
+/* 平板（640–1023，medium）：两列网格，宽 ≤560，最高 80vh。 */
+html[data-lp-tree='mobile'][data-lp-density='medium'] [data-lp-reader-compact-menu] {
+  width: min(560px, calc(100vw - 32px));
+  max-width: calc(100vw - 32px);
+  max-height: calc(var(--lp-vh) * 0.8);
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-content: start;
+  gap: 6px;
+}
+
+
+/* 动作分组（直达项 / 原更多 / HUD 额外区）跨两列，组内动作再两列排布。 */
+html[data-lp-tree='mobile'][data-lp-density='medium'] [data-lp-reader-compact-menu] > [data-lp-compact-primary],
+html[data-lp-tree='mobile'][data-lp-density='medium'] [data-lp-reader-compact-menu] > [data-lp-compact-more],
+html[data-lp-tree='mobile'][data-lp-density='medium'] [data-lp-reader-compact-menu] > [data-lp-compact-hud-extra] {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+
+/* 常驻控件组（自动阅读 / 缩放 / 方向分段 / 阅读方式）跨两列，保持纵向堆叠。 */
+html[data-lp-tree='mobile'][data-lp-density='medium'] [data-lp-reader-compact-menu] > [data-lp-compact-controls],
+html[data-lp-tree='mobile'][data-lp-density='medium'] [data-lp-reader-compact-menu] > [data-lp-compact-extra],
+html[data-lp-tree='mobile'][data-lp-density='medium'] [data-lp-reader-compact-menu] > [data-lp-compact-flow] {
+  grid-column: 1 / -1;
+}
+
+
+/* HUD 额外区里的阅读方式 / 自动阅读是整行控件，跨两列；设置钮占一个网格单元。 */
+html[data-lp-tree='mobile'][data-lp-density='medium'] [data-lp-compact-hud-extra] > [data-lp-compact-control] {
+  grid-column: 1 / -1;
+}
+
+
+/* 横屏矮高（如 844×390）：改横向排布 + 横向滑动，菜单不占纵向高度。
+   与上面的 medium 规则同特异性、但在文件末尾，媒体命中时覆盖 grid。 */
+@media (orientation: landscape) and (max-height: 500px) {
+  html[data-lp-tree='mobile'][data-lp-density] [data-lp-reader-compact-menu] {
+    width: calc(100vw - 24px);
+    max-width: calc(100vw - 24px);
+    max-height: none;
+    display: flex;
+    flex-direction: row;
+    flex-wrap: nowrap;
+    align-items: stretch;
+    overflow-x: auto;
+    overflow-y: hidden;
+  }
+
+
+  html[data-lp-tree='mobile'][data-lp-density] [data-lp-reader-compact-menu] > [data-lp-compact-primary],
+html[data-lp-tree='mobile'][data-lp-density] [data-lp-reader-compact-menu] > [data-lp-compact-more],
+html[data-lp-tree='mobile'][data-lp-density] [data-lp-reader-compact-menu] > [data-lp-compact-hud-extra],
+html[data-lp-tree='mobile'][data-lp-density] [data-lp-reader-compact-menu] > [data-lp-compact-controls],
+html[data-lp-tree='mobile'][data-lp-density] [data-lp-reader-compact-menu] > [data-lp-compact-extra],
+html[data-lp-tree='mobile'][data-lp-density] [data-lp-reader-compact-menu] > [data-lp-compact-flow] {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: nowrap;
+    grid-column: auto;
+    flex: 0 0 auto;
+  }
+
+
+  html[data-lp-tree='mobile'][data-lp-density] [data-lp-reader-compact-menu] [data-lp-reader-menu-item] {
+    flex: 0 0 auto;
+    width: auto;
+    min-width: 148px;
+  }
+
+}
+
+
+/* ── 底栏：细进度条 + 页码标签，内容高度 ≤32px，底部让开安全区 ────────────── */
+
+html[data-lp-tree='mobile'][data-lp-density] [data-lp-reader-bottombar]:not([data-lp-reader-hud]) {
+  height: auto;
+  min-height: 0;
+  gap: 8px;
+  /* 内容 32px（进度条），底部只让安全区；热区外扩由滑块 ::before 承担。 */
+  padding: 0 10px var(--lp-safe-bottom);
+  align-items: center;
+}
+
+
+/* 页码标签：单行、不换行、不被进度条挤压。 */
+html[data-lp-tree='mobile'][data-lp-density] [data-lp-reader-bottombar]:not([data-lp-reader-hud]) .lp-hud-page-label {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: baseline;
+  gap: 3px;
+  margin: 0;
+  white-space: nowrap;
+  font-size: 12px;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+
+/* 进度条是唯一弹性项；视觉轨道压到 4px，布局高度 32px。 */
+html[data-lp-tree='mobile'][data-lp-density] [data-lp-reader-bottombar]:not([data-lp-reader-hud]) > [role='slider']:not([data-testid='zoom-slider']) {
+  flex: 1 1 60px;
+  min-width: 60px;
+  height: 32px;
+  min-height: 32px;
+  position: relative;
+}
+
+
+html[data-lp-tree='mobile'][data-lp-density] [data-lp-reader-bottombar]:not([data-lp-reader-hud]) [data-lp-reader-progress-track],
+html[data-lp-tree='mobile'][data-lp-density] [data-lp-reader-bottombar]:not([data-lp-reader-hud]) [data-lp-reader-progress-fill] {
+  height: 4px;
+}
+
+
+/* 视觉 32px，但拖拽热区向上下各扩 6px 到 44px；伪元素不参与布局。 */
+html[data-lp-tree='mobile'][data-lp-density] [data-lp-reader-bottombar]:not([data-lp-reader-hud]) > [role='slider']:not([data-testid='zoom-slider'])::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 44px;
+  transform: translateY(-50%);
+}
+
+
+/* 平板（640–1023）：底栏左右留白略宽，页码字号略大。 */
+html[data-lp-tree='mobile'][data-lp-density='medium'] [data-lp-reader-bottombar]:not([data-lp-reader-hud]) {
+  padding-left: 16px;
+  padding-right: 16px;
+}
+
+
+html[data-lp-tree='mobile'][data-lp-density='medium'] [data-lp-reader-bottombar]:not([data-lp-reader-hud]) .lp-hud-page-label {
+  font-size: 13px;
+}
+
+
+/* ── 底部抽屉面板：最高 60dvh，页签横滑，遮罩点击关闭（组件已绑事件） ──────── */
+
+html[data-lp-tree='mobile'][data-lp-density] [data-lp-reader-panel] {
+  /* 第十七批补齐：触控档面板是贴底全宽 sheet，盖在遮罩（z-50）之上；旧 mobile-pages.css 里的定位规则随旧样式删除后丢了。 */
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 60;
+  width: 100%;
+  max-width: none;
+  border-left-width: 0;
+  border-right-width: 0;
+  border-bottom-width: 0;
+  padding-bottom: var(--lp-safe-bottom);
+  height: calc(var(--lp-vh) * 0.6);
+  max-height: calc(var(--lp-vh) * 0.6);
+  border-top-left-radius: 16px;
+  border-top-right-radius: 16px;
+}
+
+
+/* 抽屉页签：自然宽度、横向滑动，不被 flex:1 均分压缩。 */
+html[data-lp-tree='mobile'][data-lp-density] [data-lp-reader-panel] [data-lp-panel-tabs] {
+  flex: 0 0 auto;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+
+
+html[data-lp-tree='mobile'][data-lp-density] [data-lp-reader-panel] [data-lp-panel-tabs]::-webkit-scrollbar {
+  display: none;
+}
+
+
+html[data-lp-tree='mobile'][data-lp-density] [data-lp-reader-panel] [data-lp-panel-tabs] [role='tab'] {
+  flex: 0 0 auto;
+  min-height: 44px;
+  padding: 0 14px;
+  white-space: nowrap;
+}
+
+
+/* 抽屉内滚动区：惯性 + 不把滚动链传给正文。 */
+html[data-lp-tree='mobile'][data-lp-density] [data-lp-reader-panel] [data-lp-scroll] {
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+}
+
+
+/* 平板抽屉保持全宽（与手机一致的底部 sheet 形态），仅加大圆角与页签留白。 */
+html[data-lp-tree='mobile'][data-lp-density='medium'] [data-lp-reader-panel] {
+  border-top-left-radius: 20px;
+  border-top-right-radius: 20px;
+}
+
+
+html[data-lp-tree='mobile'][data-lp-density='medium'] [data-lp-reader-panel] [data-lp-panel-tabs] [role='tab'] {
+  padding: 0 18px;
+}
+
+
+/* ── 小说 / PDF 输入框：手机树全局已在 mobile.css 抬到 16px（防 iOS 聚焦缩放），
+   这里只保证抽屉内聚焦时滚动区能把输入框滚到可视区。 ─────────────────────── */
+
+html[data-lp-tree='mobile'][data-lp-density] [data-lp-reader-panel] input,
+html[data-lp-tree='mobile'][data-lp-density] [data-lp-reader-panel] textarea,
+html[data-lp-tree='mobile'][data-lp-density] [data-lp-reader-panel] select {
+  scroll-margin-bottom: 120px;
+}
+
+
+/* ── 沉浸显隐（第十二轮）──────────────────────────────────────────────────
+ * data-lp-hud 由 ReaderShell 挂在 [data-lp-reader-stage] 根上：
+ * 手机树进入时为 hidden，顶/底栏高度收 0、淡出并向屏外位移，正文吃满；
+ * 点画面中部或打开面板切到 shown。桌面 expanded 不读这个属性，仍由
+ * Tailwind hidden 控制 display，桌面渲染输出不变。
+ * 选择器刻意带 [data-lp-density] 与 stage 祖先，特异性高于 mobile-pages.css
+ * 里 :where() 降权的同名规则；本文件在 mobile-pages.css 之后加载。
+ */
+
+html[data-lp-tree='mobile'][data-lp-density] [data-lp-reader-topbar],
+html[data-lp-tree='mobile'][data-lp-density] [data-lp-reader-bottombar] {
+  transition:
+    opacity 220ms ease,
+    transform 220ms ease,
+    height 220ms ease,
+    min-height 220ms ease,
+    padding-top 220ms ease,
+    padding-bottom 220ms ease,
+    border-top-width 220ms ease,
+    border-bottom-width 220ms ease;
+}
+
+
+/* 展开态给固定高度，hidden 时才能平滑收到 0（auto 不可插值）。
+   顶栏 = 44 触控内容 + 2 描边 + 顶部安全区；经典底栏 = 44 目录钮 + 2 描边
+   + 底部安全区。HUD 主题指令条是横向滚动的多行内容，保持 auto 不强行定高。 */
+html[data-lp-tree='mobile'][data-lp-density] [data-lp-reader-stage][data-lp-hud='shown'] [data-lp-reader-topbar] {
+  height: calc(46px + var(--lp-safe-top));
+  min-height: calc(46px + var(--lp-safe-top));
+}
+
+
+html[data-lp-tree='mobile'][data-lp-density] [data-lp-reader-stage][data-lp-hud='shown'] [data-lp-reader-bottombar]:not([data-lp-reader-hud]) {
+  height: calc(46px + var(--lp-safe-bottom));
+  min-height: calc(46px + var(--lp-safe-bottom));
+}
+
+
+/* 触控工具行版底栏是**两行**（工具行 44 + 页码/进度行 32 + gap 8），
+ * 上面那条 46 只适用于「一行 44 目录钮」的经典底栏。第十五批复核截图发现：
+ * 固定 46 会把第二行与工具行文字裁掉一半（目次/表示/注釈 只露出上半截，
+ * 看着就是「菜单坏了」），所以 stacked 形态明确回到 auto，由内容决定高度。
+ * 放在固定高度之后写，靠 [data-lp-reader-bottombar-stacked] 多一个属性压过它。 */
+html[data-lp-tree='mobile'][data-lp-density] [data-lp-reader-stage][data-lp-hud='shown'] [data-lp-reader-bottombar][data-lp-reader-bottombar-stacked] {
+  height: auto;
+  min-height: 0;
+}
+
+
+/* 隐藏态：收高度 / 内边距 / 描边，淡出滑出，且不接收指针（避免挡住正文点击）。 */
+html[data-lp-tree='mobile'][data-lp-density] [data-lp-reader-stage][data-lp-hud='hidden'] [data-lp-reader-topbar],
+html[data-lp-tree='mobile'][data-lp-density] [data-lp-reader-stage][data-lp-hud='hidden'] [data-lp-reader-bottombar] {
+  height: 0;
+  min-height: 0;
+  padding-top: 0;
+  padding-bottom: 0;
+  border-top-width: 0;
+  border-bottom-width: 0;
+  opacity: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+
+html[data-lp-tree='mobile'][data-lp-density] [data-lp-reader-stage][data-lp-hud='hidden'] [data-lp-reader-topbar] {
+  transform: translateY(-100%);
+}
+
+
+html[data-lp-tree='mobile'][data-lp-density] [data-lp-reader-stage][data-lp-hud='hidden'] [data-lp-reader-bottombar] {
+  transform: translateY(100%);
+}
+
+
+/* 横屏（如 844×390）安全区在左右两侧：顶/底栏横向内边距让开刘海 / 手势条。 */
+html[data-lp-tree='mobile'][data-lp-density] [data-lp-reader-topbar] {
+  padding-left: calc(8px + var(--lp-safe-left));
+  padding-right: calc(8px + var(--lp-safe-right));
+}
+
+
+html[data-lp-tree='mobile'][data-lp-density] [data-lp-reader-bottombar]:not([data-lp-reader-hud]) {
+  padding-left: calc(10px + var(--lp-safe-left));
+  padding-right: calc(10px + var(--lp-safe-right));
+}
+
+
+/* 经典底栏页码：mobile-pages.css 全局隐藏了 .lp-hud-page-label（小说 paged
+   标题已有进度），但沉浸底栏在工具条收起时是唯一位置指示，这里仅在经典
+   底栏（非 HUD）展开时恢复为行内弹性布局。 */
+html[data-lp-tree='mobile'][data-lp-density] [data-lp-reader-bottombar]:not([data-lp-reader-hud]) .lp-hud-page-label {
+  display: inline-flex;
+}
+
+
+/* 百分比已在顶栏副标题（1 / 20 · 0%）展示，底栏只留页码，避免同一数字重复。 */
+html[data-lp-tree='mobile'][data-lp-density] [data-lp-reader-bottombar]:not([data-lp-reader-hud]) .lp-reader-page-percent {
+  display: none;
+}
+
+
+/* 抽屉拖拽把手：视觉横条仍居中，整条热区抬到 44px（mobile-pages 给的是 28px）。 */
+html[data-lp-tree='mobile'][data-lp-density] [data-lp-reader-panel] .lp-panel-handle {
+  flex-basis: 44px;
+  height: 44px;
+}
+
+
+/* 底栏「目录」钮：手机最小热区 44×44。
+   `IconButton` 默认框 32×32，图标加内边距算出 38 宽，被布局矩阵判成横向溢出
+   （scrollWidth 38 > clientWidth 32）；手机树直接给足 44，内容就落在框内。 */
+html[data-lp-tree='mobile'][data-lp-density] [data-testid='reader-bottom-toc'].lp-icon-button {
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
+  padding: 0;
+}
+
+
+/* ── 阅读器内开关：视觉轨道保持组件尺寸，44px 命中区用 ::after 外扩 ──────────
+ * 通用规则 [data-lp-reader-topbar] button { min-width/min-height:44 } 会把
+ * h-5/w-9、h-6/w-12 的轨道本身拉伸，拇指固定位移随之错位（越界 / 不贴边）。
+ * 这里对带 data-lp-switch 的轨道（共享 Switch、自动阅读、小说 TTS）解除拉伸，
+ * 再用伪元素把热区扩到 44，做法与设置页开关一致。 */
+html[data-lp-tree='mobile'][data-lp-density] [data-lp-reader-topbar] button[data-lp-switch],
+html[data-lp-tree='mobile'][data-lp-density] [data-lp-reader-panel] button[data-lp-switch] {
+  min-width: 0;
+  min-height: 0;
+}
+
+
+html[data-lp-tree='mobile'][data-lp-density] [data-lp-reader-topbar] button[data-lp-switch]::after,
+html[data-lp-tree='mobile'][data-lp-density] [data-lp-reader-panel] button[data-lp-switch]::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: max(100%, 44px);
+  height: max(100%, 44px);
+  transform: translate(-50%, -50%);
+}
+
+
+/* ── unicode 字形图标 → 真实 SVG（仅手机树）────────────────────────────────
+ * 桌面仍保留键帽 / 文本字形（DOM 不变、像素不变）；手机树隐藏文本节点、
+ * 显示同位置的 Icon。每个可见图标都是带 path 的 svg，渲染尺寸 > 0。 */
+html[data-lp-tree='mobile'] .lp-menu-check-text,
+html[data-lp-tree='mobile'] .lp-hud-turn-kbd,
+html[data-lp-tree='mobile'] .lp-stepper-glyph-text,
+html[data-lp-tree='mobile'] .lp-tab-close-text,
+html[data-lp-tree='mobile'] .lp-organize-arrow-text {
+  display: none;
+}
+
+
+html[data-lp-tree='mobile'] .lp-menu-check-icon,
+html[data-lp-tree='mobile'] .lp-hud-turn-icon,
+html[data-lp-tree='mobile'] .lp-stepper-glyph-icon,
+html[data-lp-tree='mobile'] .lp-tab-close-icon,
+html[data-lp-tree='mobile'] .lp-organize-arrow-icon {
+  display: inline-flex;
+}
+
+
+/* ── 底栏工具行（第十四批）────────────────────────────────────────────────
+ * 顶栏「⋯」删除后，目录 / 显示 / 标注 / 方向 / 自动阅读 / 缩放都落在底栏第一行。
+ * 这一行是「一行 + 横向滚动」（`.lp-scroll` + `overflow-x:auto`），因此：
+ *   1. 行内每一项按**自身宽度**占位（`flex: 0 0 auto`）——它们一旦被压窄，
+ *      内部图标按钮就会互相挤掉，量出来就是 `scrollWidth > clientWidth` 的溢出；
+ *   2. 宽度不够时代价是「横向滚」，不是「内容被裁」；
+ *   3. `menu-item` 单独放开：它默认 `w-full`（纵向菜单的写法），横排里要回到文本宽。
+ */
+html[data-lp-tree='mobile'] [data-lp-reader-toolrow] > * {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+
+html[data-lp-tree='mobile'] [data-lp-reader-toolrow] > [data-lp-compact-menu-item] {
+  width: auto;
+  min-width: 44px;
+  height: 44px;
+  padding-inline: 12px;
+}
+
+
+/* 工具行里的图标按钮保持 44 命中区，不参与压缩 */
+html[data-lp-tree='mobile'] [data-lp-reader-toolrow] button,
+html[data-lp-tree='mobile'] [data-lp-reader-toolrow] [role='slider'] {
+  flex: 0 0 auto;
+}
+
+
+/* 图标按钮在工具行里统一 44×44：32px 的老尺寸装不下 18px 图标 + 内边距，
+   平板档（768/1024）会量出 scrollWidth 38 > clientWidth 32 的内部溢出。 */
+html[data-lp-tree='mobile'] [data-lp-reader-toolrow] button.lp-icon-button {
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
+  padding-inline: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+
+/* ── 工具行里每一类控件都必须 ≥44 高（第十五批第 5 条实测补漏）────────────
+ *
+ * 实测（390×844，`.tmp/reader-geometry/390x844.json`）漏了两类：
+ *   - 漫画：自动阅读 `variant="bar"` 的秒数滑块是 370×**36**（range 自带 36 高）；
+ *   - 小说：阅读方式分段 `novel-flow` 在工具行里是 `h-8`（32），内部按钮 `h-full`
+ *     被 flex 压到 **16**，量出来两个「縦スクロール / 横めくり」只有 16 高。
+ * 这两处都不是「菜单崩了」的根因（根因在视口层，见 mobile.css 的视口链），
+ * 但它们让工具行在真机上「看着有、点不中」，属于同一类事故，一起收口：
+ * 工具行内所有直接子元素兜底 44，滑块热区跟全局 range 契约一致。
+ */
+html[data-lp-tree='mobile'] [data-lp-reader-toolrow] > *,
+html[data-lp-tree='mobile'] [data-lp-reader-toolrow] > [data-testid='novel-flow'] {
+  min-height: 44px;
+}
+
+
+html[data-lp-tree='mobile'] [data-lp-reader-toolrow] [data-testid='novel-flow'] {
+  height: 44px;
+}
+
+
+html[data-lp-tree='mobile'] [data-lp-reader-toolrow] [data-testid='novel-flow'] button {
+  height: 44px;
+  min-width: 44px;
+  padding-inline: 10px;
+}
+
+
+/* 自动阅读的秒数滑块：视觉轨道不变，热区抬到 44（与 qa-touch-gestures 的 G1/G2 同源）。 */
+html[data-lp-tree='mobile'] [data-lp-reader-toolrow] input[type='range'],
+html[data-lp-tree='mobile'] [data-lp-reader-toolrow] [role='slider'] {
+  min-height: 44px;
+  touch-action: pan-y;
+}
+
+
+/* ── 「⋯」面板：工具行放不下的条目都在这里（第十五批）────────────────────
+ *
+ * 位置：贴着工具行上沿弹出（工具行自己是 `relative`，底栏也是），
+ * 距离 `bottom: 100% + 6px` —— 在书里向上弹不会被底栏挡，也不用猜可视高度。
+ * 高度上限 52% 实测视口，内部独立滚动；每项 44 高，一屏能看全 5–7 项。
+ */
+html[data-lp-tree='mobile'] [data-lp-reader-tool-sheet] {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: calc(100% + 6px);
+  z-index: 70;
+  max-height: calc(var(--lp-vh) * 0.52);
+  padding: 8px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 2px solid rgb(var(--ink-900));
+  border-radius: 16px;
+  background: rgb(var(--surface));
+  color: rgb(var(--ink-900));
+}
+
+
+html[data-lp-tree='mobile'] [data-lp-reader-tool-sheet] button,
+html[data-lp-tree='mobile'] [data-lp-reader-tool-sheet] [role='slider'] {
+  min-height: 44px;
+}
+
+
+html[data-lp-tree='mobile'] [data-lp-reader-tool-sheet] [data-lp-compact-menu-item] {
+  width: 100%;
+  height: 44px;
+  justify-content: flex-start;
+  padding-inline: 12px;
+}
+
+
+/* 小说侧工具行在页头下方，面板要**向下**弹（向上会顶出屏幕，实测 top=-302）。 */
+html[data-lp-tree='mobile'] [data-lp-reader-tool-sheet][data-lp-tool-sheet-side='down'] {
+  bottom: auto;
+  top: calc(100% + 6px);
+  max-height: calc(var(--lp-vh) * 0.56);
+}
+
+
+/* 自动阅读是复合控件：开关与 −/＋ 步进在同一行里，不允许被压到 24px。 */
+html[data-lp-tree='mobile'] [data-lp-reader-tool-sheet] button {
+  min-width: 44px;
+  min-height: 44px;
+}
+
+
+html[data-lp-tree='mobile'] [data-lp-reader-tool-sheet] input:not([type='range']) {
+  min-width: 48px;
+  min-height: 44px;
+}
+
+
+/* 秒数步进组（− / 数值 / ＋）：数值那一格是非编辑态的 <span role="button">，宽 42，
+   在手机面板里统一抬到 44。 */
+html[data-lp-tree='mobile'] [data-lp-reader-tool-sheet] [data-testid='auto-read-interval'] > * {
+  min-width: 44px;
+}
+
+
+/* ── 第十五批后：手机漫画底栏四项 + 底部抽屉 ─────────────────────────────── */
+
+html[data-lp-tree='mobile'][data-lp-density] [data-lp-reader-bottombar][data-lp-reader-bottombar-stacked] {
+  gap: 4px;
+  padding-top: 4px;
+  padding-bottom: calc(4px + var(--lp-safe-bottom));
+}
+
+
+html[data-lp-tree='mobile'][data-lp-density] [data-lp-reader-bottombar][data-lp-reader-bottombar-stacked] [data-lp-reader-bottom-actions] {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  overflow: visible;
+}
+
+
+html[data-lp-tree='mobile'][data-lp-density] [data-lp-reader-bottombar][data-lp-reader-bottombar-stacked] [data-lp-reader-bottom-actions] > * {
+  flex: 0 0 auto;
+}
+
+
+html[data-lp-tree='mobile'] .lp-reader-bottom-action {
+  width: 64px;
+  height: 44px;
+  min-height: 44px;
+  padding: 3px 0;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: rgb(var(--lp-label));
+  font-size: 12px;
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+
+html[data-lp-tree='mobile'] .lp-reader-bottom-action-label {
+  font-size: 12px;
+  line-height: 16px;
+}
+
+
+html[data-lp-tree='mobile'][data-lp-density] [data-lp-reader-bottombar][data-lp-reader-bottombar-stacked] [data-lp-reader-drawer-toggle] {
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border-radius: 12px;
+}
+
+
+/* 页码只保留顶栏副标题；底栏不再渲染页码或百分比。 */
+html[data-lp-tree='mobile'][data-lp-density] [data-lp-reader-bottombar][data-lp-reader-bottombar-stacked] .lp-hud-page-label,
+html[data-lp-tree='mobile'][data-lp-density] [data-lp-reader-bottombar][data-lp-reader-bottombar-stacked] .lp-reader-page-percent {
+  display: none;
+}
+
+
+html[data-lp-tree='mobile'][data-lp-density] [data-lp-reader-drawer] {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: calc(100% + 8px);
+  z-index: 70;
+  display: flex;
+  flex-direction: column;
+  width: auto;
+  min-height: 0;
+  max-width: calc(100vw - 16px);
+  max-height: calc(var(--lp-vh) * 0.58);
+  border: 2px solid rgb(var(--lp-separator));
+  border-radius: 16px;
+  background: rgb(var(--lp-surface));
+  color: rgb(var(--lp-label));
+  overflow: hidden;
+  box-shadow: 0 12px 32px rgb(var(--lp-label) / 0.18);
+}
+
+
+html[data-lp-tree='mobile'][data-lp-density] [data-lp-drawer-handle] {
+  flex: 0 0 44px;
+  width: 100%;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: rgb(var(--lp-label));
+  cursor: grab;
+  touch-action: none;
+}
+
+
+html[data-lp-tree='mobile'][data-lp-density] [data-lp-drawer-handle]:active {
+  cursor: grabbing;
+}
+
+
+html[data-lp-tree='mobile'] .lp-drawer-handle-bar {
+  width: 36px;
+  height: 4px;
+  border-radius: 999px;
+  background: rgb(var(--lp-label-secondary));
+}
+
+
+html[data-lp-tree='mobile'][data-lp-density] [data-lp-drawer-body] {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  padding: 0 12px 12px;
+}
+
+
+html[data-lp-tree='mobile'] .lp-drawer-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 0;
+  border-bottom: 1px solid rgb(var(--lp-separator));
+}
+
+
+html[data-lp-tree='mobile'] .lp-drawer-group:last-child {
+  padding-bottom: 4px;
+  border-bottom: 0;
+}
+
+
+html[data-lp-tree='mobile'] .lp-drawer-group-title {
+  margin: 0;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
+  color: rgb(var(--lp-label-secondary));
+}
+
+
+html[data-lp-tree='mobile'] .lp-drawer-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 4px 0;
+}
+
+
+html[data-lp-tree='mobile'] .lp-drawer-row-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 14px;
+  line-height: 20px;
+  color: rgb(var(--lp-label));
+}
+
+
+html[data-lp-tree='mobile'][data-lp-density] [data-lp-drawer-group='direction'] .lp-segmented {
+  width: 100%;
+}
+
+
+html[data-lp-tree='mobile'][data-lp-density] [data-lp-drawer-group='direction'] .lp-segmented-item {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 44px;
+  padding: 0 8px;
+  font-size: 12px;
+}
+
+
+html[data-lp-tree='mobile'] .lp-drawer-switch {
+  flex: 0 0 auto;
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  background: transparent;
+}
+
+
+html[data-lp-tree='mobile'] .lp-drawer-switch-track {
+  position: relative;
+  width: 36px;
+  height: 20px;
+  box-sizing: border-box;
+  border: 2px solid rgb(var(--lp-label));
+  border-radius: 999px;
+  background: rgb(var(--lp-surface));
+  transition: background-color 160ms ease;
+}
+
+
+html[data-lp-tree='mobile'] .lp-drawer-switch-track.is-checked {
+  background: rgb(var(--lp-accent));
+}
+
+
+html[data-lp-tree='mobile'] .lp-drawer-switch-thumb {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 16px;
+  height: 16px;
+  box-sizing: border-box;
+  border: 2px solid rgb(var(--lp-label));
+  border-radius: 999px;
+  background: rgb(var(--lp-surface));
+  transition: transform 160ms ease;
+}
+
+
+html[data-lp-tree='mobile'] .lp-drawer-switch-track.is-checked .lp-drawer-switch-thumb {
+  transform: translateX(16px);
+}
+
+
+html[data-lp-tree='mobile'] .lp-drawer-stepper {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 44px;
+}
+
+
+html[data-lp-tree='mobile'][data-lp-density] [data-lp-reader-drawer] .lp-drawer-stepper button {
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border-radius: 10px;
+}
+
+
+html[data-lp-tree='mobile'] .lp-drawer-stepper-value {
+  min-width: 52px;
+  height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
+  color: rgb(var(--lp-label));
+  font-variant-numeric: tabular-nums;
+}
+
+
+html[data-lp-tree='mobile'][data-lp-density] [data-lp-drawer-group='zoom'] [data-testid='zoom-slider'] {
+  width: 100%;
+  height: 44px;
+  min-height: 44px;
+  gap: 4px;
+  padding: 0 4px;
+}
+
+
+html[data-lp-tree='mobile'][data-lp-density] [data-lp-drawer-group='zoom'] [data-testid='zoom-slider'] .lp-icon-button {
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+}
+
+
+html[data-lp-tree='mobile'][data-lp-density] [data-lp-drawer-group='zoom'] [data-testid='zoom-value'] {
+  min-width: 52px;
+  height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+
+html[data-lp-tree='mobile'][data-lp-density] [data-lp-drawer-group='zoom'] [data-testid='zoom-input'] {
+  height: 44px;
+}
+
+\n/*
+ * 手机树「小说阅读器」菜单与正文排版（第十六批重做）。
+ *
+ * 只服务 html[data-lp-tree='mobile']；桌面树一条不命中（TSX 也只在 touchLayout 挂载）。
+ * 加载顺序：mobile-reader.css 之后、mobile-workbench-v16.css / button-scale.css 之前
+ * （见 main.tsx），因此同特异性下本文件后加载、可覆盖旧工具行规则。
+ *
+ * 约定：
+ *  - 不写颜色字面量，只引用主题令牌（rgb(var(--lp-*))；已是完整颜色函数的令牌直接 var()）；
+ *  - 不写 vh/dvh，高度只用 var(--lp-vh)（= documentElement.clientHeight）；
+ *  - 不用 !important；
+ *  - 不写 src/ui/** 与其它工作包独占的样式文件。
+ *
+ * 归属：本文件由「小说阅读器菜单」工作包独占，其他工作包不要写这里。
+ */
+
+/* ── 底部抽屉：遮罩 / 几何 / 拖拽条 / 内部滚动 ─────────────────────────────── */
+
+/* 抽屉打开时把工具行抬到遮罩之上，保证「⋯」仍可点按收起（几何上两者本就不相交）。 */
+html[data-lp-tree='mobile']:has([data-lp-novel-drawer]) [data-lp-reader-toolrow] {
+  z-index: 45;
+}
+
+
+html[data-lp-tree='mobile'] [data-lp-novel-drawer-scrim] {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  background: rgb(var(--lp-shadow-color) / 0.55);
+}
+
+
+html[data-lp-tree='mobile'] [data-lp-novel-drawer] {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 8px;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  max-height: calc(var(--lp-vh) * 0.6);
+  overflow: hidden;
+  border: 2px solid rgb(var(--lp-label));
+  border-radius: 16px;
+  background: rgb(var(--lp-surface));
+  box-shadow: var(--lp-shadow-l3);
+}
+
+
+/* 拖拽条：44 高的可点按区域（第十七批：原 36 高低于触控 44 闸门），内部 36×4 的视觉小条。 */
+html[data-lp-tree='mobile'] [data-lp-novel-drawer] [data-lp-drawer-handle] {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+
+html[data-lp-tree='mobile'] [data-lp-novel-drawer] [data-lp-drawer-handle] > span {
+  width: 36px;
+  height: 4px;
+  border-radius: 999px;
+  background: rgb(var(--lp-label) / 0.22);
+}
+
+
+/* 抽屉正文：唯一的滚动容器；拖拽条固定在顶部不参与滚动。 */
+html[data-lp-tree='mobile'] [data-lp-novel-drawer-body] {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  padding: 0 12px calc(12px + var(--lp-safe-bottom, 0px));
+}
+
+
+/* ── 自动阅读：两行结构（label 行 + 值行）────────────────────────────────── */
+
+/*
+ * 外层网格：第一行「标题/说明 + 开关」，第二行「− 6.0s +」整条轨道。
+ * 共享控件 renderAutoControl 外层 <span> 与 [data-lp-auto-read] 根都 display:contents，
+ * 让内部的开关与步进轨道直接成为本网格的格子；旧的 h-9 边框/底色不再渲染。
+ */
+html[data-lp-tree='mobile'] [data-lp-novel-auto-read] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    'head toggle'
+    'interval interval';
+  column-gap: 8px;
+  row-gap: 10px;
+  padding: 2px 4px 14px;
+}
+
+
+html[data-lp-tree='mobile'] [data-lp-novel-auto-read] > span,
+html[data-lp-tree='mobile'] [data-lp-novel-auto-read] [data-lp-auto-read] {
+  display: contents;
+}
+
+
+/* 共享控件自带的「自动阅读」label 与本抽屉的标题重复，隐藏它（标题+说明由 head 提供）。 */
+html[data-lp-tree='mobile'] [data-lp-novel-auto-read] [data-lp-auto-read] > span:first-child {
+  display: none;
+}
+
+
+html[data-lp-tree='mobile'] [data-lp-novel-auto-read-head] {
+  grid-area: head;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+
+html[data-lp-tree='mobile'] [data-lp-novel-auto-read-title] {
+  font-size: 15px;
+  line-height: 21px;
+  font-weight: 600;
+  color: rgb(var(--lp-label));
+}
+
+
+html[data-lp-tree='mobile'] [data-lp-novel-auto-read-hint] {
+  font-size: 12px;
+  line-height: 16px;
+  color: rgb(var(--lp-label-secondary));
+}
+
+
+/* 开关（第十七批）：按钮本身就是 44×44 的命中盒，视觉轨道 36×20 改由 ::before 画、
+   手柄由子 span 定位 —— 不再用 ::after 外扩（外扩伪元素会把 grid 的 scrollWidth 顶爆
+   6px，qa-mobile-cards novel-menu 横向溢出 2 处红项）。 */
+html[data-lp-tree='mobile'] [data-lp-novel-auto-read] [data-testid='auto-read-toggle'] {
+  grid-area: toggle;
+  position: relative;
+  align-self: center;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+
+html[data-lp-tree='mobile'] [data-lp-novel-auto-read] [data-testid='auto-read-toggle']::before {
+  content: '';
+  position: absolute;
+  left: 4px;
+  top: 12px;
+  width: 36px;
+  height: 20px;
+  box-sizing: border-box;
+  border: 2px solid rgb(var(--lp-label));
+  border-radius: 999px;
+  background: rgb(var(--lp-memphis-cream));
+}
+
+
+html[data-lp-tree='mobile'] [data-lp-novel-auto-read] [data-testid='auto-read-toggle'][aria-pressed='true']::before {
+  background: rgb(var(--lp-c3));
+}
+
+
+html[data-lp-tree='mobile'] [data-lp-novel-auto-read] [data-testid='auto-read-toggle'] > span {
+  top: 16px;
+  left: 6px;
+  transform: none;
+  transition: left 150ms ease;
+}
+
+
+html[data-lp-tree='mobile'] [data-lp-novel-auto-read] [data-testid='auto-read-toggle'][aria-pressed='true'] > span {
+  left: 22px;
+  transform: none;
+}
+
+
+html[data-lp-tree='mobile'] [data-lp-novel-auto-read] [data-testid='auto-read-toggle']::after {
+  content: none;
+}
+
+
+/* 值行轨道：44 高，− / 数值 / ＋ 全部在轨道内，不允许浮到轨道外。 */
+html[data-lp-tree='mobile'] [data-lp-novel-auto-read] [data-testid='auto-read-interval'] {
+  grid-area: interval;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 44px;
+  min-height: 44px;
+  gap: 4px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: rgb(var(--lp-fill-rgb) / 0.12);
+}
+
+
+/* 两个步进按钮：44×44 命中区。 */
+html[data-lp-tree='mobile'] [data-lp-novel-auto-read] [data-testid='auto-read-interval'] > button {
+  flex: 0 0 44px;
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border-radius: 999px;
+}
+
+
+/* 中间值（非编辑态 role=slider）：44 高、水平垂直居中、flex 收缩，绝不溢出轨道。 */
+html[data-lp-tree='mobile'] [data-lp-novel-auto-read] [data-testid='auto-read-interval'] > [role='slider'] {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 44px;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 15px;
+  line-height: 44px;
+  color: rgb(var(--lp-label));
+}
+
+
+/* 编辑态输入框同样 44 高。 */
+html[data-lp-tree='mobile'] [data-lp-novel-auto-read] [data-testid='auto-read-interval'] > input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 44px;
+  min-height: 44px;
+  font-size: 15px;
+}
+
+
+/* ── 菜单项：48 高 / 20 图标 / 15 文本 / 1px 分隔线，卡片化分组 ────────────── */
+
+html[data-lp-tree='mobile'] [data-lp-novel-menu] {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid rgb(var(--lp-label) / 0.1);
+  border-radius: 12px;
+  background: rgb(var(--lp-surface));
+}
+
+
+html[data-lp-tree='mobile'] [data-lp-novel-menu] > [data-lp-compact-menu-item] {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  height: 48px;
+  min-height: 48px;
+  padding: 0 12px;
+  gap: 10px;
+  border-radius: 0;
+  border-bottom: 1px solid rgb(var(--lp-label) / 0.08);
+  font-size: 15px;
+  line-height: 21px;
+  text-align: left;
+}
+
+
+html[data-lp-tree='mobile'] [data-lp-novel-menu] > [data-lp-compact-menu-item]:last-child {
+  border-bottom: 0;
+}
+
+
+html[data-lp-tree='mobile'] [data-lp-novel-menu] > [data-lp-compact-menu-item] > svg {
+  flex: 0 0 20px;
+  width: 20px;
+  height: 20px;
+}
+
+
+/* ── 正文排版收敛：EPUB 自带行高 / 分隔条不得突破上限 ──────────────────────── */
+
+/*
+ * 行高统一继承正文容器（默认 1.9，用户字号设置不影响行距）。
+ * :where() 特异性为 0，元素自身的内联行高（标题 1.45、引用 1.6、代码 1.6）仍然生效；
+ * 这里只兜底那些 EPUB 解析器没有保留、或由 Tailwind 类带来的异常行距。
+ */
+html[data-lp-tree='mobile'] [data-lp-novel-body] :where(p,
+html[data-lp-tree='mobile'] blockquote,
+html[data-lp-tree='mobile'] pre,
+html[data-lp-tree='mobile'] li,
+html[data-lp-tree='mobile'] td,
+html[data-lp-tree='mobile'] th,
+html[data-lp-tree='mobile'] div,
+html[data-lp-tree='mobile'] span) {
+  line-height: inherit;
+}
+
+
+/* 分隔条（≡ / hr 等）：解析器已转成 1px 块，这里再用 max-block-size 封死上限，
+   防止 EPUB 自带的 height/min-height 把它撑成巨型横条。 */
+html[data-lp-tree='mobile'] [data-lp-novel-body] [data-novel-divider-line] {
+  max-block-size: 1px;
+}
+
+
+/* ── 第十七批：触控档提示胶囊抬到两行底栏之上（实测底栏 118px：44 动作行 + 进度滑块行 + 内边距），
+   不再压在底栏按钮 / 滑块上（qa-mobile-cards「可点重叠」红项的根因）。 ── */
+html[data-lp-tree='mobile'] [data-lp-reader-hint='touch'] {
+  bottom: calc(126px + var(--lp-safe-bottom));
+}
+
+/* 底栏「⋯」是 44×44 方形，本身已够 44 热区：去掉 .lp-tap 的外扩伪元素，
+   否则伪元素把按钮的可滚动宽度顶到 42 > 40（qa-mobile-cards「横向溢出」1 处）。 */
+html[data-lp-tree='mobile'] [data-lp-reader-bottom-actions] [data-lp-reader-drawer-toggle].lp-tap::after,
+html[data-lp-tree='mobile'] [data-testid='novel-tool-row'] [data-testid='novel-tool-sheet-toggle'].lp-tap::after {
+  content: none;
+}
+/* 抽屉 / 面板打开时提示胶囊必须隐藏：它现在抬在底栏上方，正好落进抽屉的列表区域
+   （qa-mobile-cards comic-menu 唯一重叠红项：reader-immersive-toggle × 提示文字 183px²）。 */
+html[data-lp-tree='mobile'] [data-lp-reader-stage]:has([data-lp-reader-drawer]) [data-lp-reader-hint='touch'],
+html[data-lp-tree='mobile'] [data-lp-reader-stage]:has([data-lp-reader-tool-sheet]) [data-lp-reader-hint='touch'],
+html[data-lp-tree='mobile'] [data-lp-reader-stage]:has([data-lp-novel-drawer]) [data-lp-reader-hint='touch'] {
+  display: none;
+}
+/* ═══════════════════════ 第十七批：阅读器页头图标钮一律 44×44 ═══════════════════════
+ * 漫画 ReaderTopBar 与小说 NovelReaderChrome 的返回 / 收藏 / 面板 / 更多钮都走
+ * IconButton（默认 md 档只有 36×36）；旧 mobile-pages.css 的通用规则被删后，
+ * 36px 本体 + .lp-tap::after 44px 外扩伪元素会把父槽的 scrollWidth 撑到 40 判横向溢出。
+ * 手机树直接按三级档 token 给足 44×44、padding 0，本体即完整热区，
+ * 去掉外扩伪元素（与 button-scale.css 对 [data-lp-btn='icon'].lp-tap 的处理一致）。 */
+html[data-lp-tree='mobile'] header button.lp-icon-button {
+  width: var(--lp-btn-h-icon);
+  height: var(--lp-btn-h-icon);
+  min-width: var(--lp-btn-h-icon);
+  min-height: var(--lp-btn-h-icon);
+  padding: 0;
+}
+
+html[data-lp-tree='mobile'] header button.lp-icon-button.lp-tap::after {
+  content: none;
+}
+/* 阅读器抽屉 / 缩放的步进图标钮：v17 已直接把 md 档 IconButton 拉到 44×44（本体即完整热区），
+ * 再叠 44px 外扩伪元素会在 2px 描边外多算 2px（scrollWidth 42 > clientWidth 40）。 */
+html[data-lp-tree='mobile'] .lp-drawer-body button.lp-icon-button.lp-tap::after,
+html[data-lp-tree='mobile'] [data-testid='zoom-slider'] button.lp-icon-button.lp-tap::after,
+html[data-lp-tree='mobile'] [data-testid='auto-read-interval'] button.lp-icon-button.lp-tap::after {
+  content: none;
+}
+
+
+/* ── 第十七批补齐：触控抽屉把手基座 + 目录行 44 热区 ──────────────────────────
+ * 旧 mobile-pages.css 里 .lp-panel-handle / .lp-panel-handle-bar 的基座规则随旧
+ * 样式删除丢失：桌面端把手按钮退化成默认空按钮，触控端可见但没有居中横条。
+ * 这里恢复「桌面隐藏、触控 flex 居中」，并给目录里的条目按钮 44px 最小高度。 */
+.lp-panel-handle {
+  display: none;
+}
+
+
+.lp-panel-handle-bar {
+  display: block;
+  width: 40px;
+  height: 4px;
+  border-radius: 999px;
+  background: currentColor;
+  opacity: 0.35;
+}
+
+
+html[data-lp-tree='mobile'][data-lp-density] [data-lp-reader-panel] .lp-panel-handle {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: grab;
+  touch-action: none;
+}
+
+
+html[data-lp-tree='mobile'][data-lp-density] [data-lp-reader-panel] [data-testid='reader-nav-toc'] summary,
+html[data-lp-tree='mobile'][data-lp-density] [data-lp-reader-panel] [data-testid='reader-nav-toc'] button {
+  min-height: 44px;
+}
+
+
+/* 触控抽屉的标题行与页签行：组件用 h-10（40px），而手机树里的 IconButton
+ * 是 44×44；再加上 2px 底描边（border-box），40 高会让圆钮向上下各伸出、
+ * 压到把手的命中区。两行统一抬到 46（44 + 2 描边），按钮整体落在行内。 */
+html[data-lp-tree='mobile'][data-lp-density] [data-lp-reader-panel] > div.h-10 {
+  height: 46px;
+  min-height: 46px;
+}

@@ -9,9 +9,9 @@ import {
 import type { NovelDirection } from '@reader/core'
 import type { CustomFontInfo } from '../../../../shared/ipc'
 import { cn } from '@/lib/cn'
-import { BookIcon, ChevronRightIcon } from '@/components/icons'
 import { FavoriteButton } from '@/components/FavoriteButton'
-import { Button, IconButton, Select, Slider } from '@/ui'
+import { Button, Icon, IconButton, Select, Slider } from '@/ui'
+import { CompactMenuItem } from '@/features/reader-shell/ReaderTopBar'
 import { AutoReadControl, type AutoReadApi } from '../shared/autoRead'
 import type { NovelTtsController } from './useNovelTts'
 import {
@@ -37,6 +37,7 @@ import {
   type NovelSpread
 } from '../shared/preferences'
 import { t } from '@/lib/i18n'
+import { useTouchLayout } from '@/lib/useLayoutTier'
 
 /**
  * 小说阅读器的「外壳」三件套：顶栏、翻页浮条、设置面板。
@@ -105,10 +106,19 @@ export interface NovelTopBarProps {
 /** 顶栏：返回、书名（点开目录）、自动阅读、阅读方式、Aa。 */
 export function NovelTopBar(props: NovelTopBarProps): JSX.Element {
   const { tokens, theme, bookId, bookTitle, totalChapters, currentIndex, percent, flow, pagedPage, pagedPages, opening, autoRead, settingsOpen, annotationsOpen, annotationCount, onExit, onOpenToc, onToggleAnnotations, onOpenSearch, aiEnabled, onOpenAi, onApplyFlow, onToggleSettings } = props
+  const touchLayout = useTouchLayout()
   const audioOpen = props.audioOpen === true
   const onToggleAudio = props.onToggleAudio
   const flowLocked = props.flowLocked === true
   const [moreOpen, setMoreOpen] = useState(false)
+  /**
+   * 触控档工具行的「⋯」底部抽屉（第十六批重做）。
+   *
+   * 工具行只留「阅读方式 + ⋯」，其余（自动阅读 / 设置 / 搜索 / AI / 朗读 /
+   * 标注 / 导图 / 翻译）收进固定在阅读区底部的抽屉：拖拽条 + 圆角 + 内部滚动，
+   * 菜单项 48 高。抽屉与工具行在几何上不相交，不再有下拉面板压住工具行的问题。
+   */
+  const [toolSheetOpen, setToolSheetOpen] = useState(false)
 
   useEffect(() => {
     if (!moreOpen) return undefined
@@ -132,76 +142,53 @@ export function NovelTopBar(props: NovelTopBarProps): JSX.Element {
     props.onMoreOpenChange?.(moreOpen)
   }, [moreOpen, props.onMoreOpenChange])
 
-  return (
-    <header
-      data-lp-reader-topbar
-      className="z-20 flex h-12 shrink-0 items-center gap-1.5 border-b-2 border-ink-900 bg-surface px-2 text-ink-900"
+  /* 阅读方式分段：expanded 直接在顶栏；compact/medium 收进「⋯」菜单。
+     inMenu 时不带 slot 钩子，避免被响应式 CSS 当顶栏槽位隐藏。 */
+  const renderFlowControl = (inMenu: boolean, inlineRow = false): JSX.Element => (
+    <div
+      data-lp-reader-slot={inMenu || inlineRow ? undefined : 'mode'}
+      data-testid="novel-flow"
+      className={cn(
+        'flex shrink-0 items-center overflow-hidden rounded-pill border-2 border-ink-900 bg-surface',
+        inlineRow ? 'h-11 w-auto' : inMenu ? 'w-full' : 'h-8'
+      )}
+      role="group"
+      aria-label={t('novel.reading-mode')}
     >
-      <span data-lp-reader-slot="back" className="contents">
-        <IconButton icon="chevron-left" label={t('shelf.title')} title={t('shelf.title')} variant="quiet" data-testid="reader-back" onClick={onExit} />
-        <FavoriteButton bookId={bookId} tone="dark" size="sm" testId="reader-favorite" />
-      </span>
+      {([
+        { key: 'scroll', label: t('reader.comic.direction-ttb') },
+        { key: 'paged', label: t('novel.mode.paged') }
+      ] as const).map((item) => (
+        <button
+          key={item.key}
+          type="button"
+          data-testid={`novel-flow-${item.key}`}
+          aria-pressed={flow === item.key}
+          disabled={flowLocked}
+          title={flowLocked ? t('novel.vertical-mode-locked') : undefined}
+          onClick={() => onApplyFlow(item.key)}
+          className={cn(
+            'h-full border-r-2 border-ink-900 px-2 text-caption font-semibold transition-colors last:border-r-0',
+            inMenu && 'flex-1',
+            flow === item.key
+              ? 'bg-accent text-accent-contrast'
+              : 'bg-surface text-ink-700 hover:bg-cream hover:text-ink-900',
+            'disabled:cursor-not-allowed'
+          )}
+          data-locked={flowLocked ? 'true' : undefined}
+          style={flowLocked && flow !== item.key ? { opacity: 0.45 } : undefined}
+        >
+          {item.label}
+        </button>
+      ))}
+    </div>
+  )
 
-      <button
-        type="button"
-        data-lp-reader-slot="title"
-        data-testid="novel-toc-title"
-        aria-label={t('novel.open-toc')}
-        title={t('novel.toc-title-hint')}
-        onClick={onOpenToc}
-        disabled={totalChapters === 0}
-        className="min-w-0 flex-1 px-1 text-left transition-opacity hover:opacity-75 disabled:cursor-default disabled:hover:opacity-100"
-      >
-        <p className="flex min-w-0 items-center gap-1 text-callout font-semibold" title={bookTitle}>
-          <BookIcon size={12} />
-          <span className="truncate">{bookTitle}</span>
-        </p>
-        <p className="mt-0.5 truncate text-caption tabular-nums text-ink-500">
-          {totalChapters > 0
-            ? flow === 'paged'
-              ? t('novel.progress-paged', { pagedPage: pagedPage + 1, pagedPages: pagedPages, currentIndex: currentIndex + 1, totalChapters: totalChapters })
-              : t('novel.progress-chapter', { currentIndex: currentIndex + 1, totalChapters: totalChapters, percent: percent })
-            : opening
-              ? t('novel.opening')
-              : t('novel.no-chapters')}
-        </p>
-      </button>
-
-      <div
-        data-lp-reader-slot="mode"
-        data-testid="novel-flow"
-        className="flex h-8 shrink-0 items-center overflow-hidden rounded-pill border-2 border-ink-900 bg-surface"
-        role="group"
-        aria-label={t('novel.reading-mode')}
-      >
-        {([
-          { key: 'scroll', label: t('reader.comic.direction-ttb') },
-          { key: 'paged', label: t('novel.mode.paged') }
-        ] as const).map((item) => (
-          <button
-            key={item.key}
-            type="button"
-            data-testid={`novel-flow-${item.key}`}
-            aria-pressed={flow === item.key}
-            disabled={flowLocked}
-            title={flowLocked ? t('novel.vertical-mode-locked') : undefined}
-            onClick={() => onApplyFlow(item.key)}
-            className={cn(
-              'h-full border-r-2 border-ink-900 px-2 text-caption font-semibold transition-colors last:border-r-0',
-              flow === item.key
-                ? 'bg-accent text-accent-contrast'
-                : 'bg-surface text-ink-700 hover:bg-cream hover:text-ink-900',
-              'disabled:cursor-not-allowed'
-            )}
-            data-locked={flowLocked ? 'true' : undefined}
-            style={flowLocked && flow !== item.key ? { opacity: 0.45 } : undefined}
-          >
-            {item.label}
-          </button>
-        ))}
-      </div>
-
-      <span data-lp-reader-slot="auto" className="contents">
+  const renderAutoControl = (inMenu: boolean): JSX.Element => (
+    <span
+      data-lp-reader-slot={inMenu ? undefined : 'auto'}
+      className={inMenu ? 'flex w-full items-center' : 'contents'}
+    >
       <AutoReadControl
         variant="bar"
         tone={theme === 'dark' ? 'dark' : 'light'}
@@ -215,7 +202,50 @@ export function NovelTopBar(props: NovelTopBarProps): JSX.Element {
         onResume={autoRead.resume}
         onIntervalChange={autoRead.changeInterval}
       />
+    </span>
+  )
+
+  return (
+    <>
+    <header
+      data-lp-reader-topbar
+      className="z-20 flex h-12 shrink-0 items-center gap-1.5 border-b-2 border-ink-900 bg-surface px-2 text-ink-900"
+    >
+      <span data-lp-reader-slot="back" className="contents">
+        <IconButton icon="chevron-left" label={t('shelf.title')} title={t('shelf.title')} variant="quiet" data-testid="reader-back" onClick={onExit} />
+        <span data-lp-reader-slot="favorite" className="contents">
+          <FavoriteButton bookId={bookId} tone="dark" size="sm" testId="reader-favorite" />
+        </span>
       </span>
+
+      <button
+        type="button"
+        data-lp-reader-slot="title"
+        data-testid="novel-toc-title"
+        aria-label={t('novel.open-toc')}
+        title={t('novel.toc-title-hint')}
+        onClick={onOpenToc}
+        disabled={totalChapters === 0}
+        className="lp-reader-title min-w-0 flex-1 px-1 text-left transition-opacity hover:opacity-75 disabled:cursor-default disabled:hover:opacity-100"
+      >
+        <p className="flex min-w-0 items-center gap-1 text-callout font-semibold" title={bookTitle}>
+          <Icon name="book" size={16} />
+          <span className="truncate">{bookTitle}</span>
+        </p>
+        <p className="mt-0.5 truncate text-caption tabular-nums text-ink-500">
+          {totalChapters > 0
+            ? flow === 'paged'
+              ? t('novel.progress-paged', { pagedPage: pagedPage + 1, pagedPages: pagedPages, currentIndex: currentIndex + 1, totalChapters: totalChapters })
+              : t('novel.progress-chapter', { currentIndex: currentIndex + 1, totalChapters: totalChapters, percent: percent })
+            : opening
+              ? t('novel.opening')
+              : t('novel.no-chapters')}
+        </p>
+      </button>
+
+      {!touchLayout ? renderFlowControl(false) : null}
+
+      {!touchLayout ? renderAutoControl(false) : null}
 
       <button
         type="button"
@@ -235,6 +265,8 @@ export function NovelTopBar(props: NovelTopBarProps): JSX.Element {
         Aa
       </button>
 
+      {/* 桌面档保留「更多」弹层；触控档第十四批起没有「⋯」，条目下沉成页头下的常驻工具行。 */}
+      {!touchLayout ? (
       <span data-lp-reader-slot="more" data-lp-novel-more className="relative shrink-0">
         <IconButton
           icon="more"
@@ -246,98 +278,269 @@ export function NovelTopBar(props: NovelTopBarProps): JSX.Element {
           onClick={() => setMoreOpen((value) => !value)}
         />
         {moreOpen ? (
-          <div className="absolute right-0 top-10 z-50 flex w-[240px] flex-col gap-1 rounded-panel border-2 border-ink-900 bg-surface p-1.5 text-ink-900 shadow-hard">
-            <button
-              type="button"
-              data-testid="novel-search-toggle"
+          <div
+            data-testid="reader-novel-compact-menu"
+            data-lp-reader-compact-menu={touchLayout ? 'true' : undefined}
+            className="absolute right-0 top-10 z-50 flex w-[240px] flex-col gap-1 rounded-panel border-2 border-ink-900 bg-surface p-1.5 text-ink-900 shadow-hard"
+          >
+            {touchLayout ? (
+              <div
+                data-lp-compact-flow
+                data-lp-compact-control="true"
+                className="flex flex-col gap-1 px-1 py-1"
+              >
+                {renderFlowControl(true)}
+                {renderAutoControl(true)}
+              </div>
+            ) : null}
+            {touchLayout ? (
+              <CompactMenuItem
+                testId="novel-compact-settings"
+                label={t('reader.settings')}
+                onClick={() => {
+                  setMoreOpen(false)
+                  onToggleSettings()
+                }}
+              />
+            ) : null}
+            <CompactMenuItem
+              testId="novel-search-toggle"
+              label={t('novel.search')}
+              className="h-9 px-2.5"
               onClick={() => {
                 setMoreOpen(false)
                 onOpenSearch()
               }}
-              className="flex h-9 w-full items-center gap-2 rounded-pill px-2.5 text-left text-callout font-semibold text-ink-700 transition-colors hover:bg-cream hover:text-ink-900"
-            >
-              {t('novel.search')}
-            </button>
+            />
             {aiEnabled === true && onOpenAi !== undefined ? (
-              <button
-                type="button"
-                data-testid="novel-ai-toggle"
+              <CompactMenuItem
+                testId="novel-ai-toggle"
+                label={t('ai.title')}
+                className="h-9 px-2.5"
                 onClick={() => {
                   setMoreOpen(false)
                   onOpenAi()
                 }}
-                className="flex h-9 w-full items-center gap-2 rounded-pill px-2.5 text-left text-callout font-semibold text-ink-700 transition-colors hover:bg-cream hover:text-ink-900"
-              >
-                {t('ai.title')}
-              </button>
+              />
             ) : null}
             {onToggleAudio !== undefined ? (
-              <button
-                type="button"
-                data-testid="novel-audio-toggle"
-                aria-expanded={audioOpen}
+              <CompactMenuItem
+                testId="novel-audio-toggle"
+                label={t('audio.title')}
+                ariaExpanded={audioOpen}
+                className="h-9 px-2.5"
+                badge={
+                  props.audioAvailable === true ? (
+                    <span className="ml-auto h-2 w-2 rounded-pill bg-c3" />
+                  ) : undefined
+                }
                 onClick={() => {
                   setMoreOpen(false)
                   onToggleAudio()
                 }}
-                className="flex h-9 w-full items-center gap-2 rounded-pill px-2.5 text-left text-callout font-semibold text-ink-700 transition-colors hover:bg-cream hover:text-ink-900"
-              >
-                {t('audio.title')}
-                {props.audioAvailable === true ? <span className="ml-auto h-2 w-2 rounded-pill bg-c3" /> : null}
-              </button>
+              />
             ) : null}
-            <button
-              type="button"
-              data-testid="novel-annotations-toggle"
-              aria-expanded={annotationsOpen}
+            <CompactMenuItem
+              testId="novel-annotations-toggle"
+              label={t('annotations.panel-title')}
+              active={annotationsOpen}
+              ariaExpanded={annotationsOpen}
+              className="h-9 px-2.5"
+              badge={
+                annotationCount > 0 ? (
+                  <span className="ml-auto rounded-pill bg-c2 px-1.5 text-caption tabular-nums leading-4">
+                    {annotationCount > 99 ? '99+' : annotationCount}
+                  </span>
+                ) : undefined
+              }
               onClick={() => {
                 setMoreOpen(false)
                 onToggleAnnotations()
               }}
-              className={cn(
-                'flex h-9 w-full items-center gap-2 rounded-pill px-2.5 text-left text-callout font-semibold transition-colors',
-                annotationsOpen
-                  ? 'bg-accent text-accent-contrast'
-                  : 'text-ink-700 hover:bg-cream hover:text-ink-900'
-              )}
-            >
-              {t('annotations.panel-title')}
-              {annotationCount > 0 ? (
-                <span className="ml-auto rounded-pill bg-c2 px-1.5 text-caption tabular-nums leading-4">
-                  {annotationCount > 99 ? '99+' : annotationCount}
-                </span>
-              ) : null}
-            </button>
+            />
             {props.onOpenMindMap !== undefined ? (
-              <button
-                type="button"
-                data-testid="novel-mindmap-toggle"
+              <CompactMenuItem
+                testId="novel-mindmap-toggle"
+                label={t('mindmap.title')}
+                className="h-9 px-2.5"
                 onClick={() => {
                   setMoreOpen(false)
                   props.onOpenMindMap?.()
                 }}
-                className="flex h-9 w-full items-center gap-2 rounded-pill px-2.5 text-left text-callout font-semibold text-ink-700 transition-colors hover:bg-cream hover:text-ink-900"
-              >
-                {t('mindmap.title')}
-              </button>
+              />
             ) : null}
             {props.onOpenTranslate !== undefined ? (
-              <button
-                type="button"
-                data-testid="novel-translate-toggle"
+              <CompactMenuItem
+                testId="novel-translate-toggle"
+                label={t('batch-translate.title')}
+                className="h-9 px-2.5"
                 onClick={() => {
                   setMoreOpen(false)
                   props.onOpenTranslate?.()
                 }}
-                className="flex h-9 w-full items-center gap-2 rounded-pill px-2.5 text-left text-callout font-semibold text-ink-700 transition-colors hover:bg-cream hover:text-ink-900"
-              >
-                {t('batch-translate.title')}
-              </button>
+              />
             ) : null}
           </div>
         ) : null}
       </span>
+      ) : null}
     </header>
+
+    {/* 触控档工具行：只留「阅读方式」+「⋯」。其余条目收进「⋯」打开的底部抽屉
+        （第十六批），不再平铺成一行横滑 —— 那样 390 宽里只能看见 2 个，等于没入口。 */}
+    {touchLayout ? (
+      <div
+        data-testid="novel-tool-row"
+        data-lp-reader-toolrow
+        className="relative z-20 flex w-full shrink-0 items-center gap-1 border-b-2 border-ink-900 bg-surface px-2 py-1 text-ink-900"
+      >
+        {renderFlowControl(false, true)}
+        <IconButton
+          icon="more"
+          label={t('reader.more')}
+          title={t('reader.more')}
+          variant="quiet"
+          active={toolSheetOpen}
+          aria-expanded={toolSheetOpen}
+          data-testid="novel-tool-sheet-toggle"
+          onClick={() => setToolSheetOpen((value) => !value)}
+        />
+      </div>
+    ) : null}
+
+    {/*
+      「⋯」底部抽屉（第十六批重做）：工具行常驻页头下，抽屉固定在阅读区底部，
+      两者矩形不相交。抽屉顶部拖拽条 + 圆角 + 内部独立滚动，左右内缩 8。
+      桌面树不渲染（touchLayout 为 false 时整段不挂载）。
+    */}
+    {touchLayout && toolSheetOpen ? (
+      <div
+        data-lp-novel-drawer-scrim="true"
+        aria-hidden="true"
+        onClick={() => setToolSheetOpen(false)}
+      />
+    ) : null}
+
+    {touchLayout && toolSheetOpen ? (
+      <div
+        data-lp-novel-drawer="true"
+        data-open="true"
+        role="dialog"
+        aria-modal="true"
+        aria-label={t('novel.menu.title')}
+      >
+        <button
+          type="button"
+          data-lp-drawer-handle="true"
+          aria-label={t('common.close')}
+          onClick={() => setToolSheetOpen(false)}
+        >
+          <span aria-hidden="true" />
+        </button>
+
+        <div data-lp-novel-drawer-body="true">
+          {/* 自动阅读：label 行（标题 + 说明 + 开关）+ 值行（− 6.0s +）。
+              几何全部由 mobile-novel.css 收口，这里只给钩子与文案。 */}
+          <div data-lp-novel-auto-read="true">
+            <div data-lp-novel-auto-read-head="true">
+              <span data-lp-novel-auto-read-title="true">{t('auto-read.title')}</span>
+              <span data-lp-novel-auto-read-hint="true">{t('novel.auto-read-hint')}</span>
+            </div>
+            {renderAutoControl(true)}
+          </div>
+
+          <div data-lp-novel-menu="true">
+            <CompactMenuItem
+              testId="novel-compact-settings"
+              label={t('reader.settings')}
+              icon="settings"
+              onClick={() => {
+                setToolSheetOpen(false)
+                onToggleSettings()
+              }}
+            />
+            <CompactMenuItem
+              testId="novel-search-toggle"
+              label={t('novel.search')}
+              icon="search"
+              onClick={() => {
+                setToolSheetOpen(false)
+                onOpenSearch()
+              }}
+            />
+            {aiEnabled === true && onOpenAi !== undefined ? (
+              <CompactMenuItem
+                testId="novel-ai-toggle"
+                label={t('ai.title')}
+                icon="spark"
+                onClick={() => {
+                  setToolSheetOpen(false)
+                  onOpenAi()
+                }}
+              />
+            ) : null}
+            {onToggleAudio !== undefined ? (
+              <CompactMenuItem
+                testId="novel-audio-toggle"
+                label={t('audio.title')}
+                icon="headphones"
+                ariaExpanded={audioOpen}
+                badge={
+                  props.audioAvailable === true ? (
+                    <span className="ml-auto h-2 w-2 shrink-0 rounded-pill bg-c3" />
+                  ) : undefined
+                }
+                onClick={() => {
+                  setToolSheetOpen(false)
+                  onToggleAudio()
+                }}
+              />
+            ) : null}
+            <CompactMenuItem
+              testId="novel-annotations-toggle"
+              label={t('annotations.panel-title')}
+              icon="edit"
+              active={annotationsOpen}
+              ariaExpanded={annotationsOpen}
+              badge={
+                annotationCount > 0 ? (
+                  <span className="ml-auto shrink-0 rounded-pill bg-c2 px-1.5 text-caption tabular-nums leading-4">
+                    {annotationCount > 99 ? '99+' : annotationCount}
+                  </span>
+                ) : undefined
+              }
+              onClick={() => {
+                setToolSheetOpen(false)
+                onToggleAnnotations()
+              }}
+            />
+            {props.onOpenMindMap !== undefined ? (
+              <CompactMenuItem
+                testId="novel-mindmap-toggle"
+                label={t('mindmap.title')}
+                icon="chart"
+                onClick={() => {
+                  setToolSheetOpen(false)
+                  props.onOpenMindMap?.()
+                }}
+              />
+            ) : null}
+            {props.onOpenTranslate !== undefined ? (
+              <CompactMenuItem
+                testId="novel-translate-toggle"
+                label={t('batch-translate.title')}
+                icon="note"
+                onClick={() => {
+                  setToolSheetOpen(false)
+                  props.onOpenTranslate?.()
+                }}
+              />
+            ) : null}
+          </div>
+        </div>
+      </div>
+    ) : null}
+    </>
   )
 }
 export interface NovelPagedBarProps {
@@ -953,6 +1156,7 @@ export function NovelSettingsPanel(props: NovelSettingsPanelProps): JSX.Element 
                   <button
                     type="button"
                     data-testid="novel-tts-toggle"
+                    data-lp-switch="true"
                     data-tts-speaking={tts.speaking ? 'true' : 'false'}
                     aria-pressed={tts.speaking}
                     onClick={tts.toggle}

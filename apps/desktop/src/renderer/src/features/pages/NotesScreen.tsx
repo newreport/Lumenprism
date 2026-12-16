@@ -6,7 +6,8 @@ import { useAppStore } from '@/store/appStore'
 import { t, useT } from '@/lib/i18n'
 import { cn } from '@/lib/cn'
 import { formatDate, formatRelative } from '@/lib/format'
-import { Button, SearchField, SegmentedControl } from '@/ui'
+import { SearchField, SegmentedControl } from '@/ui'
+import { MobileRowAction } from '../mobile/shell/MobileRowAction'
 import { EmptyPanel, PageCard, PageScaffold } from './PageKit'
 
 const COLOR_CLASS: Record<AnnotationColor, string> = {
@@ -189,28 +190,30 @@ export function NotesScreen(): JSX.Element {
         title={t('notes.sub.export')}
         subtitle={t('p1.notes.export-desc')}
         testid="notes-export-page"
+        mobileHead="actions-only"
       >
         <div className="grid gap-4 md:grid-cols-2">
           <ExportCard
             title="Notion"
             body={t('p1.notes.export-notion-body')}
             action={
-              <Button
+              <MobileRowAction
+                block
                 variant="primary"
                 size="sm"
                 loading={exporting === 'notion'}
                 onClick={() => void runNotesExport('notion')}
               >
                 {t('p1.notes.export-now')}
-              </Button>
+              </MobileRowAction>
             }
           />
           <ExportCard
             title="Obsidian"
             body={t('p1.notes.export-obsidian-body')}
             action={
-              <div className="flex flex-wrap gap-2">
-                <Button
+              <div className="lp-m-action-row">
+                <MobileRowAction
                   variant="secondary"
                   size="sm"
                   onClick={() =>
@@ -225,15 +228,15 @@ export function NotesScreen(): JSX.Element {
                   }
                 >
                   {t('p1.notes.choose-dir')}
-                </Button>
-                <Button
+                </MobileRowAction>
+                <MobileRowAction
                   variant="primary"
                   size="sm"
                   loading={exporting === 'obsidian'}
                   onClick={() => void runNotesExport('obsidian')}
                 >
                   {t('p1.notes.export-now')}
-                </Button>
+                </MobileRowAction>
               </div>
             }
           />
@@ -241,9 +244,9 @@ export function NotesScreen(): JSX.Element {
             title={t('p1.notes.export-file')}
             body={t('p1.notes.export-file-body')}
             action={
-              <div className="flex flex-wrap gap-2">
+              <div className="lp-m-action-grid">
                 {(['html', 'pdf', 'markdown', 'json', 'csv'] as const).map((format) => (
-                  <Button
+                  <MobileRowAction
                     key={format}
                     variant="secondary"
                     size="sm"
@@ -251,7 +254,7 @@ export function NotesScreen(): JSX.Element {
                     onClick={() => void runAnnotationExport(format)}
                   >
                     {format.toUpperCase()}
-                  </Button>
+                  </MobileRowAction>
                 ))}
               </div>
             }
@@ -260,9 +263,9 @@ export function NotesScreen(): JSX.Element {
             title={t('p1.notes.export-anki')}
             body={t('p1.notes.export-anki-body')}
             action={
-              <Button variant="secondary" size="sm" onClick={() => useAppStore.getState().pushRoute({ name: 'notes', view: 'card' })}>
+              <MobileRowAction block variant="secondary" size="sm" onClick={() => useAppStore.getState().pushRoute({ name: 'notes', view: 'card' })}>
                 {t('p1.notes.open-cards')}
-              </Button>
+              </MobileRowAction>
             }
           />
         </div>
@@ -278,14 +281,10 @@ export function NotesScreen(): JSX.Element {
       title={t('notes.sub.all')}
       subtitle={t('annotations.total', { count: items.length })}
       testid="notes-page"
-      actions={
-        <Button variant="secondary" size="sm" icon="download" onClick={() => useAppStore.getState().pushRoute({ name: 'notes', view: 'export' })}>
-          {t('notes.sub.export')}
-        </Button>
-      }
+      mobileHead="actions-only"
       toolbar={
-        <div className="flex flex-col gap-2 rounded-card border-2 border-ink-900 bg-surface p-3 shadow-hard-sm">
-          <div className="flex flex-wrap items-center gap-2">
+        <div className="lp-filter-toolbar flex flex-col gap-2 rounded-card border-2 border-ink-900 bg-surface p-3 shadow-hard-sm">
+          <div className="lp-filter-row flex flex-wrap items-center gap-2">
             <SearchField
               data-page-search="notes"
               shortcut="Ctrl K"
@@ -294,7 +293,7 @@ export function NotesScreen(): JSX.Element {
               label={t('annotations.filter-placeholder')}
               clearLabel={t('common.clear')}
               placeholder={t('annotations.filter-placeholder')}
-              containerClassName="min-w-[220px] flex-1"
+              containerClassName="lp-page-search min-w-[220px] flex-1"
             />
             <select
               value={bookId}
@@ -329,7 +328,7 @@ export function NotesScreen(): JSX.Element {
               {t('annotations.shown', { shown: filtered.length, total: items.length })}
             </span>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="lp-filter-row lp-filter-chips flex flex-wrap items-center gap-2">
             <SegmentedControl
               label={t('annotations.all-kinds')}
               size="sm"
@@ -340,7 +339,7 @@ export function NotesScreen(): JSX.Element {
                 ...ANNOTATION_KINDS.map((value) => ({ value, label: t(`annotations.kind.${value}`) }))
               ]}
             />
-            <div className="flex items-center gap-1.5" role="group" aria-label={t('annotations.all-colors')}>
+            <div className="lp-color-dots flex items-center gap-2" role="group" aria-label={t('annotations.all-colors')}>
               <FilterDot active={color === 'all'} label={t('annotations.all-colors')} onClick={() => setColor('all')} />
               {ANNOTATION_COLORS.map((value) => (
                 <FilterDot
@@ -421,19 +420,19 @@ const AnnotationRow = memo(function AnnotationRow({
         {item.note.trim() !== '' ? (
           <p className="mt-2 whitespace-pre-wrap text-callout leading-relaxed text-ink-700">{item.note}</p>
         ) : null}
-        <div className="mt-3 flex flex-wrap items-center gap-2">
-          <Button variant="secondary" size="sm" onClick={() => onJump(item)}>
+        <div className="lp-note-actions mt-3 flex flex-wrap items-center gap-2">
+          <MobileRowAction variant="secondary" size="sm" onClick={() => onJump(item)}>
             {t('annotations.jump')}
-          </Button>
-          <Button
+          </MobileRowAction>
+          <MobileRowAction
             variant="quiet"
             size="sm"
             icon="download"
             onClick={() => onMakeCard(item)}
           >
             {t('p1.notes.make-card')}
-          </Button>
-          <span className="ml-auto text-caption text-ink-400">{formatDate(item.createdAt)}</span>
+          </MobileRowAction>
+          <span className="lp-note-date ml-auto text-caption text-ink-400">{formatDate(item.createdAt)}</span>
         </div>
       </article>
     </PageCard>
@@ -489,6 +488,7 @@ function ExcerptTemplates(): JSX.Element {
       title={t('p1.notes.card-title')}
       subtitle={t('p1.notes.card-desc')}
       testid="notes-card-page"
+      mobileHead="actions-only"
     >
       <div className="grid gap-5 md:grid-cols-3">
         {templates.map((template) => (
@@ -500,7 +500,8 @@ function ExcerptTemplates(): JSX.Element {
                 {t('annotations.page-number', { page: template.page })} · {t('p1.notes.card-signature')}
               </p>
             </div>
-            <Button
+            <MobileRowAction
+              block
               variant="secondary"
               size="sm"
               onClick={() => {
@@ -508,7 +509,7 @@ function ExcerptTemplates(): JSX.Element {
               }}
             >
               {t('p1.notes.preview-template')}
-            </Button>
+            </MobileRowAction>
           </div>
         ))}
       </div>

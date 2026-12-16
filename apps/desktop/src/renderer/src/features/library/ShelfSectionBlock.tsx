@@ -1,6 +1,7 @@
 import { memo, useMemo, useRef } from 'react'
 import type { BookItem, CoverSizeMode, ShelfFormat } from '@reader/core'
 import { isDegradedCardWidth } from '@reader/core'
+import { LONG_PRESS_MS } from '../../../../shared/responsive'
 import { BookCard } from '@/components/BookCard'
 import { FocusRing } from '@/ui'
 import { GripIcon } from '@/components/icons'
@@ -41,6 +42,8 @@ export const SectionBlock = memo(function SectionBlock({
   cardWidthPx,
   cardBoxWidthPx,
   gridColumns,
+  gridGapX,
+  gridGapY,
   compactList,
   canDrill,
   onDrill,
@@ -74,6 +77,9 @@ export const SectionBlock = memo(function SectionBlock({
   cardBoxWidthPx: number
   /** 网格当前列数（ShelfGrid 实测）；用于按「本数 > 列数×2」决定是否虚拟化。0=未测量 */
   gridColumns?: number
+  /** 网格列/行间距（触控档与桌面不同），透传给虚拟网格；缺省走桌面常量 */
+  gridGapX?: number
+  gridGapY?: number
   /** 列表模式窄屏：隐藏后三列（值仍挂在 title 上） */
   compactList: boolean
   /** 该组还能再往下钻一层（目录视图、且不是当前目录自己） */
@@ -119,7 +125,7 @@ export const SectionBlock = memo(function SectionBlock({
     pressTimer.current = window.setTimeout(() => {
       longPressed.current = true
       onLongPress(book)
-    }, 500)
+    }, LONG_PRESS_MS)
   }
   /**
    * 折叠是**卸载**（REQ-04.1）：这里返回 null 而不是 `display:none`。
@@ -229,6 +235,9 @@ export const SectionBlock = memo(function SectionBlock({
             books={shown}
             cardWidthPx={cardWidthPx}
             cardBoxWidthPx={cardBoxWidthPx}
+            columns={gridColumns}
+            columnGap={gridGapX}
+            rowGap={gridGapY}
             coverSizeMode={coverSizeMode}
             tagNamesOf={tagNamesOf}
             selectMode={selectMode}
@@ -356,7 +365,7 @@ export const SectionBlock = memo(function SectionBlock({
                       event.dataTransfer.effectAllowed = 'move'
                       event.dataTransfer.setData('text/plain', book.id)
                     }}
-                    className="absolute right-2 top-2 z-20 flex h-8 w-8 cursor-grab items-center justify-center rounded-full border-2 border-ink-900 bg-surface text-ink-700 shadow-hard-sm active:cursor-grabbing"
+                    className="lp-tap absolute right-2 top-2 z-20 flex h-8 w-8 cursor-grab items-center justify-center rounded-full border-2 border-ink-900 bg-surface text-ink-700 shadow-hard-sm active:cursor-grabbing"
                   >
                     <GripIcon size={13} />
                   </button>

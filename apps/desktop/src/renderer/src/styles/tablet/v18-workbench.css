@@ -1,0 +1,599 @@
+/*
+ * 手机树「工作台（笔记 / 整理 / 统计）」第十六批重排。
+ *
+ * 只服务 html[data-lp-tree='tablet']；桌面树一条不命中。
+ * 加载顺序：mobile-workbench.css 之后、button-scale.css 之前（见 main.tsx）。
+ *
+ * 约定：
+ *  - 不写颜色字面量，只引用主题令牌（rgb(var(--lp-*))）；
+ *  - 不写视口高度单位，高度只用内容与 min-height；
+ *  - 不使用强制覆盖声明。
+ *
+ * 归属：本文件由「整理页重写」工作包独占，其他工作包不要写这里。
+ */
+
+/* ── 整理根屏：三个整行，不使用卡片边框 ─────────────────────────────── */
+
+html[data-lp-tree='tablet'] .lp-m-org-screen {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: rgb(var(--lp-bg));
+  color: rgb(var(--lp-label));
+}
+
+
+html[data-lp-tree='tablet'] .lp-m-org-content {
+  flex: 1 0 auto;
+  padding: 8px 16px 24px;
+}
+
+
+html[data-lp-tree='tablet'] .lp-m-org-home-list {
+  margin-top: 4px;
+}
+
+
+html[data-lp-tree='tablet'] .lp-m-org-home-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 64px;
+  padding: 12px 4px;
+  border: 0;
+  border-bottom: 1px solid rgb(var(--lp-label) / 0.08);
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+
+html[data-lp-tree='tablet'] .lp-m-org-home-row:last-child {
+  border-bottom: 0;
+}
+
+
+html[data-lp-tree='tablet'] .lp-m-org-home-row:focus-visible {
+  outline: 2px solid rgb(var(--lp-accent));
+  outline-offset: 2px;
+}
+
+
+html[data-lp-tree='tablet'] .lp-m-org-home-text {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+}
+
+
+html[data-lp-tree='tablet'] .lp-m-org-home-title {
+  overflow: hidden;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 21px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+
+html[data-lp-tree='tablet'] .lp-m-org-home-subtitle {
+  overflow: hidden;
+  font-size: 13px;
+  line-height: 18px;
+  color: rgb(var(--lp-label-secondary));
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+
+html[data-lp-tree='tablet'] .lp-m-org-home-chevron {
+  flex: none;
+  color: rgb(var(--lp-label-tertiary));
+}
+
+
+/* ── 标签 / 合集二级页 ──────────────────────────────────────────────── */
+
+html[data-lp-tree='tablet'] .lp-m-org-create-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+
+html[data-lp-tree='tablet'] .lp-m-org-create-input {
+  flex: 1;
+  min-width: 0;
+  height: 44px;
+  padding: 0 16px;
+  border: 1px solid rgb(var(--lp-label) / 0.16);
+  border-radius: 999px;
+  background: rgb(var(--lp-surface));
+  color: rgb(var(--lp-label));
+  font-size: 14px;
+  line-height: 20px;
+}
+
+
+html[data-lp-tree='tablet'] .lp-m-org-create-input::placeholder {
+  color: rgb(var(--lp-label-tertiary));
+}
+
+
+html[data-lp-tree='tablet'] .lp-m-org-create-input:focus {
+  outline: 2px solid rgb(var(--lp-accent));
+  outline-offset: 1px;
+}
+
+
+html[data-lp-tree='tablet'] .lp-m-org-entity-list {
+  margin-bottom: 8px;
+}
+
+
+html[data-lp-tree='tablet'] .lp-m-org-entity-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 56px;
+  padding: 10px 4px;
+  border: 0;
+  border-bottom: 1px solid rgb(var(--lp-label) / 0.08);
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+
+html[data-lp-tree='tablet'] .lp-m-org-entity-row:last-child {
+  border-bottom: 0;
+}
+
+
+html[data-lp-tree='tablet'] .lp-m-org-entity-row.is-active {
+  color: rgb(var(--lp-accent));
+}
+
+
+html[data-lp-tree='tablet'] .lp-m-org-entity-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 21px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+
+html[data-lp-tree='tablet'] .lp-m-org-entity-count {
+  flex: none;
+  font-size: 13px;
+  line-height: 18px;
+  color: rgb(var(--lp-label-secondary));
+  white-space: nowrap;
+}
+
+
+html[data-lp-tree='tablet'] .lp-m-org-entity-chevron {
+  flex: none;
+  color: rgb(var(--lp-label-tertiary));
+}
+
+
+html[data-lp-tree='tablet'] .lp-m-org-section-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 20px 0 8px;
+}
+
+
+html[data-lp-tree='tablet'] .lp-m-org-section-heading {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+}
+
+
+html[data-lp-tree='tablet'] .lp-m-org-section-title {
+  overflow: hidden;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 21px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+
+html[data-lp-tree='tablet'] .lp-m-org-section-count {
+  font-size: 13px;
+  line-height: 18px;
+  color: rgb(var(--lp-label-secondary));
+  white-space: nowrap;
+}
+
+
+html[data-lp-tree='tablet'] .lp-m-org-member-list {
+  margin-bottom: 12px;
+}
+
+
+html[data-lp-tree='tablet'] .lp-m-org-member-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  border-bottom: 1px solid rgb(var(--lp-label) / 0.08);
+}
+
+
+html[data-lp-tree='tablet'] .lp-m-org-member-row:last-child {
+  border-bottom: 0;
+}
+
+
+html[data-lp-tree='tablet'] .lp-m-org-member-main {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+
+html[data-lp-tree='tablet'] .lp-m-org-member-title {
+  overflow: hidden;
+  font-size: 14px;
+  line-height: 20px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+
+html[data-lp-tree='tablet'] .lp-m-org-member-meta {
+  overflow: hidden;
+  font-size: 12px;
+  line-height: 16px;
+  color: rgb(var(--lp-label-secondary));
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+
+html[data-lp-tree='tablet'] .lp-m-org-add-button {
+  margin-top: 12px;
+}
+
+
+html[data-lp-tree='tablet'] .lp-m-org-empty-card {
+  margin-top: 12px;
+  padding: 24px 16px;
+  border: 1px solid rgb(var(--lp-label) / 0.1);
+  border-radius: 18px;
+  background: rgb(var(--lp-surface));
+  text-align: center;
+}
+
+
+html[data-lp-tree='tablet'] .lp-m-org-empty-title {
+  margin: 0 0 8px;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 21px;
+}
+
+
+html[data-lp-tree='tablet'] .lp-m-org-empty-desc {
+  margin: 0 0 16px;
+  font-size: 13px;
+  line-height: 19px;
+  color: rgb(var(--lp-label-secondary));
+}
+
+
+html[data-lp-tree='tablet'] .lp-m-org-empty-inline {
+  margin: 12px 0;
+  font-size: 13px;
+  line-height: 19px;
+  color: rgb(var(--lp-label-secondary));
+  text-align: center;
+}
+
+
+html[data-lp-tree='tablet'] .lp-m-org-loading {
+  padding: 32px 16px;
+  font-size: 14px;
+  color: rgb(var(--lp-label-secondary));
+  text-align: center;
+}
+
+
+/* ── 候选书籍 sheet：仅在打开时挂载，列表分页渲染 ────────────────────── */
+
+html[data-lp-tree='tablet'] .lp-m-org-sheet-footer {
+  display: flex;
+  width: 100%;
+}
+
+
+html[data-lp-tree='tablet'] .lp-m-candidate-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 12px;
+}
+
+
+html[data-lp-tree='tablet'] .lp-m-candidate-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 56px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+
+html[data-lp-tree='tablet'] .lp-m-candidate-row.is-selected {
+  background: rgb(var(--lp-accent-soft));
+}
+
+
+html[data-lp-tree='tablet'] .lp-m-candidate-check {
+  display: grid;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  place-items: center;
+  border: 2px solid rgb(var(--lp-label));
+  border-radius: 6px;
+  color: rgb(var(--lp-accent-contrast));
+}
+
+
+html[data-lp-tree='tablet'] .lp-m-candidate-row.is-selected .lp-m-candidate-check {
+  border-color: rgb(var(--lp-accent));
+  background: rgb(var(--lp-accent));
+}
+
+
+html[data-lp-tree='tablet'] .lp-m-candidate-text {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+}
+
+
+html[data-lp-tree='tablet'] .lp-m-candidate-title {
+  overflow: hidden;
+  font-size: 14px;
+  line-height: 20px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+
+html[data-lp-tree='tablet'] .lp-m-candidate-meta {
+  overflow: hidden;
+  font-size: 12px;
+  line-height: 16px;
+  color: rgb(var(--lp-label-secondary));
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+
+/* ── 书库体检：2×3 统计、组行、元数据分页、底部批量操作 ─────────────── */
+
+html[data-lp-tree='tablet'] .lp-m-health-stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+
+html[data-lp-tree='tablet'] .lp-m-health-stat {
+  min-width: 150px;
+  padding: 14px 16px;
+  border: 1px solid rgb(var(--lp-label) / 0.08);
+  border-radius: 16px;
+  background: rgb(var(--lp-surface));
+}
+
+
+html[data-lp-tree='tablet'] .lp-m-health-stat-value {
+  font-size: 28px;
+  font-weight: 800;
+  line-height: 34px;
+  white-space: nowrap;
+}
+
+
+html[data-lp-tree='tablet'] .lp-m-health-stat-label {
+  margin-top: 2px;
+  font-size: 13px;
+  line-height: 18px;
+  color: rgb(var(--lp-label-secondary));
+  white-space: nowrap;
+}
+
+
+html[data-lp-tree='tablet'] .lp-m-health-section {
+  margin-top: 20px;
+}
+
+
+html[data-lp-tree='tablet'] .lp-m-health-section-title {
+  margin: 0 0 8px;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 21px;
+}
+
+
+html[data-lp-tree='tablet'] .lp-m-health-group {
+  margin-bottom: 12px;
+}
+
+
+html[data-lp-tree='tablet'] .lp-m-health-group-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+}
+
+
+html[data-lp-tree='tablet'] .lp-m-health-group-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 18px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+
+html[data-lp-tree='tablet'] .lp-m-health-reason {
+  flex: none;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: rgb(var(--lp-label) / 0.08);
+  color: rgb(var(--lp-label-secondary));
+  font-size: 12px;
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+
+html[data-lp-tree='tablet'] .lp-m-health-book,
+html[data-lp-tree='tablet'] .lp-m-health-meta-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  border-bottom: 1px solid rgb(var(--lp-label) / 0.08);
+}
+
+
+html[data-lp-tree='tablet'] .lp-m-health-book:last-child,
+html[data-lp-tree='tablet'] .lp-m-health-meta-row:last-child {
+  border-bottom: 0;
+}
+
+
+html[data-lp-tree='tablet'] .lp-m-health-book-main {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+
+html[data-lp-tree='tablet'] .lp-m-health-check {
+  display: grid;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  place-items: center;
+  border: 2px solid rgb(var(--lp-label));
+  border-radius: 6px;
+  color: rgb(var(--lp-accent-contrast));
+}
+
+
+html[data-lp-tree='tablet'] .lp-m-health-check.is-checked {
+  border-color: rgb(var(--lp-accent));
+  background: rgb(var(--lp-accent));
+}
+
+
+html[data-lp-tree='tablet'] .lp-m-health-book-text {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+}
+
+
+html[data-lp-tree='tablet'] .lp-m-health-book-title {
+  overflow: hidden;
+  font-size: 13px;
+  line-height: 18px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+
+html[data-lp-tree='tablet'] .lp-m-health-book-meta {
+  overflow: hidden;
+  font-size: 12px;
+  line-height: 16px;
+  color: rgb(var(--lp-label-secondary));
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+
+html[data-lp-tree='tablet'] .lp-m-health-bottom {
+  position: sticky;
+  bottom: 0;
+  z-index: 20;
+  display: flex;
+  gap: 12px;
+  margin-top: 16px;
+  padding: 12px 16px;
+  border-top: 1px solid rgb(var(--lp-label) / 0.08);
+  background: rgb(var(--lp-bg) / 0.98);
+}
+
+
+html[data-lp-tree='tablet'] .lp-m-health-bottom .lp-button {
+  flex: 1;
+  min-width: 0;
+}
+/* __TABLET_LAYOUT_OVERRIDES__ */
+html[data-lp-tree='tablet'] .lp-m-org-content {
+  width: 100%;
+  max-width: 880px;
+  margin-inline: auto;
+}

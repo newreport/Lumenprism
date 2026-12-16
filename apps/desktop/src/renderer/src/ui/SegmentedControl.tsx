@@ -55,7 +55,7 @@ export function SegmentedControl<T extends string = string>({
       data-testid={testId}
       {...containerData}
       className={cn(
-        'inline-flex max-w-full items-center overflow-hidden rounded-pill border-2 border-ink-900 bg-surface',
+        'lp-segmented inline-flex max-w-full items-center overflow-hidden rounded-pill border-2 border-ink-900 bg-surface',
         className
       )}
       onKeyDown={(event) => {
@@ -93,14 +93,16 @@ export function SegmentedControl<T extends string = string>({
             {...itemData?.(option.value)}
             onClick={() => onChange(option.value)}
             className={cn(
-              'lp-pressable inline-flex items-center justify-center gap-1.5 border-r-2 border-ink-900 font-semibold transition-colors duration-hover last:border-r-0',
+              'lp-segmented-item lp-pressable inline-flex items-center justify-center gap-1.5 border-r-2 border-ink-900 font-semibold transition-colors duration-hover last:border-r-0',
               size === 'sm' ? 'h-7 px-2.5 text-footnote' : 'h-8 px-3 text-callout',
               selected ? 'bg-accent text-accent-contrast' : 'bg-surface text-ink-900 hover:bg-cream',
               option.disabled && 'opacity-40'
             )}
           >
             {option.icon ? <Icon name={option.icon} size={16} /> : null}
-            {option.label}
+            {/* 文字包一层：手机等分后超长省略号需要可收缩的 flex 子项；
+                桌面树该 span 为普通 inline，不改变既有排版。 */}
+            <span className="lp-segmented-item-label">{option.label}</span>
           </button>
         )
       })}

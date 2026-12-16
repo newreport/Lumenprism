@@ -38,13 +38,36 @@ import {
   sanitizeSettings
 } from '../apps/desktop/src/main/store/settingsStore'
 import { SETTINGS_PATCH_KEYS, pickSettingsPatch } from '../apps/desktop/src/main/store/settingsPatch'
+import { AppSqlite } from '../apps/desktop/src/main/store/sqliteStore'
 import {
   BUILTIN_THEME_LAYOUT,
   BUILTIN_THEME_STYLE,
+  THEME_BODY_LINE_HEIGHTS,
+  THEME_FONT_WEIGHTS,
+  THEME_LETTER_SPACING_DISPLAY,
+  THEME_NUMERIC_VARIANTS,
+  THEME_TOKEN_NAMES,
   normalizeThemeFont,
   normalizeThemeLayout,
   normalizeThemeStyle
 } from '../apps/desktop/src/shared/pluginApi/theme'
+import {
+  ACCENT_TEXT_CONTRAST_MIN,
+  BUILTIN_SOURCE_PLUGIN_IDS,
+  BUILTIN_THEMES,
+  THEME_ACCENT_ID,
+  THEME_FAMILY_LABELS,
+  THEME_FAMILY_ORDER,
+  THEME_MIGRATION_VERSION,
+  accentFamilyFromTriplet,
+  contrastRatioTriplet,
+  encodeBuiltinThemeRef,
+  isDuplicateBuiltinPluginTheme,
+  legacyRefToBuiltin,
+  migrateThemePluginRef,
+  pickAccentForeground,
+  resolveAccentCssVars
+} from '../apps/desktop/src/shared/themePacks'
 import { PREFERENCE_DEFAULTS, PREFERENCE_KEYS, settingsIntoStore } from '../apps/desktop/src/renderer/src/store/slices/preferences'
 
 const REPO = process.cwd()
@@ -109,7 +132,8 @@ check('满档暖色不把画面染成黄纸（sepia ≤ 45%）', comicFilterCss(
 const THEME_KEYS = ['appTheme', 'accentColor', 'comicWarmth', 'comicBrightness'] as const
 const defaults = defaultSettings()
 check('默认外观跟随系统', defaults.appTheme === 'system')
-check('默认主题色 = 预设蓝', defaults.accentColor === 'blue')
+check('默认主题色 = 跟随主题（theme）', defaults.accentColor === THEME_ACCENT_ID)
+check('迁移版本 / legacy 备份字段有默认值', defaults.themeMigrationVersion === THEME_MIGRATION_VERSION && defaults.themePluginLegacy === '')
 check('默认滤镜全关', defaults.comicWarmth === 0 && defaults.comicBrightness === 100)
 check('IPC 白名单含四个主题键', THEME_KEYS.every((key) => (SETTINGS_PATCH_KEYS as readonly string[]).includes(key)))
 const picked = pickSettingsPatch({ appTheme: 'black', accentColor: 'amber', comicWarmth: 20, comicBrightness: 70, hacker: true })
@@ -120,7 +144,7 @@ check('settingsIntoStore 透传四个主题键', THEME_KEYS.every((key) => setti
 
 const dirty = sanitizeSettings({ appTheme: 'neon', accentColor: 'gold', comicWarmth: 999, comicBrightness: 1 })
 check('非法外观退默认（不是黑屏）', dirty.appTheme === 'system')
-check('非法主题色退默认', dirty.accentColor === 'blue')
+check('非法主题色退默认（跟随主题）', dirty.accentColor === THEME_ACCENT_ID)
 check('滤镜越界夹紧', dirty.comicWarmth === 100 && dirty.comicBrightness === 60)
 const good = sanitizeSettings({ appTheme: 'black', accentColor: 'amber', comicWarmth: 33, comicBrightness: 77 })
 check('合法值原样保留', good.appTheme === 'black' && good.accentColor === 'amber' && good.comicWarmth === 33 && good.comicBrightness === 77)
@@ -135,12 +159,52 @@ const after = reopened.get()
 check('主题设置落盘再读回', after.appTheme === 'black' && after.accentColor === 'teal' && after.comicWarmth === 40 && after.comicBrightness === 65)
 reopened.close()
 
+// 旧插件引用在 load() 时一次性迁移并写回（SQLite 原始行播种，绕过 patch 清洗）。
+const migrateDir = path.join(TEMP, 'migrate-load')
+const seedDb = new AppSqlite(migrateDir)
+seedDb.writeSettings({
+  locale: 'zh-Hans',
+  themePlugin: 'theme-cyberpunk::cyberpunk-neon',
+  accentColor: 'blue'
+})
+seedDb.close()
+const migratedStore = new SettingsStore(migrateDir)
+const migrated = migratedStore.get()
+check(
+  'load 时旧插件引用迁移为 builtin 并保留 legacy / 版本戳',
+  migrated.themePlugin === 'builtin:cyberpunk-neon' &&
+    migrated.themePluginLegacy === 'theme-cyberpunk::cyberpunk-neon' &&
+    migrated.themeMigrationVersion === THEME_MIGRATION_VERSION,
+  { themePlugin: migrated.themePlugin, legacy: migrated.themePluginLegacy, v: migrated.themeMigrationVersion }
+)
+migratedStore.close()
+// 再开一次：幂等，legacy 不被覆盖、版本不回退。
+const secondOpen = new SettingsStore(migrateDir)
+const second = secondOpen.get()
+check(
+  '二次 load 幂等（值 / legacy / 版本不变）',
+  second.themePlugin === 'builtin:cyberpunk-neon' &&
+    second.themePluginLegacy === 'theme-cyberpunk::cyberpunk-neon' &&
+    second.themeMigrationVersion === THEME_MIGRATION_VERSION
+)
+secondOpen.close()
+const migratedRaw = new AppSqlite(migrateDir).readSettings()
+check(
+  '迁移结果已写回 SQLite（含 legacy 与版本字段）',
+  migratedRaw?.['themePlugin'] === 'builtin:cyberpunk-neon' &&
+    migratedRaw?.['themePluginLegacy'] === 'theme-cyberpunk::cyberpunk-neon' &&
+    migratedRaw?.['themeMigrationVersion'] === THEME_MIGRATION_VERSION
+)
+
 // ═════════════════ 7. 渲染层接线（静态） ═════════════════
 const read = (relPath: string): string => fs.readFileSync(path.join(REPO, 'apps/desktop', relPath), 'utf8')
 const applier = read('src/renderer/src/lib/useTheme.ts')
 check(
-  '根元素写 data-theme（插件主题的 base 优先）+ 主题色变量',
-  applier.includes('root.dataset.theme = pluginTheme?.base ?? resolved') && applier.includes('setProperty(`--${name}`')
+  '根元素写 data-theme（插件主题的 base 优先）+ 主题色变量（diff 写入）',
+  applier.includes("writeAttr('theme', pluginTheme?.base ?? resolved)") &&
+    applier.includes('writeCss(`--${name}`, value)') &&
+    applier.includes('appliedCss') &&
+    applier.includes('appliedAttrs')
 )
 check('明暗同步给 Electron nativeTheme', applier.includes('setThemeSource('))
 const mainEntry = read('src/renderer/src/main.tsx')
@@ -234,8 +298,10 @@ check(
     BUILTIN_THEME_LAYOUT.stats === 'cards'
 )
 check(
-  'useTheme 写六个 data-lp 属性 + 三个字体变量 + 刷新 style store',
-  ['lpIcons', 'lpRadius', 'lpBorder', 'lpShadow', 'lpReaderMenu', 'lpStats'].every((key) => applier.includes(`root.dataset.${key}`)) &&
+  'useTheme 写六个 data-lp 属性 + 三个字体变量 + 刷新 style store（均走 diff 批写）',
+  ['lp-icons', 'lp-radius', 'lp-border', 'lp-shadow', 'lp-reader-menu', 'lp-stats'].every((key) =>
+    applier.includes(`writeAttr('${key}'`)
+  ) &&
     ['--lp-font-sans', '--lp-font-mono', '--lp-font-display'].every((name) => applier.includes(name)) &&
     applier.includes('setThemeStyleFromPlugin(pluginTheme)')
 )
@@ -610,6 +676,430 @@ const contrastOnSurface = [
   return hits
 })
 check('侧边栏 / 书库 / 组件里没有「浅底 + 亮前景」的类组合', contrastOnSurface.length === 0, contrastOnSurface)
+
+// ═════════════════ 10. 主题字体配方：三档字体 + 字重 / 字距 / 行高 / 数字变体 ═══
+// 只增断言：不改动上面任何既有检查。
+const typeCss = read('src/renderer/src/styles/type.css')
+
+// 10.1 白名单：合法值落地，非法值只丢自己（不炸、不半套生效）。
+const fontRecipeOk = normalizeThemeStyle({
+  fontWeightDisplay: 900,
+  letterSpacingDisplay: '-0.02em',
+  lineHeightBody: 1.7,
+  numericVariant: 'proportional'
+})
+check(
+  '字体配方四字段合法值原样落地',
+  fontRecipeOk?.fontWeightDisplay === 900 &&
+    fontRecipeOk?.letterSpacingDisplay === '-0.02em' &&
+    fontRecipeOk?.lineHeightBody === 1.7 &&
+    fontRecipeOk?.numericVariant === 'proportional',
+  fontRecipeOk
+)
+check(
+  '字重 / 字距 / 行高 / 数字变体写错一律丢弃（不静默生效）',
+  normalizeThemeStyle({ fontWeightDisplay: 'bold' }) === undefined &&
+    normalizeThemeStyle({ fontWeightDisplay: 701 }) === undefined &&
+    normalizeThemeStyle({ letterSpacingDisplay: '2em' }) === undefined &&
+    normalizeThemeStyle({ letterSpacingDisplay: '-0.02' }) === undefined &&
+    normalizeThemeStyle({ lineHeightBody: 1.3 }) === undefined &&
+    normalizeThemeStyle({ lineHeightBody: 2.5 }) === undefined &&
+    normalizeThemeStyle({ numericVariant: 'oldstyle' }) === undefined
+)
+const fontRecipeMixed = normalizeThemeStyle({
+  fontWeightDisplay: 700,
+  numericVariant: 'nope'
+})
+check(
+  '单个非法字段只丢自己，同段合法字段保留',
+  fontRecipeMixed?.fontWeightDisplay === 700 && fontRecipeMixed?.numericVariant === undefined,
+  fontRecipeMixed
+)
+check(
+  '白名单本身的取值域',
+  THEME_FONT_WEIGHTS.join(',') === '400,500,600,700,800,900' &&
+    THEME_LETTER_SPACING_DISPLAY.includes('0em') &&
+    THEME_BODY_LINE_HEIGHTS.every((value) => value >= 1.5) &&
+    THEME_NUMERIC_VARIANTS.join(',') === 'tabular,proportional'
+)
+
+// 10.2 内置孟菲斯：三个显式排版覆盖默认 null（不写变量、不激活新选择器），
+// 数字默认 tabular（与 styles.css body 既有 tabular-nums 一致）。
+check(
+  '内置孟菲斯字体配方默认不覆盖（null），数字变体默认 tabular',
+  BUILTIN_THEME_STYLE.fontWeightDisplay === null &&
+    BUILTIN_THEME_STYLE.letterSpacingDisplay === null &&
+    BUILTIN_THEME_STYLE.lineHeightBody === null &&
+    BUILTIN_THEME_STYLE.numericVariant === 'tabular',
+  BUILTIN_THEME_STYLE
+)
+
+// 10.3 四套主题：每套明暗都声明三档字体（sans/mono/display）与完整配方；
+// resources 与 data/plugins 播种副本逐字一致。
+const FONT_RECIPES: Record<
+  string,
+  { weight: number; spacing: string; lineHeight: number; numeric: string }
+> = {
+  'theme-cyberpunk': { weight: 600, spacing: '-0.02em', lineHeight: 1.5, numeric: 'tabular' },
+  'theme-clay': { weight: 600, spacing: '0em', lineHeight: 1.7, numeric: 'proportional' },
+  'theme-y2k': { weight: 600, spacing: '0.02em', lineHeight: 1.5, numeric: 'tabular' },
+  'theme-neo-brutalist': { weight: 900, spacing: '-0.02em', lineHeight: 1.5, numeric: 'tabular' }
+}
+for (const [dir, expect] of Object.entries(FONT_RECIPES)) {
+  const resourcePath = path.join(REPO, `apps/desktop/resources/plugins/${dir}/plugin.json`)
+  const dataPath = path.join(REPO, `data/plugins/${dir}/plugin.json`)
+  const resourceRaw = fs.readFileSync(resourcePath, 'utf8')
+  const dataRaw = fs.existsSync(dataPath) ? fs.readFileSync(dataPath, 'utf8') : ''
+  check(`${dir}：data/plugins 播种副本与 resources 逐字一致`, dataRaw === resourceRaw)
+  const manifest = JSON.parse(resourceRaw) as {
+    contributes?: { themes?: Array<Record<string, unknown>> }
+  }
+  const themes = manifest.contributes?.themes ?? []
+  check(`${dir}：声明明暗两套主题`, themes.length === 2, themes.map((t) => t['id']))
+  for (const theme of themes) {
+    const style = normalizeThemeStyle(theme['style'])
+    check(
+      `[${String(theme['id'])}] 三档字体齐全 + 字重/字距/行高/数字配方合法且符合设计`,
+      typeof style?.fontSans === 'string' &&
+        style.fontSans.length > 0 &&
+        typeof style?.fontMono === 'string' &&
+        style.fontMono.length > 0 &&
+        typeof style?.fontDisplay === 'string' &&
+        style.fontDisplay.length > 0 &&
+        style.fontWeightDisplay === expect.weight &&
+        style.letterSpacingDisplay === expect.spacing &&
+        style.lineHeightBody === expect.lineHeight &&
+        style.numericVariant === expect.numeric,
+      {
+        fontSans: style?.fontSans,
+        fontMono: style?.fontMono,
+        fontDisplay: style?.fontDisplay,
+        fontWeightDisplay: style?.fontWeightDisplay,
+        letterSpacingDisplay: style?.letterSpacingDisplay,
+        lineHeightBody: style?.lineHeightBody,
+        numericVariant: style?.numericVariant
+      }
+    )
+  }
+}
+
+// 10.4 useTheme 接线：新变量 / 独立 numeric 属性 / 预览函数。
+check(
+  'useTheme 写 data-lp-numeric 与三个新排版变量，且 lpType 取值域不变',
+  applier.includes("writeAttr('lp-numeric', style?.numericVariant ?? 'tabular')") &&
+    applier.includes("'--lp-font-weight-display'") &&
+    applier.includes("'--lp-letter-spacing-display'") &&
+    applier.includes("'--lp-line-height-body'") &&
+    applier.includes("writeAttr('lp-type', style?.typeScale ?? 'default')")
+)
+check(
+  '换肤性能：rAF 合并批写 + diff 写入 + 完成时间戳钩子（不做全局 corner-shape 冻结）',
+  /const scheduleApply[\s\S]{0,200}requestAnimationFrame/.test(applier) &&
+    /frameScheduled/.test(applier) &&
+    applier.includes('appliedCss') &&
+    applier.includes('appliedAttrs') &&
+    applier.includes('data-lp-theme-swapped-at') &&
+    !/setAttribute\(['"]data-lp-reshaping/.test(applier) &&
+    !/html\[data-lp-reshaping\]/.test(styles)
+)
+const previewSignature =
+  'export function applyThemeVarsToElement(el: HTMLElement, entry: PluginThemeEntry | null): void'
+const previewStart = applier.indexOf(previewSignature)
+check('applyThemeVarsToElement 已导出且签名固定', previewStart >= 0)
+if (previewStart >= 0) {
+  // 花括号配对取出函数体，静态确认它不碰 themeStyle store / 不 emit / 不写全局 store。
+  const braceStart = applier.indexOf('{', previewStart)
+  let depth = 0
+  let bodyEnd = -1
+  for (let i = braceStart; i < applier.length; i += 1) {
+    if (applier[i] === '{') depth += 1
+    else if (applier[i] === '}') {
+      depth -= 1
+      if (depth === 0) {
+        bodyEnd = i
+        break
+      }
+    }
+  }
+  const previewBody = applier.slice(previewStart, bodyEnd + 1)
+  check(
+    '预览函数只写指定元素：不 emit、不调 setThemeStyleFromPlugin、不写 store',
+    !/\bemit\s*\(/.test(previewBody) &&
+      !previewBody.includes('setThemeStyleFromPlugin') &&
+      !previewBody.includes('setState') &&
+      !previewBody.includes('setCurrentPluginTheme') &&
+      previewBody.includes('el.style.setProperty') &&
+      previewBody.includes('el.dataset.'),
+    previewBody.slice(0, 200)
+  )
+  check(
+    '预览函数 entry=null 时撤掉托管属性与变量（可重复悬停不残留）',
+    previewBody.includes('removeProperty') && previewBody.includes('removeAttribute')
+  )
+}
+
+// 10.5 type.css 落点：numeric 属性 / 工具类 / 展示字重字距 / 正文行高。
+check(
+  'type.css 落 numeric 双档、tabular/proportional 工具类与 body 覆盖',
+  typeCss.includes("[data-lp-numeric='tabular']") &&
+    typeCss.includes("[data-lp-numeric='proportional']") &&
+    typeCss.includes('tabular-nums') &&
+    typeCss.includes('proportional-nums') &&
+    typeCss.includes('.lp-tabular') &&
+    typeCss.includes('.lp-proportional') &&
+    typeCss.includes("[data-lp-numeric='proportional'] body")
+)
+check(
+  'type.css 落展示字重 / 字距 / 正文行高激活选择器',
+  typeCss.includes('--lp-font-weight-display') &&
+    typeCss.includes('--lp-letter-spacing-display') &&
+    typeCss.includes('--lp-line-height-body') &&
+    typeCss.includes('.text-body')
+)
+check(
+  '数字变体没有复用 data-lp-type（取值域仍是 default/wide/heavy）',
+  !typeCss.includes("data-lp-type='tabular'") &&
+    !typeCss.includes("data-lp-type='proportional'")
+)
+
+// 10.6 可读性底线：styles.css body 仍是 14px / 1.4；type.css 不写任何字号，
+// 行高白名单下限 1.5（.text-body 的 21px 基线），主题实际值也都 ≥1.5。
+check(
+  '正文最小字号 / 行高不下降：body 14px/1.4 仍在，type.css 不写 font-size，行高白名单 ≥1.5',
+  /body\s*\{[\s\S]*?font-size:\s*14px/.test(styles) &&
+    /body\s*\{[\s\S]*?line-height:\s*1\.4/.test(styles) &&
+    !/font-size\s*:/.test(typeCss) &&
+    THEME_BODY_LINE_HEIGHTS.every((value) => value >= 1.5) &&
+    Object.values(FONT_RECIPES).every((recipe) => recipe.lineHeight >= 1.5)
+)
+
+// ═════════════════ 11. 内置主题注册表 / 一次性迁移 / 主题色跟随 ═════════════════
+const deepEqual = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b)
+const FOUR_LOCALES = ['zh-Hans', 'zh-Hant', 'en', 'ja'] as const
+function hasFourLocales(text: { [key: string]: string | undefined } | undefined): boolean {
+  return (
+    text !== undefined &&
+    FOUR_LOCALES.every((lang) => {
+      const value = text[lang]
+      return typeof value === 'string' && value.length > 0
+    })
+  )
+}
+
+check('内置注册表恰好 8 套且 id 唯一', BUILTIN_THEMES.length === 8, BUILTIN_THEMES.map((t) => t.id))
+check(
+  'family 顺序固定为 基础/赛博/黏土/Y2K/粗野，标题四语齐备',
+  THEME_FAMILY_ORDER.join(',') === 'base,cyber,clay,y2k,brutal' &&
+    THEME_FAMILY_ORDER.every((f) => hasFourLocales(THEME_FAMILY_LABELS[f]))
+)
+const FAMILY_EXPECT: Record<string, { source: string; ids: string[] }> = {
+  cyber: { source: 'theme-cyberpunk', ids: ['cyberpunk-neon', 'cyberpunk-day'] },
+  clay: { source: 'theme-clay', ids: ['clay-light', 'clay-night'] },
+  y2k: { source: 'theme-y2k', ids: ['y2k-light', 'y2k-night'] },
+  brutal: { source: 'theme-neo-brutalist', ids: ['brutal-light', 'brutal-night'] }
+}
+for (const [family, expect] of Object.entries(FAMILY_EXPECT)) {
+  const packs = BUILTIN_THEMES.filter((t) => t.family === family)
+  check(
+    `[${family}] 两套明暗、来源插件 id 正确`,
+    packs.length === 2 &&
+      expect.ids.every((id) => packs.some((p) => p.id === id && p.sourcePluginId === expect.source)),
+    packs.map((p) => ({ id: p.id, source: p.sourcePluginId }))
+  )
+}
+for (const pack of BUILTIN_THEMES) {
+  check(
+    `[${pack.id}] 四语名称/说明、base、decor=none、24 个白名单令牌`,
+    hasFourLocales(pack.name) &&
+      hasFourLocales(pack.description) &&
+      (pack.base === 'light' || pack.base === 'dark') &&
+      pack.decor === 'none' &&
+      Object.keys(pack.tokens).length === 24 &&
+      Object.keys(pack.tokens).every((key) => (THEME_TOKEN_NAMES as readonly string[]).includes(key)) &&
+      Object.values(pack.tokens).every((value) => /^\d{1,3} \d{1,3} \d{1,3}$/.test(value)),
+    { base: pack.base, tokenCount: Object.keys(pack.tokens).length }
+  )
+}
+// 注册表必须与 resources 里的 4 个插件清单逐字段一致（颜色 / 字体 / 造型 / 结构）。
+for (const sourceId of BUILTIN_SOURCE_PLUGIN_IDS) {
+  const manifest = JSON.parse(
+    fs.readFileSync(path.join(REPO, `apps/desktop/resources/plugins/${sourceId}/plugin.json`), 'utf8')
+  ) as { contributes?: { themes?: Array<Record<string, unknown>> } }
+  for (const theme of manifest.contributes?.themes ?? []) {
+    const id = String(theme['id'])
+    const pack = BUILTIN_THEMES.find((p) => p.id === id)
+    check(`[${sourceId}/${id}] 已搬进内置注册表`, !!pack)
+    if (!pack) continue
+    check(
+      `[${id}] name/description/base/decor/tokens 与清单逐字一致`,
+      deepEqual(pack.name, theme['name']) &&
+        deepEqual(pack.description, theme['description']) &&
+        pack.base === theme['base'] &&
+        pack.decor === theme['decor'] &&
+        deepEqual(pack.tokens, theme['tokens']),
+      { packTokens: Object.keys(pack.tokens).length, manifestTokens: Object.keys((theme['tokens'] as object) ?? {}).length }
+    )
+    check(
+      `[${id}] style/layout 归一化后与清单一致`,
+      deepEqual(normalizeThemeStyle(pack.style), normalizeThemeStyle(theme['style'])) &&
+        deepEqual(normalizeThemeLayout(pack.layout), normalizeThemeLayout(theme['layout']))
+    )
+  }
+}
+
+// 引用编解码 / 旧 ref 映射 / 去重。
+check('builtin 引用编解码', encodeBuiltinThemeRef('clay-light') === 'builtin:clay-light')
+check('旧插件 ref 能映射到内置 id', legacyRefToBuiltin('theme-y2k::y2k-night') === 'y2k-night')
+check('非来源插件 ref 不映射', legacyRefToBuiltin('theme-other::x') === null)
+check(
+  '4 个来源插件的重复主题被去重，第三方同名插件保留',
+  isDuplicateBuiltinPluginTheme('theme-cyberpunk', 'cyberpunk-neon') === true &&
+    isDuplicateBuiltinPluginTheme('theme-clay', 'clay-light') === true &&
+    isDuplicateBuiltinPluginTheme('theme-cyberpunk', 'not-a-theme') === false &&
+    isDuplicateBuiltinPluginTheme('other-plugin', 'cyberpunk-neon') === false
+)
+
+// 一次性迁移纯函数：幂等 / 备份保留 / 第三方不动。
+const migratedOnce = migrateThemePluginRef('theme-neo-brutalist::brutal-night')
+check(
+  '迁移：旧 ref → builtin，changed=true，legacy 记录最初值，版本=1',
+  migratedOnce.value === 'builtin:brutal-night' &&
+    migratedOnce.changed === true &&
+    migratedOnce.legacy === 'theme-neo-brutalist::brutal-night' &&
+    migratedOnce.version === THEME_MIGRATION_VERSION,
+  migratedOnce
+)
+const migratedTwice = migrateThemePluginRef(migratedOnce.value, migratedOnce.legacy)
+check(
+  '迁移幂等：已是 builtin 不再 changed，legacy 不覆盖',
+  migratedTwice.value === 'builtin:brutal-night' &&
+    migratedTwice.changed === false &&
+    migratedTwice.legacy === 'theme-neo-brutalist::brutal-night'
+)
+const legacyPreserved = migrateThemePluginRef('theme-clay::clay-light', 'theme-clay::clay-old')
+check('已有 legacy 备份时保留最初值（不被本次旧值覆盖）', legacyPreserved.legacy === 'theme-clay::clay-old')
+for (const untouched of ['', 'builtin:cyberpunk-neon', 'theme-other::whatever', 'garbage', null, 42]) {
+  const result = migrateThemePluginRef(untouched)
+  check(`非旧插件引用不动：${String(untouched)}`, result.changed === false && result.value === (typeof untouched === 'string' ? untouched.trim() : ''))
+}
+const sanitizedLegacy = sanitizeSettings({ themePlugin: 'theme-y2k::y2k-light' })
+check(
+  'sanitizeSettings 直接完成迁移并写版本 / 备份',
+  sanitizedLegacy.themePlugin === 'builtin:y2k-light' &&
+    sanitizedLegacy.themePluginLegacy === 'theme-y2k::y2k-light' &&
+    sanitizedLegacy.themeMigrationVersion === THEME_MIGRATION_VERSION
+)
+const patchWithMigration = pickSettingsPatch({
+  themePlugin: 'builtin:cyberpunk-neon',
+  themeMigrationVersion: 99,
+  themePluginLegacy: 'x'
+})
+check(
+  '迁移内部字段不允许经 patch 写入（只走主进程清洗 / load 写回）',
+  patchWithMigration.themePlugin === 'builtin:cyberpunk-neon' &&
+    !('themeMigrationVersion' in patchWithMigration) &&
+    !('themePluginLegacy' in patchWithMigration)
+)
+
+// 主题色：跟随主题 / 显式预设覆盖 / 孟菲斯逐值等价 / contrast 取反。
+const memphisLight = resolveAccentCssVars(THEME_ACCENT_ID, 'light', null)
+check(
+  '无主题（孟菲斯）跟随主题 = blue 预设，逐值一致',
+  deepEqual(memphisLight, accentCssVars('blue', 'light')) &&
+    deepEqual(resolveAccentCssVars(THEME_ACCENT_ID, 'dark', null), accentCssVars('blue', 'dark'))
+)
+const cyberEntry = BUILTIN_THEMES.find((t) => t.id === 'cyberpunk-neon')!
+const themeAccent = resolveAccentCssVars(THEME_ACCENT_ID, 'dark', cyberEntry)
+check(
+  '跟随主题：accent 取主题令牌，显式 deep/soft/tint/contrast 覆盖推导值',
+  themeAccent['accent'] === cyberEntry.tokens['accent'] &&
+    themeAccent['accent-deep'] === cyberEntry.tokens['accent-deep'] &&
+    themeAccent['accent-soft'] === cyberEntry.tokens['accent-soft'] &&
+    themeAccent['accent-tint'] === cyberEntry.tokens['accent-tint'] &&
+    themeAccent['accent-contrast'] === cyberEntry.tokens['accent-contrast'],
+  themeAccent
+)
+const amberCore = accentCssVars('amber', 'light')
+const explicitPreset = resolveAccentCssVars('amber', 'light', cyberEntry)
+check(
+  '显式预设覆盖主题默认：accent/deep/soft/tint 等于 core 公式，contrast 走 WCAG 前景',
+  explicitPreset['accent'] === amberCore['accent'] &&
+    explicitPreset['accent-deep'] === amberCore['accent-deep'] &&
+    explicitPreset['accent-soft'] === amberCore['accent-soft'] &&
+    explicitPreset['accent-tint'] === amberCore['accent-tint'] &&
+    explicitPreset['accent-contrast'] === '16 16 18' &&
+    contrastRatioTriplet(explicitPreset['accent']!, explicitPreset['accent-contrast']!) >=
+      ACCENT_TEXT_CONTRAST_MIN,
+  explicitPreset
+)
+const derivedContrast = accentFamilyFromTriplet('255 255 255', 'light')
+check('浅色主色的对比文字为深色（WCAG 取最优，白主色→近黑）', derivedContrast['accent-contrast'] === '16 16 18')
+const derivedContrastDark = accentFamilyFromTriplet('20 20 20', 'dark')
+check('深色主色的对比文字为浅色', derivedContrastDark['accent-contrast'] === '255 255 255')
+
+// WCAG 前景派生：10 个显式预设 × 明暗两档，按钮文字对比度都必须 ≥4.5。
+const presetContrastFailures: string[] = []
+for (const preset of ACCENTS) {
+  for (const mode of ['light', 'dark'] as const) {
+    const vars = resolveAccentCssVars(preset.id, mode, null)
+    const ratio = contrastRatioTriplet(vars['accent']!, vars['accent-contrast']!)
+    if (ratio < ACCENT_TEXT_CONTRAST_MIN) {
+      presetContrastFailures.push(`${preset.id}/${mode}=${ratio.toFixed(2)}`)
+    }
+  }
+}
+check(
+  '全部显式预设 × 明暗：--accent-contrast 对 --accent 的 WCAG 比值 ≥4.5',
+  presetContrastFailures.length === 0,
+  presetContrastFailures
+)
+
+// 8 套内置主题「跟随主题」：显式 accent-contrast（或兜底派生）同样 ≥4.5。
+const builtinContrastFailures: string[] = []
+for (const pack of BUILTIN_THEMES) {
+  const mode = themeModeOf(pack.base)
+  const vars = resolveAccentCssVars(THEME_ACCENT_ID, mode, pack)
+  const ratio = contrastRatioTriplet(vars['accent']!, vars['accent-contrast']!)
+  if (ratio < ACCENT_TEXT_CONTRAST_MIN) {
+    builtinContrastFailures.push(`${pack.id}/${mode}=${ratio.toFixed(2)}`)
+  }
+}
+check(
+  '8 套内置主题跟随色：--accent-contrast 对 --accent 的 WCAG 比值 ≥4.5',
+  builtinContrastFailures.length === 0,
+  builtinContrastFailures
+)
+
+// 平手优先深色（ink-900 优先）：亮黄取近黑、靛蓝这类深主色取纸白。
+check(
+  'pickAccentForeground：亮主色→近黑、暗主色→纸白，平手取深色',
+  pickAccentForeground('255 214 0') === '16 16 18' &&
+    pickAccentForeground('88 86 214') === '255 255 255' &&
+    pickAccentForeground('255 255 255') === '16 16 18'
+)
+
+// 主题墙 / 外观叶接线（静态）。
+const gallerySource = read('src/renderer/src/features/settings/ThemeGallery.tsx')
+check(
+  'ThemeGallery：family 分组 + 去重 + 内置引用 + 可调徽章 + data-family',
+  gallerySource.includes('THEME_FAMILY_ORDER') &&
+    gallerySource.includes('isDuplicateBuiltinPluginTheme') &&
+    gallerySource.includes('encodeBuiltinThemeRef') &&
+    gallerySource.includes('badge-accent-adjustable') &&
+    gallerySource.includes('data-family') &&
+    gallerySource.includes('legacyRefToBuiltin')
+)
+const appearanceSource = read('src/renderer/src/features/settings/AppearanceLeaves.tsx')
+check(
+  'AppearanceLeaves：「跟随主题」swatch（data-accent=theme + 新 i18n key）',
+  appearanceSource.includes('accent-follow-theme') &&
+    appearanceSource.includes('data-accent={THEME_ACCENT_ID}') &&
+    appearanceSource.includes(THEME_ACCENT_ID)
+)
+check(
+  '主题卡徽章样式存在（颜色走 accent 令牌）',
+  read('src/renderer/src/styles/theme-gallery.css').includes('lp-tg-card-accent-badge')
+)
 
 // ═════════════════
 

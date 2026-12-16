@@ -1,5 +1,6 @@
 import type { BookItem, CoverSizeMode, DirectoryLayout, ShelfSortKey } from '@reader/core'
 import type { GroupViewState } from '@/lib/groupCollapse'
+import type { LayoutTier } from '../../../../shared/responsive'
 export const LIST_COMPACT_QUERY = '(max-width: 559px)'
 
 export const EMPTY_KEY_SET: ReadonlySet<string> = new Set<string>()
@@ -197,5 +198,58 @@ export function findScrollParent(start: HTMLElement | null): HTMLElement | null 
     node = node.parentElement
   }
   return null
+}
+
+/* ── 触控档位的列数 / 间距（compact 2–3、medium 4–5）─────────────────────
+ *
+ * 列数按「书库滚动容器的内容宽」（即 `@container lp-shelf` 的宽度）划分，
+ * 与 `styles/responsive-shelf.css` 里的容器查询断点**必须一致**：
+ *   compact：内容宽 < 320 → 2 列；≥ 320 → 3 列
+ *   medium ：内容宽 < 600 → 4 列；≥ 600 → 5 列
+ * expanded 不在这里收口，继续走 `repeat(auto-fill, minmax(cardWidthPx, 1fr))`
+ * 的既有算法（见 ShelfGrid），桌面像素基线不变。
+ *
+ * 为什么阈值写在 JS 里：虚拟网格（ShelfVirtualGrid）要按列数算行高与
+ * transform 定位，CSS 容器查询只能改视觉轨道，给不了 JS 列数。
+ */
+export const SHELF_TIER_GRID = {
+  compact: { narrowColumns: 2, wideColumns: 3, wideAtWidth: 320, gapX: 10, gapY: 16 },
+  medium: { narrowColumns: 4, wideColumns: 5, wideAtWidth: 600, gapX: 12, gapY: 20 }
+} as const
+
+/**
+ * 触控档位下按可用宽度取列数。
+ *
+ * @returns 列数；`expanded` 返回 `null`，由调用方走旧的 auto-fill 公式。
+ *   宽度未测量（首帧 0）时给该档的窄列数，避免虚拟器首帧按 1 列算高。
+ */
+export function shelfTierColumns(tier: LayoutTier, availableWidth: number): number | null {
+  if (tier === 'expanded') return null
+  const spec = SHELF_TIER_GRID[tier]
+  if (!Number.isFinite(availableWidth) || availableWidth <= 0) return spec.narrowColumns
+  return availableWidth >= spec.wideAtWidth ? spec.wideColumns : spec.narrowColumns
+}
+
+/** 触控档位的列间距（px）；expanded 用既有 GRID_GAP_X / GRID_GAP_Y。 */
+export function shelfTierGapX(tier: LayoutTier): number {
+  return tier === 'compact' ? SHELF_TIER_GRID.compact.gapX : tier === 'medium' ? SHELF_TIER_GRID.medium.gapX : GRID_GAP_X
+}
+
+export function shelfTierGapY(tier: LayoutTier): number {
+  return tier === 'compact' ? SHELF_TIER_GRID.compact.gapY : tier === 'medium' ? SHELF_TIER_GRID.medium.gapY : GRID_GAP_Y
+}
+
+/**
+ * 固定列数网格的实际列宽（与 CSS `repeat(N, minmax(0, 1fr))` 同口径）。
+ * 宽度未测量时回退到缩放基准卡宽，避免首帧算出负数。
+ */
+export function shelfTierCardBoxWidth(
+  availableWidth: number,
+  columns: number,
+  gapX: number,
+  fallbackCardWidth: number
+): number {
+  if (!Number.isFinite(availableWidth) || availableWidth <= 0 || columns <= 0) return fallbackCardWidth
+  return Math.max(1, (availableWidth - gapX * (columns - 1)) / columns)
 }
 

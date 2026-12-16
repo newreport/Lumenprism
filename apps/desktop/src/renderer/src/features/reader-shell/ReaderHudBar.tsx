@@ -96,7 +96,7 @@ function HudCommand({
       )}
     >
       <Icon name={icon} size={16} className="shrink-0" />
-      <span>{label}</span>
+      <span className="lp-hud-label">{label}</span>
     </button>
   )
 }
@@ -126,15 +126,24 @@ function HudTurnButton({
         'hover:bg-cream hover:text-ink-900'
       )}
     >
+      {/* 桌面保留键帽字形；手机树由 mobile-reader.css 隐藏 kbd、显示真实 SVG，
+          避免等宽字体缺箭头字形时出现方框。 */}
       <kbd
+        aria-hidden
         className={cn(
-          'inline-flex h-5 min-w-[20px] items-center justify-center rounded-none',
+          'lp-hud-turn-kbd inline-flex h-5 min-w-[20px] items-center justify-center rounded-none',
           'border border-ink-900 bg-cream px-1 text-caption leading-none text-ink-900'
         )}
       >
         {glyph}
       </kbd>
-      <span>{label}</span>
+      <Icon
+        name={glyph === '→' ? 'arrow-right' : 'arrow-left'}
+        size={16}
+        aria-hidden
+        className="lp-hud-turn-icon hidden shrink-0"
+      />
+      <span className="lp-hud-label">{label}</span>
     </button>
   )
 }
@@ -212,8 +221,11 @@ export function ReaderHudBar(props: ReaderHudBarProps): JSX.Element {
         ) : null}
       </HudGroup>
 
-      {/* 书名 / 页码副标题 */}
-      <div className="flex min-w-[120px] flex-1 flex-col justify-center px-2">
+      {/* 书名 / 页码副标题：compact/medium 由 responsive-reader.css 压成单行 */}
+      <div
+        data-lp-reader-slot="title"
+        className="lp-reader-title flex min-w-[120px] flex-1 flex-col justify-center px-2"
+      >
         <p
           className="truncate font-mono text-caption font-semibold leading-tight"
           title={title}

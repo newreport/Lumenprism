@@ -73,14 +73,14 @@ export function SectionHeader({
        * 三个数如果只留一个，这条就没有可断言的落点了。
        */
       data-rendered={rendered}
-      className="col-span-full mb-1.5 mt-4 flex items-center gap-2 first:mt-0"
+      className="lp-group-header col-span-full mb-1.5 mt-4 flex items-center gap-2 first:mt-0"
     >
       <button
         type="button"
         aria-expanded={!collapsed}
         onClick={onToggle}
         title={collapsed ? t('shelf.group.expand') : t('shelf.group.collapse')}
-        className="lp-pressable flex items-baseline gap-2 rounded-control px-1 py-0.5 text-left transition-colors hover:bg-cream"
+        className="lp-group-title-btn lp-pressable flex items-baseline gap-2 rounded-control px-1 py-0.5 text-left transition-colors hover:bg-cream"
       >
         <ChevronRightIcon
           size={11}
@@ -89,7 +89,7 @@ export function SectionHeader({
             collapsed ? null : 'rotate-90'
           )}
         />
-        <h2 className="text-headline font-semibold tracking-tight text-ink-700">{title}</h2>
+        <h2 className="lp-group-title-text text-headline font-semibold tracking-tight text-ink-700">{title}</h2>
         {part !== undefined && parts !== undefined && parts > 1 ? (
           <span
             data-testid="group-part"
@@ -111,7 +111,7 @@ export function SectionHeader({
         ) : null}
       </button>
 
-      <span className="h-px flex-1 bg-ink-100/70" />
+      <span className="lp-group-spacer h-px flex-1 bg-ink-100/70" />
 
       <button
         type="button"
@@ -121,7 +121,7 @@ export function SectionHeader({
         onClick={onToggleFull}
         title={full ? t('shelf.group.collapse-default') : t('shelf.group.expand-all')}
         aria-label={full ? t('shelf.group.collapse-title', { title: title }) : t('shelf.group.expand-title', { title: title })}
-        className="lp-pressable flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-2 border-ink-900 bg-surface text-ink-700 transition-[transform,box-shadow] duration-hover ease-ios hover:-translate-x-px hover:-translate-y-px hover:shadow-hard-sm"
+        className="lp-tap lp-pressable flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-2 border-ink-900 bg-surface text-ink-700 transition-[transform,box-shadow] duration-hover ease-ios hover:-translate-x-px hover:-translate-y-px hover:shadow-hard-sm"
       >
         {full ? <MinusIcon size={11} /> : <PlusIcon size={11} />}
       </button>
@@ -141,7 +141,7 @@ export function SectionHeader({
           onClick={onDrill}
           title={t('shelf.group.enter', { title: title })}
           aria-label={t('shelf.group.enter-dir', { title: title })}
-          className="lp-pressable flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-2 border-ink-900 bg-surface text-ink-700 transition-[transform,box-shadow] duration-hover ease-ios hover:-translate-x-px hover:-translate-y-px hover:shadow-hard-sm"
+          className="lp-tap lp-pressable flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-2 border-ink-900 bg-surface text-ink-700 transition-[transform,box-shadow] duration-hover ease-ios hover:-translate-x-px hover:-translate-y-px hover:shadow-hard-sm"
         >
           <ChevronRightIcon size={12} />
         </button>

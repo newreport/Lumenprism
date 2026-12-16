@@ -6,6 +6,7 @@ import { cn } from '@/lib/cn'
 import { isWebMode } from '@/lib/webMode'
 import { Button, SegmentedControl, TextField, Toggle } from '@/ui'
 import { SettingsCard, SettingsCardTitle, SettingsDivider } from '@/features/settings/kit'
+import { WebAccessDirectLink } from './WebAccessDirectLink'
 
 /** 端口合法区间：1–65535。非法值就地报错，不静默吞掉、也不写进设置。 */
 const PORT_MIN = 1
@@ -300,6 +301,8 @@ export function WebAccessSettingsSection(): JSX.Element | null {
           </p>
           <p className="mt-1 text-footnote leading-relaxed text-ink-500">{t('settings.web.token-regenerate-hint')}</p>
         </div>
+
+        <WebAccessDirectLink urls={urls} token={token} revealed={tokenShown} onCopy={copy} />
 
         {status?.lastError != null ? (
           <p data-testid="web-access-error" className="mt-3 text-footnote leading-relaxed text-rose-deep">

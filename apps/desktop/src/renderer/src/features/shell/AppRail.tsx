@@ -45,6 +45,7 @@ export function AppRail(): JSX.Element {
   return (
     <nav
       aria-label={t('shell.rail.label')}
+      data-lp-rail
       className="bg-dots lp-rail flex w-rail shrink-0 flex-col items-center gap-2 border-r-2 border-ink-900 py-3"
     >
       {items.map((item) => {

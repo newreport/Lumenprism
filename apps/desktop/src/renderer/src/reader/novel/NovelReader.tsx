@@ -50,6 +50,7 @@ import { BatchTranslateDialog } from '../shared/BatchTranslateDialog'
 import { ReaderPanelHost } from '@/features/reader-shell/ReaderPanelHost'
 import { ExcerptCardDialog } from '../shared/ExcerptCardDialog'
 import { readableError } from '../shared/hooks'
+import { useTouchGestures } from '../shared/useTouchGestures'
 import { useAutoRead } from '../shared/autoRead'
 import { useNovelTts } from './useNovelTts'
 import { playSimulatedTurn } from '../shared/pageTurnFx'
@@ -576,9 +577,21 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
     null
   )
 
-  // 打开时只取一次：后续 store 里的 progress 更新不应触发重新打开
-  const initialIndexRef = useRef(Math.max(0, book.progress?.pageIndex ?? 0))
-  const initialOffsetRef = useRef(book.progress?.charOffset ?? 0)
+  /*
+   * 打开时只取一次：后续 store 里的 progress 更新不应触发重新打开。
+   *
+   * 第十一批补：切档（桌面树 ↔ 手机树）会整棵卸载重挂，而进度落库是 800ms 防抖 +
+   * 异步，重挂时读到的 `book.progress` 可能还是旧的。所以先看内存镜像
+   * （`readerMirror`，同进程内同步写入），镜像属于别的书才回落到数据库进度。
+   */
+  const mirrorOnMount = useAppStore.getState().readerMirror
+  const mountMirror = mirrorOnMount !== null && mirrorOnMount.bookId === book.id ? mirrorOnMount : null
+  const initialIndexRef = useRef(Math.max(0, mountMirror?.pageIndex ?? book.progress?.pageIndex ?? 0))
+  const initialOffsetRef = useRef(
+    mountMirror?.ratio !== undefined
+      ? Math.round(clamp01(mountMirror.ratio) * 1000)
+      : book.progress?.charOffset ?? 0
+  )
 
   useEffect(() => {
     chaptersRef.current = chapters
@@ -810,6 +823,8 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
       ratio = located?.ratio ?? 0
     }
     const permille = Math.round(Math.min(1000, Math.max(0, ((index + ratio) / total) * 1000)))
+    // 落库之外同步写内存镜像：切档时新树要立刻拿到同一章同一位置。
+    useAppStore.getState().setReaderMirror(book.id, index, ratio)
     void useAppStore
       .getState()
       .saveNovelProgress(book.id, {
@@ -821,12 +836,23 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
   }, [book.id, locate, meta])
 
   const scheduleSave = useCallback(() => {
+    // 内存镜像先写（同步、零 IO）：切档后新树靠它恢复到同一章同一位置，
+    // 数据库那份是防抖 + 异步的，来不及。
+    const total = meta?.chapters.length ?? 0
+    if (total > 0) {
+      const index = currentIndexRef.current
+      const ratio =
+        flowRef.current === 'paged'
+          ? clamp01((pagedPageRef.current + 1) / Math.max(1, pagedPagesRef.current))
+          : locate()?.ratio ?? 0
+      useAppStore.getState().setReaderMirror(book.id, index, ratio)
+    }
     if (saveTimerRef.current !== null) return
     saveTimerRef.current = window.setTimeout(() => {
       saveTimerRef.current = null
       persistNow()
     }, SAVE_THROTTLE_MS)
-  }, [persistNow])
+  }, [book.id, locate, meta, persistNow])
 
   /* ---------------------------- 无极滚动：接章 / 前插 ---------------------------- */
 
@@ -1704,6 +1730,27 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
   } | null>(null)
   const suppressTapRef = useRef(false)
 
+  /**
+   * 触控档边缘侧滑开面板（与漫画 / PDF 同一套阈值与方向锁定）。
+   * 小说横向翻页已有跟手拖拽与短点判定，这里不接管横滑 / 单击 / 双击：
+   * 小说没有画布缩放，双击捏合不适用（字号在设置面板里调）。
+   */
+  const novelTouch = useTouchGestures({
+    horizontal: flow === 'paged',
+    doubleTap: false,
+    edgeSwipe: true,
+    onEdgeSwipeLeft: () => {
+      setRightOpen(false)
+      setLeftOpen(true)
+      setChromeVisible(true)
+    },
+    onEdgeSwipeRight: () => {
+      setLeftOpen(false)
+      setRightOpen(true)
+      setChromeVisible(true)
+    }
+  })
+
   const pagedStepPx = useCallback((): number => {
     const scroller = scrollRef.current
     if (scroller !== null) {
@@ -1848,6 +1895,22 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
 
   const handlePagedPointerUp = useCallback(
     (event: ReactPointerEvent<HTMLDivElement>) => {
+      // 边缘侧滑已开面板：这次抬手不再触发跟手翻页 / 短点分区；
+      // 若跟手位移已把舞台拖偏，先回弹，避免停在半页。
+      if (novelTouch.consumeEdgeSwipe()) {
+        const edgeDrag = pagedDragRef.current
+        pagedDragRef.current = null
+        if (edgeDrag?.dragging === true) {
+          const edgeStage = pagedStageRef.current
+          if (edgeStage !== null) edgeStage.style.willChange = ''
+          springPagedStageBack(edgeDrag.basePhysical)
+        }
+        suppressTapRef.current = true
+        window.setTimeout(() => {
+          suppressTapRef.current = false
+        }, 0)
+        return
+      }
       const drag = pagedDragRef.current
       if (drag === null || drag.pointerId !== event.pointerId) return
       pagedDragRef.current = null
@@ -1912,7 +1975,7 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
         return true
       })
     },
-    [autoRead, bumpChrome, flipVisual, springPagedStageBack]
+    [autoRead, bumpChrome, flipVisual, springPagedStageBack, novelTouch.consumeEdgeSwipe]
   )
 
   const handlePagedPointerCancel = useCallback(() => {
@@ -3221,10 +3284,22 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
         onScroll={handleScroll}
         onContextMenu={handleContextMenu}
         onMouseUp={handleSelectionEnd}
-        onPointerDown={handlePagedPointerDown}
-        onPointerMove={handleReaderPointerMove}
-        onPointerUp={handlePagedPointerUp}
-        onPointerCancel={handlePagedPointerCancel}
+        onPointerDown={(event) => {
+          novelTouch.bind.onPointerDown(event)
+          handlePagedPointerDown(event)
+        }}
+        onPointerMove={(event) => {
+          novelTouch.bind.onPointerMove(event)
+          handleReaderPointerMove(event)
+        }}
+        onPointerUp={(event) => {
+          novelTouch.bind.onPointerUp(event)
+          handlePagedPointerUp(event)
+        }}
+        onPointerCancel={(event) => {
+          novelTouch.bind.onPointerCancel(event)
+          handlePagedPointerCancel()
+        }}
         onPointerLeave={() => {
           if (layout.focusMode) applyFocusTarget(null)
         }}
@@ -3242,8 +3317,8 @@ export function NovelReader({ book, onExit, preferLast }: NovelReaderProps): JSX
           scrollbarColor: tokens.line,
           scrollBehavior: 'auto',
           ...(flow === 'paged'
-            ? { scrollbarWidth: 'none' as const, touchAction: 'pan-y' }
-            : {})
+            ? { scrollbarWidth: 'none' as const, touchAction: 'none' as const }
+            : { touchAction: 'pan-y' as const })
         }}
       >
         {flow === 'paged' ? (

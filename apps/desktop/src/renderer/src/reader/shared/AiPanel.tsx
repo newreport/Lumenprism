@@ -10,7 +10,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { AiCompleteResult, AiStatus, AiTask } from '../../../../shared/ipc'
 import { cn } from '@/lib/cn'
-import { CopyIcon, SparkIcon, XIcon } from '@/components/icons'
+import { Icon } from '@/ui'
 import { t } from '@/lib/i18n'
 import { MindMapDialog } from './MindMapDialog'
 import { BatchTranslateDialog, type BatchTranslateChapter } from './BatchTranslateDialog'
@@ -317,7 +317,7 @@ export function AiPanel({
         ) : (
         <header className="flex shrink-0 items-center gap-2 border-b-2 border-ink-900/15 px-4 py-3">
           <span className="flex h-7 w-7 items-center justify-center rounded-full bg-cream text-ink-900">
-            <SparkIcon size={14} />
+            <Icon name="spark" size={16} />
           </span>
           <div className="min-w-0 flex-1">
             <p className="text-callout font-semibold">{t('ai.title')}</p>
@@ -354,7 +354,7 @@ export function AiPanel({
             onClick={closePanel}
             className="flex h-7 w-7 items-center justify-center rounded-full text-ink-500 hover:bg-cream hover:text-ink-900"
           >
-            <XIcon size={14} />
+            <Icon name="close" size={16} />
           </button>
         </header>
 
@@ -520,7 +520,7 @@ export function AiPanel({
                   onClick={() => void copyResult()}
                   className="flex items-center gap-1 rounded-full px-2 py-0.5 text-caption text-ink-500 hover:bg-cream hover:text-ink-900"
                 >
-                  <CopyIcon size={11} />
+                  <Icon name="copy" size={16} />
                   {copyState === 'done' ? t('ai.copied') : t('ai.copy')}
                 </button>
               </div>

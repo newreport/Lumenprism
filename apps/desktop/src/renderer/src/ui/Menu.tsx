@@ -74,8 +74,9 @@ export function Menu({
       aria-hidden={!interactive || undefined}
       tabIndex={-1}
       style={{ top, left }}
+      data-lp-scroll
       className={cn(
-        'lp-menu-enter fixed z-50 min-w-56 overflow-hidden rounded-panel border-2 border-ink-900 bg-surface p-1 shadow-l2',
+        'lp-menu-enter lp-menu-panel fixed z-50 min-w-56 overflow-hidden rounded-panel border-2 border-ink-900 bg-surface p-1 shadow-l2',
         className
       )}
       onKeyDown={(event) => {
@@ -105,6 +106,7 @@ export function Menu({
             role="menuitem"
             data-menu-action={item.id}
             data-menu-id={item.id}
+            data-lp-btn="secondary"
             disabled={item.disabled}
             aria-checked={item.checked}
             onClick={() => {
@@ -113,7 +115,7 @@ export function Menu({
               onClose()
             }}
             className={cn(
-              'flex h-8 w-full items-center gap-2 rounded-control px-2 text-left text-callout transition-colors duration-hover',
+              'lp-menu-item lp-btn--secondary flex h-8 w-full items-center gap-2 rounded-control px-2 text-left text-callout transition-colors duration-hover',
               'disabled:pointer-events-none disabled:opacity-40',
               item.danger ? 'text-rose hover:bg-rose-soft' : 'text-ink-700 hover:bg-fill focus:bg-fill'
             )}

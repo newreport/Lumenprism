@@ -1,0 +1,214 @@
+/*
+ * 第十七批 · 手机续读屏样式（lp-v17- 前缀，全部挂 html[data-lp-tree='mobile']）。
+ * 只服务 features/mobile/screens/continue/MobileContinueScreen.tsx。
+ * 颜色只走主题令牌；不写 !important、不写 vh/dvh。
+ */
+
+html[data-lp-tree='mobile'] .lp-v17-continue {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: rgb(var(--lp-bg));
+}
+
+
+html[data-lp-tree='mobile'] .lp-v17-continue-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overscroll-behavior: contain;
+}
+
+
+/* 页头吸顶：tabs + 搜索常驻，回到顶部按钮也能沿祖先找到滚动容器。 */
+html[data-lp-tree='mobile'] .lp-v17-continue .lp-v17-header {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+}
+
+
+/* 子页胶囊条在页头内负边距通栏，恢复自身 gutter 内边距。 */
+html[data-lp-tree='mobile'] .lp-v17-continue .lp-v17-subtabs {
+  margin-inline: calc(-1 * var(--lp-v17-gutter));
+}
+
+
+html[data-lp-tree='mobile'] .lp-v17-continue-search-row {
+  padding-top: 8px;
+}
+
+
+html[data-lp-tree='mobile'] .lp-v17-continue-search {
+  width: 100%;
+}
+
+
+/* ── 卡片列表 ─────────────────────────────────────────────────────── */
+
+html[data-lp-tree='mobile'] .lp-v17-continue-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px var(--lp-v17-gutter) 32px;
+}
+
+
+html[data-lp-tree='mobile'] .lp-v17-continue-card {
+  display: flex;
+  gap: 12px;
+  min-width: 0;
+  padding: 12px;
+  background: rgb(var(--lp-surface));
+  border: 2px solid var(--lp-separator);
+  border-radius: var(--lp-radius-card);
+  box-shadow: 2px 2px 0 rgb(var(--lp-shadow-color));
+  cursor: pointer;
+}
+
+
+html[data-lp-tree='mobile'] .lp-v17-continue-card:focus-visible {
+  outline: 2px solid rgb(var(--lp-accent));
+  outline-offset: 2px;
+}
+
+
+html[data-lp-tree='mobile'] .lp-v17-continue-cover {
+  position: relative;
+  flex: 0 0 auto;
+  width: 84px;
+  height: 112px;
+  border-radius: var(--lp-radius-control);
+  overflow: hidden;
+  background: var(--lp-fill);
+  border: 1px solid var(--lp-separator);
+}
+
+
+html[data-lp-tree='mobile'] .lp-v17-continue-cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+
+html[data-lp-tree='mobile'][data-lp-density='medium'] .lp-v17-continue-cover {
+  width: 88px;
+  height: 117px;
+}
+
+
+html[data-lp-tree='mobile'] .lp-v17-continue-info {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+
+html[data-lp-tree='mobile'] .lp-v17-continue-title {
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: rgb(var(--lp-label));
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+
+html[data-lp-tree='mobile'] .lp-v17-continue-meta {
+  font-size: 12px;
+  line-height: 1.3;
+  color: rgb(var(--lp-label-secondary));
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+
+html[data-lp-tree='mobile'] .lp-v17-continue-progress-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  line-height: 1.3;
+  color: rgb(var(--lp-label-secondary));
+}
+
+
+html[data-lp-tree='mobile'] .lp-v17-continue-page {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+
+html[data-lp-tree='mobile'] .lp-v17-continue-percent {
+  flex: 0 0 auto;
+  font-weight: 700;
+  color: rgb(var(--lp-accent-deep, var(--accent-deep)));
+  font-variant-numeric: tabular-nums;
+}
+
+
+html[data-lp-tree='mobile'] .lp-v17-continue-bar {
+  height: 4px;
+  border-radius: 999px;
+  background: var(--lp-fill-strong);
+  overflow: hidden;
+}
+
+
+html[data-lp-tree='mobile'] .lp-v17-continue-bar-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: rgb(var(--lp-accent));
+}
+
+
+/* 右下角唯一的二级按钮；不做整宽蓝砖。 */
+html[data-lp-tree='mobile'] .lp-v17-continue-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: auto;
+  padding-top: 4px;
+}
+
+
+/* ── 空态 ─────────────────────────────────────────────────────────── */
+
+html[data-lp-tree='mobile'] .lp-v17-continue-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  margin: 16px;
+  padding: 32px 20px;
+  border: 2px solid var(--lp-separator);
+  border-radius: var(--lp-radius-card);
+  background: rgb(var(--lp-surface));
+  text-align: center;
+}
+
+
+html[data-lp-tree='mobile'] .lp-v17-continue-empty-title {
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.4;
+  color: rgb(var(--lp-label));
+}
+
+
+html[data-lp-tree='mobile'] .lp-v17-continue-empty-body {
+  font-size: 13px;
+  line-height: 1.5;
+  color: rgb(var(--lp-label-secondary));
+}
+

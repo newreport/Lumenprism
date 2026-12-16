@@ -29,7 +29,6 @@ import {
   COMIC_WARMTH_DEFAULT,
   COMIC_WARMTH_MAX,
   COMIC_WARMTH_MIN,
-  DEFAULT_ACCENT_ID,
   NOVEL_FONT_MAX,
   NOVEL_FONT_MIN,
   PAGE_TURN_ANIMATIONS,
@@ -44,7 +43,6 @@ import {
   sanitizeReaderTextRules
 } from '@reader/core'
 import type {
-  AccentId,
   AppTheme,
   ContinuousScope,
   CoverSizeMode,
@@ -62,6 +60,12 @@ import type {
 import { LOCALES } from '../../shared/i18n/types'
 import type { Locale } from '../../shared/i18n/types'
 import { applyLocale } from '../../shared/i18n/runtime'
+import {
+  THEME_MIGRATION_VERSION,
+  THEME_ACCENT_ID,
+  migrateThemePluginRef,
+  type AccentColorId
+} from '../../shared/themePacks'
 import { AppSqlite, shouldMirrorDebugJson } from './sqliteStore'
 
 const SETTINGS_FILE = 'settings.json'
@@ -265,15 +269,19 @@ export interface AppSettings {
   // ── 主题（对标 HomuraReader：多主题色 / 纯黑夜间 / 跟随系统 / 漫画暖色） ──
   /** 应用外观：light / dark / black（OLED 纯黑）/ system（跟随系统） */
   appTheme: AppTheme
-  /** 主题色预设 id（core 的 ACCENTS） */
-  accentColor: AccentId
+  /** 主题色：'theme' = 跟随当前主题默认；其余为 core 的 ACCENTS 预设 id */
+  accentColor: AccentColorId
   /**
-   * 主题插件提供的主题引用 `pluginId::themeId`；空串 = 用内置主题。
+   * 主题引用：空串 = 内置孟菲斯；`builtin:<themeId>` = 宿主内置 8 套；
+   * 第三方插件仍是 `pluginId::themeId`。
    *
-   * 存字符串而不是对象：插件被禁用 / 卸载后这里只会"指不到"，渲染层回落内置主题，
-   * 不需要任何迁移逻辑；同时也不会把插件的令牌抄一份进设置库（令牌以 manifest 为准）。
+   * 存字符串而不是对象：插件被禁用 / 卸载后这里只会"指不到"，渲染层回落内置主题。
    */
   themePlugin: string
+  /** 主题引用一次性迁移版本（当前 THEME_MIGRATION_VERSION）；0/缺失 = 未迁移。 */
+  themeMigrationVersion: number
+  /** 迁移前的旧主题引用只读备份，供回滚；未发生迁移时为空串。 */
+  themePluginLegacy: string
   /** 漫画暖色滤镜强度 0–100；0 = 不滤镜 */
   comicWarmth: number
   /** 漫画亮度百分比 60–100 */
@@ -386,9 +394,12 @@ export function defaultSettings(): AppSettings {
     readerTextRules: { ...DEFAULT_READER_TEXT_RULES, replaceRules: [] },
     // 外观默认跟随系统：用户在系统里定了明暗，应用没理由另起一套。
     appTheme: 'system',
-    accentColor: DEFAULT_ACCENT_ID,
+    // 默认跟随主题默认强调色；孟菲斯下等价于 blue（渲染层按 blue 推导，逐值不变）。
+    accentColor: THEME_ACCENT_ID,
     // 默认不用插件主题：开箱即用不该依赖任何插件是否安装。
     themePlugin: '',
+    themeMigrationVersion: THEME_MIGRATION_VERSION,
+    themePluginLegacy: '',
     // 滤镜默认全关：原图是什么样就是什么样，暖色 / 压暗是用户主动选的。
     comicWarmth: COMIC_WARMTH_DEFAULT,
     comicBrightness: COMIC_BRIGHTNESS_DEFAULT,
@@ -442,16 +453,22 @@ function oneOf<T extends string>(value: unknown, allowed: readonly T[], fallback
 }
 
 /**
- * 清洗主题插件引用 `pluginId::themeId`。
+ * 清洗主题引用：
+ *  - `builtin:<themeId>`：宿主内置主题（长度 / 非空校验）；
+ *  - `pluginId::themeId`：第三方插件引用（不校验插件是否存在 —— 设置加载发生在
+ *    插件系统之前，「指不到」由渲染层回落处理）；
+ *  - 其它一律退空串（= 内置孟菲斯）。
  *
- * 只认这个格式；其它一律退空串（= 内置主题）。**不校验插件是否存在** ——
- * 设置加载发生在插件系统之前，插件的启用状态也可能随时变；「指不到」由渲染层
- * 回落处理，不会因为插件被删掉就让设置库进不去。
+ * 旧的 4 个 `theme-*::themeId` 引用不在这一层改写：先过格式校验，再由
+ * `migrateThemePluginRef` 做一次性迁移（保留 legacy 备份）。
  */
 function sanitizeThemePluginRef(value: unknown): string {
   if (typeof value !== 'string') return ''
   const trimmed = value.trim()
   if (trimmed.length === 0 || trimmed.length > 160) return ''
+  if (trimmed.startsWith('builtin:')) {
+    return trimmed.length > 'builtin:'.length ? trimmed : ''
+  }
   const index = trimmed.indexOf('::')
   if (index <= 0 || index >= trimmed.length - 2) return ''
   return trimmed
@@ -552,6 +569,10 @@ export function sanitizeSettings(raw: unknown): AppSettings {
   const base = defaultSettings()
   if (!isPlainObject(raw)) return base
   const cacheDir = raw['cacheDir']
+  const themeMigration = migrateThemePluginRef(
+    sanitizeThemePluginRef(raw['themePlugin']),
+    raw['themePluginLegacy']
+  )
   return {
     cacheDir:
       typeof cacheDir === 'string' && cacheDir.trim().length > 0 ? path.resolve(cacheDir) : null,
@@ -612,8 +633,14 @@ export function sanitizeSettings(raw: unknown): AppSettings {
         : '',
     readerTextRules: sanitizeReaderTextRules(raw['readerTextRules']),
     appTheme: oneOf(raw['appTheme'], APP_THEMES, base.appTheme),
-    accentColor: isAccentId(raw['accentColor']) ? raw['accentColor'] : base.accentColor,
-    themePlugin: sanitizeThemePluginRef(raw['themePlugin']),
+    // 'theme' = 跟随主题默认；其余只接受 core 的 10 个预设，脏值退默认。
+    accentColor:
+      raw['accentColor'] === THEME_ACCENT_ID || isAccentId(raw['accentColor'])
+        ? (raw['accentColor'] as AccentColorId)
+        : base.accentColor,
+    themePlugin: themeMigration.value,
+    themeMigrationVersion: THEME_MIGRATION_VERSION,
+    themePluginLegacy: themeMigration.legacy,
     comicWarmth: clampNumber(raw['comicWarmth'], COMIC_WARMTH_MIN, COMIC_WARMTH_MAX, base.comicWarmth),
     comicBrightness: clampNumber(
       raw['comicBrightness'],
@@ -762,6 +789,8 @@ export class SettingsStore {
       rawHasLocale = readRawLocale(database) !== null
       this.state = sanitizeSettings(database)
       if (rawHasLocale) {
+        // 主题旧引用迁移 / 版本戳 / legacy 备份需要一次性写回；其余情况不额外写库。
+        if (this.themeMigrationNeedsWrite(database)) this.saveNow()
         if (!this.mirrorDebugJson) this.deleteLegacyJson()
         return
       }
@@ -793,6 +822,19 @@ export class SettingsStore {
     this.state = { ...this.state, locale: this.detectLocaleOrDefault() }
     this.saveNow()
     if (!this.mirrorDebugJson) this.deleteLegacyJson()
+  }
+
+  /**
+   * 主题一次性迁移是否需要立即落盘：
+   * 版本字段缺失 / 低于当前版本，或清洗后的 themePlugin 与原始值不同。
+   * 幂等：迁移完成后（version 已写、引用已是 builtin/空串/第三方）不再写。
+   */
+  private themeMigrationNeedsWrite(raw: Record<string, unknown>): boolean {
+    const rawVersion =
+      typeof raw['themeMigrationVersion'] === 'number' ? raw['themeMigrationVersion'] : 0
+    if (rawVersion < THEME_MIGRATION_VERSION) return true
+    const rawRef = typeof raw['themePlugin'] === 'string' ? raw['themePlugin'] : ''
+    return this.state.themePlugin !== rawRef
   }
 
   /** 生产迁移后不再保留 settings.json；测试沙箱仍由 saveNow 回写。 */

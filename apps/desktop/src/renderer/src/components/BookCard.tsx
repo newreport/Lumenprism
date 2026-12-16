@@ -5,6 +5,8 @@ import { cn } from '@/lib/cn'
 import { coverGradient, coverInitial, formatBytes, formatFormat, formatPermille } from '@/lib/format'
 import { coverSrcWithDisplay } from '@/lib/coverDisplay'
 import { ensureBookCover } from '@/lib/coverQueue'
+import { LONG_PRESS_MS } from '../../../shared/responsive'
+import { useTouchLayout } from '@/lib/useLayoutTier'
 import { BrokenFileIcon } from './icons'
 import { t } from '@/lib/i18n'
 
@@ -53,7 +55,6 @@ interface BookCardProps {
   onMenu(book: BookItem, x: number, y: number): void
 }
 
-const LONG_PRESS_MS = 520
 /** 提前一屏抽取封面，滚动到卡片时图已就绪 */
 const COVER_ROOT_MARGIN = '320px'
 /** 抽取是 IO 操作：盘休眠 / 权限失败时给 2 次退避重试，之后永久占位 */
@@ -76,6 +77,7 @@ export const BookCard = memo(function BookCard({
 }: BookCardProps): JSX.Element {
   const unsupported = book.kind === 'unsupported'
   const permille = book.progress?.permille ?? 0
+  const touchLayout = useTouchLayout()
 
   /**
    * 卡太窄时降级为「纯色块 + 书名首字」（REQ-17.2.8）。
@@ -460,14 +462,16 @@ export const BookCard = memo(function BookCard({
                   : { backgroundImage: `linear-gradient(150deg, ${gradient.from}, ${gradient.to})` }
               }
             >
-              <span
-                className={cn(
-                  'font-semibold leading-none text-accent-contrast/85 drop-shadow-sm',
-                  degraded ? 'text-callout' : 'text-large-title'
-                )}
-              >
-                {coverInitial(book.title)}
-              </span>
+              {touchLayout ? null : (
+                <span
+                  className={cn(
+                    'font-semibold leading-none text-accent-contrast/85 drop-shadow-sm',
+                    degraded ? 'text-callout' : 'text-large-title'
+                  )}
+                >
+                  {coverInitial(book.title)}
+                </span>
+              )}
               {/* 降级卡上「ZIP / CBZ」这类小字挤不下，宁可不写 */}
               {degraded ? null : (
                 <span className="mt-1 line-clamp-2 text-center text-caption leading-tight text-accent-contrast/70">
@@ -495,7 +499,7 @@ export const BookCard = memo(function BookCard({
         </div>
 
         {coverOnly ? null : (
-        <div className={cn('px-0.5 pb-0.5 pt-2', fixedBox && 'min-h-0 flex-1 overflow-hidden')}>
+        <div className={cn('lp-card-info px-0.5 pb-0.5 pt-2', fixedBox && 'min-h-0 flex-1 overflow-hidden')}>
           {degraded ? (
             /*
              * 降级卡只留「书名首字」。
@@ -511,7 +515,7 @@ export const BookCard = memo(function BookCard({
               <p className="line-clamp-2 min-h-[2.4em] text-callout font-semibold leading-snug tracking-tight text-ink-700">
                 {book.title}
               </p>
-              <p className="mt-1 flex items-center gap-1 text-caption leading-none text-ink-400">
+              <p className="lp-card-meta mt-1 flex items-center gap-1 text-caption leading-none text-ink-400">
                 <span className="shrink-0">{unsupported ? t('book.badge.unrecognized') : formatKindLabel(book.kind)}</span>
                 {!unsupported && book.status !== null && book.status !== undefined ? (
                   <>
@@ -543,7 +547,7 @@ export const BookCard = memo(function BookCard({
               </p>
               {!unsupported && (book.author !== null || permille > 0) ? (
                 <p
-                  className="mt-1 truncate text-caption leading-none text-ink-400"
+                  className="lp-card-author mt-1 truncate text-caption leading-none text-ink-400"
                   title={book.author ?? undefined}
                 >
                   {book.author !== null ? book.author : null}
@@ -552,7 +556,7 @@ export const BookCard = memo(function BookCard({
                 </p>
               ) : null}
               {!unsupported && (book.rating != null || book.readingStatus !== undefined) ? (
-                <p className="mt-1 flex items-center gap-1.5 text-caption leading-none">
+                <p className="lp-card-rating mt-1 flex items-center gap-1.5 text-caption leading-none">
                   {book.rating != null ? (
                     <span className="text-amber" title={t('book.rating.value', { value: book.rating })}>
                       {'★'.repeat(book.rating)}

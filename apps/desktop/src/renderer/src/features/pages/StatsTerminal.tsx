@@ -160,7 +160,7 @@ function TermHeatmap({ stats }: { stats: ReadingStats }): JSX.Element {
     weeks.push(days.slice(i, i + 7))
   }
   return (
-    <div role="img" aria-label={t('stats.heatmap.title')} className="overflow-x-auto">
+    <div role="img" aria-label={t('stats.heatmap.title')} className="lp-term-heatmap overflow-x-auto" data-lp-scroll>
       {[0, 1, 2, 3, 4, 5, 6].map((row) => (
         <div key={row} className="whitespace-pre leading-5">
           {weeks.map((week, weekIndex) => {
@@ -229,7 +229,7 @@ export function StatsTerminalOverview({ model }: { model: StatsTerminalModel }):
     : t('stats.goal.remaining', { minutes: remainingMinutes })
 
   return (
-    <div className="font-mono">
+    <div className="lp-term font-mono">
       {/* 总览命令行摘要：四张 KPI 的标签 / 数值 / 提示原样保留 */}
       <div className="border border-ink-900/40 bg-surface/50 p-4">
         <TermKpiLine
@@ -424,7 +424,7 @@ export function StatsTerminalGoals({ model }: { model: StatsTerminalModel }): JS
   } = model
 
   return (
-    <div className="font-mono">
+    <div className="lp-term font-mono">
       <div className="border border-ink-900/40 bg-surface/50 p-4">
         <TermKpiLine
           label={t('p1.stats.today')}
@@ -511,7 +511,7 @@ export function StatsTerminalAchievements({
 }): JSX.Element {
   const { achievements } = model
   return (
-    <div className="space-y-3 font-mono">
+    <div className="lp-term space-y-3 font-mono">
       {achievements.map((item) => {
         const percent = achievementPercent(item)
         return (
@@ -571,14 +571,14 @@ export function StatsTerminalRecords({ model }: { model: StatsTerminalModel }): 
   }
 
   return (
-    <div className="overflow-x-auto border border-ink-900/40 font-mono">
-      <div className="grid grid-cols-[minmax(0,1fr)_88px_72px_72px] gap-3 border-b border-ink-900/40 bg-cream/60 px-4 py-2 text-caption font-semibold text-ink-500">
+    <div className="lp-term-records overflow-x-auto border border-ink-900/40 font-mono">
+      <div className="lp-term-records-head grid grid-cols-[minmax(0,1fr)_88px_72px_72px] gap-3 border-b border-ink-900/40 bg-cream/60 px-4 py-2 text-caption font-semibold text-ink-500">
         <span>{t('p1.stats.records.book')}</span>
         <span>{t('p1.stats.records.time')}</span>
         <span className="text-right">{t('p1.stats.records.duration')}</span>
         <span className="text-right">{t('p1.stats.records.pages')}</span>
       </div>
-      <ol data-testid="stats-records">
+      <ol className="lp-term-records-list" data-testid="stats-records">
         {sessions.map((session) => (
           <li
             key={session.id}

@@ -17,7 +17,7 @@ export function OrganizeHealthPage(): JSX.Element {
   const pushToast = useAppStore((state) => state.pushToast)
 
   return (
-    <div className="h-full overflow-y-auto bg-confetti lp-scroll" data-testid="organize-health-page">
+    <div className="h-full overflow-y-auto bg-confetti lp-scroll" data-lp-scroll data-testid="organize-health-page">
       <div className="mx-auto w-full max-w-[1180px] px-page pb-10 pt-6">
         <LibraryHealthDialog
           variant="page"

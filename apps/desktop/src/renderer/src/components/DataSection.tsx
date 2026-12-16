@@ -10,6 +10,7 @@ import { formatBytes, truncateMiddle } from '@/lib/format'
 import { cn } from '@/lib/cn'
 import { readableError } from '../reader/shared/hooks'
 import { Button } from '@/ui'
+import { useTouchLayout } from '@/lib/useLayoutTier'
 import { SyncSection } from './SyncSection'
 import { BackupSection } from './BackupSection'
 import { AppLockSection } from './AppLockSection'
@@ -77,13 +78,46 @@ function locationBadge(info: DataLocationInfo): string {
 
 function PathRow({
   path,
-  onCopy
+  onCopy,
+  label,
+  testId
 }: {
   path: string
   onCopy(path: string): void
+  /** 手机树「值行」上方的标签行（桌面不渲染这条）。 */
+  label?: string
+  /** 手机树值行的 data-testid，QA 用它量宽度与是否被截断。 */
+  testId?: string
 }): JSX.Element {
+  const touch = useTouchLayout()
   const openFolder = (): void => {
     void window.reader.system.openFolder(path).catch(() => undefined)
+  }
+  /*
+   * 第十四批：手机按「行」—— 标签一行、**完整路径一行**（不截断，换行看全）、
+   * 打开 / 复制各占一整行 44 高按钮。桌面保持原来的一行多操作。
+   */
+  if (touch) {
+    return (
+      <div className="lp-m-row" data-lp-path-row>
+        {label !== undefined ? <p className="lp-m-row-label">{label}</p> : null}
+        <p className="lp-m-row-value" data-testid={testId} data-lp-path-value>
+          {path}
+        </p>
+        <button type="button" onClick={openFolder} className="lp-m-row-button lp-tap" data-testid="path-open">
+          <FolderIcon size={14} />
+          {t('data.open-folder')}
+        </button>
+        <button
+          type="button"
+          onClick={() => onCopy(path)}
+          className="lp-m-row-button lp-tap"
+          data-testid="path-copy"
+        >
+          {t('data.copy-path')}
+        </button>
+      </div>
+    )
   }
   return (
     <div className="mt-1 flex items-center gap-2">
@@ -333,7 +367,12 @@ export function DataSection({ part = 'all' }: { part?: DataSectionPart } = {}): 
               </div>
             </div>
 
-            <PathRow path={info.dataDir} onCopy={(path) => void copyPath(path)} />
+            <PathRow
+              path={info.dataDir}
+              label={t('data.path-label')}
+              testId="storage-data-path"
+              onCopy={(path) => void copyPath(path)}
+            />
 
             <div className="mt-3 space-y-4" data-testid="data-storage-bars">
               <StorageBar

@@ -76,6 +76,7 @@ import { FontService } from './fonts/fontService'
 import { ComicOcrService } from './comic/comicOcrService'
 import { ComicSizeService } from './comic/comicSizeService'
 import { LPAUDIO_SCHEME, LPCOMIC_SCHEME } from '../shared/ipc'
+import { createAppTray, type AppTray } from './tray'
 
 /** 无边框窗口最大化状态。shared/ipc.ts 是只读契约，这里用带前缀的私有通道。 */
 const WINDOW_MAXIMIZED_CHANNEL = 'lp:window-maximized'
@@ -107,6 +108,8 @@ function bootSegment(label: string, startedAt: number): void {
 let mainWindow: BrowserWindow | null = null
 /** 装配完成后指向 Web 服务；主进程主动推事件时要镜像给浏览器。 */
 let webServerRef: WebServer | null = null
+/** 系统托盘句柄；创建失败为 null，不影响主窗口与启动。 */
+let appTray: AppTray | null = null
 
 /**
  * 主进程主动推事件：主窗口 + 所有浏览器客户端。
@@ -1856,6 +1859,15 @@ async function bootstrap(): Promise<void> {
   const tWindow = Date.now()
   mainWindow = createMainWindow()
   bootSegment('窗口创建（loadFile 已发起；首帧另计）', tWindow)
+
+  // 托盘必须在 app.whenReady() 之后创建（bootstrap 本身就跑在 ready 之后），
+  // 开发态同样创建。createAppTray 内部已吞掉图标 / 菜单异常并打 [tray] 日志，
+  // 这里再包一层兜底：托盘失败绝不能拖垮启动。
+  try {
+    appTray = createAppTray(() => mainWindow)
+  } catch (error) {
+    console.warn('[tray] 初始化失败（不影响启动）：', error)
+  }
   console.info(
     `[startup] 主进程装配完成：累计 ${Date.now() - BOOT_AT}ms（窗口已创建；插件初始化与网络任务在后台/首帧后继续）`,
   )
@@ -1892,6 +1904,8 @@ async function bootstrap(): Promise<void> {
   })
 
   app.on('before-quit', () => {
+    // 托盘随退出销毁（Electron 正常也会回收，显式销毁避免退出瞬间残留图标）。
+    appTray?.destroy()
     // 同步落盘，避免退出瞬间丢最后几次翻页进度
     downloads.flush()
     remoteBooks.flush()

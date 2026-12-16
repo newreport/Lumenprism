@@ -17,7 +17,7 @@
  * 统计数字一律来自 `lib/directoryStats`（口径不受筛选影响），本组件只负责画。
  */
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
 import type { BookItem, DirectoryLayout } from '@reader/core'
 import {
@@ -30,6 +30,8 @@ import { formatBytes, coverGradient, coverInitial } from '@/lib/format'
 import { coverSrcWithDisplay } from '@/lib/coverDisplay'
 import { cn } from '@/lib/cn'
 import { useNarrowViewport } from '@/lib/useViewport'
+import { useLayoutTier } from '@/lib/useLayoutTier'
+import { shelfTierColumns, shelfTierGapX, shelfTierGapY } from '../features/library/shelfGridLayout'
 import { ChevronRightIcon, FolderIcon } from './icons'
 import { t } from '@/lib/i18n'
 
@@ -384,10 +386,41 @@ export function ShelfFolderCards({
   onOpenDir
 }: ShelfFolderCardsProps): JSX.Element {
   const narrow = useNarrowViewport()
-  const gridStyle = useMemo(
-    () => folderGridStyleFor(narrow, shelfCardScale),
-    [shelfCardScale, narrow]
-  )
+  // 结构级档位：compact/medium 的目录卡列数按实测可用宽度在 JS 里定（与 ShelfGrid
+  // 同阈值，见 shelfGridLayout.ts 的 SHELF_TIER_GRID）；expanded 继续用 core 的
+  // shelfGridStyle（桌面像素不变）。
+  const tier = useLayoutTier()
+  const gridRef = useRef<HTMLDivElement | null>(null)
+  const [gridWidth, setGridWidth] = useState(0)
+  useLayoutEffect(() => {
+    if (tier === 'expanded' || layout === 'list') {
+      setGridWidth(0)
+      return
+    }
+    const node = gridRef.current
+    if (node === null) return
+    const measure = (width: number): void => {
+      setGridWidth((previous) => (Math.abs(previous - width) < 0.5 ? previous : width))
+    }
+    measure(node.getBoundingClientRect().width)
+    const observer = new ResizeObserver((entries) => {
+      const entry = entries[0]
+      if (entry !== undefined) measure(entry.contentRect.width)
+    })
+    observer.observe(node)
+    return () => observer.disconnect()
+  }, [tier, layout])
+  const tierColumns = tier === 'expanded' ? 0 : (shelfTierColumns(tier, gridWidth) ?? 2)
+  const gridStyle = useMemo(() => {
+    if (tier === 'expanded') return folderGridStyleFor(narrow, shelfCardScale)
+    // 触控档：固定列数 + minmax(0,1fr)，实际列宽由容器宽均分（与 ShelfGrid 一致）。
+    return {
+      display: 'grid',
+      gridTemplateColumns: `repeat(${tierColumns}, minmax(0, 1fr))`,
+      columnGap: `${shelfTierGapX(tier)}px`,
+      rowGap: `${shelfTierGapY(tier)}px`
+    }
+  }, [narrow, shelfCardScale, tier, tierColumns])
 
   if (layout === 'list') {
     return (
@@ -420,7 +453,14 @@ export function ShelfFolderCards({
   }
 
   return (
-    <div style={gridStyle}>
+    <div
+      ref={gridRef}
+      style={gridStyle}
+      className={tier === 'expanded' ? undefined : 'lp-folder-grid'}
+      data-lp-folder-grid={tier === 'expanded' ? undefined : 'true'}
+      data-lp-shelf-tier={tier}
+      data-lp-shelf-columns={tierColumns > 0 ? String(tierColumns) : undefined}
+    >
       {folders.map((folder) => (
         <button
           key={folder.path === '' ? '__root__' : folder.path}

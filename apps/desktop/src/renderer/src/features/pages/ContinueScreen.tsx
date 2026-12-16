@@ -6,6 +6,7 @@ import { t } from '@/lib/i18n'
 import { cn } from '@/lib/cn'
 import { formatDuration, formatRelative } from '@/lib/format'
 import { Button, Icon, SearchField, SegmentedControl } from '@/ui'
+import { useLayoutTier } from '@/lib/useLayoutTier'
 import { BookPoster, EmptyPanel, MiniBar, PageCard, PageScaffold, PageSection } from './PageKit'
 
 /** 4.6 预算：大库分页，首屏只挂一页；滚到底再追加一页。 */
@@ -92,6 +93,8 @@ export function ContinueScreen(): JSX.Element {
   const [bookTotals, setBookTotals] = useState<ReadingBookTotals>({})
   const totalsFetchedAtRef = useRef(0)
   const view = route.name === 'continue' ? route.view : 'reading'
+  // 触控档把搜索框从页头动作区移到独立工具条；expanded 保持页头右侧原位。
+  const touch = useLayoutTier() !== 'expanded'
 
   /**
    * 一趟循环把四件事算完：进度指纹、有进度的书、在读、读完。
@@ -242,7 +245,7 @@ export function ContinueScreen(): JSX.Element {
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="flex items-baseline justify-between gap-3">
-                        <span className="truncate text-callout font-semibold text-ink-900">{book.title}</span>
+                        <span className="lp-continue-queue-title truncate text-callout font-semibold text-ink-900">{book.title}</span>
                         <span className="shrink-0 text-footnote tabular-nums text-ink-500">{percent}%</span>
                       </span>
                       <span className="mt-0.5 block truncate text-caption text-ink-400">
@@ -313,12 +316,26 @@ export function ContinueScreen(): JSX.Element {
     )
   }
 
+  const searchField = (
+    <SearchField
+      data-page-search="continue"
+      shortcut="Ctrl K"
+      value={query}
+      onChange={setQuery}
+      label={t('p1.continue.search')}
+      clearLabel={t('common.clear')}
+      placeholder={t('p1.continue.search')}
+      containerClassName={touch ? 'lp-page-search w-full' : undefined}
+    />
+  )
+
   return (
     <PageScaffold
       title={t('continue.sub.reading')}
       subtitle={t('p1.continue.reading-desc', { count: reading.length })}
       testid="continue-page"
-      actions={<SearchField data-page-search="continue" shortcut="Ctrl K" value={query} onChange={setQuery} label={t('p1.continue.search')} clearLabel={t('common.clear')} placeholder={t('p1.continue.search')} />}
+      actions={touch ? undefined : searchField}
+      toolbar={touch ? searchField : undefined}
     >
       {reading.length === 0 ? (
         <EmptyPanel
@@ -332,7 +349,7 @@ export function ContinueScreen(): JSX.Element {
         />
       ) : (
         <>
-          <div className="grid grid-cols-[repeat(auto-fill,minmax(300px,1fr))] gap-4" data-testid="continue-grid">
+          <div className="lp-grid-single grid grid-cols-[repeat(auto-fill,minmax(300px,1fr))] gap-4" data-testid="continue-grid">
             {renderedReading.map((book) => {
               const page = book.progress?.pageIndex ?? 0
               const percent = Math.round((book.progress?.permille ?? 0) / 10)
@@ -349,7 +366,7 @@ export function ContinueScreen(): JSX.Element {
                     ) : null}
                   </button>
                   <div className="flex min-w-0 flex-1 flex-col">
-                    <p className="truncate text-body font-semibold text-ink-900">{book.title}</p>
+                    <p className="lp-continue-title truncate text-body font-semibold text-ink-900">{book.title}</p>
                     <p className="truncate text-footnote text-ink-500">{book.author ?? book.series ?? '—'}</p>
                     <p className="mt-1 text-footnote text-ink-400">
                       {t('p1.continue.card-meta', {
@@ -361,20 +378,20 @@ export function ContinueScreen(): JSX.Element {
                       {t('p1.continue.duration', { duration: durationOf(book.id) })}
                     </p>
                     <div className="mt-auto">
-                      <div className="flex items-baseline justify-between text-caption text-ink-500">
-                        <span>
+                      <div className="lp-continue-progress flex items-baseline justify-between gap-2 text-caption text-ink-500">
+                        <span className="lp-continue-progress-label min-w-0">
                           {t('p1.continue.page-of', {
                             page: page + 1,
                             total: book.pageCount ?? '—'
                           })}
                         </span>
-                        <span className="tabular-nums">{percent}%</span>
+                        <span className="shrink-0 tabular-nums">{percent}%</span>
                       </div>
                       <MiniBar percent={percent} />
                       <Button
                         variant="primary"
                         size="sm"
-                        className="mt-2"
+                        className="lp-continue-open mt-2"
                         onClick={() => void openBook(book)}
                         data-testid="continue-open"
                       >

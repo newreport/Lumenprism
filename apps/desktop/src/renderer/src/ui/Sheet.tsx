@@ -67,14 +67,14 @@ export function Sheet({
         tabIndex={-1}
         style={side === 'right' && width ? { width } : undefined}
         className={cn(
-          'lp-sheet-enter absolute flex flex-col border-2 border-ink-900 bg-surface shadow-l3',
+          'lp-sheet-enter lp-sheet-panel absolute flex flex-col border-2 border-ink-900 bg-surface shadow-l3',
           side === 'bottom'
-            ? 'inset-x-0 bottom-0 max-h-[85vh] rounded-t-sheet border-t-2 px-page pb-4 pt-3'
-            : 'inset-y-0 right-0 w-80 rounded-l-sheet border-l-2 px-4 py-5'
+            ? 'lp-sheet-bottom inset-x-0 bottom-0 max-h-[calc(var(--lp-vh)*0.85)] rounded-t-sheet border-t-2 px-page pb-4 pt-3'
+            : 'lp-sheet-right inset-y-0 right-0 w-80 rounded-l-sheet border-l-2 px-4 py-5'
         )}
       >
         <div className="mx-auto mb-2 h-1 w-9 rounded-full bg-fill-strong" data-side={side} hidden={side === 'right'} />
-        <div className="flex items-start gap-3">
+        <div className="lp-sheet-header flex items-start gap-3">
           <div className="min-w-0 flex-1">
             <h2 className="text-title-2 text-ink-900">{title}</h2>
             {description ? (
@@ -84,8 +84,15 @@ export function Sheet({
             ) : null}
           </div>
         </div>
-        <div className="mt-3 min-h-0 flex-1 overflow-y-auto lp-scroll">{children}</div>
-        {footer ? <div className="mt-4 flex items-center justify-end gap-2">{footer}</div> : null}
+        <div
+          data-lp-scroll
+          className="lp-sheet-body mt-3 min-h-0 flex-1 overflow-y-auto lp-scroll"
+        >
+          {children}
+        </div>
+        {footer ? (
+          <div className="lp-sheet-footer mt-4 flex items-center justify-end gap-2">{footer}</div>
+        ) : null}
       </div>
     </div>
   )

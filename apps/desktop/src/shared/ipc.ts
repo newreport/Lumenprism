@@ -325,7 +325,9 @@ export const IPC = {
   windowClose: 'window:close',
   windowSetThemeSource: 'window:set-theme-source',
   windowToggleFullScreen: 'window:toggle-fullscreen',
-  windowIsFullScreen: 'window:is-fullscreen'
+  windowIsFullScreen: 'window:is-fullscreen',
+  /** 主进程 → 渲染层：托盘菜单「设置…」，窗口已被 show/focus，渲染层跳到设置页 */
+  windowOpenSettings: 'window:open-settings'
 } as const
 
 /** 打开一本书后拿到的容器信息，渲染进程据此选择渲染内核。 */
@@ -1718,8 +1720,11 @@ export interface AppSettingsPayload {
   // ── 主题：同样必须与主进程 AppSettings 逐字段一致 ──
   /** 应用外观：light / dark / black（OLED 纯黑）/ system（跟随系统） */
   appTheme: AppTheme
-  /** 主题色预设 id（core 的 ACCENTS，共 10 套） */
-  accentColor: AccentId
+  /**
+   * 主题色：`'theme'` = 跟随当前主题默认强调色（默认）；
+   * 其余为 core 的 ACCENTS 预设 id（共 10 套），显式选择会覆盖主题默认。
+   */
+  accentColor: AccentId | 'theme'
   /**
    * 主题插件引用 `pluginId::themeId`；空串 = 内置主题（跟随 appTheme）。
    * 插件被禁用/卸载后指不到时，渲染层回落内置主题，不改写这个值。

@@ -339,7 +339,25 @@ function SettingRow({
       data-plugin-value={serializeValue(value)}
       className="space-y-1.5"
     >
-      <div className="flex items-center justify-between gap-3">
+      {/*
+        布尔设置：标题行整行可点（compact 下热区 ≥44，样式在 responsive-settings.css）。
+        点在开关自身上时交给 Switch 的 onChange，这里直接返回，避免冒泡导致切两次。
+      */}
+      <div
+        className={cn(
+          'flex items-center justify-between gap-3',
+          schema.type === 'boolean' &&
+            'lp-plugin-toggle-row lp-plugin-toggle-row--clickable'
+        )}
+        onClick={
+          schema.type === 'boolean'
+            ? (event) => {
+                if ((event.target as HTMLElement).closest('button[role="switch"]')) return
+                onCommit(schema.key, !booleanValue)
+              }
+            : undefined
+        }
+      >
         <p className="text-footnote font-medium text-ink-900">{title}</p>
         {schema.type === 'boolean' ? (
           <ToggleSwitch

@@ -6,6 +6,7 @@ import { compareNames } from '@reader/core'
 import { ChevronRightIcon, HierarchyIcon, PlusIcon, SparkIcon, SubtreeIcon, TrashIcon } from './icons'
 import { ConfirmDialog } from './ConfirmDialog'
 import { t, useT } from '@/lib/i18n'
+import { useTouchLayout } from '@/lib/useLayoutTier'
 
 interface CollectionPanelProps {
   onClose?(): void
@@ -123,6 +124,9 @@ function buildRule(kind: RuleKind, value: string): CollectionRule {
 
 export function CollectionPanel({ onClose, panelMode = 'drawer' }: CollectionPanelProps): JSX.Element {
   const picker = panelMode === 'picker'
+  /** 手机树：子页胶囊已写「合集」，同名标题与说明真删（不是 CSS 隐藏）。 */
+  const touchLayout = useTouchLayout()
+  const touch = touchLayout && !picker
   // 规则选项是 useMemo 缓存出来的文案，必须跟着语言变化重建
   const t = useT()
   const collections = useAppStore((state) => state.collections)
@@ -305,11 +309,15 @@ export function CollectionPanel({ onClose, panelMode = 'drawer' }: CollectionPan
       data-testid="collection-panel"
       className={cn(
         'flex w-full min-w-0 flex-col bg-surface',
-        picker ? 'max-h-[calc(100vh-11rem)]' : 'h-full w-[320px] shrink-0 border-l-2 border-ink-900'
+        picker ? 'max-h-[calc(var(--lp-vh)-11rem)]' : 'h-full w-[320px] shrink-0 border-l-2 border-ink-900'
       )}
     >
       <div className="flex items-center justify-between px-4 pb-2 pt-5">
-        <h2 className="text-title-3 font-semibold tracking-tight text-ink-700">{t('common.collection')}</h2>
+        {/* 第十四批：手机树子页胶囊已写「合集」，同名 h2 真删。
+            picker 变体（整理页合集子页）同样去掉：胶囊已经指明当前子页。 */}
+        {touch || (picker && touchLayout) ? null : (
+          <h2 className="text-title-3 font-semibold tracking-tight text-ink-700">{t('common.collection')}</h2>
+        )}
         {!picker ? (
           <button
             type="button"
@@ -322,8 +330,10 @@ export function CollectionPanel({ onClose, panelMode = 'drawer' }: CollectionPan
         ) : null}
       </div>
 
-      <p className="px-4 text-caption leading-relaxed text-ink-400">
-        {t('collections.subtitle')}</p>
+      {touch ? null : (
+        <p className="px-4 text-caption leading-relaxed text-ink-400">
+          {t('collections.subtitle')}</p>
+      )}
 
       <div className="mt-2 flex items-center gap-2 px-3">
         <button
@@ -459,7 +469,7 @@ export function CollectionPanel({ onClose, panelMode = 'drawer' }: CollectionPan
       <div
         className={cn(
           'lp-hide-scrollbar mt-4 min-h-0 overflow-y-auto px-2',
-          picker ? 'max-h-[calc(100vh-22rem)]' : 'flex-1'
+          picker ? 'max-h-[calc(var(--lp-vh)-22rem)]' : 'flex-1'
         )}
       >
         {collections.length === 0 ? (

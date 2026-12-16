@@ -578,6 +578,8 @@ export function LibraryWorkspace(): JSX.Element {
               query={query}
               onQueryChange={setQuery}
               onMore={handleHeaderMore}
+              selectMode={selectMode}
+              onSelectMode={toggleSelectMode}
             />
 
             <LibraryFilterBar

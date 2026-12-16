@@ -13,6 +13,7 @@ import {
 import type { PdfExportResult } from '../../../../shared/ipc'
 import { PdfThumbnail } from './PdfThumbnail'
 import { ChevronLeftIcon, EditIcon, PlusIcon, TrashIcon } from '@/components/icons'
+import { Icon } from '@/ui'
 import { readableError } from '../shared/hooks'
 import { t } from '@/lib/i18n'
 
@@ -234,7 +235,16 @@ export function PdfOrganizeDialog({
                     onClick={() => setPlan((previous) => movePdfPlanItem(previous, index, index - 1))}
                     className="flex h-6 w-6 items-center justify-center rounded text-footnote text-white/65 hover:bg-white/15 hover:text-white disabled:opacity-20"
                   >
-                    ↑
+                    {/* 桌面保留箭头字形；手机树换 SVG，避免缺字形方框。 */}
+                    <span aria-hidden className="lp-organize-arrow-text">
+                      ↑
+                    </span>
+                    <Icon
+                      name="arrow-up"
+                      size={16}
+                      aria-hidden
+                      className="lp-organize-arrow-icon hidden"
+                    />
                   </button>
                   <button
                     type="button"
@@ -244,7 +254,15 @@ export function PdfOrganizeDialog({
                     onClick={() => setPlan((previous) => movePdfPlanItem(previous, index, index + 1))}
                     className="flex h-6 w-6 items-center justify-center rounded text-footnote text-white/65 hover:bg-white/15 hover:text-white disabled:opacity-20"
                   >
-                    ↓
+                    <span aria-hidden className="lp-organize-arrow-text">
+                      ↓
+                    </span>
+                    <Icon
+                      name="arrow-up"
+                      size={16}
+                      aria-hidden
+                      className="lp-organize-arrow-icon hidden rotate-180"
+                    />
                   </button>
                   <button
                     type="button"
