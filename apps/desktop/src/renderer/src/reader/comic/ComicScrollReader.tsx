@@ -1241,6 +1241,8 @@ export const ComicScrollReader = forwardRef<ReaderHandle, ComicScrollReaderProps
         ref={scrollRef}
         onScroll={handleScroll}
       data-lp-comic-scroll
+      data-lp-comic-page={current}
+      data-lp-comic-page-count={pageCount}
       data-page-count={pageCount}
       data-lp-page-gap={effectivePageGap}
       data-lp-comic-width-mode={widthMode}

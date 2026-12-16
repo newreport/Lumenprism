@@ -77,7 +77,7 @@ renderer → window.reader（preload，唯一入口）
 - 桌面一级栏 6 项固定顺序：书库 → 续读 → 笔记 → 整理 → 统计 → 设置；桌面设置页隐藏二级栏。手机 dock 固定 4 项：书库 / 续读 / 三合一（笔记·整理·统计）/ 设置（设置页不隐藏）；平板左导轨固定 6 项（与桌面同序）。
 - 书库格式固定六档：`flat` 平铺 / `folder` 目录 / `list` 列表 / `spine` 书脊 / `coverflow` 封面流 / `exploded` 爆炸；封面流/爆炸由 `shelf-scene/CoverFlowCanvas` 与 `ExplodedCanvas`（`React.lazy` + three.js）渲染，不进首屏；无 WebGL / 上下文连续丢失两次 / 超帧预算时降级回网格或 `ShelfTreemap`，`data-lp-shelf-scene="ready|fallback|off"` 不许伪造 ready。`three` 只在 lazy chunk。触控树（手机 / 平板）只提供前四档。
 - 3D 分区布局纯函数在 `packages/core/src/util/shelfSceneLayout.ts`，分组 / 搜索匹配在 `shelf-scene/explodedGroups.ts`，纹理 LRU 在 `shelf-scene/coverTextures.ts`。
-- 设置页 7 组固定顺序：外观 → 阅读 → 插件 → 存储 → 局域网 → 导入与导出 → 关于与更新；组内 26 叶。原「书库 / 挂资源」栏已删（挂载源、扫描、分类、测试连接归「书库 → 管理书源」）；笔记导出/备份恢复/多设备同步在「导入与导出」；OPDS、局域网在「局域网」；运行日志、应用锁、版本检查更新在「关于与更新」。桌面点一级栏把该组全部叶子铺成一条可滚动列，别组叶子不进 DOM，默认落「阅读」。手机 / 平板是 QQ 式两级（7 组根屏 → 组详情 26 叶连续成列），平板双栏左 260px 常驻 + 右详情。更新检查只打 GitHub 公开 Releases；版本号问主进程 `update.version()`。
+- 设置页 7 组固定顺序：外观 → 阅读 → 插件 → 存储 → 局域网 → 导入与导出 → 关于与更新；组内 25 叶。原「书库 / 挂资源」栏已删（挂载源、扫描、分类、测试连接归「书库 → 管理书源」）；笔记导出/备份恢复/多设备同步在「导入与导出」；OPDS、局域网在「局域网」；运行日志、应用锁、版本检查更新在「关于与更新」。桌面点一级栏把该组全部叶子铺成一条可滚动列，别组叶子不进 DOM，默认落「阅读」。手机 / 平板是 QQ 式两级（7 组根屏 → 组详情 25 叶连续成列），平板双栏左 260px 常驻 + 右详情。更新检查只打 GitHub 公开 Releases；版本号问主进程 `update.version()`。
 - 书库范围只有 `{ kind: 'books', sourceId, category }`；分类固定 全部书籍 → 小说 → 漫画 → 收藏 → 已归档；标签 / 合集只做筛选。
 - 扫描刷新：`ScanProgress.commit` 带 `changedIds`，渲染层只走 `library:rows` 取变化行投影；扫描期间不得 `library:list` 整库重拉；`library:list` 不投影 `evidence / review / uri / syncKey`，单本详情走 `library:get`。
 - 动图页（GIF / 动态 WebP / APNG）永不送图像增强（输出静态 PNG 会冻帧）。
@@ -137,4 +137,4 @@ renderer → window.reader（preload，唯一入口）
 - 阅读器：漫画底栏四项 + `⋯` 抽屉、页码只在顶栏；小说工具行抽屉头 + 自动阅读两行（44×44 开关，36×20 轨道）；左右面板由 `ReaderPanelHost`：桌面 320px 停靠列，手机底部全宽 sheet（绝对定位贴底、`z-index:60`、把手 44、标题/页签行 46、目录行 44），平板侧栏 / sheet。
 - 性能：三树基准 `tools/qa-perf-3tree.cjs`（`npm run qa:perf`），数字与优化记录见 [docs/PERF.md](docs/PERF.md) 第十八批表；只报实测，不吹倍数。
 - 布局矩阵：`tools/qa-matrix-v18.cjs`（`npm run qa:matrix`），手机 4 视口 15 屏 / 平板 5 视口 15 屏（844×390 按宽度归平板）/ 桌面 3 视口 7 关键屏 × 4 语言，断言重叠/命中/溢出/tofu/页头/DOM 深度与 wrapper/只挂当前屏/三树互斥，并落截图 `docs/screenshots/v18-matrix/`（624 张）；视口用 CDP `Emulation.setDeviceMetricsOverride` 模拟、`Page.captureScreenshot` 精确截图。 `docs/screenshots/v18-matrix/`。
-- 更早已落地且仍生效：六档书库格式（桌面 coverflow/exploded 为 lazy three.js）、设置页 7 组 26 叶、主题插件 4 套 + 8 内置主题、`src/ui` 控件矩阵 172 格、按钮四档、vh 清零链、托盘四语、远程挂载、同步/备份/OPDS/PDF 工具。
+- 更早已落地且仍生效：六档书库格式（桌面 coverflow/exploded 为 lazy three.js）、设置页 7 组 25 叶、主题插件 4 套 + 8 内置主题、`src/ui` 控件矩阵 172 格、按钮四档、vh 清零链、托盘四语、远程挂载、同步/备份/OPDS/PDF 工具。

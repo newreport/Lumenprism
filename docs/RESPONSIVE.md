@@ -15,7 +15,7 @@
 | `expanded` | ≥1200 | `desktop` | `features/shell/AppShell.tsx`（左图标栏 78px + 二级栏） | 桌面样式（不挂树前缀） |
 
 - 真值在 `apps/desktop/src/shared/responsive.ts`（`BREAKPOINT_COMPACT_MAX = 639`、`BREAKPOINT_MEDIUM_MAX = 1199`、`layoutTierFor`）与 `apps/desktop/src/renderer/src/lib/appTree.ts`（`AppTree`、`treeForTier`、`applyTreeAttributes`）。组件里禁止硬编码 639/1199 或 `innerWidth <` 判档，运行时只走 `useLayoutTier()` / `useAppTree()` / `useTouchLayout()`（`useTouchLayout` 对 mobile + tablet 为 true）。
-- `AppRoot.tsx`：desktop 静态 `AppShell`；tablet `lazy(() => import('@/features/tablet/shell/TabletShell'))`；mobile `lazy(() => import('@/features/mobile/shell/MobileShell'))`；空闲预取另一棵触控树 chunk；各自 Suspense 骨架 `tablet-shell-skeleton` / `mobile-shell-skeleton`（骨架不带 `data-lp-tree`）。
+- `AppRoot.tsx`：desktop 静态 `AppShell`；tablet `lazy(() => import('@/features/tablet/shell/TabletShell'))`；mobile `lazy(() => import('@/features/mobile/shell/MobileShell'))`；**不做跨树空闲预取**，tablet/mobile 各自按需加载自己的 chunk 与壳层 CSS；各自 Suspense 骨架 `tablet-shell-skeleton` / `mobile-shell-skeleton`（骨架不带 `data-lp-tree`，壳根用 `data-lp-tree-root`）。
 - 闸门：`verify:responsive`（静态：三档/三树/目录/lazy/互斥/样式前缀/`!important`=0/无 vh）；`qa:matrix`（运行时：`[data-lp-tree]` 仅 1 个、`[data-lp-screen]` 去重仅 1 个、切档后旧树独有 testid 为 0）；`qa-tier-handoff`（切档状态交接）。
 
 ## 2. 平板树（第十八批新增）

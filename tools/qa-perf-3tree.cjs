@@ -1258,21 +1258,54 @@ app.whenReady().then(async () => {
       }
       await sleep(600)
 
-      /* 翻页：热身 1 次 + ITER 次，每次等图片 src 变化。 */
+      /* 翻页：热身 1 次 + ITER 次。
+         判据优先读阅读器公布的语义当前页 data-lp-comic-page（虚拟滚动列表的 DOM 会
+         因为 overscan 在视口上方多挂前后页，取「第一个 comic-page-image」的 src 会被
+         异步尺寸补齐后的 overscan 误判成换图/未换图）。旧内核没有该属性时回退到 src。 */
       const flipSamples = []
       let flipFail = null
-      let prevSrc = await page(`const i=document.querySelector('[data-testid="comic-page-image"]'); return i?i.getAttribute('src'):null`)
+      const semanticState = () =>
+        page(`const el=document.querySelector('[data-lp-comic-scroll][data-lp-comic-page], [data-lp-comic-pager][data-lp-comic-page]'); if(!el) return null; const cur=Number(el.getAttribute('data-lp-comic-page')); const raw=el.getAttribute('data-lp-comic-page-count') ?? el.getAttribute('data-page-count'); return { cur, count: raw == null ? null : Number(raw) }`)
+      const semanticPage = async () => {
+        const st = await semanticState()
+        return st && Number.isFinite(st.cur) ? String(st.cur) : null
+      }
+      const semanticFlipReady = () =>
+        page(`return !!document.querySelector('[data-lp-comic-scroll][data-lp-comic-page], [data-lp-comic-pager][data-lp-comic-page]')`)
+      const useSemantic = await semanticFlipReady()
+      let prevSrc = useSemantic
+        ? await semanticPage()
+        : await page(`const i=document.querySelector('[data-testid="comic-page-image"]'); return i?i.getAttribute('src'):null`)
       for (let i = 0; i < ITER + 1; i += 1) {
-        const r = await runSpec({
-          action: { kind: 'comicTurn' },
-          ready: [{ kind: 'attrChanged', selector: '[data-testid="comic-page-image"]', attr: 'src' }],
-          timeout: 8000
-        })
+        /* 进度会在多次基准运行间累积：若已停在最后一页，ArrowRight 本来就不会换页。
+           先按一次 ArrowLeft（不计时）退离末页，再测「上一次翻页」的响应。 */
+        if (useSemantic) {
+          const st = await semanticState()
+          if (st && Number.isFinite(st.cur) && Number.isFinite(st.count) && st.cur >= st.count - 1) {
+            const backFrom = String(st.cur)
+            await runSpec({ action: { kind: 'key', key: 'ArrowLeft' }, ready: [{ kind: 'attrChanged', selector: '[data-lp-comic-scroll][data-lp-comic-page], [data-lp-comic-pager][data-lp-comic-page]', attr: 'data-lp-comic-page' }], timeout: 3000 }).catch(() => null)
+            const st2 = await semanticState()
+            if (!st2 || String(st2.cur) === backFrom) await sleep(120)
+          }
+        }
+        const r = useSemantic
+          ? await runSpec({
+              action: { kind: 'comicTurn' },
+              ready: [{ kind: 'attrChanged', selector: '[data-lp-comic-scroll][data-lp-comic-page], [data-lp-comic-pager][data-lp-comic-page]', attr: 'data-lp-comic-page' }],
+              timeout: 8000
+            })
+          : await runSpec({
+              action: { kind: 'comicTurn' },
+              ready: [{ kind: 'attrChanged', selector: '[data-testid="comic-page-image"]', attr: 'src' }],
+              timeout: 8000
+            })
         if (r.ms !== null && !r.timedOut) {
           if (i > 0) flipSamples.push(r.ms)
-          prevSrc = await page(`const i=document.querySelector('[data-testid="comic-page-image"]'); return i?i.getAttribute('src'):null`)
+          prevSrc = useSemantic
+            ? await semanticPage()
+            : await page(`const i=document.querySelector('[data-testid="comic-page-image"]'); return i?i.getAttribute('src'):null`)
         } else if (i > 0) {
-          flipFail = r.actionError || '方向键翻页未换图（默认上下滚动模式下常见，见 docs/PERF.md）'
+          flipFail = r.actionError || (useSemantic ? '方向键翻页未换页（阅读器当前页标记未变）' : '方向键翻页未换图（默认上下滚动模式下常见，见 docs/PERF.md）')
           break
         }
         await sleep(120)
@@ -1298,12 +1331,27 @@ app.whenReady().then(async () => {
       /* 面板 / 工具抽屉：桌面右面板（data-lp-reader-action=right-panel），
          移动底部“显示”抽屉（reader-compact-display）。先点舞台中央唤出 chrome。 */
       const tree = await currentTree()
-      await page(`const s=document.querySelector('[data-lp-reader-stage]'); if(s) s.click(); return true`)
-      await sleep(450)
       const openSelector =
         tree === 'mobile'
           ? '[data-testid="reader-compact-display"]'
           : '[data-lp-reader-action="right-panel"]'
+      /* 仅当目标控件当前不可见时才点舞台唤出 chrome：刚翻完页 bumpChrome 已把工具条
+         叫出来，此时再点舞台中心反而会把 chrome 收起（桌面 HUD 的点击语义），
+         导致随后点 right-panel 超时被跳过。 */
+      const revealNeeded = await page(`
+        const el = document.querySelector(${JSON.stringify(openSelector)})
+        if (!el || !el.isConnected) return true
+        const st = getComputedStyle(el)
+        const r = el.getBoundingClientRect()
+        const visible = st.display !== 'none' && st.visibility !== 'hidden' && Number(st.opacity) > 0.05 && r.width > 1 && r.height > 1
+        return !visible
+      `)
+      if (revealNeeded) {
+        await page(`const s=document.querySelector('[data-lp-reader-stage]'); if(s) s.click(); return true`)
+        await sleep(450)
+      } else {
+        await sleep(120)
+      }
       const openPanelSpec = {
         action: { kind: 'clickVisible', selector: openSelector },
         ready: [{ kind: 'visible', selector: '[data-lp-reader-panel], [data-lp-reader-drawer]' }],

@@ -83,129 +83,33 @@ import { useTouchGestures } from '@/reader/shared/useTouchGestures'
 import { useTouchLayout } from '@/lib/useLayoutTier'
 import { t } from '@/lib/i18n'
 import { useThemeStyleValue } from '@/lib/themeStyle'
+import {
+  CHROME_IDLE_MS,
+  DRAG_PX_PER_PERCENT,
+  READER_NAV_OPTIONS,
+  ZOOM_BUTTON_STEP,
+  ZOOM_MAX_PERCENT,
+  ZOOM_MIN_PERCENT,
+  ZOOM_PERCENT_STEP,
+  ZOOM_PERSIST_DEBOUNCE_MS,
+  WHEEL_ZOOM_PERCENT_STEP,
+  clearSeamlessCut,
+  isSeamlessCut,
+  markSeamlessCut,
+  type ReaderNavTab
+} from './readerShellConstants'
+import { clampComicGap, nextAutoReadIntervalMs } from './readerShellHelpers'
+import { ReaderLeftNavBody } from './ReaderLeftNavBody'
+import { ReaderComicRightPanel, comicRightTabs } from './ReaderComicRightPanel'
+import { ReaderStageBody } from './ReaderStageBody'
+import { ReaderZoomControl } from './ReaderZoomControl'
+import { ReaderPageIndicator, ReaderProgressSlider } from './ReaderProgressBar'
+import { ReaderMobileToolDrawer } from './ReaderMobileToolDrawer'
+import { useReaderKeyboard } from './useReaderKeyboard'
+import { useReaderPointerGestures } from './useReaderPointerGestures'
+import { ReaderShellView } from './ReaderShellView'
 
-/*
- * ── 缩放为什么用「整数百分比」而不是「倍率」 ──────────────────────────
- *
- * 倍率是 0.6~2.0 的浮点数，步进 0.01 时会撞浮点误差：
- *   `1.37 * 100 === 137.00000000000003`
- * 而 REQ-10.5 要求「任意路径调节后 `Number.isInteger(zoom * 100) === true`」。
- * 用 `Math.round` 在每条路径上打补丁是最差的解法 —— 漏一处就是一条红，
- * 而且新的路径（拖拽 / 滚轮 / 输入 / 方向键 / 双击重置）都要记得补。
- *
- * 所以内部 state 直接存**整数百分比** `zoomPercent ∈ [60, 200]`，
- * 只在渲染时 `/100` 交给阅读内核。整数状态从结构上消灭浮点，
- * 不需要任何补丁，也不可能出现 `136.99999999`。
- *
- * 唯一来源仍是 `@reader/core` 的 `readingLimits`（与 settings.json 的
- * 存储夹紧共用同一组数字，避免「UI 允许 200%、存盘只到 150%」的死区）。
- */
-const ZOOM_MIN_PERCENT = READER_ZOOM_MIN * 100
-const ZOOM_MAX_PERCENT = READER_ZOOM_MAX * 100
 
-/** 方向键 / 控件上滚轮：每次 1%（REQ-10.5 / 10.1 / 10.7） */
-const ZOOM_PERCENT_STEP = 1
-
-/**
- * 顶栏 +/− 按钮：每次 10%（2026-11-22 用户口径「加号和减号点一次是 10%」）。
- *
- * 只给**按钮**用，不改方向键与滚轮：细调仍走 1% 与拖动，
- * 否则键盘微调会变成「一按跳一大格」，想停在被夹紧的边界值上永远做不到。
- */
-const ZOOM_BUTTON_STEP = 10
-
-/** Ctrl + 滚轮保留 v5 的粗粒度手感：每格 10%（现状 ZOOM_STEP = 0.1 的等价物） */
-const WHEEL_ZOOM_PERCENT_STEP = 10
-
-/** PDF 侧栏三个页签（顶栏分段按钮与侧栏共用一份定义） */
-const PDF_PANEL_OPTIONS: ReadonlyArray<{ key: PdfPanelTab; label: string; testId: string }> = [
-  { key: 'outline', get label() { return t('reader.panel.toc') }, testId: 'pdf-panel-toggle-outline' },
-  { key: 'grid', get label() { return t('reader.panel.thumbnails') }, testId: 'pdf-panel-toggle-grid' },
-  { key: 'bookmarks', get label() { return t('reader.panel.bookmarks') }, testId: 'pdf-panel-toggle-bookmarks' },
-  { key: 'notes', get label() { return t('pdf.notes.tab') }, testId: 'pdf-panel-toggle-notes' },
-  { key: 'search', get label() { return t('pdf.search.tab') }, testId: 'pdf-panel-toggle-search' }
-]
-
-/** 左面板固定五页签（漫画 / PDF 共用同一顺序；小说由 NovelReader 自己渲染同序页签）。 */
-type ReaderNavTab = 'toc' | 'thumbs' | 'bookmarks' | 'notes' | 'search'
-const READER_NAV_OPTIONS: ReadonlyArray<{ key: ReaderNavTab; label: string; testId: string }> = [
-  { key: 'toc', get label() { return t('reader.panel.toc') }, testId: 'reader-nav-tab-toc' },
-  { key: 'thumbs', get label() { return t('reader.panel.thumbnails') }, testId: 'reader-nav-tab-thumbs' },
-  { key: 'bookmarks', get label() { return t('reader.panel.bookmarks') }, testId: 'reader-nav-tab-bookmarks' },
-  { key: 'notes', get label() { return t('reader.panel.notes') }, testId: 'reader-nav-tab-notes' },
-  { key: 'search', get label() { return t('reader.panel.search') }, testId: 'reader-nav-tab-search' }
-]
-
-/** 拖动灵敏度：水平 4px = 1%，向右变大（REQ-10.2） */
-const DRAG_PX_PER_PERCENT = 4
-
-/**
- * 页批注颜色 → 顶栏按钮上的小圆点配色。
- *
- * 用六色令牌而不是批注纸色本身：顶栏是纸白底，纸色小点（低饱和的黄绿）
- * 压在 2px 墨线上会糊成一片；令牌色在明暗两套主题下都能读出来。
- */
-const NOTE_DOT_CLASS: Record<string, string> = {
-  yellow: 'bg-c2',
-  green: 'bg-c3',
-  blue: 'bg-c4',
-  pink: 'bg-c1',
-  purple: 'bg-c5'
-}
-
-/** 写盘防抖：拖动时每 4px 就会改一次状态，直接写会每帧打一次 IPC（REQ-10.4） */
-const ZOOM_PERSIST_DEBOUNCE_MS = 200
-
-const CHROME_IDLE_MS = 3200
-
-/* ────────────── 无缝衔接的「上一次切书」标记（REQ-23.3 / 23.4） ────────────── */
-
-/**
- * 「无缝衔接切书」标记的存活时间。
- *
- * 为什么要 TTL：这个标记必须能跨组件重挂载存活（切书会让 ReaderShell
- * 整体重建，组件内 state 会归零），所以只能放模块级。但模块级变量会一直
- * 留在内存里 —— 用户从书架手动点开同一本书时，就不该再显示「这是自动阅读
- * 切过来的」。GUI 断言都在切书后一瞬间读，8 秒足够，过期的标记直接失效。
- */
-const SEAMLESS_CUT_TTL_MS = 8000
-
-let seamlessCutMark: { bookId: string; at: number } | null = null
-
-/** 记下「这本书是被自动阅读无缝切进来的」 */
-function markSeamlessCut(bookId: string): void {
-  seamlessCutMark = { bookId, at: Date.now() }
-}
-
-/** 撤销标记（切书失败 / 用户接管时必须撤，否则 DOM 钩子会撒谎） */
-function clearSeamlessCut(): void {
-  seamlessCutMark = null
-}
-
-/** 这本书是不是「上一次自动阅读无缝衔接」的目标 */
-function isSeamlessCut(bookId: string): boolean {
-  if (seamlessCutMark === null) return false
-  if (seamlessCutMark.bookId !== bookId) return false
-  return Date.now() - seamlessCutMark.at <= SEAMLESS_CUT_TTL_MS
-}
-
-function UnsupportedPanel({ onBack }: { onBack(): void }): JSX.Element {
-  return (
-    <div className="flex h-full items-center justify-center bg-paper-50 px-6">
-      <div className="max-w-[340px] rounded-card border-2 border-ink-900 bg-surface p-6 text-center shadow-hard">
-        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-pill bg-cream text-ink-700">
-          <InfoIcon size={22} />
-        </div>
-        <h2 className="mt-3 text-headline text-ink-900">{t('reader.error.title')}</h2>
-        <p className="mt-1.5 text-footnote leading-relaxed text-ink-500">
-          {t('reader.error.no-kernel')}</p>
-        <Button variant="primary" size="md" icon="chevron-left" className="mt-4" onClick={onBack}>
-          {t('reader.back-to-shelf')}
-        </Button>
-      </div>
-    </div>
-  )
-}
 
 export function ReaderShell({
   session,
@@ -250,7 +154,6 @@ export function ReaderShell({
 
   const readerRef = useRef<ReaderHandle | null>(null)
   const contentRef = useRef<HTMLDivElement | null>(null)
-  const barRef = useRef<HTMLDivElement | null>(null)
 
   /* ---------- 翻页方向（REQ-06） ---------- */
   const comicDirection = useAppStore((state) => state.comicDirection)
@@ -307,7 +210,7 @@ export function ReaderShell({
    */
   const [comicSpreadGap, setComicSpreadGap] = useState(loadComicSpreadGap)
   const applyComicSpreadGap = useCallback((next: number) => {
-    const clamped = Math.min(40, Math.max(-40, Math.round(next)))
+    const clamped = clampComicGap(next)
     setComicSpreadGap(clamped)
     saveComicSpreadGap(clamped)
   }, [])
@@ -317,7 +220,7 @@ export function ReaderShell({
    */
   const [comicPageGap, setComicPageGap] = useState(loadComicPageGap)
   const applyComicPageGap = useCallback((next: number) => {
-    const clamped = Math.min(40, Math.max(-40, Math.round(next)))
+    const clamped = clampComicGap(next)
     setComicPageGap(clamped)
     saveComicPageGap(clamped)
   }, [])
@@ -403,9 +306,7 @@ export function ReaderShell({
   useEffect(() => {
     if (!chrome || leftPanelOpen || rightPanelOpen) setToolSheetOpen(false)
   }, [chrome, leftPanelOpen, rightPanelOpen])
-  const [scrubbing, setScrubbing] = useState(false)
   const [hintVisible, setHintVisible] = useState(true)
-  const scrubbingRef = useRef(false)
 
   const pageIndexRef = useRef(pageIndex)
   pageIndexRef.current = pageIndex
@@ -1037,121 +938,33 @@ export function ReaderShell({
     [beginZoomEdit, persistZoomNow]
   )
 
-  /* ---------- 键盘：Esc 逐层退出（PDF 面板 → 全屏 → 阅读器），←/→/空格 翻页，F 全屏，B 书签 ---------- */
-  useEffect(() => {
-    function onKeyDown(event: KeyboardEvent): void {
-      if (event.key === 'Escape') {
-        event.preventDefault()
-        // 逐层退出（规格 4.11.1）：更多菜单 → 面板 → 全屏 → 工具态 → 沉浸态 → 书架
-        if (moreOpen) {
-          setMoreOpen(false)
-          return
-        }
-        if (leftPanelOpen || rightPanelOpen) {
-          setLeftPanelOpen(false)
-          setRightPanelOpen(false)
-          return
-        }
-        if (pdfPanelRef.current !== null) {
-          setPdfPanel(null)
-          bumpChrome()
-          return
-        }
-        // 全屏下 Esc 只退全屏：读者想先回到窗口，而不是被直接踢回书架。
-        // macOS 自己就把 Esc 绑成了退全屏，这里再切一次反而会重新进全屏。
-        if (fullScreenRef.current) {
-          if (isWebMode()) {
-            // 浏览器里 Esc 退全屏由 fullscreenchange 推回来；这里只发退出指令。
-            if (document.fullscreenElement !== null) void document.exitFullscreen().catch(() => undefined)
-          } else if (window.reader.platform !== 'darwin') {
-            void window.reader.window.toggleFullScreen().then(setFullScreen).catch(() => undefined)
-          }
-          return
-        }
-        if (chrome) {
-          setChrome(false)
-          return
-        }
-        exit()
-        return
-      }
-      if (event.target instanceof HTMLInputElement) return
-      if (event.key === 'f' || event.key === 'F') {
-        if (event.ctrlKey || event.metaKey || event.altKey) return
-        event.preventDefault()
-        toggleFullScreen()
-        return
-      }
-      // B：PDF 当前页加 / 移书签（对标 HomuraReader）
-      if ((event.key === 'b' || event.key === 'B') && isPdf) {
-        if (event.ctrlKey || event.metaKey || event.altKey) return
-        event.preventDefault()
-        toggleBookmarkAt(pageIndexRef.current)
-        return
-      }
-      // 规格 7.7：T 左面板目录、A 右面板显示；再按一次收起
-      if ((event.key === 't' || event.key === 'T') && !event.ctrlKey && !event.metaKey && !event.altKey) {
-        event.preventDefault()
-        setMoreOpen(false)
-        setChrome(true)
-        if (isPdf) {
-          setPdfPanel((current) => (current === 'outline' ? null : 'outline'))
-        } else {
-          setRightPanelOpen(false)
-          setLeftTab('toc')
-          setLeftPanelOpen((value) => (leftTab === 'toc' ? !value : true))
-        }
-        return
-      }
-      if ((event.key === 'a' || event.key === 'A') && !event.ctrlKey && !event.metaKey && !event.altKey) {
-        event.preventDefault()
-        setMoreOpen(false)
-        setChrome(true)
-        if (isPdf) {
-          readerRef.current?.togglePanel?.('right')
-        } else {
-          setLeftPanelOpen(false)
-          setRightTab('display')
-          setRightPanelOpen((value) => (rightTab === 'display' ? !value : true))
-        }
-        return
-      }
-      // rtl 下语义整体反转：→ 是「上一页」（REQ-06.5）。
-      // 翻页内核的 next/prev 永远按**阅读顺序**定义，所以这里做一次映射。
-      if (event.key === 'ArrowRight' || event.key === 'PageDown' || event.code === 'Space') {
-        event.preventDefault()
-        // 手动翻页 ⇒ 自动阅读立即暂停（且不自动恢复）
-        autoRead.notifyUserAction()
-        if (semanticsRef.current.rightStep > 0) readerRef.current?.next()
-        else readerRef.current?.prev()
-        bumpChrome()
-        return
-      }
-      if (event.key === 'ArrowLeft' || event.key === 'PageUp') {
-        event.preventDefault()
-        autoRead.notifyUserAction()
-        if (semanticsRef.current.leftStep > 0) readerRef.current?.next()
-        else readerRef.current?.prev()
-        bumpChrome()
-      }
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [
-    autoRead.notifyUserAction,
-    bumpChrome,
-    exit,
-    isPdf,
-    setFullScreen,
-    toggleBookmarkAt,
-    toggleFullScreen,
-    chrome,
+  useReaderKeyboard({
     moreOpen,
+    setMoreOpen,
     leftPanelOpen,
     rightPanelOpen,
+    setLeftPanelOpen,
+    setRightPanelOpen,
+    pdfPanelRef,
+    setPdfPanel,
+    bumpChrome,
+    fullScreenRef,
+    setFullScreen,
+    exit,
+    chrome,
+    setChrome,
+    isPdf,
+    toggleBookmarkAt,
+    pageIndexRef,
+    toggleFullScreen,
+    readerRef,
+    semanticsRef,
+    notifyUserAction: autoRead.notifyUserAction,
+    setLeftTab,
+    setRightTab,
     leftTab,
     rightTab
-  ])
+  })
 
   /* ---------- Ctrl + 滚轮缩放（保留 v5 行为，与控件上的滚轮互不冲突） ---------- */
   useEffect(() => {
@@ -1167,216 +980,34 @@ export function ReaderShell({
     return () => node.removeEventListener('wheel', onWheel)
   }, [applyZoomPercent, persistZoomNow])
 
-  /* ---------- 点击分区：左右翻页，中间切换工具条 ---------- */
-  /**
-   * 坐标版点击分区：鼠标 click 与触控手势的延迟单击共用同一份判定。
-   * target 用于识别面板 / PDF 浮层内的点击（它们冒泡到正文容器）。
-   */
-  const handleTapAt = useCallback(
-    (clientX: number, clientY: number, target: EventTarget | null) => {
-      const selection = window.getSelection()?.toString() ?? ''
-      if (selection.length > 0) return
-      /*
-       * 从左右停靠面板里冒上来的点击不算「点了正文」。
-       *
-       * 面板 DOM 挂在正文容器里面（它需要拿到文档对象），点目录项 / 缩略图
-       * 会一路冒到这里；按坐标算它落在左缘 → 被当成「上一页」，结果点一下
-       * 目录先跳目标页、紧接着又被翻回去一页。凡是面板内的点击都直接忽略。
-       */
-      if (
-        target instanceof Element &&
-        (target.closest('[data-lp-reader-panel]') !== null ||
-          target.closest('[data-pdf-overlay]') !== null)
-      ) {
-        return
-      }
-      /*
-       * 面板 / 更多菜单开着时，点正文只负责收起它们。
-       * 规格 4.11.1：有面板时点画面不翻页，避免「关面板顺手翻一页」。
-       * 触控档面板是底部抽屉（不挤压正文），图钉不再决定是否保留右面板：
-       * 抽屉关闭即收起；桌面 expanded 仍由 pinnedRight 决定。
-       */
-      if (leftPanelOpen || rightPanelOpen || moreOpen) {
-        setLeftPanelOpen(false)
-        if (!pinnedRight || touchLayout) setRightPanelOpen(false)
-        setMoreOpen(false)
-        bumpChrome()
-        return
-      }
-      // PDF 侧栏开着时，点正文中间只收面板（同上：不要顺手翻页）
-      if (pdfPanelRef.current !== null) {
-        const rectForPanel = contentRef.current?.getBoundingClientRect()
-        if (rectForPanel) {
-          const ratioForPanel = (clientX - rectForPanel.left) / Math.max(1, rectForPanel.width)
-          if (tapZoneAction(ratioForPanel, semantics.rightStep) === 'toggle') {
-            setPdfPanel(null)
-            bumpChrome()
-            return
-          }
-        }
-      }
-      const rect = contentRef.current?.getBoundingClientRect()
-      if (!rect || rect.width <= 0) return
-      const ratio = (clientX - rect.left) / rect.width
-      // 左右各 30% 翻页、中间 40% 叫出工具条（规则在 core 的 tapZoneAction）；
-      // rtl 下左右分区语义反转（REQ-06.5）由 rightStep 体现。
-      const action = tapZoneAction(ratio, semantics.rightStep)
-      if (action === 'next' || action === 'prev') {
-        if (action === 'next') readerRef.current?.next()
-        else readerRef.current?.prev()
-        autoRead.notifyUserAction()
-        bumpChrome()
-      } else {
-        setChrome((value) => {
-          const next = !value
-          if (next) bumpChrome()
-          return next
-        })
-      }
-    },
-    [
-      autoRead.notifyUserAction,
-      bumpChrome,
-      semantics,
-      leftPanelOpen,
-      rightPanelOpen,
-      moreOpen,
-      pinnedRight,
-      touchLayout
-    ]
-  )
-
-  /* ---------- 触控手势（compact/medium；expanded 下 hook 内部全部 no-op） ---------- */
-  const pinchStartZoomRef = useRef<number | null>(null)
-
-  /*
-   * 左缘侧滑退出阅读器（手机外壳契约）：
-   * 从屏幕左缘 ≤24px 起手、水平位移 >80px 且横向占优（|dx| > |dy|）才触发。
-   * 阈值比 useTouchGestures 的 24px/48px 更严格，所以单独用 capture 指针事件
-   * 记账；触发后用 edgeBackConsumedRef 吞掉同一次抬手可能补发的翻页 swipe。
-   * 面板打开时遮罩盖住正文，指针事件到不了这里，天然满足「先关面板不翻页」。
-   */
-  const edgeBackTrackRef = useRef<{
-    id: number
-    startX: number
-    startY: number
-    fired: boolean
-  } | null>(null)
-  const edgeBackConsumedRef = useRef(false)
-
-  const handleEdgeBackPointerDown = useCallback(
-    (event: React.PointerEvent<HTMLDivElement>) => {
-      if (!touchLayout) return
-      edgeBackConsumedRef.current = false
-      // 落在按钮 / 输入 / 面板 / PDF 浮层上的起手不参与退出手势，
-      // 与 useTouchGestures 的忽略选择器保持一致。
-      const target = event.target instanceof Element ? event.target : null
-      if (
-        target?.closest(
-          'button, a, input, textarea, select, [data-lp-reader-panel], [data-pdf-overlay]'
-        ) !== null
-      ) {
-        return
-      }
-      const rect = contentRef.current?.getBoundingClientRect()
-      if (!rect) return
-      // 左缘 ≤24px 起手（内容区在手机树吃满宽度，rect.left 即屏幕左缘）。
-      if (event.clientX - rect.left > 24) return
-      edgeBackTrackRef.current = {
-        id: event.pointerId,
-        startX: event.clientX,
-        startY: event.clientY,
-        fired: false
-      }
-    },
-    [touchLayout]
-  )
-
-  const handleEdgeBackPointerMove = useCallback(
-    (event: React.PointerEvent<HTMLDivElement>) => {
-      const track = edgeBackTrackRef.current
-      if (track === null || track.id !== event.pointerId || track.fired) return
-      const dx = event.clientX - track.startX
-      const dy = event.clientY - track.startY
-      // 水平位移 >80px 且横向占优（|dx| > |dy|），纵向滚动不误触退出。
-      if (dx > 80 && Math.abs(dx) > Math.abs(dy)) {
-        track.fired = true
-        edgeBackConsumedRef.current = true
-        // 阻止同一次 move 继续进手势 hook 的方向锁定 / 边缘判定。
-        event.stopPropagation()
-        exit()
-      }
-    },
-    [exit]
-  )
-
-  const handleEdgeBackPointerUp = useCallback((event: React.PointerEvent<HTMLDivElement>) => {
-    if (edgeBackTrackRef.current?.id === event.pointerId) {
-      edgeBackTrackRef.current = null
-    }
-  }, [])
-
-  const touchGestures = useTouchGestures({
-    horizontal: semantics.horizontal,
-    doubleTap: true,
-    edgeSwipe: true,
-    onSwipeLeft: (x, y) => {
-      // 左缘退出已在 move 阶段触发：吞掉抬手补发的翻页。
-      if (edgeBackConsumedRef.current) return
-      // 横向翻页器自带跟手拖拽（位移 / 甩动 / 回弹），这里不重复翻页。
-      const target = document.elementFromPoint(x, y)
-      if (target?.closest('[data-lp-comic-pager]')) return
-      // 缩放态下横滑交给阅读器自身平移，不触发翻页。
-      if (zoomPercentRef.current > 100) return
-      autoRead.notifyUserAction()
-      // rtl 下物理滑动方向与阅读顺序相反（与点击分区同一套 rightStep 语义）。
-      if (semantics.rightStep > 0) readerRef.current?.next()
-      else readerRef.current?.prev()
-      bumpChrome()
-    },
-    onSwipeRight: (x, y) => {
-      if (edgeBackConsumedRef.current) return
-      const target = document.elementFromPoint(x, y)
-      if (target?.closest('[data-lp-comic-pager]')) return
-      if (zoomPercentRef.current > 100) return
-      autoRead.notifyUserAction()
-      if (semantics.rightStep > 0) readerRef.current?.prev()
-      else readerRef.current?.next()
-      bumpChrome()
-    },
-    onTap: (x, y) => {
-      handleTapAt(x, y, document.elementFromPoint(x, y))
-    },
-    onDoubleTap: () => {
-      // 双击放大到 200%，再双击还原 100%（与底栏缩放同一套整数百分比状态）。
-      const current = zoomPercentRef.current
-      applyZoomPercent(current >= 150 ? 100 : ZOOM_MAX_PERCENT)
-      persistZoomNow()
-      bumpChrome()
-    },
-    onPinchStart: () => {
-      pinchStartZoomRef.current = zoomPercentRef.current
-    },
-    onPinch: (scale) => {
-      const start = pinchStartZoomRef.current ?? zoomPercentRef.current
-      applyZoomPercent(Math.round(start * scale))
-    },
-    onPinchEnd: () => {
-      pinchStartZoomRef.current = null
-      persistZoomNow()
-    },
-    onEdgeSwipeLeft: () => {
-      // 左缘侧滑已改为「退出阅读器」（见 handleEdgeBackPointerMove，
-      // 仅最左 12% + 120px 位移）。目录 / 标注改由顶栏「⋯」菜单直达。
-    },
-    onEdgeSwipeRight: () => {
-      // 右缘左滑：开右面板（漫画显示 / PDF 显示）。
-      setMoreOpen(false)
-      setLeftPanelOpen(false)
-      setChrome(true)
-      if (open.format === 'pdf') readerRef.current?.togglePanel?.('right')
-      else setRightPanelOpen(true)
-    }
+  const {
+    handleContentClick,
+    touchGestures,
+    handleEdgeBackPointerDown,
+    handleEdgeBackPointerMove,
+    handleEdgeBackPointerUp
+  } = useReaderPointerGestures({
+    touchLayout,
+    semantics,
+    readerRef,
+    contentRef,
+    zoomPercentRef,
+    notifyUserAction: autoRead.notifyUserAction,
+    bumpChrome,
+    exit,
+    openFormat: open.format,
+    leftPanelOpen,
+    rightPanelOpen,
+    moreOpen,
+    pinnedRight,
+    setLeftPanelOpen,
+    setRightPanelOpen,
+    setMoreOpen,
+    setChrome,
+    pdfPanelRef,
+    setPdfPanel,
+    applyZoomPercent,
+    persistZoomNow
   })
 
   /* 记住最近展开的 side：触控档图钉降级为「记住上次展开的面板」。 */
@@ -1386,15 +1017,6 @@ export function ReaderShell({
     else if (pdfPanel !== null) setRememberedSide(pdfPanel === 'outline' ? 'left' : 'right')
   }, [leftPanelOpen, rightPanelOpen, pdfPanel])
 
-  const handleContentClick = useCallback(
-    (event: React.MouseEvent<HTMLDivElement>) => {
-      // 触控档的单击由 useTouchGestures 延迟派发；浏览器补发的 click 在这里吞掉，
-      // 避免「延迟 onTap + 原生 click」翻两页。expanded 下 consumeClick 恒为 false。
-      if (touchGestures.consumeClick()) return
-      handleTapAt(event.clientX, event.clientY, event.target)
-    },
-    [handleTapAt, touchGestures]
-  )
 
   /* ---------- HUD 指令条上的显式上一页 / 下一页（阅读顺序，rtl 由内核处理） ---------- */
   const turnPage = useCallback(
@@ -1421,17 +1043,6 @@ export function ReaderShell({
     return () => window.removeEventListener('keydown', handleVolumeKey)
   }, [touchLayout, volumeKeyPageTurn, turnPage])
 
-  /* ---------- 底部进度条拖拽跳页 ---------- */
-  const seek = useCallback(
-    (clientX: number) => {
-      const node = barRef.current
-      if (!node || pageCount <= 1) return
-      const rect = node.getBoundingClientRect()
-      const ratio = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width))
-      readerRef.current?.goTo(Math.round(ratio * (pageCount - 1)))
-    },
-    [pageCount]
-  )
 
   /*
    * 触控「⋯」菜单的三个直达项：目录 / 显示 / 标注。
@@ -1475,15 +1086,7 @@ export function ReaderShell({
 
   const stepAutoReadInterval = useCallback(
     (deltaSeconds: number) => {
-      const currentSeconds = msToSeconds(autoRead.intervalMs)
-      const nextSeconds = Math.min(
-        AUTO_READ_MAX_INTERVAL_MS / 1000,
-        Math.max(
-          AUTO_READ_MIN_INTERVAL_MS / 1000,
-          Math.round((currentSeconds + deltaSeconds) * 10) / 10
-        )
-      )
-      autoRead.changeInterval(nextSeconds * 1000)
+      autoRead.changeInterval(nextAutoReadIntervalMs(autoRead.intervalMs, deltaSeconds))
     },
     [autoRead]
   )
@@ -1531,439 +1134,90 @@ export function ReaderShell({
    */
   const zoomScale = zoomScaleOf(zoomPercent)
 
-  const body =
-    open.format === 'pdf' ? (
-      <PdfReader
-        ref={readerRef}
-        bookId={book.id}
-        pageCount={pageCount}
-        initialPage={initialPage}
-        zoom={zoomScale}
-        onPageChange={handlePageChange}
-        onPageCount={setPageCount}
-        panel={pdfPanel}
-        onPanelChange={setPdfPanel}
-        zoomPercent={zoomPercent}
-        onZoomPercent={applyZoomPercent}
-        bookmarks={pageBookmarks.list}
-        bookmarksLoaded={pageBookmarks.loaded}
-        onToggleBookmark={toggleBookmarkAt}
-        onLabels={setPdfLabels}
-        bookTitle={book.title}
-        direction={comicDirection}
-      />
-    ) : open.kind === 'comic' ? (
-      /*
-       * 两条渲染路径（REQ-06.13）：
-       *  - ttb：纵向无极滚动（ComicScrollReader）
-       *  - ltr / rtl：横向翻页器（ComicPagerReader），rtl 的页序在数据层反转
-       *
-       * `initialPage` 传的是**当前页**而不是会话起点 —— 切换方向时组件会重挂载，
-       * 只有传当前页才能做到「切方向不丢页码」（REQ-06.7）。
-       */
-      semantics.horizontal ? (
-        <ComicPagerReader
-          ref={readerRef}
-          bookId={book.id}
-          fileRevision={comicFileRevision}
-          pageCount={pageCount}
-          initialPage={pageIndex}
-          zoom={zoomScale}
-          onPageChange={handlePageChange}
-          onReachEnd={autoReadBlocksBoundary ? undefined : continuous.handleReachEnd}
-          onReachStart={autoReadBlocksBoundary ? undefined : continuous.handleReachStart}
-          direction={semantics.reversed ? 'rtl' : 'ltr'}
-          doublePage={doubleActive}
-          firstPageSingle={comicFirstPageSingle}
-          spreadGap={comicSpreadGap}
-        />
-      ) : (
-        <ComicScrollReader
-          ref={readerRef}
-          bookId={book.id}
-          fileRevision={comicFileRevision}
-          pageCount={pageCount}
-          initialPage={pageIndex}
-          zoom={zoomScale}
-          pageGap={comicPageGap}
-          widthMode={comicWidthMode}
-          splitSpreads={comicSplitSpreads}
-          panorama={comicPanorama}
-          onPageChange={handlePageChange}
-          onReachEnd={autoReadBlocksBoundary ? undefined : continuous.handleReachEnd}
-          onReachStart={autoReadBlocksBoundary ? undefined : continuous.handleReachStart}
-          /*
-           * 自动阅读（REQ-23.1）：滚动动画时长要用「这一拍的间隔」算，
-           * 动画状态又要回抛给顶栏的胶囊 —— 两个都是纯 UI 通道。
-           */
-          autoReadIntervalMs={autoRead.intervalMs}
-          autoScrollActive={autoScrollActive}
-          onAutoScrollEnd={handleAutoScrollEnd}
-          onAutoScrollAnimating={setAutoAnimating}
-        />
-      )
-    ) : (
-      <UnsupportedPanel onBack={exit} />
-    )
-
-  const comicLayoutBody = (
-    <>
-      {!semantics.horizontal ? (
-        <>
-          <Toggle
-            label={t('reader.comic.split-spreads')}
-            description={t('reader.comic.split-spreads-hint')}
-            checked={comicSplitSpreads}
-            testId="comic-split-toggle"
-            buttonData={{ 'data-active': comicSplitSpreads ? 'true' : 'false' }}
-            onChange={(next) => {
-              applyComicSplitSpreads(next)
-              bumpChrome()
-            }}
-          />
-          <Toggle
-            label={t('reader.comic.panorama')}
-            description={t('reader.comic.panorama-hint')}
-            checked={comicPanorama}
-            testId="comic-panorama-toggle"
-            buttonData={{ 'data-active': comicPanorama ? 'true' : 'false' }}
-            onChange={(next) => {
-              applyComicPanorama(next)
-              if (!next) setChrome(true)
-            }}
-          />
-          <div
-            data-testid="comic-page-gap"
-            data-gap={comicPageGap}
-            title={t('reader.comic.gap-reset-hint')}
-            onDoubleClick={() => {
-              applyComicPageGap(0)
-              bumpChrome()
-            }}
-            className="rounded-sub border-2 border-dash px-3 py-2.5"
-          >
-            <Slider
-              label={t('reader.comic.gap')}
-              value={comicPageGap}
-              min={-40}
-              max={40}
-              step={1}
-              format={(value) => `${value}px`}
-              onChange={(next) => {
-                applyComicPageGap(next)
-                bumpChrome()
-              }}
-            />
-          </div>
-        </>
-      ) : (
-        <>
-          <div>
-            <p className="mb-1.5 text-footnote font-semibold text-ink-700">{t('reader.comic.spread')}</p>
-            <SegmentedControl
-              label={t('reader.comic.spread')}
-              testId="comic-page-mode"
-              value={comicSpread}
-              size="sm"
-              className="w-full [&>button]:flex-1"
-              containerData={{ 'data-page-mode': comicSpread }}
-              options={[
-                { value: 'single', label: t('reader.comic.single') },
-                { value: 'double', label: t('reader.comic.double') }
-              ]}
-              itemData={(value) => ({ 'data-testid': `comic-page-mode-${value}` })}
-              onChange={(next) => {
-                applyComicSpread(next)
-                bumpChrome()
-              }}
-            />
-          </div>
-          {comicSpread === 'double' ? (
-            <div
-              data-testid="comic-spread-gap"
-              data-gap={comicSpreadGap}
-              data-narrow={doubleActive ? 'false' : 'true'}
-              className="rounded-sub border-2 border-dash px-3 py-2.5"
-            >
-              <Slider
-                label={t('reader.comic.gutter')}
-                value={comicSpreadGap}
-                min={-40}
-                max={40}
-                step={1}
-                disabled={!doubleActive}
-                format={(value) => `${value}px`}
-                onChange={(next) => {
-                  applyComicSpreadGap(next)
-                  bumpChrome()
-                }}
-              />
-              {!doubleActive ? (
-                <p data-testid="comic-spread-narrow-hint" className="mt-1 text-caption text-ink-400">
-                  {t('reader.comic.narrow-single')}
-                </p>
-              ) : null}
-            </div>
-          ) : null}
-          {comicSpread === 'double' ? (
-            <Toggle
-              label={t('reader.comic.first-single')}
-              checked={comicFirstPageSingle}
-              disabled={!doubleActive}
-              testId="comic-first-page-single"
-              buttonData={{ 'data-active': comicFirstPageSingle ? 'true' : 'false' }}
-              onChange={(next) => {
-                applyComicFirstPageSingle(next)
-                bumpChrome()
-              }}
-            />
-          ) : null}
-        </>
-      )}
-    </>
+  const body = (
+    <ReaderStageBody
+      session={session}
+      readerRef={readerRef}
+      pageCount={pageCount}
+      initialPage={initialPage}
+      zoomScale={zoomScale}
+      handlePageChange={handlePageChange}
+      setPageCount={setPageCount}
+      pdfPanel={pdfPanel}
+      setPdfPanel={setPdfPanel}
+      zoomPercent={zoomPercent}
+      applyZoomPercent={applyZoomPercent}
+      pageBookmarks={pageBookmarks}
+      toggleBookmarkAt={toggleBookmarkAt}
+      setPdfLabels={setPdfLabels}
+      comicDirection={comicDirection}
+      semantics={semantics}
+      comicFileRevision={comicFileRevision}
+      pageIndex={pageIndex}
+      doubleActive={doubleActive}
+      comicFirstPageSingle={comicFirstPageSingle}
+      comicSpreadGap={comicSpreadGap}
+      comicPageGap={comicPageGap}
+      comicWidthMode={comicWidthMode}
+      comicSplitSpreads={comicSplitSpreads}
+      comicPanorama={comicPanorama}
+      autoReadBlocksBoundary={autoReadBlocksBoundary}
+      continuous={continuous}
+      autoRead={autoRead}
+      autoScrollActive={autoScrollActive}
+      handleAutoScrollEnd={handleAutoScrollEnd}
+      setAutoAnimating={setAutoAnimating}
+      exit={exit}
+    />
   )
 
-  /*
-   * 漫画没有章节元数据，目录按 100 页一卷分组：这是**真实页范围**的派生，
-   * 不伪造卷名；当前页所在卷默认展开并标成 accent。
-   */
-  const comicVolumes = useMemo(() => {
-    const size = 100
-    const total = Math.max(0, pageCount)
-    const groups: Array<{ start: number; end: number }> = []
-    for (let start = 0; start < total; start += size) {
-      groups.push({ start, end: Math.min(total, start + size) - 1 })
-    }
-    return groups
-  }, [pageCount])
 
-  const navHits = useMemo(() => {
-    const q = leftQuery.trim()
-    if (q.length === 0) return []
-    const lower = q.toLowerCase()
-    const hits: Array<{ pageIndex: number; snippet: string }> = []
-    for (const note of pageNotes) {
-      const text = (note.note ?? note.quote ?? '').trim()
-      if (note.pageIndex !== null && text.toLowerCase().includes(lower)) {
-        hits.push({ pageIndex: note.pageIndex, snippet: text })
-      }
-    }
-    for (const mark of pageBookmarks.list) {
-      const text = mark.title.trim()
-      if (text.toLowerCase().includes(lower) || String(mark.pageIndex + 1).includes(q)) {
-        hits.push({ pageIndex: mark.pageIndex, snippet: text.length > 0 ? text : t('pdf.bookmark.page', { pageIndex: mark.pageIndex + 1 }) })
-      }
-    }
-    return hits.sort((a, b) => a.pageIndex - b.pageIndex)
-  }, [leftQuery, pageNotes, pageBookmarks.list])
 
-  const comicNavBody =
-    leftTab === 'toc' ? (
-      <div data-testid="reader-nav-toc" className="space-y-1">
-        {comicVolumes.length === 0 ? (
-          <p className="px-2 py-6 text-callout text-ink-400">{t('reader.panel.empty')}</p>
-        ) : (
-          comicVolumes.map((group) => {
-            const active = pageIndex >= group.start && pageIndex <= group.end
-            return (
-              <details key={group.start} open={active || group.start === 0} className="rounded-sub">
-                <summary
-                  className={cn(
-                    'flex cursor-pointer list-none items-center justify-between rounded-sub border-2 px-2 py-1.5 text-caption font-semibold',
-                    active ? 'border-ink-900 bg-accent text-accent-contrast' : 'border-transparent bg-cream text-ink-700'
-                  )}
-                >
-                  <span>{t('reader.panel.volume-range', { FROM: group.start + 1, TO: group.end + 1 })}</span>
-                  <span className="tabular-nums">{group.end - group.start + 1}</span>
-                </summary>
-                <ul className="mt-1 space-y-0.5 pl-2">
-                  {Array.from({ length: Math.min(20, group.end - group.start + 1) }).map((_, offset) => {
-                    const index = group.start + offset
-                    return (
-                      <li key={index}>
-                        <button
-                          type="button"
-                          onClick={() => readerRef.current?.goTo(index)}
-                          data-page={index}
-                          className={cn(
-                            'flex w-full items-center justify-between rounded-sub px-2 py-1 text-left text-caption',
-                            index === pageIndex ? 'bg-accent/15 font-semibold text-ink-900' : 'text-ink-700 hover:bg-cream'
-                          )}
-                        >
-                          <span>{t('reader.panel.page-number', { PAGE: index + 1 })}</span>
-                          <span className="tabular-nums text-ink-400">{index + 1}</span>
-                        </button>
-                      </li>
-                    )
-                  })}
-                  {group.end - group.start + 1 > 20 ? (
-                    <li>
-                      <button
-                        type="button"
-                        onClick={() => setLeftTab('thumbs')}
-                        className="w-full rounded-sub px-2 py-1 text-left text-caption font-semibold text-ink-500 hover:bg-cream"
-                      >
-                        {t('reader.panel.view-all-thumbs')}
-                      </button>
-                    </li>
-                  ) : null}
-                </ul>
-              </details>
-            )
-          })
-        )}
-      </div>
-    ) : leftTab === 'thumbs' ? (
-      <ComicThumbGrid
-        pageCount={pageCount}
-        current={pageIndex}
-        pageUrl={(index) => comicPageUrl(book.id, index, comicFileRevision)}
-        goTo={(index) => readerRef.current?.goTo(index)}
-      />
-    ) : leftTab === 'bookmarks' ? (
-      <div data-testid="reader-nav-bookmarks">
-        {pageBookmarks.list.length === 0 ? (
-          <p className="px-2 py-6 text-callout text-ink-400">{t('reader.panel.no-bookmarks')}</p>
-        ) : (
-          <ul className="space-y-1">
-            {pageBookmarks.list.map((mark) => (
-              <li key={mark.pageIndex} className="group flex items-center gap-1">
-                <button
-                  type="button"
-                  onClick={() => readerRef.current?.goTo(mark.pageIndex)}
-                  className={cn(
-                    'flex min-w-0 flex-1 flex-col rounded-sub border-2 px-2 py-1.5 text-left',
-                    mark.pageIndex === pageIndex ? 'border-ink-900 bg-cream' : 'border-transparent hover:border-ink-900'
-                  )}
-                >
-                  <span className="text-caption font-semibold tabular-nums">
-                    {t('pdf.bookmark.page', { pageIndex: mark.pageIndex + 1 })}
-                  </span>
-                  {mark.title.trim().length > 0 ? (
-                    <span className="truncate text-caption text-ink-400">{mark.title}</span>
-                  ) : null}
-                </button>
-                <IconButton
-                  icon="close"
-                  label={t('pdf.bookmark.remove-index', { pageIndex: mark.pageIndex + 1 })}
-                  size="sm"
-                  variant="quiet"
-                  onClick={() => toggleBookmarkAt(mark.pageIndex)}
-                />
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-    ) : leftTab === 'notes' ? (
-      <div data-testid="reader-nav-notes">
-        {pageNotes.length === 0 ? (
-          <p className="px-2 py-6 text-callout text-ink-400">{t('reader.panel.no-notes')}</p>
-        ) : (
-          <ul className="space-y-1">
-            {pageNotes
-              .filter((note): note is typeof note & { pageIndex: number } => note.pageIndex !== null)
-              .map((note) => (
-              <li key={note.id}>
-                <button
-                  type="button"
-                  onClick={() => readerRef.current?.goTo(note.pageIndex)}
-                  className={cn(
-                    'w-full rounded-sub border-2 px-2 py-1.5 text-left',
-                    note.pageIndex === pageIndex ? 'border-ink-900 bg-cream' : 'border-transparent hover:border-ink-900'
-                  )}
-                >
-                  <span className="text-caption font-semibold tabular-nums">
-                    {t('pdf.bookmark.page', { pageIndex: note.pageIndex + 1 })}
-                  </span>
-                  <span className="mt-0.5 line-clamp-2 block text-footnote leading-5 text-ink-700">
-                    {note.note ?? note.quote}
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-    ) : (
-      <div data-testid="reader-nav-search" className="flex min-h-full flex-col">
-        <SearchField
-          value={leftQuery}
-          onChange={setLeftQuery}
-          label={t('reader.panel.search')}
-          clearLabel={t('common.clear')}
-          placeholder={t('reader.panel.search-placeholder')}
-          onSubmit={() => {
-            if (navHits[0] !== undefined) readerRef.current?.goTo(navHits[0].pageIndex)
-          }}
-        />
-        <p className="mt-2 px-1 text-caption tabular-nums text-ink-400" data-testid="reader-nav-hit-count">
-          {t('reader.panel.search-hits', { COUNT: navHits.length })}
-        </p>
-        <ul className="mt-1 space-y-1">
-          {navHits.map((hit) => (
-            <li key={`${hit.pageIndex}-${hit.snippet}`}>
-              <button
-                type="button"
-                onClick={() => readerRef.current?.goTo(hit.pageIndex)}
-                className="w-full rounded-sub px-2 py-1.5 text-left hover:bg-cream"
-              >
-                <span className="text-caption font-semibold tabular-nums">
-                  {t('pdf.bookmark.page', { pageIndex: hit.pageIndex + 1 })}
-                </span>
-                <span className="mt-0.5 line-clamp-2 block text-footnote leading-5 text-ink-700">{hit.snippet}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      </div>
-    )
-
-  /*
-   * 显示页签直接把布局控件摊开。
-   *
-   * 2026-12 用户口径：「显示里不需要『布局』这个菜单，单页 / 双页应该直接能调」。
-   * 之前这里套了一层可折叠的「布局」按钮，点开才能碰到单双页、中缝、页间距 ——
-   * 多一次点击换来的信息节省并不存在，反而让最常用的单双页藏起来了。
-   */
-  const comicPanelBody = (
-    <>
-      <div data-testid="comic-panel-layout" className="flex flex-col gap-3">
-        {comicLayoutBody}
-      </div>
-
-      <div className="mt-3 border-t-2 border-ink-900/15 pt-3">
-        <PageTurnAnimationControl compact horizontal={open.format !== 'pdf'} />
-      </div>
-    </>
+  const comicNavBody = (
+    <ReaderLeftNavBody
+      pageCount={pageCount}
+      pageIndex={pageIndex}
+      leftTab={leftTab}
+      leftQuery={leftQuery}
+      setLeftQuery={setLeftQuery}
+      pageNotes={pageNotes}
+      pageBookmarks={pageBookmarks}
+      readerRef={readerRef}
+      toggleBookmarkAt={toggleBookmarkAt}
+      setLeftTab={setLeftTab}
+      bookId={book.id}
+      fileRevision={comicFileRevision}
+    />
   )
-  const comicEnhanceBody = enhanceActive ? (
-    <ImageEnhanceSettings previewBookId={book.id} previewPageIndex={pageIndex} />
-  ) : (
-    <p className="px-1 text-callout text-ink-400">{t('reader.panel.enhance-unavailable')}</p>
+
+  const comicRightBody = (
+    <ReaderComicRightPanel
+      tab={rightTab}
+      horizontal={open.format !== 'pdf'}
+      semantics={semantics}
+      comicSplitSpreads={comicSplitSpreads}
+      applyComicSplitSpreads={applyComicSplitSpreads}
+      comicPanorama={comicPanorama}
+      applyComicPanorama={applyComicPanorama}
+      setChrome={setChrome}
+      comicPageGap={comicPageGap}
+      applyComicPageGap={applyComicPageGap}
+      comicSpread={comicSpread}
+      applyComicSpread={applyComicSpread}
+      comicSpreadGap={comicSpreadGap}
+      applyComicSpreadGap={applyComicSpreadGap}
+      doubleActive={doubleActive}
+      comicFirstPageSingle={comicFirstPageSingle}
+      applyComicFirstPageSingle={applyComicFirstPageSingle}
+      enhanceActive={enhanceActive}
+      bookId={book.id}
+      pageIndex={pageIndex}
+      fileRevision={comicFileRevision}
+      ocrOpen={ocrOpen}
+      setOcrOpen={setOcrOpen}
+      bumpChrome={bumpChrome}
+    />
   )
-  const comicOcrBody = (
-    <div data-testid="comic-ocr-entry" className="space-y-3">
-      <p className="text-callout text-ink-700">{t('reader.panel.ocr-hint')}</p>
-      <Button variant="secondary" size="sm" fullWidth onClick={() => setOcrOpen(true)}>
-        {t('reader.panel.ocr-open')}
-      </Button>
-      {ocrOpen ? (
-        <ComicOcrDialog
-          bookId={book.id}
-          fileRevision={comicFileRevision}
-          pageIndex={pageIndex}
-          pageLabel={t('reader.panel.page-number', { PAGE: pageIndex + 1 })}
-          onClose={() => setOcrOpen(false)}
-        />
-      ) : null}
-    </div>
-  )
-  const comicRightTabs: ReadonlyArray<{ key: 'display' | 'ocr' | 'enhance'; label: string; testId: string }> = [
-    { key: 'display', get label() { return t('reader.panel.display') }, testId: 'comic-right-tab-display' },
-    { key: 'ocr', get label() { return t('reader.panel.ocr') }, testId: 'comic-right-tab-ocr' },
-    { key: 'enhance', get label() { return t('reader.panel.enhance') }, testId: 'comic-right-tab-enhance' }
-  ]
 
   /*
    * 顶栏 / 底栏与 HUD 指令条共用的节点。
@@ -2058,317 +1312,55 @@ export function ReaderShell({
   ) : null
 
   const pageIndicator = (
-    <>
-      <div
-        data-lp-reader-slot="page"
-        className="lp-reader-page-indicator lp-hud-page-label flex shrink-0 flex-col items-center justify-center leading-none"
-        title={t('reader.page-progress', { pageIndex: pageIndex + 1, pageCount: pageCount })}
-      >
-        <span className="text-callout font-semibold tabular-nums text-ink-900">
-          {pageIndex + 1}
-        </span>
-        <span className="mt-0.5 text-caption tabular-nums text-ink-400">/ {pageCount}</span>
-      </div>
-      <span className="lp-reader-page-percent w-9 shrink-0 text-caption font-semibold tabular-nums text-ink-500">
-        {percent}%
-      </span>
-    </>
+    <ReaderPageIndicator pageIndex={pageIndex} pageCount={pageCount} percent={percent} />
   )
 
   const progressSlider = (
-    <div
-      ref={barRef}
-      role="slider"
-      aria-label={t('reader.progress')}
-      aria-valuemin={1}
-      aria-valuemax={pageCount}
-      aria-valuenow={pageIndex + 1}
-      tabIndex={0}
-      onPointerDown={(event) => {
-        event.currentTarget.setPointerCapture(event.pointerId)
-        scrubbingRef.current = true
-        setScrubbing(true)
-        seek(event.clientX)
-      }}
-      onPointerMove={(event) => {
-        if (scrubbingRef.current) seek(event.clientX)
-      }}
-      onPointerUp={() => {
-        scrubbingRef.current = false
-        setScrubbing(false)
-      }}
-      onPointerCancel={() => {
-        scrubbingRef.current = false
-        setScrubbing(false)
-      }}
-      onKeyDown={(event) => {
-        if (event.key === 'ArrowRight') readerRef.current?.next()
-        if (event.key === 'ArrowLeft') readerRef.current?.prev()
-      }}
-      className="group relative h-9 flex-1 cursor-pointer touch-none select-none"
-    >
-      <span
-        data-lp-reader-progress-track
-        className="absolute inset-x-0 top-1/2 h-[5px] -translate-y-1/2 rounded-pill bg-cream"
-      />
-      <span
-        data-lp-reader-progress-fill
-        className="absolute left-0 top-1/2 h-[5px] -translate-y-1/2 rounded-pill bg-accent transition-[width] duration-150"
-        style={{ width: `${pageCount > 1 ? Math.max(1.5, percent) : 100}%` }}
-      />
-      <span
-        className={cn(
-          'lp-hover-reveal absolute top-1/2 h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rounded-pill border-2 border-ink-900 bg-surface transition-[opacity,transform] duration-150',
-          scrubbing ? 'scale-110 opacity-100' : 'opacity-0 group-hover:opacity-100'
-        )}
-        style={{ left: `${pageCount > 1 ? percent : 100}%` }}
-      />
-    </div>
+    <ReaderProgressSlider
+      pageCount={pageCount}
+      pageIndex={pageIndex}
+      percent={percent}
+      readerRef={readerRef}
+    />
   )
 
   const zoomControl = (
-    <div
-      ref={(node) => {
-        zoomControlRef.current = node
-        setZoomControlMounted((previous) =>
-          previous === (node !== null) ? previous : node !== null
-        )
-      }}
-      role="slider"
-      data-testid="zoom-slider"
-      data-zoom={zoomPercent}
-      aria-label={t('reader.zoom')}
-      aria-valuemin={ZOOM_MIN_PERCENT}
-      aria-valuemax={ZOOM_MAX_PERCENT}
-      aria-valuenow={zoomPercent}
-      aria-valuetext={`${zoomPercent}%`}
-      tabIndex={0}
-      title={t('reader.zoom.hint')}
-      onKeyDown={(event) => {
-        if (event.key === 'ArrowLeft' || event.key === 'ArrowDown') {
-          event.preventDefault()
-          // 阻止冒泡：ReaderShell 的 window 监听器会把 ← / → 当成翻页
-          event.stopPropagation()
-          applyZoomPercent(zoomPercentRef.current - ZOOM_PERCENT_STEP)
-          persistZoomNow()
-          return
-        }
-        if (event.key === 'ArrowRight' || event.key === 'ArrowUp') {
-          event.preventDefault()
-          event.stopPropagation()
-          applyZoomPercent(zoomPercentRef.current + ZOOM_PERCENT_STEP)
-          persistZoomNow()
-          return
-        }
-        if (event.key === 'Home') {
-          event.preventDefault()
-          event.stopPropagation()
-          applyZoomPercent(ZOOM_MIN_PERCENT)
-          persistZoomNow()
-          return
-        }
-        if (event.key === 'End') {
-          event.preventDefault()
-          event.stopPropagation()
-          applyZoomPercent(ZOOM_MAX_PERCENT)
-          persistZoomNow()
-        }
-      }}
-      className="relative flex h-9 shrink-0 items-center gap-1 rounded-pill border-2 border-ink-900 bg-surface px-1 text-ink-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-    >
-      <IconButton
-        icon="minus"
-        label={t('reader.zoom.out')}
-        size="md"
-        variant="solid"
-        className="border-transparent"
-        data-testid="reader-zoom-decrease"
-        disabled={zoomPercent <= ZOOM_MIN_PERCENT}
-        onClick={() => {
-          applyZoomPercent(zoomPercentRef.current - ZOOM_BUTTON_STEP)
-          persistZoomNow()
-          bumpChrome()
-        }}
-      />
-
-      {zoomEditing ? (
-        <input
-          ref={zoomInputRef}
-          data-testid="zoom-input"
-          type="text"
-          inputMode="numeric"
-          aria-label={t('reader.zoom.percent')}
-          value={zoomDraft}
-          onChange={(event) => setZoomDraft(event.target.value)}
-          onBlur={commitZoomDraft}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter') {
-              event.preventDefault()
-              commitZoomDraft()
-              return
-            }
-            if (event.key === 'Escape') {
-              // Esc = 取消，还原到编辑前的值（REQ-10.3）
-              event.preventDefault()
-              event.stopPropagation()
-              setZoomEditing(false)
-            }
-          }}
-          className="w-[44px] rounded-pill border-2 border-ink-900 bg-cream px-1 text-center text-caption font-semibold tabular-nums text-ink-900 outline-none"
-        />
-      ) : (
-        <span
-          data-testid="zoom-value"
-          onPointerDown={handleZoomPointerDown}
-          onPointerMove={handleZoomPointerMove}
-          onPointerUp={endZoomDrag}
-          onPointerCancel={endZoomDrag}
-          onDoubleClick={() => {
-            applyZoomPercent(100)
-            persistZoomNow()
-          }}
-          className={cn(
-            'min-w-[44px] cursor-ew-resize touch-none select-none text-center text-caption font-semibold tabular-nums text-ink-700 transition-colors hover:text-ink-900',
-            zoomDragging && 'text-ink-900'
-          )}
-        >
-          {zoomPercent}%
-        </span>
-      )}
-
-      {zoomDragging ? (
-        <span className="pointer-events-none absolute -top-8 left-1/2 -translate-x-1/2 rounded-pill border-2 border-ink-900 bg-surface px-2 py-0.5 text-caption font-semibold tabular-nums text-ink-900 shadow-hard-sm">
-          {zoomPercent}%
-        </span>
-      ) : null}
-
-      <IconButton
-        icon="plus"
-        label={t('reader.zoom.in')}
-        size="md"
-        variant="solid"
-        className="border-transparent"
-        data-testid="reader-zoom-increase"
-        disabled={zoomPercent >= ZOOM_MAX_PERCENT}
-        onClick={() => {
-          applyZoomPercent(zoomPercentRef.current + ZOOM_BUTTON_STEP)
-          persistZoomNow()
-          bumpChrome()
-        }}
-      />
-    </div>
+    <ReaderZoomControl
+      zoomPercent={zoomPercent}
+      zoomEditing={zoomEditing}
+      zoomDraft={zoomDraft}
+      zoomDragging={zoomDragging}
+      zoomControlRef={zoomControlRef}
+      zoomInputRef={zoomInputRef}
+      zoomPercentRef={zoomPercentRef}
+      setZoomControlMounted={setZoomControlMounted}
+      setZoomDraft={setZoomDraft}
+      setZoomEditing={setZoomEditing}
+      commitZoomDraft={commitZoomDraft}
+      handleZoomPointerDown={handleZoomPointerDown}
+      handleZoomPointerMove={handleZoomPointerMove}
+      endZoomDrag={endZoomDrag}
+      applyZoomPercent={applyZoomPercent}
+      persistZoomNow={persistZoomNow}
+      bumpChrome={bumpChrome}
+    />
   )
 
-  const autoReadActive = autoRead.enabled && !autoRead.paused && !autoRead.stopped
-  const autoReadSeconds = msToSeconds(autoRead.intervalMs)
 
   const mobileDrawer = (
-    <ReaderMobileDrawer
+    <ReaderMobileToolDrawer
       open={toolSheetOpen}
-      label={t('reader.panel.collapse')}
       onClose={() => setToolSheetOpen(false)}
-    >
-      {directionControl ? (
-        <section data-lp-drawer-group="direction" className="lp-drawer-group">
-          <h3 className="lp-drawer-group-title">{t('reader.comic.direction')}</h3>
-          {directionControl}
-        </section>
-      ) : null}
-
-      <section data-lp-drawer-group="reading" className="lp-drawer-group">
-        <div className="lp-drawer-row">
-          <span className="lp-drawer-row-label">{t('reader.volume-key-page-turn')}</span>
-          <ReaderMobileSwitch
-            checked={volumeKeyPageTurn}
-            onChange={setVolumeKeyPageTurn}
-            label={t('reader.volume-key-page-turn')}
-            testId="reader-volume-key-toggle"
-            buttonData={{ 'data-lp-volume-key-page-turn': volumeKeyPageTurn ? 'true' : 'false' }}
-          />
-        </div>
-
-        <div
-          className="lp-drawer-row"
-          data-lp-auto-read="true"
-          data-auto-read-enabled={autoRead.enabled ? 'true' : 'false'}
-        >
-          <span className="lp-drawer-row-label">{t('auto-read.title')}</span>
-          <ReaderMobileSwitch
-            checked={autoReadActive}
-            onChange={handleAutoReadToggle}
-            label={t('auto-read.title')}
-            testId="auto-read-toggle"
-            buttonData={{ 'data-auto-read-enabled': autoRead.enabled ? 'true' : 'false' }}
-          />
-          <div
-            data-testid="auto-read-interval"
-            data-lp-auto-read-interval="true"
-            data-interval-ms={autoRead.intervalMs}
-            data-interval-seconds={autoReadSeconds}
-            className="lp-drawer-stepper"
-          >
-            <IconButton
-              icon="minus"
-              label={t('auto-read.slower')}
-              size="md"
-              variant="quiet"
-              data-testid="auto-read-interval-decrease"
-              disabled={autoReadSeconds <= AUTO_READ_MIN_INTERVAL_MS / 1000}
-              onClick={() => stepAutoReadInterval(-1)}
-            />
-            <span
-              data-testid="auto-read-interval-value"
-              role="slider"
-              aria-label={t('auto-read.interval')}
-              aria-valuemin={AUTO_READ_MIN_INTERVAL_MS / 1000}
-              aria-valuemax={AUTO_READ_MAX_INTERVAL_MS / 1000}
-              aria-valuenow={autoReadSeconds}
-              aria-valuetext={formatAutoReadSeconds(autoRead.intervalMs)}
-              tabIndex={0}
-              onKeyDown={(event) => {
-                if (event.key === 'ArrowLeft' || event.key === 'ArrowDown') {
-                  event.preventDefault()
-                  stepAutoReadInterval(-1)
-                } else if (event.key === 'ArrowRight' || event.key === 'ArrowUp') {
-                  event.preventDefault()
-                  stepAutoReadInterval(1)
-                }
-              }}
-              className="lp-drawer-stepper-value"
-            >
-              {formatAutoReadSeconds(autoRead.intervalMs)}
-            </span>
-            <IconButton
-              icon="plus"
-              label={t('auto-read.faster')}
-              size="md"
-              variant="quiet"
-              data-testid="auto-read-interval-increase"
-              disabled={autoReadSeconds >= AUTO_READ_MAX_INTERVAL_MS / 1000}
-              onClick={() => stepAutoReadInterval(1)}
-            />
-          </div>
-        </div>
-      </section>
-
-      <section data-lp-drawer-group="zoom" className="lp-drawer-group">
-        <h3 className="lp-drawer-group-title">{t('reader.zoom')}</h3>
-        {zoomControl}
-      </section>
-
-      <section data-lp-drawer-group="immersive" className="lp-drawer-group">
-        <div className="lp-drawer-row">
-          <span className="lp-drawer-row-label">{t('reader.immersive')}</span>
-          <ReaderMobileSwitch
-            checked={!chrome}
-            onChange={handleImmersiveToggle}
-            label={t('reader.immersive')}
-            testId="reader-immersive-toggle"
-            buttonData={{ 'data-lp-immersive': chrome ? 'false' : 'true' }}
-          />
-        </div>
-      </section>
-    </ReaderMobileDrawer>
+      directionControl={directionControl}
+      volumeKeyPageTurn={volumeKeyPageTurn}
+      onVolumeChange={setVolumeKeyPageTurn}
+      autoRead={autoRead}
+      onAutoReadToggle={handleAutoReadToggle}
+      onIntervalStep={stepAutoReadInterval}
+      zoomControl={zoomControl}
+      chrome={chrome}
+      onImmersiveChange={handleImmersiveToggle}
+    />
   )
 
   return (
@@ -2396,308 +1388,63 @@ export function ReaderShell({
       data-lp-auto-preload="none"
       data-lp-seamless-cut={seamlessCut ? '1' : '0'}
     >
-      {readerMenu === 'hud' ? null : (
-      <ReaderTopBar
-        className={cn(!chrome && !touchLayout && 'hidden')}
-        title={book.title}
-        subtitle={
-          pageCount > 0
-            ? `${pageIndex + 1} / ${pageCount} · ${percent}%`
-            : t('reader.loading')
-        }
-        onBack={exit}
-        backLabel={t('shelf.title')}
-        bookId={book.id}
-        leftLabel={open.format === 'pdf' ? t('reader.panel.toc') : t('reader.panel.thumbnails')}
-        rightLabel={open.format === 'pdf' ? t('reader.panel.display') : t('reader.settings')}
-        leftActive={open.format === 'pdf' ? pdfPanel !== null : leftPanelOpen}
-        rightActive={open.format === 'pdf' ? false : rightPanelOpen}
-        onToggleLeft={() => {
-          setMoreOpen(false)
-          setRightPanelOpen(false)
-          setChrome(true)
-          if (open.format === 'pdf') {
-            setPdfPanel((current) => (current === 'outline' ? null : 'outline'))
-          } else {
-            setLeftPanelOpen((value) => !value)
-          }
-        }}
-        onToggleRight={() => {
-          setMoreOpen(false)
-          setLeftPanelOpen(false)
-          setChrome(true)
-          if (open.format === 'pdf') {
-            readerRef.current?.togglePanel?.('right')
-          } else {
-            setRightPanelOpen((value) => !value)
-          }
-        }}
+      <ReaderShellView
+        session={session}
+        readerMenu={readerMenu}
+        chrome={chrome}
+        touchLayout={touchLayout}
+        pageCount={pageCount}
+        pageIndex={pageIndex}
+        percent={percent}
+        pdfPanel={pdfPanel}
+        leftPanelOpen={leftPanelOpen}
+        rightPanelOpen={rightPanelOpen}
         moreOpen={moreOpen}
-        moreLabel={t('reader.more')}
-        onToggleMore={
-          /*
-           * 第十四批：触控档**任何格式都没有「⋯」**（用户：所有界面右上角的更多操作都删掉）。
-           * 原来菜单里的目录 / 显示 / 标注 / 方向 / 自动阅读 / 缩放，改由底栏第一行的
-           * `ReaderTouchToolRow` 常驻渲染，所以顶栏这个锚点只在桌面档存在。
-           */
-          touchLayout
-            ? undefined
-            : open.kind === 'comic'
-              ? undefined
-              : () => {
-                  setLeftPanelOpen(false)
-                  setRightPanelOpen(false)
-                  setChrome(true)
-                  setMoreOpen((value) => !value)
-                }
-        }
-        extra={topExtra}
-        more={moreMenu}
+        pinnedRight={pinnedRight}
+        toolSheetOpen={toolSheetOpen}
+        hintVisible={hintVisible}
+        pageNoteOpen={pageNoteOpen}
+        leftTab={leftTab}
+        rightTab={rightTab}
+        readerRef={readerRef}
+        contentRef={contentRef}
+        semantics={semantics}
+        continuous={continuous}
+        pageNotes={pageNotes}
+        body={body}
+        comicNavBody={comicNavBody}
+        comicRightBody={comicRightBody}
+        topExtra={topExtra}
+        moreMenu={moreMenu}
+        autoReadControl={autoReadControl}
+        pageIndicator={pageIndicator}
+        progressSlider={progressSlider}
+        zoomControl={zoomControl}
+        mobileDrawer={mobileDrawer}
+        handleContentClick={handleContentClick}
+        touchGestures={touchGestures}
+        handleEdgeBackPointerDown={handleEdgeBackPointerDown}
+        handleEdgeBackPointerMove={handleEdgeBackPointerMove}
+        handleEdgeBackPointerUp={handleEdgeBackPointerUp}
+        bumpChrome={bumpChrome}
+        exit={exit}
+        saveNow={saveNow}
+        turnPage={turnPage}
+        handleBottomToc={handleBottomToc}
+        handleBottomDisplay={handleBottomDisplay}
+        handleBottomAnnotations={handleBottomAnnotations}
+        setMoreOpen={setMoreOpen}
+        setRightPanelOpen={setRightPanelOpen}
+        setLeftPanelOpen={setLeftPanelOpen}
+        setChrome={setChrome}
+        setPdfPanel={setPdfPanel}
+        setLeftTab={setLeftTab}
+        setRightTab={setRightTab}
+        setPinnedRight={setPinnedRight}
+        setToolSheetOpen={setToolSheetOpen}
+        setPageNoteOpen={setPageNoteOpen}
+        setPageNotes={setPageNotes}
       />
-      )}
-
-
-      {open.format === 'pdf' ? (
-        <PdfTabsBar bookId={book.id} chrome={chrome} saveNow={saveNow} onExit={exit} />
-      ) : null}
-
-      <div className="flex min-h-0 flex-1">
-        {open.kind === 'comic' && leftPanelOpen ? (
-          <ReaderPanelHost<ReaderNavTab>
-            side="left"
-            title={t('reader.panel.toc')}
-            closeLabel={t('reader.panel.collapse')}
-            onClose={() => setLeftPanelOpen(false)}
-            testId="reader-left-panel"
-            tabs={READER_NAV_OPTIONS}
-            activeTab={leftTab}
-            onTabChange={(key) => {
-              setLeftTab(key)
-              bumpChrome()
-            }}
-            scroll={leftTab !== 'thumbs'}
-            footer={
-              <span data-testid="reader-left-footer">
-                {t('reader.panel.progress', { PERCENT: Math.round(((pageIndex + 1) / Math.max(1, pageCount)) * 100), READ: pageIndex + 1, TOTAL: pageCount })}
-              </span>
-            }
-          >
-            {comicNavBody}
-          </ReaderPanelHost>
-        ) : null}
-
-        <div
-          ref={contentRef}
-          data-lp-reader-content
-          onClick={handleContentClick}
-          {...(touchLayout ? touchGestures.bind : {})}
-          {...(touchLayout
-            ? {
-                onPointerDownCapture: handleEdgeBackPointerDown,
-                onPointerMoveCapture: handleEdgeBackPointerMove,
-                onPointerUpCapture: handleEdgeBackPointerUp,
-                onPointerCancelCapture: handleEdgeBackPointerUp
-              }
-            : {})}
-          style={
-            touchLayout
-              ? { touchAction: semantics.horizontal ? 'none' : 'pan-y' }
-              : undefined
-          }
-          className={cn(
-            'relative min-h-0 flex-1 overflow-hidden',
-          )}
-        >
-          {body}
-        </div>
-
-        {open.kind === 'comic' && rightPanelOpen ? (
-          <ReaderPanelHost<'display' | 'ocr' | 'enhance'>
-            side="right"
-            title={t('reader.settings')}
-            closeLabel={t('reader.panel.collapse')}
-            onClose={() => setRightPanelOpen(false)}
-            testId="reader-right-panel"
-            tabs={comicRightTabs}
-            activeTab={rightTab}
-            onTabChange={setRightTab}
-            pinned={pinnedRight}
-            pinLabel={pinnedRight ? t('reader.panel.unpin') : t('reader.panel.pin')}
-            onTogglePin={() => setPinnedRight((value) => !value)}
-          >
-            {rightTab === 'display' ? comicPanelBody : rightTab === 'ocr' ? comicOcrBody : comicEnhanceBody}
-          </ReaderPanelHost>
-        ) : null}
-      </div>
-
-      {readerMenu === 'hud' ? (
-        <ReaderHudBar
-          className={cn(!chrome && !touchLayout && 'hidden')}
-          title={book.title}
-          subtitle={
-            pageCount > 0
-              ? `${pageIndex + 1} / ${pageCount} · ${percent}%`
-              : t('reader.loading')
-          }
-          onBack={exit}
-          backLabel={t('shelf.title')}
-          bookId={book.id}
-          leftLabel={open.format === 'pdf' ? t('reader.panel.toc') : t('reader.panel.thumbnails')}
-          rightLabel={open.format === 'pdf' ? t('reader.panel.display') : t('reader.settings')}
-          leftActive={open.format === 'pdf' ? pdfPanel !== null : leftPanelOpen}
-          rightActive={open.format === 'pdf' ? false : rightPanelOpen}
-          onToggleLeft={() => {
-            setMoreOpen(false)
-            setRightPanelOpen(false)
-            setChrome(true)
-            if (open.format === 'pdf') {
-              setPdfPanel((current) => (current === 'outline' ? null : 'outline'))
-            } else {
-              setLeftPanelOpen((value) => !value)
-            }
-          }}
-          onToggleRight={() => {
-            setMoreOpen(false)
-            setLeftPanelOpen(false)
-            setChrome(true)
-            if (open.format === 'pdf') {
-              readerRef.current?.togglePanel?.('right')
-            } else {
-              setRightPanelOpen((value) => !value)
-            }
-          }}
-          moreOpen={moreOpen}
-          moreLabel={t('reader.more')}
-          onToggleMore={
-            // 第十四批：触控档无「⋯」；桌面 HUD 档保留（漫画本来就没有）。
-            touchLayout || open.kind === 'comic'
-              ? undefined
-              : () => {
-                  setLeftPanelOpen(false)
-                  setRightPanelOpen(false)
-                  setChrome(true)
-                  setMoreOpen((value) => !value)
-                }
-          }
-          more={moreMenu}
-          extra={topExtra}
-          autoRead={autoReadControl}
-          pageIndicator={pageIndicator}
-          progressSlider={progressSlider}
-          zoomControl={zoomControl}
-          onPrevPage={() => turnPage('prev')}
-          onNextPage={() => turnPage('next')}
-          reversed={semantics.reversed}
-        />
-      ) : (
-      <ReaderBottomBar
-        className={cn(!chrome && !touchLayout && 'hidden')}
-        stacked={touchLayout}
-      >
-          {/* 桌面档：自动阅读 + 页码 + 进度 + 缩放，顺序与 DOM 都不变。
-              触控档：第一行是目录 / 显示 / 标注 / 更多，更多打开底部抽屉；
-              第二行只保留进度条，页码由顶栏副标题唯一展示。 */}
-          {touchLayout ? (
-            <>
-              <ReaderMobileBottomActions>
-                <ReaderMobileBottomAction
-                  testId="reader-compact-toc"
-                  label={t('reader.panel.toc')}
-                  icon="list"
-                  active={leftPanelOpen && leftTab === 'toc'}
-                  onClick={handleBottomToc}
-                />
-                <ReaderMobileBottomAction
-                  testId="reader-compact-display"
-                  label={t('reader.panel.display')}
-                  icon="sliders"
-                  active={rightPanelOpen}
-                  onClick={handleBottomDisplay}
-                />
-                <ReaderMobileBottomAction
-                  testId="reader-compact-annotations"
-                  label={t('reader.panel.notes')}
-                  icon="note"
-                  active={leftPanelOpen && leftTab === 'notes'}
-                  onClick={handleBottomAnnotations}
-                />
-                <IconButton
-                  icon="more"
-                  label={t('reader.more')}
-                  title={t('reader.more')}
-                  variant="solid"
-                  active={toolSheetOpen}
-                  aria-expanded={toolSheetOpen}
-                  aria-controls="reader-mobile-drawer"
-                  data-testid="reader-tool-sheet-toggle"
-                  data-lp-reader-drawer-toggle="true"
-                  onClick={() => setToolSheetOpen((value) => !value)}
-                />
-              </ReaderMobileBottomActions>
-              {mobileDrawer}
-            </>
-          ) : (
-            autoReadControl
-          )}
-          {touchLayout ? (
-            progressSlider
-          ) : (
-            <>
-              {pageIndicator}
-              {progressSlider}
-              {zoomControl}
-            </>
-          )}
-      </ReaderBottomBar>
-      )}
-
-
-      <div
-        data-lp-reader-hint={touchLayout ? 'touch' : 'desktop'}
-        className={cn(
-          'pointer-events-none absolute inset-x-0 z-20 flex justify-center px-6',
-          touchLayout ? 'lp-v17-reader-hint-touch' : readerMenu === 'hud' ? 'bottom-16' : 'bottom-14',
-          'lp-reader-toolbar-fade transition-opacity',
-          hintVisible ? 'opacity-100' : 'opacity-0'
-        )}
-        aria-hidden={!hintVisible}
-      >
-        <p className="rounded-pill border-2 border-ink-900 bg-surface px-3 py-1 text-caption font-semibold leading-none text-ink-700 shadow-hard-sm">
-          {touchLayout
-            ? semantics.horizontal
-              ? t('reader.hint.touch')
-              : t('reader.hint.touch-ttb')
-            : open.format === 'pdf'
-              ? t('reader.hint.ttb')
-              : semantics.reversed
-                ? t('reader.hint.rtl')
-                : semantics.horizontal
-                  ? t('reader.hint.ltr')
-                  : t('reader.hint.ttb-short')}
-        </p>
-      </div>
-
-      {/* 跨书连续的边界提示（REQ-05.5 / 05.8） */}
-      <EdgeHintBar
-        hint={continuous.edgeHint}
-        onContinue={(direction) => continuous.continueWholeQueue(direction)}
-      />
-
-      {pageNoteOpen && open.kind === 'comic' ? (
-        <PageNoteDialog
-          bookId={book.id}
-          pageIndex={pageIndex}
-          pageLabel={String(pageIndex + 1)}
-          existing={pageNotes.find((item) => item.pageIndex === pageIndex)}
-          onClose={() => setPageNoteOpen(false)}
-          onSaved={(saved) =>
-            setPageNotes((previous) => [
-              ...previous.filter((item) => item.id !== saved.id),
-              saved
-            ])
-          }
-        />
-      ) : null}
     </div>
   )
 }

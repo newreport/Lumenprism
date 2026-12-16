@@ -2,6 +2,7 @@
   "name": "lumenprism",
   "version": "0.1.0",
   "private": true,
+  "license": "GPL-3.0-only",
   "description": "Lumenprism - local ebook and comic reader for Windows desktop",
   "workspaces": [
     "packages/*",
@@ -20,6 +21,9 @@
     "dist:stock:inner": "npm run build && npm run dist:stock -w @lumenprism/desktop && node tools/fix-artifact-integrity.mjs dist-stock",
     "typecheck": "npm run typecheck -w @reader/core && npm run typecheck -w @lumenprism/desktop && npm run typecheck:tools",
     "typecheck:tools": "tsc -p tools/tsconfig.json --noEmit",
+    "test:core": "node packages/core/test/run-tests.mjs",
+    "test": "npm run test:core",
+    "lint": "biome lint packages/core/src packages/core/test",
     "verify": "npm run verify:core && npm run verify:store && npm run verify:scan && npm run verify:v5 && npm run verify:mount && npm run verify:fileops && npm run verify:i18n && npm run verify:plugins && npm run verify:v6 && npm run verify:natural && npm run verify:reading && npm run verify:direction && npm run verify:shelf-scale && npm run verify:shelf-scene && npm run verify:folder-covers && npm run verify:shelf && npm run verify:theme && npm run verify:vertical && npm run verify:gestures && npm run verify:pdf && npm run verify:sync && npm run verify:features && npm run verify:ingest && npm run verify:annotations && npm run verify:novel-search && npm run verify:opds && npm run verify:backup && npm run verify:backup-webdav && npm run verify:goals && npm run verify:catalog-plugins && npm run verify:fb2 && npm run verify:docx && npm run verify:archives && npm run verify:per-book-layout && npm run verify:replace && npm run verify:toc-rules && npm run verify:reader-aids && npm run verify:book-library && npm run verify:ui-kit && npm run verify:navigation && npm run verify:design-tokens && npm run verify:shelf-views && npm run verify:motion && npm run verify:library-overlays",
     "verify:core": "esbuild tools/verify-core.ts --bundle --platform=node --format=esm --outfile=.tmp/verify-core.mjs --external:electron --external:better-sqlite3 && node .tmp/verify-core.mjs",
     "verify:mount": "esbuild tools/verify-mount.ts --bundle --platform=node --format=esm --outfile=.tmp/verify-mount.mjs --external:electron --external:better-sqlite3 --external:@marsaud/smb2 --external:basic-ftp --external:webdav --external:node-unrar-js --external:7z-wasm --banner:js=\"import { createRequire as __nodeCreateRequire } from 'module'; const require = __nodeCreateRequire(import.meta.url);\" && node .tmp/verify-mount.mjs",
@@ -139,6 +143,7 @@
     "jsdom": "^25.0.1"
   },
   "devDependencies": {
+    "@biomejs/biome": "^2.6.11",
     "@types/three": "^0.187.0"
   }
 }

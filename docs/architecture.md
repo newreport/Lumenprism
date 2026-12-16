@@ -40,7 +40,7 @@
 
 | 目录 | 职责 |
 | --- | --- |
-| `AppRoot.tsx` / `App.tsx` | 三树互斥挂载（desktop 静态 / tablet、mobile lazy + 空闲预取）；根组件装配 OverlayHost 等 |
+| `AppRoot.tsx` / `App.tsx` | 三树互斥挂载（desktop 静态 / tablet、mobile 各自 `React.lazy` 按需加载，**无跨树空闲预取**：动态 import 会执行壳层模块并注入其 CSS，预取另一棵树会让当前树提前解析多余 JS/CSS）；根组件装配 OverlayHost 等 |
 | `features/shell/` | 桌面壳：标题栏、`AppRail`（6 项：书库/续读/笔记/整理/统计/设置）、二级侧栏、`AppShell` 路由渲染与书库常驻 |
 | `features/tablet/` | 平板独立树：`shell/{TabletShell,TabletRail,TabletPageHeader,TabletSubTabs,TabletRowAction,scrollMemory}` + `screens/{library,continue,notes,organize,stats,settings}/` 每屏独立组件；左侧常驻导轨、设置双栏 260px、书库多列；阅读器复用 `ReaderView` + `useTouchLayout` + `styles/tablet/v18-reader.css` |
 | `features/mobile/` | 手机独立树：`shell/{MobileShell,MobileDock,MobilePageHeader,MobileSubTabs,WorkbenchTabs,MobileRowAction,mobileRoutes,scrollMemory}` + `screens/...` 每屏独立组件；底部 dock（书库/续读/三合一工作台/设置）+ 页内分段 |
@@ -104,7 +104,7 @@ renderer 组件 → window.reader.xxx()（preload，contextIsolation）
 | 续读大库 | 在读/读完每页 60，滚动追加；页内先挂 24 张再按帧补到 60；页头显示真实总数 |
 | 阅读器三态/面板 | `immersive`↔`tools`↔`panel`；左右面板最多一个、正常流挤压正文、不改页码；漫画/PDF 左面板目录/缩略图/书签/标注/搜索，右面板按格式；小说无缩略图与页书签不造占位；Esc 逐层关闭 |
 | 阅读器弹窗 | 纸白+2px 墨线+8px 硬投影；保留 `data-testid`/`aria-label`/Esc/焦点在原组件 |
-| 设置页 | 7 个一级组 / 26 个叶子；平板左列 260px + 右详情、手机单列+组列表、桌面左 dock + 右瀑布流懒挂载；默认落「阅读」；契约 `settings-groups` / `[data-settings-group-id]` / `settings-intro` |
+| 设置页 | 7 个一级组 / 25 个叶子；平板左列 260px + 右详情、手机单列+组列表、桌面左 dock + 右瀑布流懒挂载；默认落「阅读」；契约 `settings-groups` / `[data-settings-group-id]` / `settings-intro` |
 | 插件主题 | 主题=整套风格（图标/字体档/造型/布局/氛围）；插件不能碰 DOM/脚本/宿主代码/图片，只能点名白名单档位；默认孟菲斯观感不变（详见 [THEME-PACKS.md](THEME-PACKS.md)） |
 | 竖排 | `writing-mode: vertical-rl`，页界按段落对齐，页界不加页边 |
 | 拖拽导入 | 拷不是移；同名同大小跳过、同名不同大小让路；全程 preventDefault |

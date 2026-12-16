@@ -43,6 +43,13 @@ export function AboutLeaf(): JSX.Element {
           </li>
         </ul>
       </SettingsCard>
+      <SettingsCard>
+        <SettingsCardTitle title={t('settings.about.license-title')} />
+        <SettingsDivider />
+        <p className="text-callout leading-relaxed text-ink-500">
+          {t('settings.about.license-body')}
+        </p>
+      </SettingsCard>
       <p className="text-center text-caption leading-relaxed text-ink-400">
         {t('settings.about.security')}
       </p>

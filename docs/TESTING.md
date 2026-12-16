@@ -14,7 +14,8 @@
 
 | 改了什么 | 跑什么 |
 | --- | --- |
-| 纯函数 / 解析 / 排序 / 分页 | 对应的 `verify:*` |
+| 纯函数 / 解析 / 排序 / 分页 | `npm run test:core`（Node 内置 test runner，`packages/core/src/**/*.test.ts`，零新增依赖；`npm test` 为别名）+ 对应的 `verify:*` |
+| 静态检查 / 未用变量 / 重复键 / 宽松相等 | `npm run lint`（Biome，当前覆盖 `packages/core`；其余目录存量规则后续批次收窄，警告不阻断） |
 | IPC、preload、主进程服务 | `npm run typecheck` + 对应 `verify:*` + 受影响的 `qa:*` |
 | 三树 / 断点 / 壳层 / 触控屏 | `npm run typecheck` + `npm run verify:responsive` + `npm run qa:matrix`（可加 `LP_MATRIX_TREE/VIEWPORT/LOCALES/SCREENS/SHOTS` 缩小范围）+ `npm run qa:cards` |
 | 样式 / 布局 / 触控 CSS | `npm run verify:responsive` + `verify:ui-kit` + `npm run qa:matrix` + `npm run qa:layout-overflow`（若存在该脚本） |
@@ -38,7 +39,8 @@
 ## 3. 全量测试清单（会话收尾）
 
 1. `npm run typecheck`
-2. 静态闸门：`verify:responsive`、`verify:i18n`、`verify:i18n-keys`、`verify:mobile-buttons`、`verify:control-coverage`、`verify:ui-kit`（以及本次触及的其它 `verify:*`）
+2. `npm run test:core`（core 纯函数单测）与 `npm run lint`（当前覆盖 `packages/core`，警告不阻断）
+3. 静态闸门：`verify:responsive`、`verify:i18n`、`verify:i18n-keys`、`verify:mobile-buttons`、`verify:control-coverage`、`verify:ui-kit`（以及本次触及的其它 `verify:*`）
 3. Electron QA：`npm run qa:cards`、`npm run qa:matrix`、`qa-layout-overflow`（若存在脚本）、`npm run qa:reader-geometry`、`npm run qa:perf`
 4. 打包：`taskkill /F /IM Lumenprism.exe` → `NODE_OPTIONS=--max-old-space-size=1536`、`GOGC=30` 下 `npm run dist:dir`
 5. 启动 `dist/win-unpacked/Lumenprism.exe`，确认进程 `MainWindowTitle = 棱光 · 阅读`

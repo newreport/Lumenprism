@@ -245,21 +245,14 @@ function SettingsRootIntro(): JSX.Element {
       data-lp-scroll
       data-testid="settings-intro"
     >
-      {/* 第十七批：平板右栏空态标题不再复读页头标题「设置」，直接给提示句（qa-layout-overflow 卫生闸门守「标题撞页头」）。 */}
-      <h2 className="lp-v17-settings-intro-title">{tr('mobile.settings.subtitle')}</h2>
-      <ul className="lp-v17-settings-intro-list">
-        {SETTINGS_DOCK_ITEMS.map((item) => (
-          <li key={item.key} className="lp-v17-settings-intro-item">
-            <span className="lp-v17-settings-intro-icon" aria-hidden="true">
-              <Icon name={GROUP_ICONS[item.key]} size={20} />
-            </span>
-            <span className="lp-v17-settings-intro-text">
-              <span className="lp-v17-settings-intro-name">{tr(item.labelKey)}</span>
-              <span className="lp-v17-settings-intro-hint">{tr(item.hintKey)}</span>
-            </span>
-          </li>
-        ))}
-      </ul>
+      {/* 双栏右栏空态：给一张安静的引导卡即可，不再把左栏 7 组原样复读一遍。 */}
+      <div className="lp-v17-settings-intro-card">
+        <span className="lp-v17-settings-intro-icon" aria-hidden="true">
+          <Icon name="sliders" size={24} />
+        </span>
+        <h2 className="lp-v17-settings-intro-title">{tr('mobile.settings.subtitle')}</h2>
+        <p className="lp-v17-settings-intro-sub">{tr('mobile.settings.intro-desc')}</p>
+      </div>
     </div>
   )
 }

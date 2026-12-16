@@ -87,7 +87,7 @@ v0.1.0 已覆盖：
 ## 目录结构
 
 ```
-packages/core/            纯 TS 内核（零 DOM / 零 Node，只被 apps/desktop 使用，57 个文件）
+packages/core/            纯 TS 内核（零 DOM / 零 Node，只被 apps/desktop 使用，89 个文件）
   src/types.ts            领域契约：BookItem / Classification / ScanProgress…
   src/provider.ts         FileSystemProvider / RangeReader / PageSource 三个 Port
   src/archive/            ZIP 中央目录流式解析（Range 读，不整包下载）
@@ -158,7 +158,7 @@ python tools/gen-fixtures.py
 - **来源**：本地目录 + SMB / FTP / WebDAV；OPDS / Komga / Kavita / LANraragi / Suwayomi 网络书库，支持在线阅读与下载入库。
 - **阅读器**：小说 / 漫画 / PDF 三套阅读壳；目录、标注、词典、AI 翻译与摘要、听书、竖排、阅读辅助。
 - **数据与安全**：SQLite 真值、备份 / 恢复、WebDAV 快照、应用锁、系统安全存储、运行日志。
-- **界面**：四语、10 套主题色、孟菲斯纸面视觉；设置页 6 组 29 叶子（含局域网）；一级栏书库 / 续读 / 笔记 / 整理 / 统计 / 设置。
+- **界面**：四语、10 套主题色、孟菲斯纸面视觉；设置页 7 组 25 叶子（含局域网与传输）；一级栏书库 / 续读 / 笔记 / 整理 / 统计 / 设置。
 - **打包**：Windows x64，NSIS 安装包 + 便携单文件；产物在 `dist/`。
 
 完整能力与历史变更看 [CHANGELOG.md](CHANGELOG.md)，不必在 README 里堆长表。
@@ -166,6 +166,8 @@ python tools/gen-fixtures.py
 ## 测试
 
 默认只跑当次改动：`npm run typecheck` + 相关 `verify:*`。
+内核纯函数单测使用 Node 内置 test runner（零新增依赖）：`npm run test:core`（`npm test` 为别名）。
+基础静态检查：`npm run lint`（当前覆盖 `packages/core`，其余目录的存量规则后续批次再收窄）。
 全量测试只有明确要求时才做；GUI / Electron / QA 统一在 Windows 虚拟桌面 2 跑，不在当前桌面弹窗。
 具体命令、沙箱与桌面 2 的操作见 **[docs/TESTING.md](docs/TESTING.md)**。
 
@@ -173,3 +175,9 @@ python tools/gen-fixtures.py
 
 ZIP 不整包解压、分类靠证据不靠扩展名、SQLite 为生产真值、封面只存 400px 缩略图、增量缓存带分类器版本、启动不做重复全量 IO。
 这些决定的背景与代价在 [docs/architecture.md](docs/architecture.md) 与 [docs/BUILD.md](docs/BUILD.md)，README 只留结论。
+
+## 许可
+
+本项目以 **GNU General Public License v3.0（仅版本 3，`GPL-3.0-only`）** 发布，完整许可证文本见 [LICENSE](LICENSE)。
+
+第三方依赖的名称、版本、许可与版权声明位置见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)；其中 `7z-wasm` 为 LGPL-2.1-or-later 并附带 unRAR 限制，其许可全文已附在该文件中。GPLv3 与 LGPL-2.1+ 兼容，链接 LGPL 库的作品可按 GPLv3 分发。

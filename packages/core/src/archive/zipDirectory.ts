@@ -169,7 +169,7 @@ function decodeEntryName(bytes: Uint8Array, utf8Flag: boolean): string {
 }
 
 /** 目录项直接丢弃；`__MACOSX/`、隐藏项（`._x`、`.DS_Store`、`.git/`）也一并丢弃。 */
-function shouldSkipEntry(name: string, isDirectory: boolean): boolean {
+export function shouldSkipEntry(name: string, isDirectory: boolean): boolean {
   if (isDirectory) return true
   if (name.length === 0) return true
   const segments = name.split('/')
@@ -502,7 +502,7 @@ export async function extractZipEntryHead(
 const IMAGE_EXTENSIONS = new Set(['jpg', 'jpeg', 'jpe', 'jfif', 'png', 'webp', 'gif', 'avif', 'bmp', 'jxl'])
 const TEXT_EXTENSIONS = new Set(['txt', 'md', 'markdown', 'mdown', 'mkd', 'text'])
 
-function extensionLower(name: string): string {
+export function extensionLower(name: string): string {
   const slash = Math.max(name.lastIndexOf('/'), name.lastIndexOf('\\'))
   const base = slash >= 0 ? name.slice(slash + 1) : name
   const dot = base.lastIndexOf('.')
@@ -528,3 +528,6 @@ export function imageEntries(entries: ZipEntry[]): ZipEntry[] {
     .filter((entry) => !entry.isDirectory && isImageName(entry.name))
     .sort((left, right) => natCompare(left.name, right.name))
 }
+
+/** 仅供单元测试：ZIP 条目名严格 UTF-8 解码（与 mobi/decode 的同名导出区分）。 */
+export { decodeUtf8Strict as decodeZipUtf8Strict }

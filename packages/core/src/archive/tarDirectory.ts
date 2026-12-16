@@ -38,7 +38,7 @@ function cString(bytes: Uint8Array, start: number, length: number): string {
   return out
 }
 
-function parseOctal(bytes: Uint8Array, start: number, length: number): number {
+export function parseOctal(bytes: Uint8Array, start: number, length: number): number {
   const text = cString(bytes, start, length).trim()
   if (text.length === 0) return 0
   const value = Number.parseInt(text.replace(/[^0-7]/g, ''), 8)
@@ -46,7 +46,7 @@ function parseOctal(bytes: Uint8Array, start: number, length: number): number {
 }
 
 /** GNU base-256 数值：首字节最高位为 1，其余位按大端补码解释。 */
-function parseNumeric(bytes: Uint8Array, start: number, length: number): number {
+export function parseNumeric(bytes: Uint8Array, start: number, length: number): number {
   if (length <= 0) return 0
   const first = bytes[start] ?? 0
   if ((first & 0x80) === 0) return parseOctal(bytes, start, length)
@@ -66,11 +66,11 @@ function isZeroBlock(bytes: Uint8Array): boolean {
   return true
 }
 
-function normalizeTarName(name: string): string {
+export function normalizeTarName(name: string): string {
   return name.replace(/\\/g, '/').replace(/^\.\//, '').replace(/\/+/g, '/')
 }
 
-function skipEntryName(name: string, isDirectory: boolean): boolean {
+export function skipEntryName(name: string, isDirectory: boolean): boolean {
   if (isDirectory || name.length === 0) return true
   const segments = name.split('/')
   for (const segment of segments) {
@@ -105,7 +105,7 @@ function parseHeader(block: Uint8Array): RawHeader {
   }
 }
 
-function paxPath(text: string): string | null {
+export function paxPath(text: string): string | null {
   // 形如 "30 path=foo/bar.png\n"；只取 path，长度字段不是可信输入。
   for (const line of text.split('\n')) {
     const index = line.indexOf('path=')

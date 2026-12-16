@@ -1015,6 +1015,7 @@ export const ComicPagerReader = forwardRef<ReaderHandle, ComicPagerReaderProps>(
           event.stopPropagation()
         }}
         data-lp-comic-pager
+        data-lp-comic-page={current}
         data-page-count={pageCount}
         data-lp-comic-ready={ready ? 'true' : 'false'}
         data-lp-comic-direction={direction}

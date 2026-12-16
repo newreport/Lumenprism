@@ -366,7 +366,7 @@ check(
 const novelDir = path.join(REPO, 'apps/desktop/src/renderer/src/reader/novel')
 const novelText = fs
   .readdirSync(novelDir)
-  .filter((name) => name.endsWith('.tsx'))
+  .filter((name) => name.endsWith('.tsx') || name.endsWith('.ts'))
   .map((name) => fs.readFileSync(path.join(novelDir, name), 'utf8'))
   .join('\n')
 check('小说阅读器也按 readerMenu 切 HUD', novelText.includes("useThemeStyleValue('readerMenu')") && novelText.includes("'hud'"))
