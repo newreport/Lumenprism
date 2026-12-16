@@ -35,6 +35,7 @@
 | `library/` | `scanner`（增量扫描/暂停）、`health`（体检纯函数）、`readerService`（漫画 PageSource 会话）、`novelService`（小说会话）、`fileOps`（删/改/移）、`importer`（拖拽拷入）、`transientBooks`、`djvuPageSource`、`comic/` 尺寸后台预解析 worker |
 | `covers/` `providers/` `plugins/` | 封面缩略图与缓存；本地/SMB/FTP/WebDAV Provider；插件清单校验/沙箱/权限/宿主 API |
 | `opds/` `sync/` `audio/` `tts/` `kosync/` `notes/` | 网络书库与只读 OPDS 服务端；WebDAV 同步；音轨侧车；TTS；KOReader 同步；笔记导出 |
+| `web/` | 局域网 Web 桥（`webServer.ts` HTTP/WS、`dispatch.ts` invoke/send 双通道）。`webAccessMode: 'full'|'readonly'` 时由 `shared/webReadOnly.ts` 策略在服务端权威拦截：查询/打开书/存进度/阅读显示偏好与显示类设置键放行，其余写操作抛 `LP_WEB_READONLY`（HTTP invoke 业务错误码、send 403）；`settings:set` 混入非显示键时整批拒绝并回传 `rejectedKey` |
 
 ### apps/desktop/src/renderer（React）
 
@@ -42,14 +43,14 @@
 | --- | --- |
 | `AppRoot.tsx` / `App.tsx` | 三树互斥挂载（desktop 静态 / tablet、mobile 各自 `React.lazy` 按需加载，**无跨树空闲预取**：动态 import 会执行壳层模块并注入其 CSS，预取另一棵树会让当前树提前解析多余 JS/CSS）；根组件装配 OverlayHost 等 |
 | `features/shell/` | 桌面壳：标题栏、`AppRail`（6 项：书库/续读/笔记/整理/统计/设置）、二级侧栏、`AppShell` 路由渲染与书库常驻 |
-| `features/tablet/` | 平板独立树：`shell/{TabletShell,TabletRail,TabletPageHeader,TabletSubTabs,TabletRowAction,scrollMemory}` + `screens/{library,continue,notes,organize,stats,settings}/` 每屏独立组件；左侧常驻导轨、设置双栏 260px、书库多列；阅读器复用 `ReaderView` + `useTouchLayout` + `styles/tablet/v18-reader.css` |
+| `features/tablet/` | 平板独立树：`shell/{TabletShell,TabletRail,TabletPageHeader,TabletSubTabs,TabletRowAction,scrollMemory}` + `screens/{library,continue,notes,organize,stats,settings}/` 每屏独立组件；左侧常驻导轨、设置双栏 260px、书库多列；阅读器复用 `ReaderView` + `useTouchLayout` + `styles/tablet/v20-reader.css` |
 | `features/mobile/` | 手机独立树：`shell/{MobileShell,MobileDock,MobilePageHeader,MobileSubTabs,WorkbenchTabs,MobileRowAction,mobileRoutes,scrollMemory}` + `screens/...` 每屏独立组件；底部 dock（书库/续读/三合一工作台/设置）+ 页内分段 |
 | `features/library/` | 桌面书库：页头/筛选条/六视图（flat/folder/list/spine/coverflow/exploded）、3D 场景 `shelf-scene/`（`data-lp-shelf-scene=ready|fallback|off`、无 WebGL 回退 DOM） |
-| `features/pages/` | 桌面各主屏页面与共享 `PageKit`（桌面树专用；平板/手机不复用桌面屏） |
-| `features/settings/` | 设置叶子组件；平板/手机/桌面对接各自设置壳，共享 SettingsProvider/模型 |
+| `features/pages/` | 桌面各主屏页面与共享 `PageKit`（桌面树专用；平板/手机不复用桌面屏）；`organizeMembers.ts` 是合集/标签「移除成员 / 批量加入」的共用写操作（桌面与触控 `touch-shared/organize` 对齐同一语义） |
+| `features/settings/` | 设置叶子组件；平板/手机/桌面对接各自设置壳，共享 SettingsProvider/模型；`LicenseTextDialog.tsx` 以 `?raw` 懒加载 GPL-3.0 全文与 `THIRD_PARTY_NOTICES.md`（web 兼容、只读） |
 | `features/reader-shell/` + `reader/` | 阅读器共用外壳（顶栏/底栏/停靠面板/缩略图/更多菜单，三态 `data-lp-reader-chrome=immersive|tools|panel`）；`ReaderView.tsx` 按格式分派：小说（NovelReader 连续/分页、章缓存、自动阅读、TTS）、漫画（纵向 ComicScrollReader / 横向 ComicPagerReader）、PDF（虚拟页、标注层、工作流） |
-| `styles/` | 桌面基础 CSS + `responsive.css` + `styles/mobile/v17-*.css` + `styles/tablet/v18-*.css`（触控样式全部挂 `html[data-lp-tree='mobile'|'tablet']`，`!important=0`，无 `vh/dvh`，用 `--lp-vh`） |
-| `store/` `components/` `ui/` `lib/` | zustand slices；通用组件/对话框；图标与基础 UI Kit；纯前端工具（封面展示、格式化、主题应用、布局树等） |
+| `styles/` | 桌面基础 CSS + `responsive.css` + `styles/mobile/v20-*.css` + `styles/tablet/v20-*.css`（触控样式全部挂 `html[data-lp-tree='mobile'|'tablet']`，`!important=0`，无 `vh/dvh`，用 `--lp-vh`） |
+| `store/` `components/` `ui/` `lib/` | zustand slices；通用组件/对话框；图标与基础 UI Kit；纯前端工具（封面展示、格式化、主题应用、布局树等）；`lib/webAccess.ts` 提供 `isWebReadOnly`/`useWebReadOnly`/`refreshWebReadOnly`/`startWebReadOnlySync`，并维护 `<html data-lp-web-readonly>`，触控两树据此禁用写操作 |
 | `shared/`（apps/desktop/src/shared） | `ipc.ts` 通道契约、`i18n/` 四语言包、`pluginApi/` 主题插件类型、`responsive.ts` 断点常量、`themePacks/` 内置主题 |
 
 ### 启动链路（`main/index.ts` bootstrap）
@@ -74,6 +75,7 @@ renderer 组件 → window.reader.xxx()（preload，contextIsolation）
 
 - 进度类结果（扫描/迁移）走 `webContents.send` 推送，不阻塞 IPC 返回。
 - 渲染层不得直接 fetch 本地文件或拼路径，一切经 `window.reader`。
+- 局域网 Web 桥（`main/web`）复用同一套 `dispatch.ts` 通道注册表，但在注册/kind 校验之后、实际 handler 之前插入只读策略（`shared/webReadOnly.ts`）：`readonly` 模式下非放行通道一律拒绝，错误带 `code: 'LP_WEB_READONLY'`；渲染层 `lib/webAccess.ts` 只做展示与禁用，**服务端拦截才是权威边界**，不能只靠前端隐藏按钮。
 
 ## 4. 存储
 
@@ -110,6 +112,9 @@ renderer 组件 → window.reader.xxx()（preload，contextIsolation）
 | 拖拽导入 | 拷不是移；同名同大小跳过、同名不同大小让路；全程 preventDefault |
 | 启动/迁移 | 建窗口前只允许带标记的增量迁移；重活放 ready-to-show 后 |
 | i18n | 四语（zh-Hans/zh-Hant/en/ja）key 集合全等；UI 文案必须走 `t()`；主进程错误 message 目前仍是中文（见 §6） |
+| 局域网只读 | `webAccessMode` 默认 `full`；只读放行集 = 查询/打开书/存进度与阅读会话/显示类设置键（`WEB_READONLY_SETTING_KEYS`），其余写操作服务端拒绝并返回 `LP_WEB_READONLY`；`settings:set` 补丁混入非显示键时整批拒绝（`rejectedKey`）。前端 `useWebReadOnly()` 仅用于禁用与徽标，不构成安全边界 |
+| 合集/标签成员 | 桌面与触控只保留一个「添加书籍」入口（页头/空态/折叠条共用同一回调）；成员卡可移除（桌面 hover/键盘、触控常显/长按），移除只改成员关系不删文件，计数由派生数据自动同步；共用写操作走 `features/pages/organizeMembers.ts` |
+| 许可全文 | 关于页 GPL-3.0 与 THIRD_PARTY_NOTICES 弹层为只读、`?raw` 构建期内联，禁止 Electron-only API，保证 web 桥可用 |
 
 ## 6. 验证与已知技术债
 
@@ -129,6 +134,6 @@ renderer 组件 → window.reader.xxx()（preload，contextIsolation）
 
 - 新纯逻辑优先进 `packages/core` 并配 `tools/verify-*.ts`；只在桌面端成立的逻辑才留 `main/`。
 - 新增 IPC 通道：`shared/ipc.ts` 常量与类型 → preload → main handler → renderer 调用点，四处一起改。
-- 新增设置项：`AppSettingsPayload` → IPC 白名单 → `settingsStore` 清洗 → store 初值与 `load()` → 设置页控件，五处一起补。
+- 新增设置项：`AppSettingsPayload`（`shared/ipc/settings.ts`）→ IPC 白名单/`settingsPatch` 拾取键 → `settingsStore` 接口/默认/清洗 → 渲染层 `preferences` 类型/默认/`settingsIntoStore` → `load()` 初值 → 设置页控件，六处一起补；若该键属于局域网只读下可改的显示偏好，还要加入 `shared/webReadOnly.ts` 的 `WEB_READONLY_SETTING_KEYS`。
 - 渲染层不直接 fetch 本地文件/拼路径；重对象（大数组、解码结果、定时器、DOM 引用）不要塞进深遍历状态。
 - 改三树/样式前先读 [RESPONSIVE.md](RESPONSIVE.md) 的树边界与测试命令；改性能前先看 [PERF.md](PERF.md) 的基准口径。

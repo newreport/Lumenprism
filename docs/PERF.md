@@ -143,3 +143,50 @@ $env:LP_MATRIX_TREE='tablet'; $env:LP_MATRIX_VIEWPORT='820x1180'; $env:LP_MATRIX
 - **三树切档 / 节点**：60 条全 ok；屏审计 24 条、切档 7 条；`maxTreeAttrCount=1`、`maxVisibleScreenDedup=1`。运行时规则：desktop 1567 / tablet 2286（v18 2298）/ mobile 同窗口累积 2951（首屏独立仍为 2244 量级）。
 - **本轮真正修掉的指标红项**：① 触控树 `reader.flip.next` 测量改用语义当前页，3220ms 假阳性消除，v19 量到 3.7–4.1ms（语义更新，不代表像素绘制）；② desktop 1440×900 `reader.panel.open` 不再跳过（5.3/7.8ms）：仅当目标控件不可见时才点舞台唤出 chrome，避免翻页后 chrome 已显示再点反被收起；③ tablet `1180×820` 方向键翻页通过（语义当前页 4.1ms）——同时把「进度累积到末页」的夹具问题在脚本中显式处理。
 - **诚实结论**：本轮不是一次“百倍提速”。桌面 `nav.library` 18.9→17.5ms、`theme.switchBack` 283.5→268.9ms、平板多屏 10–60ms 的改善来自巨型组件/共享屏拆分、设置空态 DOM 精简与死 CSS 删除后的重算减少；同时 `nav.stats`（桌面 29.3→31.4）、手机 `nav.library`（36.5→41.6）、平板 `settings.group.reading` p95（30.0）有持平或变慢项，原样列出。**不宣称整体 100×，也不把语义属性耗时当作整帧绘制耗时。** 桌面 `theme.switch` 仍在 ~310ms（主要成本是根变量变化后的全页样式重算，本轮未做进一步激进优化）；冷启动仍受 Electron 进程 + 窗口 + 插件 init 物理下限约束。
+
+## 9. 第二十批实测（v20，2026-12-17）
+
+> 口径与 §8 一致：`npm run qa:perf`（Electron 39.8.10 / Chromium 142 / Node 22.22.1，2 vCPU、4095MB，`.tmp/v18-perf-3tree.json`，迭代 5 次取 median/p95，单位 ms）。v19 基线取自留档的 `.tmp/v19-baseline/v19-perf-3tree.json`。**数据只来自本次实测输出，未编造。**
+
+**构建信息**：`npm run typecheck` 退出码 0；`npm run build` 退出码 0（renderer `vite build` + main/preload + web 桥三连，最终产物：`MobileShell-DqxODAcm.js` 34,118 B / `MobileShell-z1BtsZny.css` 207,343 B；`TabletShell-DydozB5Z.js` 36,527 B / `TabletShell-DTdXiyJ4.css` 225,358 B；`ReaderView-DaaZKJV7.js` 1,432,605 B；`SettingsLeafPane-CPHV5ucQ.js` 310,397 B；`index-tL2D7oeg.js` 2,192,281 B / `index-Kh0V7QMD.css` 235,954 B；主进程 `index.js` 1,826,380 B；preload `index.js` 33,378 B）。
+
+| 路径 | 1440×900 desktop（v19 → v20） | 820×1180 tablet | 1180×820 tablet | 390×844 mobile |
+|---|---|---|---|---|
+| nav.library | 17.5/20.4 → **19/20.5** | 34.7/37.6 → **59.8/61.7** | 37.2/41.3 → **44.4/60.4** | 41.6/45.9 → **43.8/70.4** |
+| nav.continue | 0.3/0.3 → **0.3/0.4** | 19.7/20.8 → **22.6/31.9** | 21.3/56.8 → **24.3/36.8** | 21/28.3 → **26.4/30** |
+| nav.notes | 14.8/21.6 → **16.7/24.4** | 4.6/5.1 → **5.8/10.5** | 4.7/5.6 → **5.2/6** | 19.8/20.9 → **18.8/22.5** |
+| nav.organize | 23.2/25.8 → **15.4/20.5** | 5.8/8.6 → **6.6/13.7** | 4.9/5.4 → **6.5/8.4** | 8.3/11.5 → **10/17.2** |
+| nav.stats | 31.4/45 → **30.6/38.9** | 9.5/21 → **14.4/16.8** | 10.1/10.3 → **11.4/16.8** | 10.7/64.8 → **12/18.9** |
+| nav.settings | 51.7/58.9 → **59.6/69.7** | 10.4/13.6 → **10.9/15.2** | 11.1/21.2 → **12.1/22.8** | 9.3/9.7 → **11.5/19.4** |
+| settings.group.appearance | 49.8/57.1 → **68.3/80** | 46.5/47.2 → **58.2/71.5** | 47.4/73.9 → **54.3/61** | 51.4/63.5 → **43.8/47.8** |
+| settings.group.reading | 8.8/9.8 → **13.4/13.8** | 9.1/10.2 → **11.2/11.9** | 9.8/30 → **11.1/14.3** | 64.8/82.5 → **59.3/68.8** |
+| theme.switch | 309.9/335.1 → **380.4/390.7** | 209.2/247.4 → **287.1/302.2** | 203.4/214.7 → **263.5/287.1** | 98.3/105.5 → **165.6/193.5** |
+| theme.switchBack | 268.9/302 → **339.9/369.3** | 172.6/199.1 → **248.1/280.6** | 168.2/201 → **259.1/269.4** | 102.4/118.4 → **146.5/159.7** |
+| reader.open.comic | 20.4/21.7 → **20.8/24.1** | 20.8/22 → **26/27.7** | 23.2/30 → **30.5/31.1** | 23.6/25 → **22.9/24.8** |
+| reader.flip.next | 1.8/2 → **2/2.2** | 3.7/4.2 → **4.1/6.8** | 4.1/4.5 → **3.7/4.7** | 4.1/5.1 → **1.2/4.6** |
+| reader.panel.open | 5.3/7.8 → **5.7/8.2** | 6.6/6.8 → **10.4/11.8** | 7.3/10.5 → **10.3/10.4** | 7/7.1 → **8.1/10.6** |
+| reader.panel.close | 1.9/2.2 → **2/2.3** | 1.8/1.8 → **1.6/1.9** | 1.5/2 → **1.5/1.8** | 1.85/2.1 → **1.8/2.8** |
+| reader.exit | 36.9/38 → **42.4/50.3** | 26.8/30.3 → **33.6/40** | 30.2/36.7 → **35.6/39.7** | 28.8/31.2 → **31.3/32.2** |
+| 启动/切换（进程就绪→可交互） | 2508 → **3566** ms（冷进程） | 501 → **540** ms（resize） | 290 → **341** ms（resize） | 469 → **506** ms（resize） |
+
+**读数结论（如实）**：
+
+- 60 条结果全部 ok（60/60），无失败、无跳过；三树归属全部符合预期（desktop 1440×900 / tablet 820×1180、1180×820 / mobile 390×844）。
+- 切屏（nav.*）多数 ≤ 60ms，阅读器翻页 / 面板开合 ≤ 11ms；触控两树重写未把交互延迟推到 100ms 以上（唯 `settings.group.appearance` 68ms、`settings.group.reading` 59–69ms 属切换整组叶子的正常范围）。
+- **回退项如实记录**：`theme.switch` / `theme.switchBack` 比 v19 慢约 60–110ms（desktop 310→380ms、tablet 209→287ms、mobile 98→166ms）；`nav.library` tablet 由 34.7→59.8ms。主因候选：v20 重写后触控两树与共享层的 CSS 规则量上升（屏审计 rules 3337 vs v19 更低），主题切换触发全页样式重算；未在本轮做进一步削减，留待下一批专项。
+- 冷启动桌面 2508→3566ms、tab/手机 resize 切树 +30–50ms：与首屏资源体积和同机负载波动相关，单次样本不足以下结论，需复测确认。
+- `reader.flip.next（语义口径）`：mobile 4.1→1.2ms（翻页走新 overlay 不重排版）；tablet/desktop 基本持平（±0.5ms）。
+
+**WP-G 非触控性能改动（实际状态）**：
+
+- 路由 chunk：维持按屏 `React.lazy` + 空闲/意图预取（`features/shell/routeChunks.ts`），本轮未改预取预算。
+- 主进程热路径：仅审查未改逻辑（sqliteStore 已有 15+ `db.transaction` 批量写与 `flushDirty` 单事务；`library:rows` 投影、搜索缓存、`bookKeysSlim` 已存在）。
+- **首屏 SWR 快照未接线**：`LibraryWorkspace` 在 `!booted` 时全屏 loading，`load()` 刻意在首帧前应用设置避免主题闪烁；贸然提前置 booted 有闪烁与数据一致性风险，未在本轮实施（如实标注为未完成）。
+- `theme.switch` 定位：`updateSettings` 已乐观更新并异步落盘，IPC 不在关键路径；`useSettingsModel` 已分段 memo、`ThemeCard` 已 `React.memo`；剩余耗时主要来自根 CSS 变量变化触发的全页样式重算。v20 增设 CSS 规则后该数值上升（见上表），削减规则量列为下一批性能项。
+
+**本轮验收记录（同机最终构建）**：
+
+- 静态闸门：`verify:touch-tokens`、`verify:responsive`、`verify:i18n`、`verify:i18n-keys`、`verify:mobile-buttons`、`verify:control-coverage`、`verify:ui-kit`、`verify:design-tokens`、`verify:theme`、`verify:store`、`verify:web-server` 全绿；`test:core` 62/62；`typecheck` 0 错；`lint` 0 错。
+- Electron 矩阵（`qa:matrix`，`docs/screenshots/v20`，624 组合 / 9323 断言）：首跑 10 失败（tablet 844×390 紧凑窗导轨缺 `display:flex` 导致 4 语漫画/小说阅读器叠加、desktop 2 个 continue 偶发重叠），修复紧凑窗导轨与移动网格列数后复跑：tablet 844×390 60/0、mobile 360×800 60/0、desktop 84/0、mobile 全量 240 组合 1 失败（360×800 en 三列过窄）→ 断点调至 379px 后 360×800 60/0；其余视口截图与断言来自 240 组合全量跑（唯一失败项已由 379px 断点修复并单独复验通过）。
+- `qa:cards` 0 失败；`qa:reader-geometry` 通过；`qa:perf` 60/60。
+- **仍遗留（未完成，如实）**：WP-F 五个巨型文件（`libraryStore.ts` 2673 行、`sqliteStore.ts` 1629 行、`main/index.ts` 1862 行、`ComicScrollReader.tsx` 1265 行、`PdfReader.tsx` 1199 行）未做方法级拆分；小说触控常显工具行仅做沉浸隐藏 CSS（DOM 仍保留给旧契约，完整迁入抽屉未做）；章首向前=上一章末页未在翻页内核实现；`tools/qa-harness6.cjs` / `tools/qa-remote-library.cjs` 仍引用已删除的缩放/间隔 ± 按钮选择器（不在本轮门禁脚本内）。

@@ -1,4 +1,4 @@
-﻿# 更新日志
+# 更新日志
 
 记录**用户能看见的变化**。内部重构、测试补充只在影响行为时提一句。
 版本号规则、打包与发布流程见 [docs/RELEASE.md](docs/RELEASE.md)；
@@ -11,6 +11,24 @@
 
 这一批改动已经在 `main` 上，但还没占用新的版本号。`package.json` 仍是 `0.1.0`，
 所以 push 不会触发新的 Release（`v0.1.0` tag 已存在）。
+
+### 变更（2026-12-17，第二十批 v3：触控两树推倒重写 + 阅读器触控 chrome + 桌面外观主题重做 + 合集/标签单入口与成员移除 + 局域网只读模式 + 合规与静态闸门）
+
+> 性能数字已由主代理在最终构建上实测回填到 `docs/PERF.md §9`（v19→v20 对比，含回退项）；本批设计准则见 `docs/DESIGN-TOUCH.md`。
+
+- **触控设计系统（WP-A）**：新建 `features/touch-shared/ui/`（`TouchPageHeader` 含溢出菜单、`TouchTabs`/`TouchSubTabs`、`TouchToolRow`/`TouchChip`、`TouchGroup` 的 Row/Switch/Choice/Slider、`TouchSheet` 拖拽条底部弹层/宽窗居中面板、`TouchStates` 空态/骨架、`TouchTiles` 懒加载封面与长按选择、`TouchSearchBar` IME 组词守门 + 防抖 + 请求代次、`TouchButton` primary/secondary/tool/icon 四级命中 ≥44、`TOUCH_MOTION` 150/250/380 与 `useReducedMotion`）；配色全部走全局主题令牌。
+- **手机树重写（WP-B）**：`features/mobile/**` + `styles/mobile/v20-*.css`（9 份，旧 `v17-*` 删除）。底部 4 项 dock（书库/续读/工作台/设置）；书库页头 + 展开式搜索条 + 分类 chips 横滑 + 状态行 + **3 列网格（<380px 窄屏降 2 列）** + 虚拟化/懒加载封面 + 长按/菜单选择模式 + 停止滚动后隐藏回顶；续读按时分组整行续读；工作台下划线页签（笔记/整理/统计）与卡片化统计；设置 7 组 `RowGroup` 根屏 → 二级组页 25 叶全量（保留 `data-dock-key` / `data-settings-group-id` 旧契约）。
+- **平板树重写（WP-C）**：`features/tablet/**` + `styles/tablet/v20-*.css`（9 份，旧 `v18-*` 删除）。宽窗（≥840×600）左侧 6 项 rail（选中强调底+加粗），紧凑窗（<840 或短边 <600，如 844×390 / 820×1180）同一棵树内按容器切换为底部 6 项导航条，不换树不重挂；书库按容器列数 3–5 列、搜索按钮并入工具行成组；整理主从双栏；设置双栏右栏 760 居中。
+- **阅读器触控 chrome（WP-D）**：新建 `features/reader-shell/touch/`（ToolDrawer / IntervalSlider / ZoomSlider）；顶栏 返回/书名+进度/目录/更多、底栏离边缘的圆角浮动面板（进度+主操作+自动阅读开关+缩放滑块），叠加在画面上不重排（开/关前后画面 rect 不变）；点中央切显隐、首帧隐藏；抽屉首屏第一项=自动阅读（开关+间隔滑块，删除 ± 步进）；缩放改纯滑块（拖动显值、松手提交）；小说触控档常显工具行在沉浸态隐藏（DOM 保留给旧契约）；`useReaderKeyboard` 增加前台/锁屏/弹层/输入控件/修饰键/长按重复守卫。
+- **只读模式对接**：触控两树壳挂 `WebReadOnlyBadge`，书库选择/批量/收藏/归档与整理成员写操作在 `useWebReadOnly()` 为真时隐藏并 handler 兜底；设置叶表单以 `html[data-lp-web-readonly]` CSS 禁用。
+- **桌面外观 / 主题墙（WP-E1）**：设置内容列放宽到 `max-w-[1360px]`；「外观」叶子改为左栏（模式 + 强调色 + 主题墙）与右栏（漫画滤镜卡，桌面 sticky）两栏；`theme-gallery.css` 桌面主题网格 3 列并隐藏顶部舞台（悬停预览并入卡片，不再留 120px 空白带）。
+- **合集 / 标签成员语义对齐（WP-E2）**：统一为「一个添加入口 + 空态同回调」——删除计数行重复按钮，新增书籍面板默认折叠为虚线入口，成员封面卡支持 hover / 键盘「移出」（只解除关系不删文件）；共用写操作抽到 `features/pages/organizeMembers.ts`；新增四语 `organize.member.remove-aria`。
+- **局域网只读模式（WP-E3）**：新增 `webAccessMode: 'full' | 'readonly'`（默认 `full`），贯穿 `AppSettingsPayload`、settingsStore、settingsPatch、渲染层 preferences、`WebServerStatus.readOnly` 与 webServer 状态。`main/web/dispatch.ts` 对 invoke/send 双路径做服务端权威拦截（查询、打开书、存进度/阅读会话、阅读显示偏好与显示类设置键放行；其余写操作返回 `LP_WEB_READONLY`，send 403；`settings:set` 混入非显示键整批拒绝并回传被拒键）。渲染层 `lib/webAccess.ts`（`isWebReadOnly` / `useWebReadOnly` / `refreshWebReadOnly` / `startWebReadOnlySync` + `<html data-lp-web-readonly>`）、场景徽标 `WebReadOnlyBadge`、设置页「全部权限 / 只读」分段控件；`verify-web-server` 新增 E14–E21、F50–F55、G12–G13，共 241 项通过。
+- **合规（WP-F）**：关于页「第三方许可」卡新增 GPL-3.0 全文与第三方声明两个只读弹层（`LicenseTextDialog`，`?raw` 懒加载，web 兼容），新增四语 `settings.about.license-*` 键；核对 `yauzl`（desktop 直接依赖 `^3.4.0` 与 lock 嵌套 3.4.0 一致，根 2.10.0 为 electron 传递 dev 依赖）并修正 `THIRD_PARTY_NOTICES.md` 过期说明。
+- **静态闸门**：新增 `tools/verify-touch-tokens.cjs` 与 `npm run verify:touch-tokens`（扫描触控两树与 `reader-shell/touch`、`styles/{mobile,tablet}`，禁裸色值 / 裸 px 字号 / `!important` / `vh|dvh`，内置自测；当前 67 个文件 0 违规）。
+- **文档**：新增 `docs/DESIGN-TOUCH.md`；`docs/PERF.md §9` 回填 v19→v20 实测；`docs/architecture.md`、`docs/TESTING.md`、`docs/RESPONSIVE.md`、`AGENTS.md` 更新到 v20 命名与只读/共用模块说明。
+- **验收（最终构建实测）**：`typecheck` 0 错、`lint` 0 错、`test:core` 62/62；`verify:touch-tokens`、`verify:responsive`、`verify:i18n`、`verify:i18n-keys`、`verify:mobile-buttons`、`verify:control-coverage`、`verify:ui-kit`、`verify:design-tokens`、`verify:theme`、`verify:store`、`verify:web-server` 全绿；`qa:cards` 0 失败；`qa:reader-geometry` 通过；`qa:perf` 60/60（数字见 `docs/PERF.md §9`）；Electron 矩阵 624 组合 / 9323 断言（`docs/screenshots/v20`），首跑 10 失败经修复（紧凑窗导轨 `display:flex`、手机 3 列断点 379px、返回按钮图标档尺寸 44）后按视口复跑全绿。
+- **已知回退 / 未完成 / 风险**：① 五个巨型文件（`libraryStore.ts`、`sqliteStore.ts`、`main/index.ts`、`ComicScrollReader.tsx`、`PdfReader.tsx`）的方法级拆分本轮未做（类私有状态与跨方法 `this` 耦合高，需专项回归）；② 首屏 SWR 快照未接线（`!booted` 门控与首帧设置顺序需实测）；③ 小说触控常显工具行仅沉浸隐藏，未从 DOM 删除并迁入抽屉；④ 章首向前=上一章末页未在翻页内核实现；⑤ `theme.switch` 比 v19 慢约 60–110ms（触控两树 CSS 规则量增加导致全页样式重算，见 `docs/PERF.md §9`）；⑥ `tools/qa-harness6.cjs`、`tools/qa-remote-library.cjs` 仍引用已删除的缩放/间隔 ± 按钮选择器（不在门禁清单内）。
 
 ### 变更（2026-12-17，第十九批：三树去重与巨型文件拆分 + 性能红项归因 + GPL-3.0 合规 + 单测/lint + 设置空态引导）
 
