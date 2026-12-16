@@ -27,6 +27,8 @@
   /* 卡片 / 面板实底（原 bg-white） */
   --surface: 255 255 255;
   --scrim: 0 0 0;
+  --scrim-text: 255 255 255;
+  --lp-scrim-ink: rgb(var(--scrim-text));
 
   /* ── 孟菲斯基座（v2）：强调色固定，不随主题色预设变化 ── */
   --lp-memphis-bg: 251 245 233;
@@ -208,6 +210,8 @@
   --ink-300: 99 94 86;
   --ink-100: 58 55 50;
   --scrim: 0 0 0;
+  --scrim-text: 255 255 255;
+  --lp-scrim-ink: rgb(var(--scrim-text));
   --lp-memphis-bg: 27 26 31;
   --lp-memphis-cream: 47 45 53;
   --lp-memphis-dash: 66 63 73;

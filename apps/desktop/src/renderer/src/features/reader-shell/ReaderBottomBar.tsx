@@ -174,7 +174,8 @@ export function ReaderMobileDrawer({
       role="dialog"
       aria-modal="false"
       aria-label={label}
-      style={{ transform: `translateY(${dragOffset}px)` }}
+      // 仅在拖拽中写位移；静止时交给 CSS（宽窗居中 panel 的 translate 不能被内联覆盖）。
+      style={dragOffset > 0 ? { transform: `translateY(${dragOffset}px)` } : undefined}
     >
       <button
         type="button"

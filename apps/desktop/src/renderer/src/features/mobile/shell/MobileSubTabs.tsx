@@ -1,5 +1,4 @@
-import { useRef } from 'react'
-import { cn } from '@/lib/cn'
+import { TouchSubTabs } from '../../touch-shared/ui'
 
 export interface MobileSubTab<T extends string> {
   value: T
@@ -7,11 +6,11 @@ export interface MobileSubTab<T extends string> {
 }
 
 /**
- * 手机二级子页胶囊条（第十一批）。
+ * 手机二级子页胶囊条（v20 适配层）。
  *
- * 桌面靠二级栏（`AppSubSidebar`）切子页；手机树没有二级栏，子页切换必须留在页面内。
- * 这一条就是「页内二级」：横向可滚、44 高、选中态靠 `aria-selected`，
- * 不依赖 hover（`hover:none` 下唯一可见状态就是选中态）。
+ * 契约保留：data-lp-subtabs、data-subtab="<value>"、data-subtab-value、
+ * data-testid；视觉走 TouchSubTabs（lp-t-subtabs），同时保留旧
+ * lp-v17-subtabs 类名让历史布局钩子继续命中。
  */
 export function MobileSubTabs<T extends string>({
   value,
@@ -28,39 +27,15 @@ export function MobileSubTabs<T extends string>({
   testId?: string
   dataKey?: string
 }): JSX.Element {
-  const stripRef = useRef<HTMLDivElement | null>(null)
   return (
-    <div
-      ref={stripRef}
-      role="tablist"
-      aria-label={label}
-      data-lp-subtabs
-      data-testid={testId}
+    <TouchSubTabs
+      value={value}
+      options={options}
+      onChange={onChange}
+      label={label}
+      testId={testId}
+      dataKey={dataKey}
       className="lp-v17-subtabs"
-      onWheel={(event) => {
-        // 触控板横向滑动 / 鼠标滚轮：只滚这一条，不把页面横向撑出滚动条
-        if (stripRef.current === null) return
-        if (Math.abs(event.deltaY) < Math.abs(event.deltaX)) return
-        stripRef.current.scrollLeft += event.deltaY
-      }}
-    >
-      {options.map((option) => {
-        const selected = option.value === value
-        return (
-          <button
-            key={option.value}
-            type="button"
-            role="tab"
-            aria-selected={selected}
-            {...(dataKey !== undefined ? { [dataKey]: option.value } : {})}
-            data-subtab-value={option.value}
-            onClick={() => onChange(option.value)}
-            className={cn('lp-v17-subtab', selected && 'lp-v17-subtab-active')}
-          >
-            {option.label}
-          </button>
-        )
-      })}
-    </div>
+    />
   )
 }

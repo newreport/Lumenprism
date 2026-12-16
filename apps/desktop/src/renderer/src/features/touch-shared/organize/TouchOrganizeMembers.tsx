@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { BookItem, Collection, TagNode } from '@reader/core'
 import { useAppStore } from '@/store/appStore'
+import { useWebReadOnly } from '@/lib/webAccess'
 import { useT } from '@/lib/i18n'
 import { formatBytes, formatFormat } from '@/lib/format'
 import { cn } from '@/lib/cn'
@@ -173,6 +174,8 @@ export function TouchOrganizeMembers({
   screenMarker
 }: TouchOrganizeMembersProps): JSX.Element {
   const t = useT()
+  // WP-E/F：只读模式隐藏创建 / 删除 / 添加 / 移除等写入口，处理函数再兜底。
+  const readOnly = useWebReadOnly()
   const books = useAppStore((state) => state.books)
   const tags = useAppStore((state) => state.tags)
   const collections = useAppStore((state) => state.collections)
@@ -259,6 +262,7 @@ export function TouchOrganizeMembers({
 
   const handleCreate = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
+    if (readOnly) return
     const name = draft.trim()
     if (!name || creating) return
     setCreating(true)
@@ -286,6 +290,7 @@ export function TouchOrganizeMembers({
   }
 
   const removeMember = (bookId: string) => {
+    if (readOnly) return
     if (activeTagEntity) {
       void setTagOnBooks([bookId], activeTagEntity.id, false)
     } else if (activeCollectionEntity) {
@@ -296,6 +301,7 @@ export function TouchOrganizeMembers({
   }
 
   const confirmAddBooks = async (bookIds: string[]) => {
+    if (readOnly) return
     if (activeTagEntity) {
       await setTagOnBooks(bookIds, activeTagEntity.id, true)
     } else if (activeCollectionEntity) {
@@ -306,6 +312,7 @@ export function TouchOrganizeMembers({
   }
 
   const confirmDelete = async () => {
+    if (readOnly) return
     if (activeTagEntity) {
       await deleteTag(activeTagEntity.id)
     } else if (activeCollectionEntity) {
@@ -347,6 +354,7 @@ export function TouchOrganizeMembers({
       />
 
       <div className="lp-m-org-content">
+        {readOnly ? null : (
         <form className="lp-m-org-create-row" onSubmit={handleCreate}>
           <input
             className="lp-m-org-create-input"
@@ -365,6 +373,7 @@ export function TouchOrganizeMembers({
             disabled={creating || draft.trim().length === 0}
           />
         </form>
+        )}
 
         {kind === 'tag' ? tags.length === 0 : collections.length === 0 ? (
           <section className="lp-m-org-empty-card" data-testid="organize-empty-entities">
@@ -414,22 +423,26 @@ export function TouchOrganizeMembers({
                 </h2>
                 <span className="lp-m-org-section-count">{memberCountLabel}</span>
               </div>
-              <IconButton
-                icon="trash"
-                label={t('common.delete')}
-                size="icon"
-                variant="danger"
-                onClick={() => setDeleteOpen(true)}
-              />
+              {readOnly ? null : (
+                <IconButton
+                  icon="trash"
+                  label={t('common.delete')}
+                  size="icon"
+                  variant="danger"
+                  onClick={() => setDeleteOpen(true)}
+                />
+              )}
             </div>
 
             {memberBooks.length === 0 ? (
               <div className="lp-m-org-empty-card" data-testid="organize-empty-members">
                 <h3 className="lp-m-org-empty-title">{t('organize.empty.title')}</h3>
                 <p className="lp-m-org-empty-desc">{t('organize.empty.desc')}</p>
-                <Button size="primary" fullWidth onClick={() => setAddOpen(true)}>
-                  {t('organize.add.action')}
-                </Button>
+                {readOnly ? null : (
+                  <Button size="primary" fullWidth onClick={() => setAddOpen(true)}>
+                    {t('organize.add.action')}
+                  </Button>
+                )}
               </div>
             ) : (
               <>
@@ -450,13 +463,15 @@ export function TouchOrganizeMembers({
                           {formatFormat(book.format)}
                         </span>
                       </button>
-                      <IconButton
-                        icon="close"
-                        label={t('common.remove')}
-                        size="icon"
-                        variant="quiet"
-                        onClick={() => removeMember(book.id)}
-                      />
+                      {readOnly ? null : (
+                        <IconButton
+                          icon="close"
+                          label={t('common.remove')}
+                          size="icon"
+                          variant="quiet"
+                          onClick={() => removeMember(book.id)}
+                        />
+                      )}
                     </div>
                   ))}
                 </div>
@@ -471,14 +486,16 @@ export function TouchOrganizeMembers({
                   </Button>
                 )}
 
-                <Button
-                  size="primary"
-                  fullWidth
-                  className="lp-m-org-add-button"
-                  onClick={() => setAddOpen(true)}
-                >
-                  {t('organize.add.action')}
-                </Button>
+                {readOnly ? null : (
+                  <Button
+                    size="primary"
+                    fullWidth
+                    className="lp-m-org-add-button"
+                    onClick={() => setAddOpen(true)}
+                  >
+                    {t('organize.add.action')}
+                  </Button>
+                )}
               </>
             )}
           </section>

@@ -1,17 +1,19 @@
 // 平板树样式随 TabletShell chunk 动态加载；顺序保持壳层 → 各屏 → 共享 UI → 阅读器。
-import '../../../styles/tablet/v18-shell.css'
-import '../../../styles/tablet/v18-library.css'
-import '../../../styles/tablet/v18-continue.css'
-import '../../../styles/tablet/v18-notes.css'
-import '../../../styles/tablet/v18-stats.css'
-import '../../../styles/tablet/v18-workbench.css'
-import '../../../styles/tablet/v18-settings.css'
-import '../../../styles/tablet/v18-reader.css'
-import '../../../styles/tablet/v18-ui.css'
-import { Suspense, lazy, useCallback } from 'react'
+// v20：触控设计系统（DESIGN-TOUCH），旧 v18-*.css 已删除。
+import '../../../styles/tablet/v20-shell.css'
+import '../../../styles/tablet/v20-library.css'
+import '../../../styles/tablet/v20-continue.css'
+import '../../../styles/tablet/v20-notes.css'
+import '../../../styles/tablet/v20-stats.css'
+import '../../../styles/tablet/v20-workbench.css'
+import '../../../styles/tablet/v20-settings.css'
+import '../../../styles/tablet/v20-reader.css'
+import '../../../styles/tablet/v20-ui.css'
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react'
 import { LockScreen } from '@/components/LockScreen'
 import { ScanToast } from '@/components/ScanToast'
 import { DropImportZone } from '@/components/DropImportZone'
+import { WebReadOnlyBadge } from '@/components/WebReadOnlyBadge'
 import { useAppStore } from '@/store/appStore'
 import { t } from '@/lib/i18n'
 import { useShellBoot } from '@/features/shell/shellBoot'
@@ -53,6 +55,18 @@ export function TabletShell(): JSX.Element {
   const pushToast = useAppStore((state) => state.pushToast)
   const { lockChecked, lockStatus, setLockStatus, reopening } = useShellBoot()
 
+  // 紧凑窗（宽 <840 或短边 <600，如 844×390）：同一 tablet 树内把左侧导轨
+  // 切换成底部导航条（CSS 按 data-lp-wide-window 重排），不换树、不重挂、不丢当前页。
+  const [wideWindow, setWideWindow] = useState(true)
+  useEffect(() => {
+    const update = (): void => {
+      setWideWindow(window.innerWidth >= 840 && window.innerHeight >= 600)
+    }
+    update()
+    window.addEventListener('resize', update)
+    return () => window.removeEventListener('resize', update)
+  }, [])
+
   const openBookFromHealthPage = useCallback(
     (bookId: string) => {
       void window.reader.library
@@ -73,7 +87,13 @@ export function TabletShell(): JSX.Element {
 
   if (!lockChecked) {
     return (
-      <div className="lp-t-shell" data-lp-tree-root="tablet" data-testid="tablet-shell">
+      <div
+        className="lp-t-shell lp-t20-shell"
+        data-lp-tree-root="tablet"
+        data-testid="tablet-shell"
+        data-lp-wide-window={wideWindow ? 'true' : 'false'}
+        data-lp-touch-version="v20"
+      >
         {web ? null : <div className="lp-v17-dragbar lp-drag" aria-hidden />}
         <TabletRail />
         <div className="lp-t-main lp-v17-main">
@@ -85,12 +105,19 @@ export function TabletShell(): JSX.Element {
 
   if (lockStatus?.locked === true) {
     return (
-      <div className="lp-t-shell" data-lp-tree-root="tablet" data-testid="tablet-shell">
+      <div
+        className="lp-t-shell lp-t20-shell"
+        data-lp-tree-root="tablet"
+        data-testid="tablet-shell"
+        data-lp-wide-window={wideWindow ? 'true' : 'false'}
+        data-lp-touch-version="v20"
+      >
         {web ? null : <div className="lp-v17-dragbar lp-drag" aria-hidden />}
         <TabletRail />
         <div className="lp-t-main lp-v17-main lp-v17-main--lock">
           <LockScreen initialStatus={lockStatus} onUnlocked={setLockStatus} />
         </div>
+        <WebReadOnlyBadge />
       </div>
     )
   }
@@ -141,10 +168,12 @@ export function TabletShell(): JSX.Element {
 
   return (
     <div
-      className="lp-t-shell"
+      className="lp-t-shell lp-t20-shell"
       data-lp-tree-root="tablet"
       data-testid="tablet-shell"
       data-lp-route={route.name}
+      data-lp-wide-window={wideWindow ? 'true' : 'false'}
+      data-lp-touch-version="v20"
     >
       {web ? null : <div className="lp-v17-dragbar lp-drag" aria-hidden />}
       <TabletRail />
@@ -180,6 +209,7 @@ export function TabletShell(): JSX.Element {
       ) : null}
 
       <DropImportZone />
+      <WebReadOnlyBadge />
     </div>
   )
 }

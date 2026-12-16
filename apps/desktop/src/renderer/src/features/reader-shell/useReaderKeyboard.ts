@@ -147,6 +147,28 @@ export function useReaderKeyboard(options: ReaderKeyboardOptions): void {
         }
         return
       }
+      // WP-D：翻页键只在阅读器前台、未锁屏、无打开面板/弹层、焦点不在输入控件、
+      // 无修饰键、非长按重复时响应；否则放行（让面板滚动 / 输入框正常工作）。
+      const turnTarget = event.target as HTMLElement | null
+      const turnEditable =
+        turnTarget instanceof HTMLTextAreaElement ||
+        turnTarget instanceof HTMLSelectElement ||
+        turnTarget?.isContentEditable === true
+      const turnBlocked =
+        event.repeat ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.altKey ||
+        document.hidden ||
+        !document.hasFocus() ||
+        document.querySelector('[data-testid="app-lock-screen"]') !== null ||
+        leftPanelOpen ||
+        rightPanelOpen ||
+        moreOpen ||
+        pdfPanelRef.current !== null ||
+        turnEditable
+      if (turnBlocked) return
+
       // rtl 下语义整体反转：→ 是「上一页」（REQ-06.5）。
       // 翻页内核的 next/prev 永远按**阅读顺序**定义，所以这里做一次映射。
       if (event.key === 'ArrowRight' || event.key === 'PageDown' || event.code === 'Space') {

@@ -197,7 +197,7 @@ html[data-lp-tree='tablet'][data-lp-density] [data-lp-reader-bottombar]:not([dat
   gap: 3px;
   margin: 0;
   white-space: nowrap;
-  font-size: 12px;
+  font-size: var(--lp-t-fs-12);
   line-height: 1;
   font-variant-numeric: tabular-nums;
 }
@@ -239,7 +239,7 @@ html[data-lp-tree='tablet']:is([data-lp-density='portrait'],[data-lp-density='la
 
 
 html[data-lp-tree='tablet']:is([data-lp-density='portrait'],[data-lp-density='landscape']) [data-lp-reader-bottombar]:not([data-lp-reader-hud]) .lp-hud-page-label {
-  font-size: 13px;
+  font-size: var(--lp-t-fs-13);
 }
 
 
@@ -664,14 +664,14 @@ html[data-lp-tree='tablet'] .lp-reader-bottom-action {
   border-radius: 12px;
   background: transparent;
   color: rgb(var(--lp-label));
-  font-size: 12px;
+  font-size: var(--lp-t-fs-12);
   line-height: 16px;
   white-space: nowrap;
 }
 
 
 html[data-lp-tree='tablet'] .lp-reader-bottom-action-label {
-  font-size: 12px;
+  font-size: var(--lp-t-fs-12);
   line-height: 16px;
 }
 
@@ -770,7 +770,7 @@ html[data-lp-tree='tablet'] .lp-drawer-group:last-child {
 
 html[data-lp-tree='tablet'] .lp-drawer-group-title {
   margin: 0;
-  font-size: 12px;
+  font-size: var(--lp-t-fs-12);
   line-height: 16px;
   font-weight: 600;
   color: rgb(var(--lp-label-secondary));
@@ -789,7 +789,7 @@ html[data-lp-tree='tablet'] .lp-drawer-row {
 html[data-lp-tree='tablet'] .lp-drawer-row-label {
   flex: 1 1 auto;
   min-width: 0;
-  font-size: 14px;
+  font-size: var(--lp-t-fs-14);
   line-height: 20px;
   color: rgb(var(--lp-label));
 }
@@ -805,7 +805,7 @@ html[data-lp-tree='tablet'][data-lp-density] [data-lp-drawer-group='direction'] 
   min-width: 0;
   height: 44px;
   padding: 0 8px;
-  font-size: 12px;
+  font-size: var(--lp-t-fs-12);
 }
 
 
@@ -884,7 +884,7 @@ html[data-lp-tree='tablet'] .lp-drawer-stepper-value {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 12px;
+  font-size: var(--lp-t-fs-12);
   line-height: 16px;
   font-weight: 600;
   color: rgb(var(--lp-label));
@@ -1045,7 +1045,7 @@ html[data-lp-tree='tablet'] [data-lp-novel-auto-read-head] {
 
 
 html[data-lp-tree='tablet'] [data-lp-novel-auto-read-title] {
-  font-size: 15px;
+  font-size: var(--lp-t-fs-15);
   line-height: 21px;
   font-weight: 600;
   color: rgb(var(--lp-label));
@@ -1053,7 +1053,7 @@ html[data-lp-tree='tablet'] [data-lp-novel-auto-read-title] {
 
 
 html[data-lp-tree='tablet'] [data-lp-novel-auto-read-hint] {
-  font-size: 12px;
+  font-size: var(--lp-t-fs-12);
   line-height: 16px;
   color: rgb(var(--lp-label-secondary));
 }
@@ -1155,7 +1155,7 @@ html[data-lp-tree='tablet'] [data-lp-novel-auto-read] [data-testid='auto-read-in
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 15px;
+  font-size: var(--lp-t-fs-15);
   line-height: 44px;
   color: rgb(var(--lp-label));
 }
@@ -1167,7 +1167,7 @@ html[data-lp-tree='tablet'] [data-lp-novel-auto-read] [data-testid='auto-read-in
   min-width: 0;
   height: 44px;
   min-height: 44px;
-  font-size: 15px;
+  font-size: var(--lp-t-fs-15);
 }
 
 
@@ -1194,7 +1194,7 @@ html[data-lp-tree='tablet'] [data-lp-novel-menu] > [data-lp-compact-menu-item] {
   gap: 10px;
   border-radius: 0;
   border-bottom: 1px solid rgb(var(--lp-label) / 0.08);
-  font-size: 15px;
+  font-size: var(--lp-t-fs-15);
   line-height: 21px;
   text-align: left;
 }
@@ -1370,3 +1370,279 @@ html[data-lp-tree='tablet'] [data-lp-novel-drawer] {
     flex-wrap: nowrap;
   }
 }
+
+
+/* ===== v20 append: reader-v20-overlay.css ===== */
+/* ============================================================================
+ * WP-D 阅读器触控 chrome v20：浮动 overlay（绝对定位、不重排）
+ * 显隐只动 opacity / transform / pointer-events，不再收高度，正文 rect 不变。
+ * 选择器带 [data-lp-density] 以在同特异性下后写覆盖 v17/v18 遗留的收高规则。
+ * ========================================================================== */
+
+html[data-lp-tree='tablet'] [data-lp-density] [data-lp-reader-stage] {
+  position: relative;
+}
+
+/* 顶栏：浮动圆角面板，距边 10–12px，安全区让位 */
+html[data-lp-tree='tablet'] [data-lp-density] [data-lp-reader-stage][data-lp-hud='shown'] [data-lp-reader-topbar],
+html[data-lp-tree='tablet'] [data-lp-density] [data-lp-reader-stage][data-lp-hud='hidden'] [data-lp-reader-topbar] {
+  position: absolute;
+  z-index: 40;
+  top: calc(8px + var(--lp-safe-top, 0px));
+  left: calc(10px + var(--lp-safe-left, 0px));
+  right: calc(10px + var(--lp-safe-right, 0px));
+  height: auto;
+  min-height: 0;
+  margin: 0;
+  padding: 6px 10px;
+  border: 1px solid rgb(var(--lp-separator));
+  border-radius: var(--lp-radius-card, 16px);
+  background: rgb(var(--surface));
+  box-shadow: var(--lp-shadow-l2);
+  transition:
+    opacity 250ms var(--lp-ease-out, ease),
+    transform 250ms var(--lp-ease-out, ease);
+}
+
+html[data-lp-tree='tablet'] [data-lp-density] [data-lp-reader-stage][data-lp-hud='hidden'] [data-lp-reader-topbar] {
+  opacity: 0;
+  transform: translateY(-12px);
+  pointer-events: none;
+  overflow: visible;
+}
+
+/* 底栏：浮动圆角面板，距边 10–12px */
+html[data-lp-tree='tablet'] [data-lp-density] [data-lp-reader-stage][data-lp-hud='shown'] [data-lp-reader-bottombar],
+html[data-lp-tree='tablet'] [data-lp-density] [data-lp-reader-stage][data-lp-hud='hidden'] [data-lp-reader-bottombar] {
+  position: absolute;
+  z-index: 40;
+  left: calc(10px + var(--lp-safe-left, 0px));
+  right: calc(10px + var(--lp-safe-right, 0px));
+  bottom: calc(10px + var(--lp-safe-bottom, 0px));
+  height: auto;
+  min-height: 0;
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid rgb(var(--lp-separator));
+  border-radius: var(--lp-radius-sheet, 20px);
+  background: rgb(var(--surface));
+  box-shadow: var(--lp-shadow-l2);
+  transition:
+    opacity 250ms var(--lp-ease-out, ease),
+    transform 250ms var(--lp-ease-out, ease);
+}
+
+html[data-lp-tree='tablet'] [data-lp-density] [data-lp-reader-stage][data-lp-hud='hidden'] [data-lp-reader-bottombar] {
+  opacity: 0;
+  transform: translateY(12px);
+  pointer-events: none;
+  overflow: visible;
+}
+
+/* 底栏主操作：视觉 36–40、命中 ≥44 */
+html[data-lp-tree='tablet'] [data-lp-density] [data-lp-reader-bottombar] [data-lp-reader-bottom-action] {
+  min-height: 44px;
+  padding: 4px 8px;
+  border-radius: var(--lp-radius-control, 12px);
+  color: rgb(var(--ink-700));
+  background: transparent;
+  transition: background-color 150ms var(--lp-ease-out, ease), color 150ms var(--lp-ease-out, ease);
+}
+
+html[data-lp-tree='tablet'] [data-lp-density] [data-lp-reader-bottombar] [data-lp-reader-bottom-action]:active {
+  background: rgb(var(--lp-fill));
+}
+
+html[data-lp-tree='tablet'] [data-lp-density] [data-lp-reader-bottombar] [data-lp-reader-bottom-action][aria-pressed='true'] {
+  background: rgb(var(--accent));
+  color: rgb(var(--accent-contrast));
+}
+
+/* 底栏进度行：滑块热区抬高，数值不换行 */
+html[data-lp-tree='tablet'] [data-lp-density] [data-lp-reader-bottombar] [role='slider'],
+html[data-lp-tree='tablet'] [data-lp-density] [data-lp-reader-bottombar] input[type='range'] {
+  min-height: 44px;
+}
+
+/* ── 通用触控 range 滑块（自动阅读间隔 / 缩放）────────────────────────── */
+html[data-lp-tree='tablet'] .lp-t-reader-range {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 44px;
+  margin: 0;
+  background: transparent;
+  touch-action: pan-y;
+}
+
+html[data-lp-tree='tablet'] .lp-t-reader-range::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 999px;
+  background: rgb(var(--lp-fill-strong));
+}
+
+html[data-lp-tree='tablet'] .lp-t-reader-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 24px;
+  height: 24px;
+  margin-top: -9px;
+  border-radius: 50%;
+  background: rgb(var(--accent));
+  border: 2px solid rgb(var(--surface));
+  box-shadow: var(--lp-shadow-l1);
+}
+
+html[data-lp-tree='tablet'] .lp-t-reader-range::-moz-range-track {
+  height: 6px;
+  border-radius: 999px;
+  background: rgb(var(--lp-fill-strong));
+}
+
+html[data-lp-tree='tablet'] .lp-t-reader-range::-moz-range-thumb {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: rgb(var(--accent));
+  border: 2px solid rgb(var(--surface));
+  box-shadow: var(--lp-shadow-l1);
+}
+
+html[data-lp-tree='tablet'] .lp-t-reader-interval {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+html[data-lp-tree='tablet'] .lp-t-reader-interval .lp-t-reader-range {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+html[data-lp-tree='tablet'] .lp-t-reader-interval-value {
+  flex: 0 0 auto;
+  min-width: 52px;
+  text-align: right;
+  font-size: var(--lp-t-fs-13, 13px);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: rgb(var(--ink-700));
+}
+
+html[data-lp-tree='tablet'] .lp-t-reader-zoom {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0 4px;
+}
+
+html[data-lp-tree='tablet'] .lp-t-reader-zoom .lp-t-reader-range {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+html[data-lp-tree='tablet'] .lp-t-reader-zoom-value {
+  flex: 0 0 auto;
+  min-width: 44px;
+  text-align: center;
+  font-size: var(--lp-t-fs-13, 13px);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: rgb(var(--ink-700));
+}
+
+html[data-lp-tree='tablet'] .lp-t-reader-zoom-bubble {
+  position: absolute;
+  top: -30px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 2px 8px;
+  border-radius: var(--lp-radius-pill, 999px);
+  background: rgb(var(--surface));
+  border: 1px solid rgb(var(--lp-separator));
+  box-shadow: var(--lp-shadow-l2);
+  font-size: var(--lp-t-fs-12, 12px);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: rgb(var(--ink-900));
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+/* ── 工具抽屉：手机底部 sheet，内部滚动；宽窗居中 panel ────────────────── */
+html[data-lp-tree='tablet'] [data-lp-density] [data-lp-reader-drawer] {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  max-height: 78%;
+  margin: 0;
+  border: 1px solid rgb(var(--lp-separator));
+  border-bottom: 0;
+  border-radius: var(--lp-radius-sheet, 20px) var(--lp-radius-sheet, 20px) 0 0;
+  background: rgb(var(--surface));
+  box-shadow: var(--lp-shadow-l3);
+  overflow: hidden;
+}
+
+html[data-lp-tree='tablet'] [data-lp-density] [data-lp-reader-drawer] [data-lp-drawer-body] {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  padding: 4px 16px calc(18px + var(--lp-safe-bottom, 0px));
+}
+
+html[data-lp-tree='tablet'] [data-lp-density] [data-lp-reader-drawer] .lp-drawer-group:first-child {
+  padding-top: 4px;
+}
+
+html[data-lp-tree='tablet'] [data-lp-density] [data-lp-reader-drawer] .lp-t-drawer-row-stack {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+}
+
+html[data-lp-tree='tablet'] [data-lp-density] [data-lp-reader-drawer] .lp-t-drawer-row-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+@media (min-width: 840px) and (min-height: 600px) {
+  html[data-lp-tree='tablet'] [data-lp-density] [data-lp-reader-drawer] {
+    left: 50%;
+    right: auto;
+    bottom: auto;
+    top: 50%;
+    width: min(480px, calc(100vw - 48px));
+    max-height: 80%;
+    border-bottom: 1px solid rgb(var(--lp-separator));
+    border-radius: var(--lp-radius-sheet, 20px);
+    transform: translate(-50%, -50%);
+  }
+}
+
+/* HUD 变体：仅做令牌归一，不改变其布局语义 */
+html[data-lp-tree='tablet'] [data-lp-density] [data-lp-reader-hud] {
+  color: rgb(var(--ink-900));
+}
+
+
+
+/* ===== v20 append: novel-immersive.css ===== */
+/* WP-D：小说触控档默认沉浸时不常显工具行；chrome 唤出后才出现。
+   保留 [data-testid='novel-tool-row'] 与 novel-tool-sheet-toggle 契约，
+   完整的“删除常驻行 + 流程控件迁入抽屉”由 WP-E 小说拆分落地。 */
+html[data-lp-tree='tablet'] [data-lp-density] [data-lp-reader-stage][data-lp-hud='hidden'] [data-testid='novel-tool-row'] {
+  display: none;
+}
+

@@ -1,3 +1,21 @@
+html[data-lp-tree='tablet'] {
+  --lp-t-fs-12: 12px;
+  --lp-t-fs-15: 15px;
+  --lp-t-fs-14: 14px;
+  --lp-t-fs-13: 13px;
+  --lp-t-fs-10: 10px;
+  --lp-t-fs-11: 11px;
+  --lp-t-fs-12_5: 12.5px;
+  --lp-t-fs-22: 22px;
+  --lp-t-fs-28: 28px;
+  --lp-t-fs-11_5: 11.5px;
+  --lp-t-fs-13_5: 13.5px;
+  --lp-t-fs-18: 18px;
+  --lp-t-fs-17: 17px;
+  --lp-t-fs-20: 20px;
+  --lp-t-fs-24: 24px;
+}
+
 /*第十七批 手机树共享 UI 套件（Dialog 底部 sheet / Sheet / Menu / Select / 全局搜索）——自旧 mobile-ui.css 迁入，与 v17 屏配套。*/\n/*
  * 控件在手机树（compact + medium）上的形态：Dialog / Sheet / Menu / Popover /
  * ContextMenu / Toast / Select / 按钮与胶囊 / Slider / Toggle / SearchField / Tooltip。
@@ -330,12 +348,12 @@ html[data-lp-tree='tablet']:where(:is([data-lp-density='portrait'],[data-lp-dens
 }
 
 html[data-lp-tree='tablet']:where([data-lp-density='compact']) .lp-page-title {
-  font-size: 22px;
+  font-size: var(--lp-t-fs-22);
   line-height: 28px;
 }
 
 html[data-lp-tree='tablet']:where(:is([data-lp-density='portrait'],[data-lp-density='landscape'])) .lp-page-title {
-  font-size: 24px;
+  font-size: var(--lp-t-fs-24);
   line-height: 30px;
 }
 
@@ -847,5 +865,1246 @@ html[data-lp-tree='tablet'] [data-lp-btn='icon'].lp-tap::after {
 html[data-lp-tree='tablet'] [data-lp-compact-menu-item] {
   height: 48px;
   min-height: 48px;
+}
+
+
+
+/* ===== v20 触控设计系统组件 ===== */
+/* ============================================================
+ * v20 触控设计系统组件样式（手机 / 平板共用模板）
+ * 颜色走 rgb(var(--...)) 主题令牌；字号走 --lp-t-fs-*；
+ * 圆角 / 阴影走 --lp-t-r-* / --lp-shadow-*。无 !important、无 vh。
+ * 由 tools 外的 codemod 按 html[data-lp-tree] 加作用域。
+ * ============================================================ */
+
+html[data-lp-tree='tablet'] {
+  --lp-t-r-badge: 6px;
+  --lp-t-r-cover: 10px;
+  --lp-t-r-group: 16px;
+  --lp-t-r-sheet: 24px;
+  --lp-t-r-pill: 999px;
+  --lp-t-hit: 44px;
+  --lp-t-visual: 40px;
+  --lp-t-fs-9: 9px;
+  --lp-t-fs-10: 10px;
+  --lp-t-fs-11: 11px;
+  --lp-t-fs-12: 12px;
+  --lp-t-fs-13: 13px;
+  --lp-t-fs-14: 14px;
+  --lp-t-fs-15: 15px;
+  --lp-t-fs-16: 16px;
+  --lp-t-fs-17: 17px;
+  --lp-t-fs-18: 18px;
+  --lp-t-fs-20: 20px;
+  --lp-t-fs-22: 22px;
+  --lp-t-fs-24: 24px;
+  --lp-t-fs-28: 28px;
+  --lp-t-motion-fast: 150ms;
+  --lp-t-motion-base: 250ms;
+  --lp-t-motion-slow: 380ms;
+  --lp-t-ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* ------------------------------- 页头 ------------------------------- */
+
+html[data-lp-tree='tablet'] .lp-t-header {
+  position: relative;
+  z-index: 5;
+  flex: 0 0 auto;
+  padding: calc(var(--lp-safe-top, 0px) + 8px) 16px 10px;
+  background: rgb(var(--surface));
+  border-bottom: 1px solid rgb(var(--lp-separator) / 0.55);
+}
+
+html[data-lp-tree='tablet'] .lp-t-header--compact {
+  padding-top: calc(var(--lp-safe-top, 0px) + 6px);
+  padding-bottom: 6px;
+}
+
+html[data-lp-tree='tablet'] .lp-t-header-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+}
+
+html[data-lp-tree='tablet'] .lp-t-header-back-gap {
+  flex: 0 0 44px;
+  width: 44px;
+}
+
+html[data-lp-tree='tablet'] .lp-t-header-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+html[data-lp-tree='tablet'] .lp-t-header-title-text {
+  margin: 0;
+  font-size: var(--lp-t-fs-20);
+  font-weight: 800;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+  color: rgb(var(--ink-900));
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+html[data-lp-tree='tablet'] .lp-t-header-count {
+  flex: 0 0 auto;
+  font-size: var(--lp-t-fs-13);
+  font-weight: 600;
+  color: rgb(var(--ink-500));
+  font-variant-numeric: tabular-nums;
+}
+
+html[data-lp-tree='tablet'] .lp-t-header-compact-text {
+  min-width: 0;
+  font-size: var(--lp-t-fs-13);
+  font-weight: 600;
+  color: rgb(var(--ink-500));
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+html[data-lp-tree='tablet'] .lp-t-header-sub {
+  margin: 2px 0 0;
+  font-size: var(--lp-t-fs-12);
+  line-height: 1.45;
+  color: rgb(var(--ink-500));
+}
+
+html[data-lp-tree='tablet'] .lp-t-header-actions {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+html[data-lp-tree='tablet'] .lp-t-header-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+html[data-lp-tree='tablet'] .lp-t-header-children {
+  margin-top: 8px;
+}
+
+html[data-lp-tree='tablet'] .lp-t-header-back {
+  margin-left: -8px;
+}
+
+/* ------------------------------- 按钮 ------------------------------- */
+
+html[data-lp-tree='tablet'] .lp-t-btn {
+  -webkit-tap-highlight-color: transparent;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: var(--lp-t-hit);
+  padding: 0 16px;
+  border: 0;
+  border-radius: var(--lp-t-r-pill);
+  font-family: inherit;
+  font-size: var(--lp-t-fs-15);
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+  transition: transform var(--lp-t-motion-fast) var(--lp-t-ease),
+    background-color var(--lp-t-motion-fast) var(--lp-t-ease),
+    opacity var(--lp-t-motion-fast) var(--lp-t-ease);
+}
+
+html[data-lp-tree='tablet'] .lp-t-btn:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+html[data-lp-tree='tablet'] .lp-t-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+html[data-lp-tree='tablet'] .lp-t-btn--sm {
+  min-height: 36px;
+  padding: 0 12px;
+  font-size: var(--lp-t-fs-13);
+}
+
+html[data-lp-tree='tablet'] .lp-t-btn--block {
+  width: 100%;
+}
+
+html[data-lp-tree='tablet'] .lp-t-btn--primary {
+  background: rgb(var(--accent));
+  color: rgb(var(--accent-contrast));
+  box-shadow: var(--lp-shadow-l2);
+}
+
+html[data-lp-tree='tablet'] .lp-t-btn--primary:active:not(:disabled) {
+  background: rgb(var(--accent) / 0.88);
+}
+
+html[data-lp-tree='tablet'] .lp-t-btn--secondary {
+  background: rgb(var(--lp-fill));
+  color: rgb(var(--ink-900));
+}
+
+html[data-lp-tree='tablet'] .lp-t-btn--secondary:active:not(:disabled) {
+  background: rgb(var(--lp-fill-strong));
+}
+
+html[data-lp-tree='tablet'] .lp-t-btn--tool {
+  background: transparent;
+  color: rgb(var(--ink-700));
+  padding: 0 10px;
+}
+
+html[data-lp-tree='tablet'] .lp-t-btn--tool:active:not(:disabled) {
+  background: rgb(var(--lp-fill));
+}
+
+html[data-lp-tree='tablet'] .lp-t-btn--icon {
+  width: var(--lp-t-hit);
+  min-width: var(--lp-t-hit);
+  height: var(--lp-t-hit);
+  padding: 0;
+  border-radius: var(--lp-t-r-pill);
+  background: transparent;
+  color: rgb(var(--ink-900));
+}
+
+html[data-lp-tree='tablet'] .lp-t-btn--icon.lp-t-btn--sm {
+  width: 40px;
+  min-width: 40px;
+  height: 40px;
+  min-height: 40px;
+}
+
+html[data-lp-tree='tablet'] .lp-t-btn--icon:active:not(:disabled) {
+  background: rgb(var(--lp-fill));
+}
+
+html[data-lp-tree='tablet'] .lp-t-btn--danger {
+  color: rgb(var(--lp-danger, 220 38 38));
+}
+
+html[data-lp-tree='tablet'] .lp-t-btn--primary.lp-t-btn--danger {
+  background: rgb(var(--lp-danger, 220 38 38));
+  color: rgb(var(--accent-contrast));
+}
+
+html[data-lp-tree='tablet'] .lp-t-btn-icon {
+  flex: 0 0 auto;
+}
+
+html[data-lp-tree='tablet'] .lp-t-btn-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+html[data-lp-tree='tablet'] .lp-t-btn-spinner {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  animation: lp-t-spin 0.7s linear infinite;
+}
+
+@keyframes lp-t-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* ----------------------------- 下划线页签 ----------------------------- */
+
+html[data-lp-tree='tablet'] .lp-t-tabs {
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
+  padding: 0 16px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  border-bottom: 1px solid rgb(var(--lp-separator) / 0.6);
+  background: rgb(var(--surface));
+}
+
+html[data-lp-tree='tablet'] .lp-t-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+html[data-lp-tree='tablet'] .lp-t-tab {
+  position: relative;
+  flex: 0 0 auto;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 0;
+  background: transparent;
+  font-family: inherit;
+  font-size: var(--lp-t-fs-15);
+  font-weight: 600;
+  color: rgb(var(--ink-500));
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+html[data-lp-tree='tablet'] .lp-t-tab--active {
+  color: rgb(var(--accent));
+  font-weight: 800;
+}
+
+html[data-lp-tree='tablet'] .lp-t-tab--active::after {
+  content: '';
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  bottom: -1px;
+  height: 3px;
+  border-radius: 3px 3px 0 0;
+  background: rgb(var(--accent));
+}
+
+/* ----------------------------- 胶囊子页签 ----------------------------- */
+
+html[data-lp-tree='tablet'] .lp-t-subtabs {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+html[data-lp-tree='tablet'] .lp-t-subtabs::-webkit-scrollbar {
+  display: none;
+}
+
+html[data-lp-tree='tablet'] .lp-t-subtab {
+  flex: 0 0 auto;
+  min-height: 36px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: var(--lp-t-r-pill);
+  background: rgb(var(--lp-fill));
+  font-family: inherit;
+  font-size: var(--lp-t-fs-13);
+  font-weight: 600;
+  color: rgb(var(--ink-700));
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color var(--lp-t-motion-fast) var(--lp-t-ease),
+    color var(--lp-t-motion-fast) var(--lp-t-ease);
+}
+
+html[data-lp-tree='tablet'] .lp-t-subtab--active {
+  background: rgb(var(--accent));
+  color: rgb(var(--accent-contrast));
+  font-weight: 800;
+}
+
+/* ------------------------------ 工具行 / chips ------------------------------ */
+
+html[data-lp-tree='tablet'] .lp-t-toolrow-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px;
+}
+
+html[data-lp-tree='tablet'] .lp-t-toolrow {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+html[data-lp-tree='tablet'] .lp-t-toolrow::-webkit-scrollbar {
+  display: none;
+}
+
+html[data-lp-tree='tablet'] .lp-t-toolrow-trailing {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+html[data-lp-tree='tablet'] .lp-t-chip {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 36px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: var(--lp-t-r-pill);
+  background: rgb(var(--lp-fill));
+  font-family: inherit;
+  font-size: var(--lp-t-fs-13);
+  font-weight: 600;
+  color: rgb(var(--ink-700));
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color var(--lp-t-motion-fast) var(--lp-t-ease),
+    color var(--lp-t-motion-fast) var(--lp-t-ease);
+}
+
+html[data-lp-tree='tablet'] .lp-t-chip:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+html[data-lp-tree='tablet'] .lp-t-chip--active {
+  background: rgb(var(--accent));
+  color: rgb(var(--accent-contrast));
+  font-weight: 800;
+}
+
+html[data-lp-tree='tablet'] .lp-t-chip:disabled {
+  opacity: 0.45;
+}
+
+html[data-lp-tree='tablet'] .lp-t-chip-icon {
+  flex: 0 0 auto;
+}
+
+html[data-lp-tree='tablet'] .lp-t-toolbtn {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 36px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--lp-t-r-pill);
+  background: rgb(var(--lp-fill));
+  font-family: inherit;
+  font-size: var(--lp-t-fs-13);
+  font-weight: 700;
+  color: rgb(var(--ink-700));
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+html[data-lp-tree='tablet'] .lp-t-toolbtn--active {
+  background: rgb(var(--accent) / 0.14);
+  color: rgb(var(--accent));
+}
+
+/* -------------------------------- 分组 / 行 -------------------------------- */
+
+html[data-lp-tree='tablet'] .lp-t-group {
+  margin: 0 16px 18px;
+}
+
+html[data-lp-tree='tablet'] .lp-t-group-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 4px 8px;
+}
+
+html[data-lp-tree='tablet'] .lp-t-group-title {
+  margin: 0;
+  font-size: var(--lp-t-fs-13);
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  color: rgb(var(--ink-500));
+  text-transform: none;
+}
+
+html[data-lp-tree='tablet'] .lp-t-group-head-action {
+  flex: 0 0 auto;
+}
+
+html[data-lp-tree='tablet'] .lp-t-group-card {
+  overflow: hidden;
+  border-radius: var(--lp-t-r-group);
+  background: rgb(var(--surface));
+  box-shadow: var(--lp-shadow-l1);
+}
+
+html[data-lp-tree='tablet'] .lp-t-group-footer {
+  margin: 8px 4px 0;
+  font-size: var(--lp-t-fs-12);
+  line-height: 1.5;
+  color: rgb(var(--ink-500));
+}
+
+html[data-lp-tree='tablet'] .lp-t-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 56px;
+  padding: 12px 16px;
+  border: 0;
+  background: transparent;
+  font-family: inherit;
+  text-align: left;
+  color: rgb(var(--ink-900));
+}
+
+html[data-lp-tree='tablet'] .lp-t-row + .lp-t-row::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 52px;
+  right: 0;
+  height: 1px;
+  background: rgb(var(--lp-separator) / 0.6);
+}
+
+html[data-lp-tree='tablet'] .lp-t-row--button {
+  cursor: pointer;
+  transition: background-color var(--lp-t-motion-fast) var(--lp-t-ease);
+}
+
+html[data-lp-tree='tablet'] .lp-t-row--button:active:not(:disabled) {
+  background: rgb(var(--lp-fill));
+}
+
+html[data-lp-tree='tablet'] .lp-t-row:disabled {
+  opacity: 0.5;
+}
+
+html[data-lp-tree='tablet'] .lp-t-row-icon {
+  flex: 0 0 32px;
+  width: 32px;
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--lp-t-r-badge);
+  background: rgb(var(--lp-fill));
+  color: rgb(var(--ink-700));
+}
+
+html[data-lp-tree='tablet'] .lp-t-row-icon--danger {
+  color: rgb(var(--lp-danger, 220 38 38));
+  background: rgb(var(--lp-danger, 220 38 38) / 0.12);
+}
+
+html[data-lp-tree='tablet'] .lp-t-row-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+html[data-lp-tree='tablet'] .lp-t-row-title {
+  font-size: var(--lp-t-fs-15);
+  font-weight: 600;
+  line-height: 1.35;
+  color: rgb(var(--ink-900));
+}
+
+html[data-lp-tree='tablet'] .lp-t-row-title--danger {
+  color: rgb(var(--lp-danger, 220 38 38));
+}
+
+html[data-lp-tree='tablet'] .lp-t-row-subtitle {
+  font-size: var(--lp-t-fs-12);
+  line-height: 1.45;
+  color: rgb(var(--ink-500));
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+html[data-lp-tree='tablet'] .lp-t-row-value {
+  flex: 0 1 auto;
+  max-width: 46%;
+  font-size: var(--lp-t-fs-13);
+  color: rgb(var(--ink-500));
+  text-align: right;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+html[data-lp-tree='tablet'] .lp-t-row-accessory {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+}
+
+html[data-lp-tree='tablet'] .lp-t-row-chevron {
+  flex: 0 0 auto;
+  color: rgb(var(--ink-300));
+}
+
+/* 开关 */
+
+html[data-lp-tree='tablet'] .lp-t-switch {
+  position: relative;
+  flex: 0 0 auto;
+  width: 50px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--lp-t-r-pill);
+  background: rgb(var(--ink-300) / 0.55);
+  cursor: pointer;
+  transition: background-color var(--lp-t-motion-base) var(--lp-t-ease);
+}
+
+html[data-lp-tree='tablet'] .lp-t-switch--on {
+  background: rgb(var(--accent));
+}
+
+html[data-lp-tree='tablet'] .lp-t-switch-thumb {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: rgb(var(--accent-contrast));
+  box-shadow: var(--lp-shadow-l1);
+  transition: transform var(--lp-t-motion-base) var(--lp-t-ease);
+}
+
+html[data-lp-tree='tablet'] .lp-t-switch--on .lp-t-switch-thumb {
+  transform: translateX(20px);
+}
+
+/* 滑杆行 */
+
+html[data-lp-tree='tablet'] .lp-t-row--slider {
+  flex-wrap: wrap;
+  row-gap: 8px;
+}
+
+html[data-lp-tree='tablet'] .lp-t-slider-value {
+  flex: 0 0 auto;
+  min-width: 52px;
+  text-align: right;
+  font-size: var(--lp-t-fs-13);
+  font-weight: 700;
+  color: rgb(var(--ink-700));
+  font-variant-numeric: tabular-nums;
+}
+
+html[data-lp-tree='tablet'] .lp-t-slider {
+  flex: 1 1 100%;
+  width: 100%;
+  height: 32px;
+  margin: 0;
+  accent-color: rgb(var(--accent));
+  cursor: pointer;
+}
+
+/* 选择弹层列表 */
+
+html[data-lp-tree='tablet'] .lp-t-choice-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 4px 0;
+}
+
+html[data-lp-tree='tablet'] .lp-t-choice {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 52px;
+  padding: 10px 14px;
+  border: 0;
+  border-radius: var(--lp-t-r-group);
+  background: transparent;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+html[data-lp-tree='tablet'] .lp-t-choice:active {
+  background: rgb(var(--lp-fill));
+}
+
+html[data-lp-tree='tablet'] .lp-t-choice--active {
+  background: rgb(var(--accent) / 0.1);
+}
+
+html[data-lp-tree='tablet'] .lp-t-choice-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+html[data-lp-tree='tablet'] .lp-t-choice-label {
+  font-size: var(--lp-t-fs-15);
+  font-weight: 600;
+  color: rgb(var(--ink-900));
+}
+
+html[data-lp-tree='tablet'] .lp-t-choice-desc {
+  font-size: var(--lp-t-fs-12);
+  color: rgb(var(--ink-500));
+}
+
+html[data-lp-tree='tablet'] .lp-t-choice-check {
+  flex: 0 0 auto;
+  color: rgb(var(--accent));
+}
+
+/* 溢出菜单 */
+
+html[data-lp-tree='tablet'] .lp-t-overflow-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px 0;
+}
+
+html[data-lp-tree='tablet'] .lp-t-overflow-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 50px;
+  padding: 10px 14px;
+  border: 0;
+  border-radius: var(--lp-t-r-group);
+  background: transparent;
+  font-family: inherit;
+  font-size: var(--lp-t-fs-15);
+  font-weight: 600;
+  color: rgb(var(--ink-900));
+  text-align: left;
+  cursor: pointer;
+}
+
+html[data-lp-tree='tablet'] .lp-t-overflow-row:active {
+  background: rgb(var(--lp-fill));
+}
+
+html[data-lp-tree='tablet'] .lp-t-overflow-row--danger {
+  color: rgb(var(--lp-danger, 220 38 38));
+}
+
+html[data-lp-tree='tablet'] .lp-t-overflow-icon {
+  flex: 0 0 auto;
+}
+
+/* -------------------------------- Sheet -------------------------------- */
+
+html[data-lp-tree='tablet'] .lp-t-sheet-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: rgb(var(--scrim) / 0.45);
+  animation: lp-t-fade-in var(--lp-t-motion-base) var(--lp-t-ease);
+}
+
+html[data-lp-tree='tablet'] .lp-t-sheet {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-height: 88%;
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  border-radius: var(--lp-t-r-sheet) var(--lp-t-r-sheet) 0 0;
+  background: rgb(var(--surface));
+  box-shadow: var(--lp-shadow-l3);
+  animation: lp-t-sheet-up var(--lp-t-motion-slow) var(--lp-t-ease);
+  overflow: hidden;
+}
+
+html[data-lp-tree='tablet'] .lp-t-sheet--wide {
+  width: min(560px, calc(100% - 32px));
+  max-height: 80%;
+  border-radius: var(--lp-t-r-sheet);
+  margin-bottom: 24px;
+}
+
+html[data-lp-tree='tablet'] .lp-t-sheet-handle {
+  flex: 0 0 auto;
+  display: flex;
+  justify-content: center;
+  width: 100%;
+  padding: 10px 0 4px;
+  border: 0;
+  background: transparent;
+  cursor: grab;
+  touch-action: none;
+}
+
+html[data-lp-tree='tablet'] .lp-t-sheet-handle-bar {
+  width: 40px;
+  height: 4px;
+  border-radius: 999px;
+  background: rgb(var(--ink-300) / 0.7);
+}
+
+html[data-lp-tree='tablet'] .lp-t-sheet-header {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 20px 12px;
+}
+
+html[data-lp-tree='tablet'] .lp-t-sheet-title {
+  margin: 0;
+  font-size: var(--lp-t-fs-17);
+  font-weight: 800;
+  color: rgb(var(--ink-900));
+}
+
+html[data-lp-tree='tablet'] .lp-t-sheet-header-action {
+  flex: 0 0 auto;
+}
+
+html[data-lp-tree='tablet'] .lp-t-sheet-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  padding: 0 16px 16px;
+}
+
+html[data-lp-tree='tablet'] .lp-t-sheet-body--tight {
+  overflow: visible;
+}
+
+html[data-lp-tree='tablet'] .lp-t-sheet-footer {
+  flex: 0 0 auto;
+  padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid rgb(var(--lp-separator) / 0.6);
+}
+
+@keyframes lp-t-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes lp-t-sheet-up {
+  from {
+    transform: translateY(40px);
+    opacity: 0.6;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+/* 平板宽窗：底部 sheet 变居中面板（紧凑窗仍走底部） */
+@media (min-width: 840px) and (min-height: 600px) {
+  html[data-lp-tree='tablet'] .lp-t-sheet-overlay {
+    align-items: center;
+    padding: 24px;
+  }
+
+  html[data-lp-tree='tablet'] .lp-t-sheet {
+    width: min(560px, 100%);
+    max-height: 80%;
+    border-radius: var(--lp-t-r-sheet);
+    margin-bottom: 0;
+  }
+}
+
+/* ------------------------------- 空态 / 骨架 ------------------------------- */
+
+html[data-lp-tree='tablet'] .lp-t-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 48px 32px;
+  text-align: center;
+}
+
+html[data-lp-tree='tablet'] .lp-t-empty-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  background: rgb(var(--lp-fill));
+  color: rgb(var(--ink-500));
+}
+
+html[data-lp-tree='tablet'] .lp-t-empty-title {
+  margin: 4px 0 0;
+  font-size: var(--lp-t-fs-16);
+  font-weight: 800;
+  color: rgb(var(--ink-900));
+}
+
+html[data-lp-tree='tablet'] .lp-t-empty-desc {
+  margin: 0;
+  max-width: 320px;
+  font-size: var(--lp-t-fs-13);
+  line-height: 1.6;
+  color: rgb(var(--ink-500));
+}
+
+html[data-lp-tree='tablet'] .lp-t-empty-action {
+  margin-top: 8px;
+}
+
+html[data-lp-tree='tablet'] .lp-t-skel-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px 12px;
+  padding: 16px;
+}
+
+html[data-lp-tree='tablet'] .lp-t-skel-cover {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+html[data-lp-tree='tablet'] .lp-t-skel-cover-art {
+  aspect-ratio: 3 / 4;
+  border-radius: var(--lp-t-r-cover);
+}
+
+html[data-lp-tree='tablet'] .lp-t-skel-line {
+  height: 12px;
+  border-radius: 6px;
+}
+
+html[data-lp-tree='tablet'] .lp-t-skel-line--title {
+  width: 80%;
+  height: 13px;
+}
+
+html[data-lp-tree='tablet'] .lp-t-skel-line--meta {
+  width: 52%;
+}
+
+html[data-lp-tree='tablet'] .lp-t-skel-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px;
+}
+
+html[data-lp-tree='tablet'] .lp-t-skel-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+html[data-lp-tree='tablet'] .lp-t-skel-thumb {
+  flex: 0 0 48px;
+  width: 48px;
+  height: 64px;
+  border-radius: var(--lp-t-r-cover);
+}
+
+html[data-lp-tree='tablet'] .lp-t-skel-row-text {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+html[data-lp-tree='tablet'] .lp-t-skel-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+}
+
+html[data-lp-tree='tablet'] .lp-t-skel-block {
+  background: rgb(var(--lp-fill));
+  animation: lp-t-pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes lp-t-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.45;
+  }
+}
+
+/* -------------------------------- 封面 / 列表 -------------------------------- */
+
+html[data-lp-tree='tablet'] .lp-t-cover {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+html[data-lp-tree='tablet'] .lp-t-cover-art {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  overflow: hidden;
+  border-radius: var(--lp-t-r-cover);
+  background: rgb(var(--lp-fill));
+  box-shadow: var(--lp-shadow-l1);
+}
+
+html[data-lp-tree='tablet'] .lp-t-cover--square .lp-t-cover-art {
+  aspect-ratio: 1 / 1;
+}
+
+html[data-lp-tree='tablet'] .lp-t-cover-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+html[data-lp-tree='tablet'] .lp-t-cover-fallback {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  color: rgb(var(--ink-300));
+}
+
+html[data-lp-tree='tablet'] .lp-t-cover-title {
+  font-size: var(--lp-t-fs-13);
+  font-weight: 600;
+  line-height: 1.35;
+  color: rgb(var(--ink-900));
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+html[data-lp-tree='tablet'] .lp-t-cover-meta {
+  font-size: var(--lp-t-fs-11);
+  color: rgb(var(--ink-500));
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+html[data-lp-tree='tablet'] .lp-t-cover-badge {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  padding: 2px 7px;
+  border-radius: var(--lp-t-r-badge);
+  background: rgb(var(--scrim) / 0.55);
+  color: var(--lp-scrim-ink);
+  font-size: var(--lp-t-fs-10);
+  font-weight: 700;
+}
+
+html[data-lp-tree='tablet'] .lp-t-cover-check {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: rgb(var(--scrim) / 0.35);
+  color: var(--lp-scrim-ink);
+  border: 2px solid var(--lp-scrim-ink);
+}
+
+html[data-lp-tree='tablet'] .lp-t-cover-check--on {
+  background: rgb(var(--accent));
+  border-color: rgb(var(--accent));
+}
+
+html[data-lp-tree='tablet'] .lp-t-cover--selected .lp-t-cover-art {
+  outline: 3px solid rgb(var(--accent));
+  outline-offset: 1px;
+}
+
+html[data-lp-tree='tablet'] .lp-t-listrow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 64px;
+  padding: 8px 16px;
+  border: 0;
+  background: transparent;
+  font-family: inherit;
+  text-align: left;
+  color: rgb(var(--ink-900));
+  cursor: pointer;
+}
+
+html[data-lp-tree='tablet'] .lp-t-listrow--selected {
+  background: rgb(var(--accent) / 0.08);
+}
+
+html[data-lp-tree='tablet'] .lp-t-list-thumb {
+  flex: 0 0 44px;
+  width: 44px;
+  height: 58px;
+  border-radius: var(--lp-t-r-cover);
+  overflow: hidden;
+  background: rgb(var(--lp-fill));
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: rgb(var(--ink-300));
+}
+
+html[data-lp-tree='tablet'] .lp-t-list-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+html[data-lp-tree='tablet'] .lp-t-list-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+html[data-lp-tree='tablet'] .lp-t-list-title {
+  font-size: var(--lp-t-fs-15);
+  font-weight: 600;
+  line-height: 1.35;
+  color: rgb(var(--ink-900));
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+html[data-lp-tree='tablet'] .lp-t-list-subtitle {
+  font-size: var(--lp-t-fs-12);
+  color: rgb(var(--ink-500));
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+html[data-lp-tree='tablet'] .lp-t-list-right {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* 减少动态效果：关闭入场 / 脉冲动画 */
+@media (prefers-reduced-motion: reduce) {
+  html[data-lp-tree='tablet'] .lp-t-sheet-overlay,
+  html[data-lp-tree='tablet'] .lp-t-sheet,
+  html[data-lp-tree='tablet'] .lp-t-skel-block,
+  html[data-lp-tree='tablet'] .lp-t-btn-spinner {
+    animation: none;
+    transition: none;
+  }
+}
+
+
+/* ===== v20 append: search-ui.css ===== */
+/* v20 展开式搜索条 */
+html[data-lp-tree='tablet'] .lp-t-search-collapsed {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 40px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: var(--lp-t-r-pill);
+  background: rgb(var(--lp-fill));
+  color: rgb(var(--ink-500));
+  font-family: inherit;
+  font-size: var(--lp-t-fs-14);
+  text-align: left;
+  cursor: text;
+}
+html[data-lp-tree='tablet'] .lp-t-search-collapsed:active {
+  background: rgb(var(--lp-fill-strong));
+}
+html[data-lp-tree='tablet'] .lp-t-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 40px;
+  padding: 0 12px;
+  border-radius: var(--lp-t-r-pill);
+  background: rgb(var(--lp-fill));
+  color: rgb(var(--ink-500));
+}
+html[data-lp-tree='tablet'] .lp-t-search:focus-within {
+  background: rgb(var(--surface));
+  box-shadow: inset 0 0 0 2px rgb(var(--accent) / 0.55);
+}
+html[data-lp-tree='tablet'] .lp-t-search-icon {
+  flex: 0 0 auto;
+}
+html[data-lp-tree='tablet'] .lp-t-search input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 36px;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  font-family: inherit;
+  font-size: var(--lp-t-fs-14);
+  color: rgb(var(--ink-900));
+}
+html[data-lp-tree='tablet'] .lp-t-search input::placeholder {
+  color: rgb(var(--ink-500));
+}
+html[data-lp-tree='tablet'] .lp-t-search-clear {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgb(var(--ink-300) / 0.35);
+  color: rgb(var(--ink-700));
+  cursor: pointer;
 }
 

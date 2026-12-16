@@ -1,6 +1,7 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import type { BookItem, ShelfFormat, ShelfSortKey } from '@reader/core'
 import { useAppStore } from '@/store/appStore'
+import { useWebReadOnly } from '@/lib/webAccess'
 import { t, useLocale, useT } from '@/lib/i18n'
 import { coverGradient, formatNumber } from '@/lib/format'
 import { coverSrcWithDisplay } from '@/lib/coverDisplay'
@@ -87,8 +88,22 @@ export function useTouchLibraryModel(scrollRef: RefObject<HTMLDivElement>) {
   const showArchived = useAppStore((state) => state.showArchived)
   const formatFilter = useAppStore((state) => state.formatFilter)
   const setFormatFilter = useAppStore((state) => state.setFormatFilter)
-  const setFavorites = useAppStore((state) => state.setFavorites)
-  const setArchivedMany = useAppStore((state) => state.setArchivedMany)
+  // WP-E/F 只读模式：所有写操作在只读时静默失效（UI 层另做隐藏/禁用）。
+  const readOnly = useWebReadOnly()
+  const rawSetFavorites = useAppStore((state) => state.setFavorites)
+  const rawSetArchivedMany = useAppStore((state) => state.setArchivedMany)
+  const setFavorites = useCallback(
+    (...args: any[]) => {
+      if (!readOnly) (rawSetFavorites as (...a: unknown[]) => void)(...args)
+    },
+    [readOnly, rawSetFavorites]
+  )
+  const setArchivedMany = useCallback(
+    (...args: any[]) => {
+      if (!readOnly) (rawSetArchivedMany as (...a: unknown[]) => void)(...args)
+    },
+    [readOnly, rawSetArchivedMany]
+  )
 
 
   // 手机树自己的布局 / 分页偏好（不持久化、不影响桌面树）。
@@ -359,26 +374,63 @@ export function useTouchLibraryModel(scrollRef: RefObject<HTMLDivElement>) {
     handleOpen
   })
   const {
-    selectMode,
-    setSelectMode,
+    selectMode: rawSelectMode,
+    setSelectMode: rawSetSelectMode,
     selectedIds,
     setSelectedIds,
     batchOps,
     setBatchOps,
     selectedBooks,
     handleShelfOpen,
-    toggleSelectMode,
-    applyKindToSelection,
-    openBatchOps,
+    toggleSelectMode: rawToggleSelectMode,
+    applyKindToSelection: rawApplyKindToSelection,
+    openBatchOps: rawOpenBatchOps,
     clearSelection,
-    selectAll
+    selectAll: rawSelectAll
   } = selection
+
+  // 只读模式：强制退出选择态，且禁止进入 / 批量写 / 打开批量操作弹层。
+  const selectMode = readOnly ? false : rawSelectMode
+  const setSelectMode = useCallback(
+    (next: boolean) => {
+      if (readOnly && next) return
+      rawSetSelectMode(next)
+    },
+    [readOnly, rawSetSelectMode]
+  )
+  const toggleSelectMode = useCallback(() => {
+    if (!readOnly) rawToggleSelectMode()
+  }, [readOnly, rawToggleSelectMode])
+  const applyKindToSelection = useCallback(
+    (...args: any[]) => {
+      if (!readOnly) (rawApplyKindToSelection as (...a: unknown[]) => void)(...args)
+    },
+    [readOnly, rawApplyKindToSelection]
+  )
+  const openBatchOps = useCallback(
+    (...args: any[]) => {
+      if (!readOnly) (rawOpenBatchOps as (...a: unknown[]) => void)(...args)
+    },
+    [readOnly, rawOpenBatchOps]
+  )
+  const selectAll = useCallback(() => {
+    if (!readOnly) rawSelectAll()
+  }, [readOnly, rawSelectAll])
 
   useEffect(() => {
     setSelectMode(false)
     setSelectedIds(new Set<string>())
     setBatchOps(null)
   }, [scopeSourceId, browsingDir, mobileFormat, setBatchOps, setSelectMode, setSelectedIds])
+
+  // 运行期切到只读时立即收起选择 / 批量弹层。
+  useEffect(() => {
+    if (readOnly) {
+      rawSetSelectMode(false)
+      setSelectedIds(new Set<string>())
+      setBatchOps(null)
+    }
+  }, [readOnly, rawSetSelectMode, setSelectedIds, setBatchOps])
 
   // ── 目录浏览（folder 档）──────────────────────────────────────────────
   useEffect(() => {
@@ -684,6 +736,7 @@ export function useTouchLibraryModel(scrollRef: RefObject<HTMLDivElement>) {
     paged.books.length === 0 &&
     folderSections.length === 0
   return {
+    readOnly,
     selectMode,
     setSelectMode,
     selectedIds,

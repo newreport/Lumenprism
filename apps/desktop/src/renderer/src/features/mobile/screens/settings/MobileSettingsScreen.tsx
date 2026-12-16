@@ -200,6 +200,7 @@ function SettingsGroupList({
               type="button"
               data-testid="settings-group"
               data-settings-group={item.key}
+              data-settings-group-id={item.key}
               data-dock-key={item.key}
               aria-current={selected ? 'page' : undefined}
               aria-label={`${tr(item.labelKey)} ${tr('mobile.settings.open-group')}`}

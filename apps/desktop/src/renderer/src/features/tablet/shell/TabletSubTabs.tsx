@@ -36,7 +36,7 @@ export function TabletSubTabs<T extends string>({
       aria-label={label}
       data-lp-subtabs
       data-testid={testId}
-      className="lp-v17-subtabs"
+      className="lp-v17-subtabs lp-t-subtabs"
       onWheel={(event) => {
         // 触控板横向滑动 / 鼠标滚轮：只滚这一条，不把页面横向撑出滚动条
         if (stripRef.current === null) return
@@ -56,7 +56,10 @@ export function TabletSubTabs<T extends string>({
             data-subtab={option.value}
             data-subtab-value={option.value}
             onClick={() => onChange(option.value)}
-            className={cn('lp-v17-subtab', selected && 'lp-v17-subtab-active')}
+            className={cn(
+              'lp-v17-subtab lp-t-subtab',
+              selected && 'lp-v17-subtab-active lp-t-subtab--active'
+            )}
           >
             {option.label}
           </button>

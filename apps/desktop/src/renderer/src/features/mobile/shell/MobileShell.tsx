@@ -1,17 +1,19 @@
 // 手机树样式随 MobileShell chunk 动态加载；顺序保持壳层 → 各屏 → 共享 UI → 阅读器。
-import '../../../styles/mobile/v17-shell.css'
-import '../../../styles/mobile/v17-library.css'
-import '../../../styles/mobile/v17-continue.css'
-import '../../../styles/mobile/v17-notes.css'
-import '../../../styles/mobile/v17-stats.css'
-import '../../../styles/mobile/v17-workbench.css'
-import '../../../styles/mobile/v17-settings.css'
-import '../../../styles/mobile/v17-reader.css'
-import '../../../styles/mobile/v17-ui.css'
+// v20：触控设计系统（DESIGN-TOUCH），旧 v17-*.css 已删除。
+import '../../../styles/mobile/v20-shell.css'
+import '../../../styles/mobile/v20-library.css'
+import '../../../styles/mobile/v20-continue.css'
+import '../../../styles/mobile/v20-notes.css'
+import '../../../styles/mobile/v20-stats.css'
+import '../../../styles/mobile/v20-workbench.css'
+import '../../../styles/mobile/v20-settings.css'
+import '../../../styles/mobile/v20-reader.css'
+import '../../../styles/mobile/v20-ui.css'
 import { Suspense, lazy, useCallback } from 'react'
 import { LockScreen } from '@/components/LockScreen'
 import { ScanToast } from '@/components/ScanToast'
 import { DropImportZone } from '@/components/DropImportZone'
+import { WebReadOnlyBadge } from '@/components/WebReadOnlyBadge'
 import { useAppStore } from '@/store/appStore'
 import { t } from '@/lib/i18n'
 import { useShellBoot } from '@/features/shell/shellBoot'
@@ -80,7 +82,7 @@ export function MobileShell(): JSX.Element {
 
   if (!lockChecked) {
     return (
-      <div className="lp-v17-shell" data-lp-tree-root="mobile">
+      <div className="lp-v17-shell lp-t20-shell" data-lp-tree-root="mobile" data-lp-touch-version="v20">
         {web ? null : <div className="lp-v17-dragbar lp-drag" aria-hidden />}
         <div className="lp-v17-main">
           <div className="lp-v17-skeleton" aria-busy="true" />
@@ -92,12 +94,13 @@ export function MobileShell(): JSX.Element {
 
   if (lockStatus?.locked === true) {
     return (
-      <div className="lp-v17-shell" data-lp-tree-root="mobile">
+      <div className="lp-v17-shell lp-t20-shell" data-lp-tree-root="mobile" data-lp-touch-version="v20">
         {web ? null : <div className="lp-v17-dragbar lp-drag" aria-hidden />}
         <div className="lp-v17-main lp-v17-main--lock">
           <LockScreen initialStatus={lockStatus} onUnlocked={setLockStatus} />
         </div>
         <MobileDock />
+        <WebReadOnlyBadge />
       </div>
     )
   }
@@ -181,6 +184,7 @@ export function MobileShell(): JSX.Element {
       ) : null}
 
       <DropImportZone />
+      <WebReadOnlyBadge />
     </div>
   )
 }

@@ -33,6 +33,7 @@ import type { ShelfCategory } from '@/store/slices/scope'
 import { SHELF_SORT_ORDER, type KindFilter } from '@/features/library/shelfControls'
 import { LONG_PRESS_MS } from '../../../../../shared/responsive'
 import type { TouchHeaderComponent } from '../types'
+import { TouchSearchBar } from '../ui/TouchSearchBar'
 import type { TouchLibraryModel } from './useTouchLibraryModel'
 import {
   CATEGORIES,
@@ -54,7 +55,7 @@ interface TouchLibraryScrollBodyProps {
 }
 
 export function TouchLibraryScrollBody({ model, Header }: TouchLibraryScrollBodyProps): JSX.Element {
-  const { tr, view, headerActionNodes, activeCategory, chooseCategory, paged, books, pager, selectMode, toggleSelectMode, filterOpen, setFilterOpen, activeFilterCount, booted, loading, sources, handleMount, showFolderLayer, mobileFormat, directory, setBrowsingDir, browsingDir, renderListRow, renderSpineItem, folderSections, collapsedGroupKeys, toggleGroupCollapsed, renderCard, isEmpty, emptyTitle, shelfQuery, clearAllFilters } = model
+  const { tr, view, headerActionNodes, activeCategory, chooseCategory, paged, books, pager, readOnly, selectMode, toggleSelectMode, filterOpen, setFilterOpen, activeFilterCount, booted, loading, sources, handleMount, showFolderLayer, mobileFormat, directory, setBrowsingDir, browsingDir, renderListRow, renderSpineItem, folderSections, collapsedGroupKeys, toggleGroupCollapsed, renderCard, isEmpty, emptyTitle, shelfQuery, setShelfQuery, clearAllFilters } = model
   return (
     <>
         <Header
@@ -64,6 +65,15 @@ export function TouchLibraryScrollBody({ model, Header }: TouchLibraryScrollBody
           actionNodes={headerActionNodes}
         >
           <div className="lp-v17-lib-toolbar">
+            {/* 展开式文本筛选：IME 组词期间不触发过滤，防抖 + 取消代次在组件内处理 */}
+            <TouchSearchBar
+              value={shelfQuery}
+              onCommit={setShelfQuery}
+              placeholder={tr('shelf.search.placeholder')}
+              openLabel={tr('mobile.action.search')}
+              clearLabel={tr('common.clear')}
+              testId="mobile-library-search"
+            />
             {/* 分类是书库范围：横向滚动 + snap，完整显示不省略 */}
             <div
               className="lp-v17-lib-cats"
@@ -107,17 +117,19 @@ export function TouchLibraryScrollBody({ model, Header }: TouchLibraryScrollBody
                     })
                   : `${formatNumber(view.visibleBooks.length)} / ${formatNumber(view.scopeCount)}`}
               </span>
-              <span data-testid="shelf-select-mode" className="lp-v17-lib-select-wrap">
-                <IconButton
-                  icon="check"
-                  label={selectMode ? tr('common.done') : tr('mobile.action.select')}
-                  size="icon"
-                  active={selectMode}
-                  className="lp-tap"
-                  data-testid="mobile-action-select"
-                  onClick={toggleSelectMode}
-                />
-              </span>
+              {readOnly ? null : (
+                <span data-testid="shelf-select-mode" className="lp-v17-lib-select-wrap">
+                  <IconButton
+                    icon="check"
+                    label={selectMode ? tr('common.done') : tr('mobile.action.select')}
+                    size="icon"
+                    active={selectMode}
+                    className="lp-tap"
+                    data-testid="mobile-action-select"
+                    onClick={toggleSelectMode}
+                  />
+                </span>
+              )}
               <Button
                 type="button"
                 variant="secondary"

@@ -180,26 +180,26 @@ check('平板各屏 testid / 子页 / 数据契约存在', () => {
 
 check('触控树九份 CSS 随各自 lazy 壳层加载，main 不静态引入', () => {
   const mobileStyles = [
-    'v17-shell.css',
-    'v17-library.css',
-    'v17-continue.css',
-    'v17-notes.css',
-    'v17-stats.css',
-    'v17-workbench.css',
-    'v17-settings.css',
-    'v17-reader.css',
-    'v17-ui.css'
+    'v20-shell.css',
+    'v20-library.css',
+    'v20-continue.css',
+    'v20-notes.css',
+    'v20-stats.css',
+    'v20-workbench.css',
+    'v20-settings.css',
+    'v20-reader.css',
+    'v20-ui.css'
   ]
   const tabletStyles = [
-    'v18-shell.css',
-    'v18-library.css',
-    'v18-continue.css',
-    'v18-notes.css',
-    'v18-stats.css',
-    'v18-workbench.css',
-    'v18-settings.css',
-    'v18-reader.css',
-    'v18-ui.css'
+    'v20-shell.css',
+    'v20-library.css',
+    'v20-continue.css',
+    'v20-notes.css',
+    'v20-stats.css',
+    'v20-workbench.css',
+    'v20-settings.css',
+    'v20-reader.css',
+    'v20-ui.css'
   ]
   const escapeRegExp = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
   const importIndex = (source, specifier) => {
@@ -207,8 +207,8 @@ check('触控树九份 CSS 随各自 lazy 壳层加载，main 不静态引入', 
     return match ? match.index : -1
   }
 
-  assert.doesNotMatch(main, /styles\/mobile\/v17-/)
-  assert.doesNotMatch(main, /styles\/tablet\/v18-/)
+  assert.doesNotMatch(main, /styles\/mobile\/v20-/)
+  assert.doesNotMatch(main, /styles\/tablet\/v20-/)
   assert.match(main, /import\s+['"]\.\/styles\/responsive\.css['"]/)
   assert.match(main, /import\s+['"]\.\/styles\/button-scale\.css['"]/)
 
@@ -245,8 +245,8 @@ check('触控树九份 CSS 随各自 lazy 壳层加载，main 不静态引入', 
       }
       if (!/\.(tsx?|jsx?)$/.test(entry.name)) continue
       const source = fs.readFileSync(full, 'utf8')
-      const importsMobile = /import\s+['"][^'"]*styles\/mobile\/v17-/.test(source)
-      const importsTablet = /import\s+['"][^'"]*styles\/tablet\/v18-/.test(source)
+      const importsMobile = /import\s+['"][^'"]*styles\/mobile\/v20-/.test(source)
+      const importsTablet = /import\s+['"][^'"]*styles\/tablet\/v20-/.test(source)
       if (importsMobile || importsTablet) {
         cssImporters.push(path.relative(root, full).split(path.sep).join('/'))
       }

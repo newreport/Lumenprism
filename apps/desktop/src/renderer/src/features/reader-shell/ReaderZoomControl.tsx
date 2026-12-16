@@ -1,6 +1,8 @@
 import { IconButton } from '@/ui'
 import { cn } from '@/lib/cn'
 import { t } from '@/lib/i18n'
+import { useTouchLayout } from '@/lib/useLayoutTier'
+import { TouchReaderZoomSlider } from './touch/TouchReaderZoomSlider'
 import {
   ZOOM_BUTTON_STEP,
   ZOOM_MAX_PERCENT,
@@ -51,6 +53,21 @@ export function ReaderZoomControl({
   persistZoomNow,
   bumpChrome
 }: ReaderZoomControlProps): JSX.Element {
+  // WP-D：触控档使用纯滑块（删除 −/+），桌面档保持原胶囊与拖动/输入逻辑。
+  const touchLayout = useTouchLayout()
+  if (touchLayout) {
+    return (
+      <TouchReaderZoomSlider
+        zoomPercent={zoomPercent}
+        applyZoomPercent={applyZoomPercent}
+        persistZoomNow={persistZoomNow}
+        bumpChrome={bumpChrome}
+        zoomControlRef={zoomControlRef}
+        setZoomControlMounted={setZoomControlMounted}
+      />
+    )
+  }
+
   return (
 
     <div

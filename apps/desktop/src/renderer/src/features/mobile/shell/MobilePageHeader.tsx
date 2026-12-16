@@ -1,11 +1,11 @@
-import { Children, useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { ChevronLeftIcon } from '@/components/icons'
 import { t, useT } from '@/lib/i18n'
 import { cn } from '@/lib/cn'
 import { isWebMode } from '@/lib/webMode'
 import { IconButton } from '@/ui'
 import type { IconName } from '@/ui'
+import { TouchPageHeader } from '../../touch-shared/ui'
 
 export interface MobileHeaderAction {
   key: string
@@ -24,9 +24,9 @@ export interface MobilePageHeaderProps {
   subtitle?: string
   onBack?: () => void
   backLabel?: string
-  /** 声明式主操作（**最多一个**，多余的请下沉成页面里的整宽行按钮）。 */
+  /** 声明式主操作（最多一个；多余的请下沉成页面里的整宽行按钮）。 */
   actions?: MobileHeaderAction[]
-  /** 现成节点主操作（`PageScaffold` 的 `actions` 走这里）。 */
+  /** 现成节点主操作（PageScaffold 的 actions 走这里）。 */
   actionNodes?: ReactNode[]
   /** 页头下方整行内容（三合一的分段控件等）。 */
   children?: ReactNode
@@ -34,14 +34,14 @@ export interface MobilePageHeaderProps {
   /**
    * `full`（默认）：返回 / 标题 / 计数 / 主操作 + 第二行说明。
    * `actions-only`：不画标题文字（标题由外层分段 + 子页胶囊承担），
-   * 只保留一行「计数 / 说明 + 主操作」，高度 ≤56。
+   * 只保留一行「计数 / 说明 + 主操作」。
    */
   headMode?: 'full' | 'actions-only'
 }
 
 /**
  * 把声明式主操作转成节点（页面骨架 PageKit 复用）。
- * 第十四批仍只取**第一个**：右槽固定「1 个主操作 + 回到顶部」，多余的请改成正文整宽行。
+ * 只取第一个：右槽固定「1 个主操作 + 回到顶部」，多余的改成正文整宽行。
  */
 export function headerActionNodes(actions: MobileHeaderAction[]): ReactNode[] {
   return actions.slice(0, 1).map((action) => (
@@ -59,17 +59,16 @@ export function headerActionNodes(actions: MobileHeaderAction[]): ReactNode[] {
 }
 
 /**
- * 手机页头契约（第十四批改写）：**没有「更多」**。
+ * 手机页头（v20 触控设计系统适配层）。
  *
- * 结构固定为「返回 / 标题(小字) + 计数 + 右侧 1 个主操作 + 回到顶部」：
- * - 第十三批及以前的「⋯」抽屉整体删除（用户原话：所有界面右上角的更多操作都删掉），
- *   原来塞在抽屉里的次操作一律下沉成页面里的整宽行按钮，窗口三键挪到本地宿主托盘菜单；
- * - 「回到顶部」只在该页可滚动且已滚离顶部时出现，位置**保留等宽占位**，
- *   所以出现 / 消失都不会让标题左右跳、页头高度也不会跳；
- * - 返回位缺失时同样留等宽占位。
+ * 结构与旧契约完全一致：data-lp-mobile-header / data-lp-mobile-head /
+ * mobile-back / mobile-title / mobile-count / mobile-subtitle /
+ * mobile-back-to-top / data-lp-header-actions；视觉与交互由
+ * TouchPageHeader（lp-t-header）+ v20-shell.css 提供。
  *
- * 拖动窗口的 `lp-drag` **只在本地 Electron 宿主挂**：Web 构建里浏览器没有窗口拖拽概念，
- * 挂上去等于白占一块可拖区域。
+ * 历史决策保留：手机页头不渲染「更多」溢出（次操作下沉为正文整宽行）；
+ * 「回到顶部」不可见时仍占等宽占位，避免标题左右跳。
+ * 窗口拖拽 lp-drag 只在本地 Electron 宿主挂（Web 构建不挂）。
  */
 export function MobilePageHeader({
   title,
@@ -88,72 +87,36 @@ export function MobilePageHeader({
 
   const descriptorNodes = headerActionNodes(actions)
   const nodeList = actionNodes ?? descriptorNodes
-  const primary = nodeList.slice(0, 1)
 
   return (
-    <header
-      data-lp-mobile-header
-      data-testid={testid}
+    <TouchPageHeader
+      title={title}
+      count={count}
+      subtitle={subtitle}
+      onBack={onBack}
+      backLabel={backLabel}
+      actionNodes={nodeList}
+      headMode={headMode}
+      testid={testid}
+      trailing={<MobileBackToTop />}
+      className={cn(
+        'lp-v17-header',
+        compact && 'lp-v17-header--compact',
+        !web && 'lp-drag'
+      )}
+      data-lp-mobile-header="true"
       data-lp-mobile-head={compact ? 'actions-only' : 'full'}
-      className={cn('lp-v17-header', compact && 'lp-v17-header--compact', !web && 'lp-drag')}
     >
-      <div className="lp-v17-header-row">
-        {onBack !== undefined ? (
-          <button
-            type="button"
-            onClick={onBack}
-            aria-label={backLabel ?? t('common.back')}
-            data-testid="mobile-back"
-            className="lp-v17-header-back lp-tap lp-no-drag"
-          >
-            <ChevronLeftIcon size={18} />
-          </button>
-        ) : (
-          <span aria-hidden className="lp-v17-header-back-gap" />
-        )}
-
-        <div className="lp-v17-header-title">
-          {!compact ? (
-            <h1 className="lp-v17-header-title-text" data-testid="mobile-title">
-              {title}
-            </h1>
-          ) : null}
-          {count !== undefined && count !== '' ? (
-            <span className="lp-v17-header-count" data-testid="mobile-count">
-              {count}
-            </span>
-          ) : null}
-          {compact && subtitle !== undefined && subtitle !== '' ? (
-            <span className="lp-v17-header-compact-text" data-testid="mobile-subtitle">
-              {subtitle}
-            </span>
-          ) : null}
-        </div>
-
-        <div className="lp-v17-header-actions lp-no-drag" data-lp-header-actions>
-          {primary.map((node, index) => (
-            <span key={index} className="lp-v17-header-action">
-              {node}
-            </span>
-          ))}
-          <MobileBackToTop />
-        </div>
-      </div>
-
-      {!compact && subtitle !== undefined && subtitle !== '' ? (
-        <p className="lp-v17-header-sub">{subtitle}</p>
+      {children !== undefined && children !== null ? (
+        <div className="lp-no-drag">{children}</div>
       ) : null}
-      {children !== undefined && children !== null ? <div className="lp-no-drag">{children}</div> : null}
-    </header>
+    </TouchPageHeader>
   )
 }
 
 /**
- * 找到「这一屏真正在滚的那个元素」：从页头往上找第一个 `overflow-y: auto|scroll` 的祖先，
- * 找不到就退到 `document.scrollingElement`。
- *
- * 注意不能拿「内容高度是否大于可视高度」当条件 —— 页面内容还短的时候它是假，
- * 之后内容变长也不会重新绑（第十二批在虚拟网格上踩过同一个坑）。
+ * 找到「这一屏真正在滚的那个元素」：从页头往上找第一个 overflow-y: auto|scroll
+ * 的祖先，找不到就退到 document.scrollingElement。
  */
 function findScrollParent(from: HTMLElement | null): HTMLElement | null {
   let node = from?.parentElement ?? null
@@ -167,10 +130,8 @@ function findScrollParent(from: HTMLElement | null): HTMLElement | null {
 }
 
 /**
- * 「回到顶部」（用户第十四批第 2 条）。
- *
- * - 只在可滚动且 `scrollTop > 8` 时可见；不可见时仍占 44×44，页头不跳。
- * - 点击 → 该滚动容器 `scrollTo({ top: 0, behavior: 'smooth' })`。
+ * 「回到顶部」：只在可滚动且 scrollTop > 8 时可见；不可见时仍占 44×44，
+ * 页头不跳。点击平滑滚到顶。
  */
 export function MobileBackToTop(): JSX.Element {
   const ref = useRef<HTMLButtonElement | null>(null)
@@ -185,7 +146,6 @@ export function MobileBackToTop(): JSX.Element {
       setVisible(target.scrollTop > 8)
     }
     const onScroll = (): void => update()
-    // 滚动容器可能在数据到达后才出现（书库先空后满），用 rAF 复查一次再绑定
     update()
     target?.addEventListener('scroll', onScroll, { passive: true })
     const timer = window.setTimeout(() => {

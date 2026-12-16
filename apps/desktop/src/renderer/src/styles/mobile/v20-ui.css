@@ -1,0 +1,1856 @@
+html[data-lp-tree='mobile'] {
+  --lp-t-fs-12: 12px;
+  --lp-t-fs-15: 15px;
+  --lp-t-fs-14: 14px;
+  --lp-t-fs-13: 13px;
+  --lp-t-fs-10: 10px;
+  --lp-t-fs-11: 11px;
+  --lp-t-fs-12_5: 12.5px;
+  --lp-t-fs-22: 22px;
+  --lp-t-fs-28: 28px;
+  --lp-t-fs-11_5: 11.5px;
+  --lp-t-fs-13_5: 13.5px;
+  --lp-t-fs-18: 18px;
+  --lp-t-fs-17: 17px;
+  --lp-t-fs-20: 20px;
+  --lp-t-fs-24: 24px;
+}
+
+/*第十七批 手机树共享 UI 套件（Dialog 底部 sheet / Sheet / Menu / Select / 全局搜索）——自旧 mobile-ui.css 迁入，与 v17 屏配套。*/\n/*
+ * 控件在手机树（compact + medium）上的形态：Dialog / Sheet / Menu / Popover /
+ * ContextMenu / Toast / Select / 按钮与胶囊 / Slider / Toggle / SearchField / Tooltip。
+ *
+ * 这些组件由两棵树共用，桌面树（expanded）一条规则都不命中：全部规则挂在
+ * `html[data-lp-tree='mobile']`，平板差异用 `:where([data-lp-density='medium'])`。
+ * `:where()` 不贡献特异性，所以在旧版「按档位属性」选择器那里等价，
+ * 与 mobile.css 的规则比优先级时不会因为多写一个属性而抢先。
+ *
+ * 只写几何 / 定位 / 滚动 / 安全区 / 触控热区，不写颜色、阴影、字体栈
+ * （颜色一律沿用主题令牌与组件既有 Tailwind 类）。
+ */
+/**
+ * 基础控件在手机树上的几何形态（Dialog / Sheet / Menu / Popover / ContextMenu /
+ * Toast / Select / 按钮类 / Slider / Toggle / SearchField / Tooltip）。
+ *
+ * 加载顺序：main.tsx 里 responsive.css → mobile-ui.css → mobile-pages.css →
+ * mobile.css → mobile-shelf.css → mobile-settings.css → mobile-reader.css；
+ * 同特异性时后加载胜出。
+ *
+ * 档位：`html[data-lp-tree='mobile']:where([data-lp-density='compact'])` 是手机，
+ * `:where([data-lp-density='medium'])` 是平板。桌面树（≥1024）一条规则都不命中，
+ * 像素基线不变。不使用强制覆盖声明：需要压过 Tailwind / 主题时，用更高的特异性，
+ * 例如多叠一层 `html[data-lp-tree='mobile'][data-lp-density]`。
+ */
+
+/* ═══════════════════════ 全局搜索：手机树满屏 ═══════════════════════ */
+/*
+ * 桌面是「离顶 8vh 的浮卡」；手机上 8vh 的留白 + 94vw 的卡片把结果区压得很矮，
+ * 改成整屏：结果列表拿到全部高度，软键盘弹出时列表照常滚动。
+ */
+html[data-lp-tree='mobile']:where([data-lp-density='compact']) .lp-global-search {
+  align-items: stretch;
+  padding: 0;
+}
+
+html[data-lp-tree='mobile']:where([data-lp-density='compact']) .lp-global-search-panel {
+  width: 100%;
+  max-width: 100%;
+  height: var(--lp-vh);
+  max-height: var(--lp-vh);
+  border-radius: 0;
+  border-left-width: 0;
+  border-right-width: 0;
+}
+
+/* ═══════════════════════ Dialog：触控档底部 sheet ═══════════════════════ */
+
+/* 根节点从居中网格改为底部对齐；遮罩仍是 absolute inset-0，不受影响。 */
+html[data-lp-tree='mobile']:where([data-lp-density='compact']) .lp-dialog-root {
+  display: flex;
+  align-items: flex-end;
+  padding: 0;
+}
+
+/* 内容少时贴底包裹、最高 60dvh；头尾不参与滚动，正文内部滚动。 */
+html[data-lp-tree='mobile']:where([data-lp-density='compact']) .lp-dialog-panel {
+  width: 100%;
+  max-width: 100%;
+  max-height: calc(var(--lp-vh) * 0.6);
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--lp-radius-sheet) var(--lp-radius-sheet) 0 0;
+}
+
+/* 内容超过 85dvh：JS 测量后打 data-lp-dialog-full，整屏展示。 */
+html[data-lp-tree='mobile']:where([data-lp-density='compact']) .lp-dialog-panel[data-lp-dialog-full='true'] {
+  min-height: 0;
+  height: var(--lp-vh);
+  max-height: var(--lp-vh);
+  border-radius: 0;
+}
+
+/* medium（平板）：同样底部 sheet，宽度收窄居中。 */
+html[data-lp-tree='mobile']:where([data-lp-density='medium']) .lp-dialog-root {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 0;
+}
+
+html[data-lp-tree='mobile']:where([data-lp-density='medium']) .lp-dialog-panel {
+  width: 100%;
+  max-width: 560px;
+  max-height: calc(var(--lp-vh) * 0.6);
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--lp-radius-sheet) var(--lp-radius-sheet) 0 0;
+}
+
+/* 拖拽把手：expanded 隐藏（DOM 保留但不占布局），触控档显示为可抓握条。 */
+.lp-dialog-handle {
+  display: none;
+}
+
+html[data-lp-tree='mobile']:where([data-lp-density='compact']) .lp-dialog-handle,
+html[data-lp-tree='mobile']:where([data-lp-density='medium']) .lp-dialog-handle {
+  display: block;
+  flex: none;
+  width: 36px;
+  height: 4px;
+  margin: 8px auto 4px;
+  border-radius: var(--lp-radius-pill);
+  touch-action: none;
+  cursor: grab;
+}
+
+/* 标题区：flex 固定在顶部，不随正文滚动。 */
+html[data-lp-tree='mobile']:where([data-lp-density='compact']) .lp-dialog-header,
+html[data-lp-tree='mobile']:where([data-lp-density='medium']) .lp-dialog-header {
+  flex: none;
+  padding: 6px 20px 10px;
+}
+
+/* 正文：唯一滚动区，惯性滚动 + 不把滚动传给父级。 */
+html[data-lp-tree='mobile']:where([data-lp-density='compact']) .lp-dialog-body,
+html[data-lp-tree='mobile']:where([data-lp-density='medium']) .lp-dialog-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  margin-top: 0;
+  padding: 16px 20px 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+}
+
+/* 没有底部按钮时，正文自己让开手势条安全区。 */
+html[data-lp-tree='mobile']:where([data-lp-density='compact'])
+  .lp-dialog-panel:not([data-lp-dialog-has-actions])
+  .lp-dialog-body,
+html[data-lp-tree='mobile']:where([data-lp-density='medium'])
+  .lp-dialog-panel:not([data-lp-dialog-has-actions])
+  .lp-dialog-body {
+  padding-bottom: calc(16px + var(--lp-safe-bottom));
+}
+
+/* 按钮区：flex 固定在底部，让开手势条安全区。 */
+html[data-lp-tree='mobile']:where([data-lp-density='compact']) .lp-dialog-actions,
+html[data-lp-tree='mobile']:where([data-lp-density='medium']) .lp-dialog-actions {
+  flex: none;
+  margin-top: 0;
+  padding: 20px 20px calc(16px + var(--lp-safe-bottom));
+}
+
+/* 全屏时顶部让开刘海 / 状态栏。 */
+html[data-lp-tree='mobile']:where([data-lp-density='compact'])
+  .lp-dialog-panel[data-lp-dialog-full='true']
+  .lp-dialog-header {
+  padding-top: calc(10px + var(--lp-safe-top));
+}
+
+/* ═══════════════════════ Sheet：底部抽屉安全区 ═══════════════════════ */
+
+html[data-lp-tree='mobile']:where([data-lp-density='compact']) .lp-sheet-bottom {
+  max-height: calc(var(--lp-vh) * 0.85);
+  padding-bottom: calc(16px + var(--lp-safe-bottom));
+}
+
+/* ═══════════════════════ Menu / Popover / ContextMenu ═══════════════════════ */
+
+/* 浮层不超出视口宽度，最高 60dvh，超出内部滚动。 */
+html[data-lp-tree='mobile']:where([data-lp-density='compact']) .lp-menu-panel,
+html[data-lp-tree='mobile']:where([data-lp-density='compact']) .lp-popover-panel {
+  max-width: calc(100vw - 16px);
+  max-height: calc(var(--lp-vh) * 0.6);
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+}
+
+/* 菜单项热区 ≥44（h-8 是视觉高度，min-height 接管）。 */
+html[data-lp-tree='mobile']:where([data-lp-density='compact']) .lp-menu-item {
+  min-height: 44px;
+}
+
+/* ═══════════════════════ Select / SelectPanel ═══════════════════════ */
+
+/* 触发器触控高度；内联选项面板最高 min(60dvh, 320px) 且内部滚动。 */
+html[data-lp-tree='mobile']:where([data-lp-density='compact']) .lp-select-trigger,
+html[data-lp-tree='mobile']:where([data-lp-density='medium']) .lp-select-trigger {
+  min-height: 44px;
+}
+
+html[data-lp-tree='mobile']:where([data-lp-density='compact']) .lp-select-panel:not(.lp-select-sheet) {
+  max-width: calc(100vw - 16px);
+  max-height: min(calc(var(--lp-vh) * 0.6), 320px);
+}
+
+html[data-lp-tree='mobile']:where([data-lp-density='compact']) .lp-select-option,
+html[data-lp-tree='mobile']:where([data-lp-density='medium']) .lp-select-option {
+  min-height: 44px;
+}
+
+/* 触控档底部 sheet：贴底、最高 60dvh、标题吸顶、底部让安全区。 */
+html[data-lp-tree='mobile']:where([data-lp-density='compact']) .lp-select-sheet,
+html[data-lp-tree='mobile']:where([data-lp-density='medium']) .lp-select-sheet {
+  width: 100%;
+  max-width: none;
+  padding-bottom: calc(8px + var(--lp-safe-bottom));
+  border-radius: var(--lp-radius-sheet) var(--lp-radius-sheet) 0 0;
+}
+
+html[data-lp-tree='mobile']:where([data-lp-density='medium']) .lp-select-sheet {
+  left: 0;
+  right: 0;
+  margin-inline: auto;
+  max-width: 560px;
+}
+
+html[data-lp-tree='mobile']:where([data-lp-density='compact']) .lp-select-sheet-header,
+html[data-lp-tree='mobile']:where([data-lp-density='medium']) .lp-select-sheet-header {
+  padding-bottom: 4px;
+}
+
+html[data-lp-tree='mobile']:where([data-lp-density='compact']) .lp-select-sheet-handle,
+html[data-lp-tree='mobile']:where([data-lp-density='medium']) .lp-select-sheet-handle {
+  touch-action: none;
+  cursor: grab;
+}
+
+/* ═══════════════════════ Toast：info 顶部 / 其余底部 + 安全区 ═══════════════════════ */
+
+/* 视口在触控档变成上下边界之间的弹性列：顶部让刘海，底部抬过标签栏 + 手势条。 */
+html[data-lp-tree='mobile']:where([data-lp-density='compact']) .lp-toast-viewport,
+html[data-lp-tree='mobile']:where([data-lp-density='medium']) .lp-toast-viewport {
+  left: 12px;
+  right: 12px;
+  top: calc(var(--lp-safe-top) + 8px);
+  bottom: calc(var(--lp-tabbar-h) + var(--lp-safe-bottom) + 8px);
+  align-items: stretch;
+  gap: 8px;
+}
+
+html[data-lp-tree='mobile']:where([data-lp-density='compact']) .lp-toast,
+html[data-lp-tree='mobile']:where([data-lp-density='medium']) .lp-toast {
+  width: 100%;
+  max-width: none;
+  /* 下滑关闭手势由 pointer 事件接管；按钮点击不受影响。 */
+  touch-action: none;
+}
+
+/* info（neutral）排到顶部，成功 / 警告 / 错误排到底部。 */
+html[data-lp-tree='mobile']:where([data-lp-density='compact']) .lp-toast[data-lp-toast-placement='top'],
+html[data-lp-tree='mobile']:where([data-lp-density='medium']) .lp-toast[data-lp-toast-placement='top'] {
+  order: 1;
+}
+
+html[data-lp-tree='mobile']:where([data-lp-density='compact']) .lp-toast[data-lp-toast-placement='bottom'],
+html[data-lp-tree='mobile']:where([data-lp-density='medium']) .lp-toast[data-lp-toast-placement='bottom'] {
+  order: 2;
+}
+
+/* 底部组第一条用 auto 外边距把整组压到视口底部（顶部组仍贴顶）。 */
+html[data-lp-tree='mobile']:where([data-lp-density='compact']) .lp-toast[data-lp-toast-anchor='true'],
+html[data-lp-tree='mobile']:where([data-lp-density='medium']) .lp-toast[data-lp-toast-anchor='true'] {
+  margin-top: auto;
+}
+
+/* 正文收起态最多 3 行；展开态不带 --clamped 类，完整显示。 */
+html[data-lp-tree='mobile']:where([data-lp-density='compact']) .lp-toast-message--clamped,
+html[data-lp-tree='mobile']:where([data-lp-density='medium']) .lp-toast-message--clamped {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+}
+
+html[data-lp-tree='mobile']:where([data-lp-density='compact']) .lp-toast-message--toggleable,
+html[data-lp-tree='mobile']:where([data-lp-density='medium']) .lp-toast-message--toggleable {
+  cursor: pointer;
+}
+
+html[data-lp-tree='mobile']:where([data-lp-density='compact']) .lp-toast-expand,
+html[data-lp-tree='mobile']:where([data-lp-density='medium']) .lp-toast-expand {
+  min-height: 44px;
+  padding: 0 6px;
+}
+
+/* ═══════════════════════ 按钮 / 胶囊 / 分段控件：44px 触控高度 ═══════════════════════ */
+
+html[data-lp-tree='mobile']:where([data-lp-density='compact']) .lp-button,
+html[data-lp-tree='mobile']:where([data-lp-density='compact']) .lp-chip {
+  min-height: 44px;
+}
+
+html[data-lp-tree='mobile']:where([data-lp-density='compact']) .lp-segmented-item {
+  min-height: 44px;
+}
+
+/* Toggle 整行可点时给出手指光标（实际点击逻辑在组件内）。 */
+html[data-lp-tree='mobile']:where([data-lp-density='compact']) .lp-toggle-row {
+  cursor: pointer;
+}
+
+/* ═══════════════════════ Slider：轨道触控高度 + 横向拖拽 ═══════════════════════ */
+
+/*
+ * 只把 range 输入本身（即轨道）撑到 44px 高；轨道视觉仍是 3px、拇指仍是
+ * 主题设定的尺寸（Chromium 会把轨道在输入框内垂直居中）。
+ *
+ * **第十四批修掉的真 bug**：这里原来写 `touch-action: none`，手指一落在滑块上，
+ * 纵向手势就被控件吞掉 —— 用户实测「手指第一次落在字号滑块上，之后上下滑动失效」。
+ * 现在改 `pan-y`：竖直手势归浏览器滚页面，横向才由控件调值（Chromium 的 range
+ * 在 pan-y 下仍能接收横向 pointer 移动并更新值）。
+ * 选择器同时覆盖 compact 与 medium —— 平板上同一条规则。
+ */
+html[data-lp-tree='mobile'] .lp-slider {
+  height: 44px;
+  touch-action: pan-y;
+}
+
+/* ═══════════════════════ PageScaffold：触控档单行页头 ═══════════════════════ */
+
+/*
+ * 标题块可收缩、标题可换行；动作簇不收缩。compact 整段隐藏 subtitle
+ * （不做一行省略号），medium 仍保留副标题。
+ */
+html[data-lp-tree='mobile']:where([data-lp-density='compact']) .lp-page-header,
+html[data-lp-tree='mobile']:where([data-lp-density='medium']) .lp-page-header {
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 10px;
+}
+
+html[data-lp-tree='mobile']:where([data-lp-density='compact']) .lp-page-title-wrap,
+html[data-lp-tree='mobile']:where([data-lp-density='medium']) .lp-page-title-wrap {
+  min-width: 0;
+}
+
+html[data-lp-tree='mobile']:where([data-lp-density='compact']) .lp-page-title {
+  font-size: var(--lp-t-fs-22);
+  line-height: 28px;
+}
+
+html[data-lp-tree='mobile']:where([data-lp-density='medium']) .lp-page-title {
+  font-size: var(--lp-t-fs-24);
+  line-height: 30px;
+}
+
+html[data-lp-tree='mobile']:where([data-lp-density='compact']) .lp-page-subtitle {
+  display: none;
+}
+
+html[data-lp-tree='mobile']:where([data-lp-density='compact']) .lp-page-actions-touch,
+html[data-lp-tree='mobile']:where([data-lp-density='medium']) .lp-page-actions-touch {
+  flex: none;
+}
+
+html[data-lp-tree='mobile']:where([data-lp-density='compact']) .lp-page-action-primary,
+html[data-lp-tree='mobile']:where([data-lp-density='medium']) .lp-page-action-primary {
+  min-width: 0;
+}
+
+/* 主操作文案在极窄屏允许换两行，不把页头撑出横向滚动。 */
+html[data-lp-tree='mobile']:where([data-lp-density='compact']) .lp-page-action-primary .lp-button,
+html[data-lp-tree='mobile']:where([data-lp-density='medium']) .lp-page-action-primary .lp-button {
+  max-width: 100%;
+  white-space: normal;
+}
+
+/* 「⋯」溢出面板：最高 60dvh，内部滚动；菜单项按钮整行可点。 */
+html[data-lp-tree='mobile']:where([data-lp-density='compact']) .lp-page-more-panel,
+html[data-lp-tree='mobile']:where([data-lp-density='medium']) .lp-page-more-panel {
+  max-height: calc(var(--lp-vh) * 0.6);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+html[data-lp-tree='mobile']:where([data-lp-density='compact']) .lp-page-more-item > .lp-button,
+html[data-lp-tree='mobile']:where([data-lp-density='medium']) .lp-page-more-item > .lp-button {
+  width: 100%;
+  justify-content: flex-start;
+}
+
+/* 搜索 / 工具条独立一行占满宽；搜索框撑到 44px 触控高。 */
+html[data-lp-tree='mobile']:where([data-lp-density='compact']) .lp-page-toolbar,
+html[data-lp-tree='mobile']:where([data-lp-density='medium']) .lp-page-toolbar {
+  width: 100%;
+  min-width: 0;
+}
+
+html[data-lp-tree='mobile']:where([data-lp-density='compact']) .lp-page-search,
+html[data-lp-tree='mobile']:where([data-lp-density='medium']) .lp-page-search {
+  height: auto;
+  min-height: 44px;
+}
+
+/* ═══════════════════════ 续读：标题两行 / 进度一行 / 操作按钮 ═══════════════════════ */
+
+html[data-lp-tree='mobile']:where([data-lp-density='compact']) .lp-continue-title,
+html[data-lp-tree='mobile']:where([data-lp-density='medium']) .lp-continue-title,
+html[data-lp-tree='mobile']:where([data-lp-density='compact']) .lp-continue-queue-title,
+html[data-lp-tree='mobile']:where([data-lp-density='medium']) .lp-continue-queue-title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  white-space: normal;
+  text-overflow: clip;
+}
+
+html[data-lp-tree='mobile']:where([data-lp-density='compact']) .lp-continue-progress-label,
+html[data-lp-tree='mobile']:where([data-lp-density='medium']) .lp-continue-progress-label {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* 手机：打开按钮整行；平板：靠右、最小宽度，不强行拉满。 */
+html[data-lp-tree='mobile']:where([data-lp-density='compact']) .lp-continue-open {
+  width: 100%;
+}
+
+html[data-lp-tree='mobile']:where([data-lp-density='medium']) .lp-continue-open {
+  display: flex;
+  width: auto;
+  min-width: 180px;
+  margin-left: auto;
+}
+
+/* ═══════════════════════ 笔记：筛选 chip 一行横滑 ═══════════════════════ */
+
+html[data-lp-tree='mobile']:where([data-lp-density='compact']) .lp-filter-chips,
+html[data-lp-tree='mobile']:where([data-lp-density='medium']) .lp-filter-chips {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+
+html[data-lp-tree='mobile']:where([data-lp-density='compact']) .lp-filter-chips::-webkit-scrollbar,
+html[data-lp-tree='mobile']:where([data-lp-density='medium']) .lp-filter-chips::-webkit-scrollbar {
+  display: none;
+}
+
+html[data-lp-tree='mobile']:where([data-lp-density='compact']) .lp-filter-chips > *,
+html[data-lp-tree='mobile']:where([data-lp-density='medium']) .lp-filter-chips > * {
+  flex-shrink: 0;
+}
+
+html[data-lp-tree='mobile']:where([data-lp-density='compact']) .lp-filter-chips .lp-segmented,
+html[data-lp-tree='mobile']:where([data-lp-density='medium']) .lp-filter-chips .lp-segmented {
+  max-width: none;
+}
+
+html[data-lp-tree='mobile']:where([data-lp-density='compact']) .lp-filter-chips .lp-segmented-item,
+html[data-lp-tree='mobile']:where([data-lp-density='medium']) .lp-filter-chips .lp-segmented-item {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+/* ═══════════════════════ 整理：顶部分段常显、可横滑 ═══════════════════════ */
+
+html[data-lp-tree='mobile']:where([data-lp-density='compact']) .lp-organize-seg,
+html[data-lp-tree='mobile']:where([data-lp-density='medium']) .lp-organize-seg {
+  max-width: none;
+}
+
+html[data-lp-tree='mobile']:where([data-lp-density='compact']) .lp-organize-seg > *,
+html[data-lp-tree='mobile']:where([data-lp-density='medium']) .lp-organize-seg > * {
+  flex-shrink: 0;
+}
+
+html[data-lp-tree='mobile']:where([data-lp-density='compact']) .lp-tabs-scroll,
+html[data-lp-tree='mobile']:where([data-lp-density='medium']) .lp-tabs-scroll {
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+}
+
+/* ═══════════════════════ 统计：窄屏周柱 4+3 两行，数字不压柱体 ═══════════════════════ */
+
+/*
+ * <420px（仅 compact 内的超窄手机）：7 列横排每列不足 45px，
+ * 改成 4 列网格（4+3 两行），每格固定行高，柱体仍按百分比填充，
+ * 柱顶数字在正常流里、与柱体不相交。
+ */
+@media (max-width: 419px) {
+  html[data-lp-tree='mobile']:where([data-lp-density='compact']) .lp-week-bars {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-auto-rows: 108px;
+    height: auto;
+    gap: 8px 4px;
+  }
+
+  html[data-lp-tree='mobile']:where([data-lp-density='compact']) .lp-week-bars > * {
+    min-width: 0;
+  }
+
+  html[data-lp-tree='mobile']:where([data-lp-density='compact']) .lp-week-bars .text-caption {
+    white-space: nowrap;
+  }
+}
+
+/* 目标环在极窄屏等比缩小，不溢出卡片。 */
+html[data-lp-tree='mobile']:where([data-lp-density='compact']) [data-testid='stats-goal-ring'] svg,
+html[data-lp-tree='mobile']:where([data-lp-density='medium']) [data-testid='stats-goal-ring'] svg {
+  max-width: 100%;
+  height: auto;
+}
+
+/* 统计网格子项允许收缩，长数字 / 长英文不撑破卡片。 */
+html[data-lp-tree='mobile']:where([data-lp-density='compact']) .lp-kpi-grid,
+html[data-lp-tree='mobile']:where([data-lp-density='medium']) .lp-kpi-grid,
+html[data-lp-tree='mobile']:where([data-lp-density='compact']) .lp-stats-cols,
+html[data-lp-tree='mobile']:where([data-lp-density='medium']) .lp-stats-cols {
+  min-width: 0;
+}
+
+html[data-lp-tree='mobile']:where([data-lp-density='compact']) .lp-kpi-grid > *,
+html[data-lp-tree='mobile']:where([data-lp-density='medium']) .lp-kpi-grid > *,
+html[data-lp-tree='mobile']:where([data-lp-density='compact']) .lp-stats-cols > *,
+html[data-lp-tree='mobile']:where([data-lp-density='medium']) .lp-stats-cols > * {
+  min-width: 0;
+}
+
+/* ═══════════════════════ 扫描进度浮卡：抬过底部标签栏 ═══════════════════════ */
+
+html[data-lp-tree='mobile']:where([data-lp-density='compact']) .lp-scan-toast {
+  left: 12px;
+  right: 12px;
+  bottom: calc(var(--lp-tabbar-h) + var(--lp-safe-bottom) + 8px);
+  width: auto;
+  max-width: none;
+}
+
+html[data-lp-tree='mobile']:where([data-lp-density='medium']) .lp-scan-toast {
+  right: 16px;
+  bottom: calc(var(--lp-tabbar-h) + var(--lp-safe-bottom) + 8px);
+  width: 320px;
+}
+
+/* ═══════════════════════ 全局搜索：全屏时头部让开状态栏 ═══════════════════════ */
+
+html[data-lp-tree='mobile']:where([data-lp-density='compact']) .lp-global-search-panel > header {
+  height: auto;
+  min-height: 56px;
+  padding-top: calc(8px + var(--lp-safe-top));
+}
+
+html[data-lp-tree='mobile']:where([data-lp-density='compact']) .lp-global-search-panel input,
+html[data-lp-tree='mobile']:where([data-lp-density='compact']) .lp-global-search-panel form button {
+  min-height: 44px;
+}
+
+/* ═══════════════════════ 设置 / 表单：手机按行结构（第十四批共用）═══════════════════════
+ * 一行一件事：标签一行（小字）→ 值一行（看全、可换行、不省略）→ 操作按钮整宽一行。
+ * 组件侧按 <p class="lp-m-row-label"> / <p class="lp-m-row-value"> /
+ * <button class="lp-m-row-button"> 组织；容器用 .lp-m-row。
+ */
+
+html[data-lp-tree='mobile'] .lp-m-row-label {
+  font-size: var(--text-caption, 12px);
+  line-height: 1.4;
+  color: rgb(var(--ink-500));
+}
+
+html[data-lp-tree='mobile'] .lp-m-row-value {
+  margin-top: 2px;
+  font-size: var(--text-body, 14px);
+  line-height: 1.55;
+  color: rgb(var(--ink-900));
+  overflow-wrap: anywhere;
+  word-break: break-all;
+  white-space: normal;
+}
+
+html[data-lp-tree='mobile'] .lp-m-row-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  margin-top: 8px;
+  border: 2px solid rgb(var(--ink-900));
+  border-radius: var(--radius-card, 12px);
+  background: rgb(var(--surface));
+  font-size: var(--text-body, 14px);
+  font-weight: 600;
+}
+
+html[data-lp-tree='mobile'] .lp-m-row-button:active {
+  transform: translateY(1px);
+}
+
+html[data-lp-tree='mobile'] .lp-m-row {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  padding: 12px 0;
+  border-bottom: 2px solid rgb(var(--ink-900) / 0.08);
+}
+
+
+/* ===== v20 触控设计系统组件 ===== */
+/* ============================================================
+ * v20 触控设计系统组件样式（手机 / 平板共用模板）
+ * 颜色走 rgb(var(--...)) 主题令牌；字号走 --lp-t-fs-*；
+ * 圆角 / 阴影走 --lp-t-r-* / --lp-shadow-*。无 !important、无 vh。
+ * 由 tools 外的 codemod 按 html[data-lp-tree] 加作用域。
+ * ============================================================ */
+
+html[data-lp-tree='mobile'] {
+  --lp-t-r-badge: 6px;
+  --lp-t-r-cover: 10px;
+  --lp-t-r-group: 16px;
+  --lp-t-r-sheet: 24px;
+  --lp-t-r-pill: 999px;
+  --lp-t-hit: 44px;
+  --lp-t-visual: 40px;
+  --lp-t-fs-9: 9px;
+  --lp-t-fs-10: 10px;
+  --lp-t-fs-11: 11px;
+  --lp-t-fs-12: 12px;
+  --lp-t-fs-13: 13px;
+  --lp-t-fs-14: 14px;
+  --lp-t-fs-15: 15px;
+  --lp-t-fs-16: 16px;
+  --lp-t-fs-17: 17px;
+  --lp-t-fs-18: 18px;
+  --lp-t-fs-20: 20px;
+  --lp-t-fs-22: 22px;
+  --lp-t-fs-24: 24px;
+  --lp-t-fs-28: 28px;
+  --lp-t-motion-fast: 150ms;
+  --lp-t-motion-base: 250ms;
+  --lp-t-motion-slow: 380ms;
+  --lp-t-ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* ------------------------------- 页头 ------------------------------- */
+
+html[data-lp-tree='mobile'] .lp-t-header {
+  position: relative;
+  z-index: 5;
+  flex: 0 0 auto;
+  padding: calc(var(--lp-safe-top, 0px) + 8px) 16px 10px;
+  background: rgb(var(--surface));
+  border-bottom: 1px solid rgb(var(--lp-separator) / 0.55);
+}
+
+html[data-lp-tree='mobile'] .lp-t-header--compact {
+  padding-top: calc(var(--lp-safe-top, 0px) + 6px);
+  padding-bottom: 6px;
+}
+
+html[data-lp-tree='mobile'] .lp-t-header-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+}
+
+html[data-lp-tree='mobile'] .lp-t-header-back-gap {
+  flex: 0 0 44px;
+  width: 44px;
+}
+
+html[data-lp-tree='mobile'] .lp-t-header-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+html[data-lp-tree='mobile'] .lp-t-header-title-text {
+  margin: 0;
+  font-size: var(--lp-t-fs-20);
+  font-weight: 800;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+  color: rgb(var(--ink-900));
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+html[data-lp-tree='mobile'] .lp-t-header-count {
+  flex: 0 0 auto;
+  font-size: var(--lp-t-fs-13);
+  font-weight: 600;
+  color: rgb(var(--ink-500));
+  font-variant-numeric: tabular-nums;
+}
+
+html[data-lp-tree='mobile'] .lp-t-header-compact-text {
+  min-width: 0;
+  font-size: var(--lp-t-fs-13);
+  font-weight: 600;
+  color: rgb(var(--ink-500));
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+html[data-lp-tree='mobile'] .lp-t-header-sub {
+  margin: 2px 0 0;
+  font-size: var(--lp-t-fs-12);
+  line-height: 1.45;
+  color: rgb(var(--ink-500));
+}
+
+html[data-lp-tree='mobile'] .lp-t-header-actions {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+html[data-lp-tree='mobile'] .lp-t-header-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+html[data-lp-tree='mobile'] .lp-t-header-children {
+  margin-top: 8px;
+}
+
+html[data-lp-tree='mobile'] .lp-t-header-back {
+  margin-left: -8px;
+}
+
+/* ------------------------------- 按钮 ------------------------------- */
+
+html[data-lp-tree='mobile'] .lp-t-btn {
+  -webkit-tap-highlight-color: transparent;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: var(--lp-t-hit);
+  padding: 0 16px;
+  border: 0;
+  border-radius: var(--lp-t-r-pill);
+  font-family: inherit;
+  font-size: var(--lp-t-fs-15);
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+  transition: transform var(--lp-t-motion-fast) var(--lp-t-ease),
+    background-color var(--lp-t-motion-fast) var(--lp-t-ease),
+    opacity var(--lp-t-motion-fast) var(--lp-t-ease);
+}
+
+html[data-lp-tree='mobile'] .lp-t-btn:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+html[data-lp-tree='mobile'] .lp-t-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+html[data-lp-tree='mobile'] .lp-t-btn--sm {
+  min-height: 36px;
+  padding: 0 12px;
+  font-size: var(--lp-t-fs-13);
+}
+
+html[data-lp-tree='mobile'] .lp-t-btn--block {
+  width: 100%;
+}
+
+html[data-lp-tree='mobile'] .lp-t-btn--primary {
+  background: rgb(var(--accent));
+  color: rgb(var(--accent-contrast));
+  box-shadow: var(--lp-shadow-l2);
+}
+
+html[data-lp-tree='mobile'] .lp-t-btn--primary:active:not(:disabled) {
+  background: rgb(var(--accent) / 0.88);
+}
+
+html[data-lp-tree='mobile'] .lp-t-btn--secondary {
+  background: rgb(var(--lp-fill));
+  color: rgb(var(--ink-900));
+}
+
+html[data-lp-tree='mobile'] .lp-t-btn--secondary:active:not(:disabled) {
+  background: rgb(var(--lp-fill-strong));
+}
+
+html[data-lp-tree='mobile'] .lp-t-btn--tool {
+  background: transparent;
+  color: rgb(var(--ink-700));
+  padding: 0 10px;
+}
+
+html[data-lp-tree='mobile'] .lp-t-btn--tool:active:not(:disabled) {
+  background: rgb(var(--lp-fill));
+}
+
+html[data-lp-tree='mobile'] .lp-t-btn--icon {
+  width: var(--lp-t-hit);
+  min-width: var(--lp-t-hit);
+  height: var(--lp-t-hit);
+  padding: 0;
+  border-radius: var(--lp-t-r-pill);
+  background: transparent;
+  color: rgb(var(--ink-900));
+}
+
+html[data-lp-tree='mobile'] .lp-t-btn--icon.lp-t-btn--sm {
+  width: 40px;
+  min-width: 40px;
+  height: 40px;
+  min-height: 40px;
+}
+
+html[data-lp-tree='mobile'] .lp-t-btn--icon:active:not(:disabled) {
+  background: rgb(var(--lp-fill));
+}
+
+html[data-lp-tree='mobile'] .lp-t-btn--danger {
+  color: rgb(var(--lp-danger, 220 38 38));
+}
+
+html[data-lp-tree='mobile'] .lp-t-btn--primary.lp-t-btn--danger {
+  background: rgb(var(--lp-danger, 220 38 38));
+  color: rgb(var(--accent-contrast));
+}
+
+html[data-lp-tree='mobile'] .lp-t-btn-icon {
+  flex: 0 0 auto;
+}
+
+html[data-lp-tree='mobile'] .lp-t-btn-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+html[data-lp-tree='mobile'] .lp-t-btn-spinner {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  animation: lp-t-spin 0.7s linear infinite;
+}
+
+@keyframes lp-t-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* ----------------------------- 下划线页签 ----------------------------- */
+
+html[data-lp-tree='mobile'] .lp-t-tabs {
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
+  padding: 0 16px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  border-bottom: 1px solid rgb(var(--lp-separator) / 0.6);
+  background: rgb(var(--surface));
+}
+
+html[data-lp-tree='mobile'] .lp-t-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+html[data-lp-tree='mobile'] .lp-t-tab {
+  position: relative;
+  flex: 0 0 auto;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 0;
+  background: transparent;
+  font-family: inherit;
+  font-size: var(--lp-t-fs-15);
+  font-weight: 600;
+  color: rgb(var(--ink-500));
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+html[data-lp-tree='mobile'] .lp-t-tab--active {
+  color: rgb(var(--accent));
+  font-weight: 800;
+}
+
+html[data-lp-tree='mobile'] .lp-t-tab--active::after {
+  content: '';
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  bottom: -1px;
+  height: 3px;
+  border-radius: 3px 3px 0 0;
+  background: rgb(var(--accent));
+}
+
+/* ----------------------------- 胶囊子页签 ----------------------------- */
+
+html[data-lp-tree='mobile'] .lp-t-subtabs {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+html[data-lp-tree='mobile'] .lp-t-subtabs::-webkit-scrollbar {
+  display: none;
+}
+
+html[data-lp-tree='mobile'] .lp-t-subtab {
+  flex: 0 0 auto;
+  min-height: 36px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: var(--lp-t-r-pill);
+  background: rgb(var(--lp-fill));
+  font-family: inherit;
+  font-size: var(--lp-t-fs-13);
+  font-weight: 600;
+  color: rgb(var(--ink-700));
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color var(--lp-t-motion-fast) var(--lp-t-ease),
+    color var(--lp-t-motion-fast) var(--lp-t-ease);
+}
+
+html[data-lp-tree='mobile'] .lp-t-subtab--active {
+  background: rgb(var(--accent));
+  color: rgb(var(--accent-contrast));
+  font-weight: 800;
+}
+
+/* ------------------------------ 工具行 / chips ------------------------------ */
+
+html[data-lp-tree='mobile'] .lp-t-toolrow-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px;
+}
+
+html[data-lp-tree='mobile'] .lp-t-toolrow {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+html[data-lp-tree='mobile'] .lp-t-toolrow::-webkit-scrollbar {
+  display: none;
+}
+
+html[data-lp-tree='mobile'] .lp-t-toolrow-trailing {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+html[data-lp-tree='mobile'] .lp-t-chip {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 36px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: var(--lp-t-r-pill);
+  background: rgb(var(--lp-fill));
+  font-family: inherit;
+  font-size: var(--lp-t-fs-13);
+  font-weight: 600;
+  color: rgb(var(--ink-700));
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color var(--lp-t-motion-fast) var(--lp-t-ease),
+    color var(--lp-t-motion-fast) var(--lp-t-ease);
+}
+
+html[data-lp-tree='mobile'] .lp-t-chip:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+html[data-lp-tree='mobile'] .lp-t-chip--active {
+  background: rgb(var(--accent));
+  color: rgb(var(--accent-contrast));
+  font-weight: 800;
+}
+
+html[data-lp-tree='mobile'] .lp-t-chip:disabled {
+  opacity: 0.45;
+}
+
+html[data-lp-tree='mobile'] .lp-t-chip-icon {
+  flex: 0 0 auto;
+}
+
+html[data-lp-tree='mobile'] .lp-t-toolbtn {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 36px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--lp-t-r-pill);
+  background: rgb(var(--lp-fill));
+  font-family: inherit;
+  font-size: var(--lp-t-fs-13);
+  font-weight: 700;
+  color: rgb(var(--ink-700));
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+html[data-lp-tree='mobile'] .lp-t-toolbtn--active {
+  background: rgb(var(--accent) / 0.14);
+  color: rgb(var(--accent));
+}
+
+/* -------------------------------- 分组 / 行 -------------------------------- */
+
+html[data-lp-tree='mobile'] .lp-t-group {
+  margin: 0 16px 18px;
+}
+
+html[data-lp-tree='mobile'] .lp-t-group-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 4px 8px;
+}
+
+html[data-lp-tree='mobile'] .lp-t-group-title {
+  margin: 0;
+  font-size: var(--lp-t-fs-13);
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  color: rgb(var(--ink-500));
+  text-transform: none;
+}
+
+html[data-lp-tree='mobile'] .lp-t-group-head-action {
+  flex: 0 0 auto;
+}
+
+html[data-lp-tree='mobile'] .lp-t-group-card {
+  overflow: hidden;
+  border-radius: var(--lp-t-r-group);
+  background: rgb(var(--surface));
+  box-shadow: var(--lp-shadow-l1);
+}
+
+html[data-lp-tree='mobile'] .lp-t-group-footer {
+  margin: 8px 4px 0;
+  font-size: var(--lp-t-fs-12);
+  line-height: 1.5;
+  color: rgb(var(--ink-500));
+}
+
+html[data-lp-tree='mobile'] .lp-t-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 56px;
+  padding: 12px 16px;
+  border: 0;
+  background: transparent;
+  font-family: inherit;
+  text-align: left;
+  color: rgb(var(--ink-900));
+}
+
+html[data-lp-tree='mobile'] .lp-t-row + .lp-t-row::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 52px;
+  right: 0;
+  height: 1px;
+  background: rgb(var(--lp-separator) / 0.6);
+}
+
+html[data-lp-tree='mobile'] .lp-t-row--button {
+  cursor: pointer;
+  transition: background-color var(--lp-t-motion-fast) var(--lp-t-ease);
+}
+
+html[data-lp-tree='mobile'] .lp-t-row--button:active:not(:disabled) {
+  background: rgb(var(--lp-fill));
+}
+
+html[data-lp-tree='mobile'] .lp-t-row:disabled {
+  opacity: 0.5;
+}
+
+html[data-lp-tree='mobile'] .lp-t-row-icon {
+  flex: 0 0 32px;
+  width: 32px;
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--lp-t-r-badge);
+  background: rgb(var(--lp-fill));
+  color: rgb(var(--ink-700));
+}
+
+html[data-lp-tree='mobile'] .lp-t-row-icon--danger {
+  color: rgb(var(--lp-danger, 220 38 38));
+  background: rgb(var(--lp-danger, 220 38 38) / 0.12);
+}
+
+html[data-lp-tree='mobile'] .lp-t-row-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+html[data-lp-tree='mobile'] .lp-t-row-title {
+  font-size: var(--lp-t-fs-15);
+  font-weight: 600;
+  line-height: 1.35;
+  color: rgb(var(--ink-900));
+}
+
+html[data-lp-tree='mobile'] .lp-t-row-title--danger {
+  color: rgb(var(--lp-danger, 220 38 38));
+}
+
+html[data-lp-tree='mobile'] .lp-t-row-subtitle {
+  font-size: var(--lp-t-fs-12);
+  line-height: 1.45;
+  color: rgb(var(--ink-500));
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+html[data-lp-tree='mobile'] .lp-t-row-value {
+  flex: 0 1 auto;
+  max-width: 46%;
+  font-size: var(--lp-t-fs-13);
+  color: rgb(var(--ink-500));
+  text-align: right;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+html[data-lp-tree='mobile'] .lp-t-row-accessory {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+}
+
+html[data-lp-tree='mobile'] .lp-t-row-chevron {
+  flex: 0 0 auto;
+  color: rgb(var(--ink-300));
+}
+
+/* 开关 */
+
+html[data-lp-tree='mobile'] .lp-t-switch {
+  position: relative;
+  flex: 0 0 auto;
+  width: 50px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--lp-t-r-pill);
+  background: rgb(var(--ink-300) / 0.55);
+  cursor: pointer;
+  transition: background-color var(--lp-t-motion-base) var(--lp-t-ease);
+}
+
+html[data-lp-tree='mobile'] .lp-t-switch--on {
+  background: rgb(var(--accent));
+}
+
+html[data-lp-tree='mobile'] .lp-t-switch-thumb {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: rgb(var(--accent-contrast));
+  box-shadow: var(--lp-shadow-l1);
+  transition: transform var(--lp-t-motion-base) var(--lp-t-ease);
+}
+
+html[data-lp-tree='mobile'] .lp-t-switch--on .lp-t-switch-thumb {
+  transform: translateX(20px);
+}
+
+/* 滑杆行 */
+
+html[data-lp-tree='mobile'] .lp-t-row--slider {
+  flex-wrap: wrap;
+  row-gap: 8px;
+}
+
+html[data-lp-tree='mobile'] .lp-t-slider-value {
+  flex: 0 0 auto;
+  min-width: 52px;
+  text-align: right;
+  font-size: var(--lp-t-fs-13);
+  font-weight: 700;
+  color: rgb(var(--ink-700));
+  font-variant-numeric: tabular-nums;
+}
+
+html[data-lp-tree='mobile'] .lp-t-slider {
+  flex: 1 1 100%;
+  width: 100%;
+  height: 32px;
+  margin: 0;
+  accent-color: rgb(var(--accent));
+  cursor: pointer;
+}
+
+/* 选择弹层列表 */
+
+html[data-lp-tree='mobile'] .lp-t-choice-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 4px 0;
+}
+
+html[data-lp-tree='mobile'] .lp-t-choice {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 52px;
+  padding: 10px 14px;
+  border: 0;
+  border-radius: var(--lp-t-r-group);
+  background: transparent;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+html[data-lp-tree='mobile'] .lp-t-choice:active {
+  background: rgb(var(--lp-fill));
+}
+
+html[data-lp-tree='mobile'] .lp-t-choice--active {
+  background: rgb(var(--accent) / 0.1);
+}
+
+html[data-lp-tree='mobile'] .lp-t-choice-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+html[data-lp-tree='mobile'] .lp-t-choice-label {
+  font-size: var(--lp-t-fs-15);
+  font-weight: 600;
+  color: rgb(var(--ink-900));
+}
+
+html[data-lp-tree='mobile'] .lp-t-choice-desc {
+  font-size: var(--lp-t-fs-12);
+  color: rgb(var(--ink-500));
+}
+
+html[data-lp-tree='mobile'] .lp-t-choice-check {
+  flex: 0 0 auto;
+  color: rgb(var(--accent));
+}
+
+/* 溢出菜单 */
+
+html[data-lp-tree='mobile'] .lp-t-overflow-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px 0;
+}
+
+html[data-lp-tree='mobile'] .lp-t-overflow-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 50px;
+  padding: 10px 14px;
+  border: 0;
+  border-radius: var(--lp-t-r-group);
+  background: transparent;
+  font-family: inherit;
+  font-size: var(--lp-t-fs-15);
+  font-weight: 600;
+  color: rgb(var(--ink-900));
+  text-align: left;
+  cursor: pointer;
+}
+
+html[data-lp-tree='mobile'] .lp-t-overflow-row:active {
+  background: rgb(var(--lp-fill));
+}
+
+html[data-lp-tree='mobile'] .lp-t-overflow-row--danger {
+  color: rgb(var(--lp-danger, 220 38 38));
+}
+
+html[data-lp-tree='mobile'] .lp-t-overflow-icon {
+  flex: 0 0 auto;
+}
+
+/* -------------------------------- Sheet -------------------------------- */
+
+html[data-lp-tree='mobile'] .lp-t-sheet-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: rgb(var(--scrim) / 0.45);
+  animation: lp-t-fade-in var(--lp-t-motion-base) var(--lp-t-ease);
+}
+
+html[data-lp-tree='mobile'] .lp-t-sheet {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-height: 88%;
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  border-radius: var(--lp-t-r-sheet) var(--lp-t-r-sheet) 0 0;
+  background: rgb(var(--surface));
+  box-shadow: var(--lp-shadow-l3);
+  animation: lp-t-sheet-up var(--lp-t-motion-slow) var(--lp-t-ease);
+  overflow: hidden;
+}
+
+html[data-lp-tree='mobile'] .lp-t-sheet--wide {
+  width: min(560px, calc(100% - 32px));
+  max-height: 80%;
+  border-radius: var(--lp-t-r-sheet);
+  margin-bottom: 24px;
+}
+
+html[data-lp-tree='mobile'] .lp-t-sheet-handle {
+  flex: 0 0 auto;
+  display: flex;
+  justify-content: center;
+  width: 100%;
+  padding: 10px 0 4px;
+  border: 0;
+  background: transparent;
+  cursor: grab;
+  touch-action: none;
+}
+
+html[data-lp-tree='mobile'] .lp-t-sheet-handle-bar {
+  width: 40px;
+  height: 4px;
+  border-radius: 999px;
+  background: rgb(var(--ink-300) / 0.7);
+}
+
+html[data-lp-tree='mobile'] .lp-t-sheet-header {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 20px 12px;
+}
+
+html[data-lp-tree='mobile'] .lp-t-sheet-title {
+  margin: 0;
+  font-size: var(--lp-t-fs-17);
+  font-weight: 800;
+  color: rgb(var(--ink-900));
+}
+
+html[data-lp-tree='mobile'] .lp-t-sheet-header-action {
+  flex: 0 0 auto;
+}
+
+html[data-lp-tree='mobile'] .lp-t-sheet-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  padding: 0 16px 16px;
+}
+
+html[data-lp-tree='mobile'] .lp-t-sheet-body--tight {
+  overflow: visible;
+}
+
+html[data-lp-tree='mobile'] .lp-t-sheet-footer {
+  flex: 0 0 auto;
+  padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid rgb(var(--lp-separator) / 0.6);
+}
+
+@keyframes lp-t-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes lp-t-sheet-up {
+  from {
+    transform: translateY(40px);
+    opacity: 0.6;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+/* 平板宽窗：底部 sheet 变居中面板（紧凑窗仍走底部） */
+@media (min-width: 840px) and (min-height: 600px) {
+  html[data-lp-tree='mobile'] .lp-t-sheet-overlay {
+    align-items: center;
+    padding: 24px;
+  }
+
+  html[data-lp-tree='mobile'] .lp-t-sheet {
+    width: min(560px, 100%);
+    max-height: 80%;
+    border-radius: var(--lp-t-r-sheet);
+    margin-bottom: 0;
+  }
+}
+
+/* ------------------------------- 空态 / 骨架 ------------------------------- */
+
+html[data-lp-tree='mobile'] .lp-t-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 48px 32px;
+  text-align: center;
+}
+
+html[data-lp-tree='mobile'] .lp-t-empty-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  background: rgb(var(--lp-fill));
+  color: rgb(var(--ink-500));
+}
+
+html[data-lp-tree='mobile'] .lp-t-empty-title {
+  margin: 4px 0 0;
+  font-size: var(--lp-t-fs-16);
+  font-weight: 800;
+  color: rgb(var(--ink-900));
+}
+
+html[data-lp-tree='mobile'] .lp-t-empty-desc {
+  margin: 0;
+  max-width: 320px;
+  font-size: var(--lp-t-fs-13);
+  line-height: 1.6;
+  color: rgb(var(--ink-500));
+}
+
+html[data-lp-tree='mobile'] .lp-t-empty-action {
+  margin-top: 8px;
+}
+
+html[data-lp-tree='mobile'] .lp-t-skel-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px 12px;
+  padding: 16px;
+}
+
+html[data-lp-tree='mobile'] .lp-t-skel-cover {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+html[data-lp-tree='mobile'] .lp-t-skel-cover-art {
+  aspect-ratio: 3 / 4;
+  border-radius: var(--lp-t-r-cover);
+}
+
+html[data-lp-tree='mobile'] .lp-t-skel-line {
+  height: 12px;
+  border-radius: 6px;
+}
+
+html[data-lp-tree='mobile'] .lp-t-skel-line--title {
+  width: 80%;
+  height: 13px;
+}
+
+html[data-lp-tree='mobile'] .lp-t-skel-line--meta {
+  width: 52%;
+}
+
+html[data-lp-tree='mobile'] .lp-t-skel-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px;
+}
+
+html[data-lp-tree='mobile'] .lp-t-skel-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+html[data-lp-tree='mobile'] .lp-t-skel-thumb {
+  flex: 0 0 48px;
+  width: 48px;
+  height: 64px;
+  border-radius: var(--lp-t-r-cover);
+}
+
+html[data-lp-tree='mobile'] .lp-t-skel-row-text {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+html[data-lp-tree='mobile'] .lp-t-skel-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+}
+
+html[data-lp-tree='mobile'] .lp-t-skel-block {
+  background: rgb(var(--lp-fill));
+  animation: lp-t-pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes lp-t-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.45;
+  }
+}
+
+/* -------------------------------- 封面 / 列表 -------------------------------- */
+
+html[data-lp-tree='mobile'] .lp-t-cover {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+html[data-lp-tree='mobile'] .lp-t-cover-art {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  overflow: hidden;
+  border-radius: var(--lp-t-r-cover);
+  background: rgb(var(--lp-fill));
+  box-shadow: var(--lp-shadow-l1);
+}
+
+html[data-lp-tree='mobile'] .lp-t-cover--square .lp-t-cover-art {
+  aspect-ratio: 1 / 1;
+}
+
+html[data-lp-tree='mobile'] .lp-t-cover-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+html[data-lp-tree='mobile'] .lp-t-cover-fallback {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  color: rgb(var(--ink-300));
+}
+
+html[data-lp-tree='mobile'] .lp-t-cover-title {
+  font-size: var(--lp-t-fs-13);
+  font-weight: 600;
+  line-height: 1.35;
+  color: rgb(var(--ink-900));
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+html[data-lp-tree='mobile'] .lp-t-cover-meta {
+  font-size: var(--lp-t-fs-11);
+  color: rgb(var(--ink-500));
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+html[data-lp-tree='mobile'] .lp-t-cover-badge {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  padding: 2px 7px;
+  border-radius: var(--lp-t-r-badge);
+  background: rgb(var(--scrim) / 0.55);
+  color: var(--lp-scrim-ink);
+  font-size: var(--lp-t-fs-10);
+  font-weight: 700;
+}
+
+html[data-lp-tree='mobile'] .lp-t-cover-check {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: rgb(var(--scrim) / 0.35);
+  color: var(--lp-scrim-ink);
+  border: 2px solid var(--lp-scrim-ink);
+}
+
+html[data-lp-tree='mobile'] .lp-t-cover-check--on {
+  background: rgb(var(--accent));
+  border-color: rgb(var(--accent));
+}
+
+html[data-lp-tree='mobile'] .lp-t-cover--selected .lp-t-cover-art {
+  outline: 3px solid rgb(var(--accent));
+  outline-offset: 1px;
+}
+
+html[data-lp-tree='mobile'] .lp-t-listrow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 64px;
+  padding: 8px 16px;
+  border: 0;
+  background: transparent;
+  font-family: inherit;
+  text-align: left;
+  color: rgb(var(--ink-900));
+  cursor: pointer;
+}
+
+html[data-lp-tree='mobile'] .lp-t-listrow--selected {
+  background: rgb(var(--accent) / 0.08);
+}
+
+html[data-lp-tree='mobile'] .lp-t-list-thumb {
+  flex: 0 0 44px;
+  width: 44px;
+  height: 58px;
+  border-radius: var(--lp-t-r-cover);
+  overflow: hidden;
+  background: rgb(var(--lp-fill));
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: rgb(var(--ink-300));
+}
+
+html[data-lp-tree='mobile'] .lp-t-list-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+html[data-lp-tree='mobile'] .lp-t-list-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+html[data-lp-tree='mobile'] .lp-t-list-title {
+  font-size: var(--lp-t-fs-15);
+  font-weight: 600;
+  line-height: 1.35;
+  color: rgb(var(--ink-900));
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+html[data-lp-tree='mobile'] .lp-t-list-subtitle {
+  font-size: var(--lp-t-fs-12);
+  color: rgb(var(--ink-500));
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+html[data-lp-tree='mobile'] .lp-t-list-right {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* 减少动态效果：关闭入场 / 脉冲动画 */
+@media (prefers-reduced-motion: reduce) {
+  html[data-lp-tree='mobile'] .lp-t-sheet-overlay,
+  html[data-lp-tree='mobile'] .lp-t-sheet,
+  html[data-lp-tree='mobile'] .lp-t-skel-block,
+  html[data-lp-tree='mobile'] .lp-t-btn-spinner {
+    animation: none;
+    transition: none;
+  }
+}
+
+
+/* ===== v20 append: search-ui.css ===== */
+/* v20 展开式搜索条 */
+html[data-lp-tree='mobile'] .lp-t-search-collapsed {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 40px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: var(--lp-t-r-pill);
+  background: rgb(var(--lp-fill));
+  color: rgb(var(--ink-500));
+  font-family: inherit;
+  font-size: var(--lp-t-fs-14);
+  text-align: left;
+  cursor: text;
+}
+html[data-lp-tree='mobile'] .lp-t-search-collapsed:active {
+  background: rgb(var(--lp-fill-strong));
+}
+html[data-lp-tree='mobile'] .lp-t-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 40px;
+  padding: 0 12px;
+  border-radius: var(--lp-t-r-pill);
+  background: rgb(var(--lp-fill));
+  color: rgb(var(--ink-500));
+}
+html[data-lp-tree='mobile'] .lp-t-search:focus-within {
+  background: rgb(var(--surface));
+  box-shadow: inset 0 0 0 2px rgb(var(--accent) / 0.55);
+}
+html[data-lp-tree='mobile'] .lp-t-search-icon {
+  flex: 0 0 auto;
+}
+html[data-lp-tree='mobile'] .lp-t-search input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 36px;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  font-family: inherit;
+  font-size: var(--lp-t-fs-14);
+  color: rgb(var(--ink-900));
+}
+html[data-lp-tree='mobile'] .lp-t-search input::placeholder {
+  color: rgb(var(--ink-500));
+}
+html[data-lp-tree='mobile'] .lp-t-search-clear {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgb(var(--ink-300) / 0.35);
+  color: rgb(var(--ink-700));
+  cursor: pointer;
+}
+

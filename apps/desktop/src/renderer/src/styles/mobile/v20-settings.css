@@ -1,7 +1,7 @@
 /**
  * 第十七批 · 手机树设置屏（QQ 式两级 + medium 双栏）。
  *
- * 规则：全部选择器挂 `html[data-lp-tree='tablet']`；类名 lp-v17- 前缀；
+ * 规则：全部选择器挂 `html[data-lp-tree='mobile']`；类名 lp-v17- 前缀；
  * 无 !important；无 vh/dvh；颜色只走主题令牌；按钮不截断（nowrap 由
  * button-scale.css 的 [data-lp-btn] 兜底，长文案换行只在存储/导入导出叶子里放开）。
  *
@@ -14,7 +14,7 @@
  *     主色填充，防止任何旧的 56px 近黑行规则抢高。
  */
 
-html[data-lp-tree='tablet'] .lp-v17-settings {
+html[data-lp-tree='mobile'] .lp-v17-settings {
   display: flex;
   min-height: 0;
   flex: 1 1 auto;
@@ -25,8 +25,8 @@ html[data-lp-tree='tablet'] .lp-v17-settings {
 }
 
 
-html[data-lp-tree='tablet'] .lp-v17-settings-list,
-html[data-lp-tree='tablet'] .lp-v17-settings-detail {
+html[data-lp-tree='mobile'] .lp-v17-settings-list,
+html[data-lp-tree='mobile'] .lp-v17-settings-detail {
   display: flex;
   min-height: 0;
   flex: 1 1 auto;
@@ -36,14 +36,14 @@ html[data-lp-tree='tablet'] .lp-v17-settings-detail {
 }
 
 
-html[data-lp-tree='tablet'] .lp-v17-settings-list-scroll {
+html[data-lp-tree='mobile'] .lp-v17-settings-list-scroll {
   padding: 4px 0 28px;
 }
 
 
 /* ── 根屏组行：36 图标 + 组名 + 单行摘要 + 叶子数 + 右箭头，行高 ≥56 ─────── */
 
-html[data-lp-tree='tablet'] .lp-v17-settings-group-row {
+html[data-lp-tree='mobile'] .lp-v17-settings-group-row {
   display: flex;
   width: 100%;
   min-height: 64px;
@@ -58,22 +58,22 @@ html[data-lp-tree='tablet'] .lp-v17-settings-group-row {
 }
 
 
-html[data-lp-tree='tablet'] .lp-v17-settings-group-row:last-child {
+html[data-lp-tree='mobile'] .lp-v17-settings-group-row:last-child {
   border-bottom: 0;
 }
 
 
-html[data-lp-tree='tablet'] .lp-v17-settings-group-row:not(.lp-v17-settings-group-row--active):active {
+html[data-lp-tree='mobile'] .lp-v17-settings-group-row:not(.lp-v17-settings-group-row--active):active {
   background: rgb(var(--lp-fill));
 }
 
 
-html[data-lp-tree='tablet'] .lp-v17-settings-group-row--active {
+html[data-lp-tree='mobile'] .lp-v17-settings-group-row--active {
   background: rgb(var(--lp-accent-soft, var(--accent-soft)));
 }
 
 
-html[data-lp-tree='tablet'] .lp-v17-settings-group-icon {
+html[data-lp-tree='mobile'] .lp-v17-settings-group-icon {
   display: inline-flex;
   flex: 0 0 36px;
   width: 36px;
@@ -86,7 +86,7 @@ html[data-lp-tree='tablet'] .lp-v17-settings-group-icon {
 }
 
 
-html[data-lp-tree='tablet'] .lp-v17-settings-group-text {
+html[data-lp-tree='mobile'] .lp-v17-settings-group-text {
   display: flex;
   min-width: 0;
   flex: 1 1 auto;
@@ -95,37 +95,37 @@ html[data-lp-tree='tablet'] .lp-v17-settings-group-text {
 }
 
 
-html[data-lp-tree='tablet'] .lp-v17-settings-group-title {
+html[data-lp-tree='mobile'] .lp-v17-settings-group-title {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-  font-size: 15px;
+  font-size: var(--lp-t-fs-15);
   font-weight: 700;
   line-height: 1.35;
   color: rgb(var(--lp-label));
 }
 
 
-html[data-lp-tree='tablet'] .lp-v17-settings-group-hint {
+html[data-lp-tree='mobile'] .lp-v17-settings-group-hint {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-  font-size: 12px;
+  font-size: var(--lp-t-fs-12);
   line-height: 1.4;
   color: rgb(var(--lp-label-secondary));
 }
 
 
-html[data-lp-tree='tablet'] .lp-v17-settings-group-count {
+html[data-lp-tree='mobile'] .lp-v17-settings-group-count {
   flex: 0 0 auto;
-  font-size: 12px;
+  font-size: var(--lp-t-fs-12);
   font-weight: 600;
   white-space: nowrap;
   color: rgb(var(--lp-label-tertiary));
 }
 
 
-html[data-lp-tree='tablet'] .lp-v17-settings-group-chevron {
+html[data-lp-tree='mobile'] .lp-v17-settings-group-chevron {
   flex: 0 0 auto;
   color: rgb(var(--lp-label-tertiary));
 }
@@ -133,7 +133,7 @@ html[data-lp-tree='tablet'] .lp-v17-settings-group-chevron {
 
 /* ── 平板 medium：左 260 常驻组列表 + 右详情 ──────────────────────────── */
 
-html[data-lp-tree='tablet']:is([data-lp-density='portrait'],[data-lp-density='landscape']) .lp-v17-settings-panes {
+html[data-lp-tree='mobile'][data-lp-density='medium'] .lp-v17-settings-panes {
   display: grid;
   min-height: 0;
   flex: 1 1 auto;
@@ -142,12 +142,12 @@ html[data-lp-tree='tablet']:is([data-lp-density='portrait'],[data-lp-density='la
 }
 
 
-html[data-lp-tree='tablet']:is([data-lp-density='portrait'],[data-lp-density='landscape']) .lp-v17-settings-rail {
+html[data-lp-tree='mobile'][data-lp-density='medium'] .lp-v17-settings-rail {
   border-right: 2px solid rgb(var(--lp-label) / 0.12);
 }
 
 
-html[data-lp-tree='tablet']:is([data-lp-density='portrait'],[data-lp-density='landscape']) .lp-v17-settings-detail-pane {
+html[data-lp-tree='mobile'][data-lp-density='medium'] .lp-v17-settings-detail-pane {
   display: flex;
   min-width: 0;
   min-height: 0;
@@ -158,7 +158,7 @@ html[data-lp-tree='tablet']:is([data-lp-density='portrait'],[data-lp-density='la
 
 /* ── 平板未选组时的右栏介绍（不能是空白页）────────────────────────────── */
 
-html[data-lp-tree='tablet'] .lp-v17-settings-intro {
+html[data-lp-tree='mobile'] .lp-v17-settings-intro {
   display: flex;
   min-height: 0;
   flex: 1 1 auto;
@@ -169,24 +169,24 @@ html[data-lp-tree='tablet'] .lp-v17-settings-intro {
 }
 
 
-html[data-lp-tree='tablet'] .lp-v17-settings-intro-title {
+html[data-lp-tree='mobile'] .lp-v17-settings-intro-title {
   margin: 0;
-  font-size: 18px;
+  font-size: var(--lp-t-fs-18);
   font-weight: 800;
   line-height: 1.3;
   color: rgb(var(--lp-label));
 }
 
 
-html[data-lp-tree='tablet'] .lp-v17-settings-intro-sub {
+html[data-lp-tree='mobile'] .lp-v17-settings-intro-sub {
   margin: -4px 0 2px;
-  font-size: 13px;
+  font-size: var(--lp-t-fs-13);
   line-height: 1.5;
   color: rgb(var(--lp-label-secondary));
 }
 
 
-html[data-lp-tree='tablet'] .lp-v17-settings-intro-icon {
+html[data-lp-tree='mobile'] .lp-v17-settings-intro-icon {
   display: inline-flex;
   flex: 0 0 36px;
   width: 36px;
@@ -201,12 +201,12 @@ html[data-lp-tree='tablet'] .lp-v17-settings-intro-icon {
 
 /* ── 组详情：叶子连续成列 ─────────────────────────────────────────────── */
 
-html[data-lp-tree='tablet'] .lp-v17-settings-leaves-scroll {
+html[data-lp-tree='mobile'] .lp-v17-settings-leaves-scroll {
   padding: 4px 0 32px;
 }
 
 
-html[data-lp-tree='tablet'] .lp-v17-settings-leaves {
+html[data-lp-tree='mobile'] .lp-v17-settings-leaves {
   display: flex;
   flex-direction: column;
   gap: 20px;
@@ -214,7 +214,7 @@ html[data-lp-tree='tablet'] .lp-v17-settings-leaves {
 }
 
 
-html[data-lp-tree='tablet'] .lp-v17-settings-leaf {
+html[data-lp-tree='mobile'] .lp-v17-settings-leaf {
   display: flex;
   min-width: 0;
   flex-direction: column;
@@ -222,23 +222,23 @@ html[data-lp-tree='tablet'] .lp-v17-settings-leaf {
 }
 
 
-html[data-lp-tree='tablet'] .lp-v17-settings-leaf-title {
+html[data-lp-tree='mobile'] .lp-v17-settings-leaf-title {
   margin: 0;
-  font-size: 14px;
+  font-size: var(--lp-t-fs-14);
   font-weight: 800;
   line-height: 1.4;
   color: rgb(var(--lp-label));
 }
 
 
-html[data-lp-tree='tablet'] .lp-v17-settings-leaf-body {
+html[data-lp-tree='mobile'] .lp-v17-settings-leaf-body {
   display: block;
   width: 100%;
   min-width: 0;
 }
 
 
-html[data-lp-tree='tablet'] .lp-v17-settings-leaf-body > * {
+html[data-lp-tree='mobile'] .lp-v17-settings-leaf-body > * {
   max-width: 100%;
   min-width: 0;
 }
@@ -246,63 +246,63 @@ html[data-lp-tree='tablet'] .lp-v17-settings-leaf-body > * {
 
 /* ── 存储组：长路径换行、正文 ≥14、卡片内边距收窄（移植旧 mobile-settings）── */
 
-html[data-lp-tree='tablet'] [data-settings-leaf='data.loc'] .lp-v17-settings-leaf-body,
-html[data-lp-tree='tablet'] [data-settings-leaf='data.cache'] .lp-v17-settings-leaf-body {
+html[data-lp-tree='mobile'] [data-settings-leaf='data.loc'] .lp-v17-settings-leaf-body,
+html[data-lp-tree='mobile'] [data-settings-leaf='data.cache'] .lp-v17-settings-leaf-body {
   min-width: 0;
   max-width: 100%;
 }
 
 
-html[data-lp-tree='tablet'] [data-settings-leaf='data.loc'] .p-card,
-html[data-lp-tree='tablet'] [data-settings-leaf='data.cache'] .p-card {
+html[data-lp-tree='mobile'] [data-settings-leaf='data.loc'] .p-card,
+html[data-lp-tree='mobile'] [data-settings-leaf='data.cache'] .p-card {
   padding-inline: 16px;
 }
 
 
-html[data-lp-tree='tablet'] [data-settings-leaf='data.loc'] .lp-v17-settings-leaf-title,
-html[data-lp-tree='tablet'] [data-settings-leaf='data.cache'] .lp-v17-settings-leaf-title {
-  font-size: 17px;
+html[data-lp-tree='mobile'] [data-settings-leaf='data.loc'] .lp-v17-settings-leaf-title,
+html[data-lp-tree='mobile'] [data-settings-leaf='data.cache'] .lp-v17-settings-leaf-title {
+  font-size: var(--lp-t-fs-17);
   line-height: 1.4;
 }
 
 
-html[data-lp-tree='tablet'] [data-settings-leaf='data.loc'] .text-callout,
-html[data-lp-tree='tablet'] [data-settings-leaf='data.cache'] .text-callout {
+html[data-lp-tree='mobile'] [data-settings-leaf='data.loc'] .text-callout,
+html[data-lp-tree='mobile'] [data-settings-leaf='data.cache'] .text-callout {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 4px 8px;
-  font-size: 17px;
+  font-size: var(--lp-t-fs-17);
   line-height: 1.4;
 }
 
 
-html[data-lp-tree='tablet'] [data-settings-leaf='data.loc'] .text-caption,
-html[data-lp-tree='tablet'] [data-settings-leaf='data.loc'] .text-footnote,
-html[data-lp-tree='tablet'] [data-settings-leaf='data.cache'] .text-caption,
-html[data-lp-tree='tablet'] [data-settings-leaf='data.cache'] .text-footnote {
-  font-size: 14px;
+html[data-lp-tree='mobile'] [data-settings-leaf='data.loc'] .text-caption,
+html[data-lp-tree='mobile'] [data-settings-leaf='data.loc'] .text-footnote,
+html[data-lp-tree='mobile'] [data-settings-leaf='data.cache'] .text-caption,
+html[data-lp-tree='mobile'] [data-settings-leaf='data.cache'] .text-footnote {
+  font-size: var(--lp-t-fs-14);
   line-height: 1.5;
 }
 
 
-html[data-lp-tree='tablet'] [data-settings-leaf='data.loc'] .lp-v17-settings-leaf-body *,
-html[data-lp-tree='tablet'] [data-settings-leaf='data.cache'] .lp-v17-settings-leaf-body * {
+html[data-lp-tree='mobile'] [data-settings-leaf='data.loc'] .lp-v17-settings-leaf-body *,
+html[data-lp-tree='mobile'] [data-settings-leaf='data.cache'] .lp-v17-settings-leaf-body * {
   min-width: 0;
   overflow-wrap: anywhere;
 }
 
 
-html[data-lp-tree='tablet'] [data-settings-leaf='data.loc'] [data-testid*='path'],
-html[data-lp-tree='tablet'] [data-settings-leaf='data.cache'] [data-testid*='path'] {
+html[data-lp-tree='mobile'] [data-settings-leaf='data.loc'] [data-testid*='path'],
+html[data-lp-tree='mobile'] [data-settings-leaf='data.cache'] [data-testid*='path'] {
   width: 100%;
   max-width: 100%;
 }
 
 
 /* 路径 / 长文案按钮允许换行、高度随内容；纯图标按钮仍由 button-scale 锁 44。 */
-html[data-lp-tree='tablet'] [data-settings-leaf='data.loc'] .lp-v17-settings-leaf-body button,
-html[data-lp-tree='tablet'] [data-settings-leaf='data.cache'] .lp-v17-settings-leaf-body button {
+html[data-lp-tree='mobile'] [data-settings-leaf='data.loc'] .lp-v17-settings-leaf-body button,
+html[data-lp-tree='mobile'] [data-settings-leaf='data.cache'] .lp-v17-settings-leaf-body button {
   height: auto;
   min-height: var(--lp-btn-h-secondary);
   white-space: normal;
@@ -311,7 +311,7 @@ html[data-lp-tree='tablet'] [data-settings-leaf='data.cache'] .lp-v17-settings-l
 }
 
 
-html[data-lp-tree='tablet'] [data-settings-leaf='data.cache'] .lp-v17-settings-leaf-body button[aria-label] {
+html[data-lp-tree='mobile'] [data-settings-leaf='data.cache'] .lp-v17-settings-leaf-body button[aria-label] {
   flex: 0 0 var(--lp-btn-h-icon);
   align-self: flex-start;
   width: var(--lp-btn-h-icon);
@@ -321,21 +321,21 @@ html[data-lp-tree='tablet'] [data-settings-leaf='data.cache'] .lp-v17-settings-l
 
 
 /* 数据位置：标题行与操作按钮纵向堆叠，按钮整宽一行。 */
-html[data-lp-tree='tablet'] [data-settings-leaf='data.loc'] .rounded-card > div:first-child {
+html[data-lp-tree='mobile'] [data-settings-leaf='data.loc'] .rounded-card > div:first-child {
   flex-direction: column;
   align-items: stretch;
   gap: 10px;
 }
 
 
-html[data-lp-tree='tablet'] [data-settings-leaf='data.loc'] .rounded-card > div:first-child > div:last-child {
+html[data-lp-tree='mobile'] [data-settings-leaf='data.loc'] .rounded-card > div:first-child > div:last-child {
   flex-direction: column;
   align-items: stretch;
   gap: 8px;
 }
 
 
-html[data-lp-tree='tablet'] [data-settings-leaf='data.loc'] .rounded-card > div:first-child > div:last-child > button {
+html[data-lp-tree='mobile'] [data-settings-leaf='data.loc'] .rounded-card > div:first-child > div:last-child > button {
   width: 100%;
   flex: 1 1 100%;
 }
@@ -343,8 +343,8 @@ html[data-lp-tree='tablet'] [data-settings-leaf='data.loc'] .rounded-card > div:
 
 /* ── 关于组红项①：检查更新 / 打开 Releases 同为 sm 档，统一 44 高 ────────── */
 
-html[data-lp-tree='tablet'] .lp-v17-settings [data-settings-leaf='about.update'] [data-testid='update-check'],
-html[data-lp-tree='tablet'] .lp-v17-settings [data-settings-leaf='about.update'] [data-testid='update-open-releases'] {
+html[data-lp-tree='mobile'] .lp-v17-settings [data-settings-leaf='about.update'] [data-testid='update-check'],
+html[data-lp-tree='mobile'] .lp-v17-settings [data-settings-leaf='about.update'] [data-testid='update-open-releases'] {
   height: var(--lp-btn-h-secondary);
   min-height: var(--lp-btn-h-secondary);
   padding-inline: var(--lp-btn-px-secondary);
@@ -355,7 +355,7 @@ html[data-lp-tree='tablet'] .lp-v17-settings [data-settings-leaf='about.update']
 
 /* ── 关于组红项②：应用锁「开启」必须是 48 高主色填充 ────────────────────── */
 
-html[data-lp-tree='tablet'] .lp-v17-settings [data-testid='app-lock-card'] [data-testid='app-lock-enable'] {
+html[data-lp-tree='mobile'] .lp-v17-settings [data-testid='app-lock-card'] [data-testid='app-lock-enable'] {
   height: var(--lp-btn-h-primary);
   min-height: var(--lp-btn-h-primary);
   padding-inline: var(--lp-btn-px-primary);
@@ -364,9 +364,9 @@ html[data-lp-tree='tablet'] .lp-v17-settings [data-testid='app-lock-card'] [data
 }
 
 
-html[data-lp-tree='tablet'] .lp-v17-settings [data-testid='app-lock-card'] [data-testid='app-lock-change'],
-html[data-lp-tree='tablet'] .lp-v17-settings [data-testid='app-lock-card'] [data-testid='app-lock-disable'],
-html[data-lp-tree='tablet'] .lp-v17-settings [data-testid='app-lock-card'] [data-testid='app-lock-lock-now'] {
+html[data-lp-tree='mobile'] .lp-v17-settings [data-testid='app-lock-card'] [data-testid='app-lock-change'],
+html[data-lp-tree='mobile'] .lp-v17-settings [data-testid='app-lock-card'] [data-testid='app-lock-disable'],
+html[data-lp-tree='mobile'] .lp-v17-settings [data-testid='app-lock-card'] [data-testid='app-lock-lock-now'] {
   height: var(--lp-btn-h-secondary);
   min-height: var(--lp-btn-h-secondary);
   padding-inline: var(--lp-btn-px-secondary);
@@ -385,8 +385,8 @@ html[data-lp-tree='tablet'] .lp-v17-settings [data-testid='app-lock-card'] [data
  *  3. 平板未选组时的右栏介绍（标题 + 说明 + 7 组预览，不能是空白）；
  *  4. 存储组（data.loc / data.cache）与导入导出组（transfer.*）的手机按行布局。
  *
- * 硬规则：选择器一律挂 `html[data-lp-tree='tablet']`；平板差异再挂
- * `:is([data-lp-density='portrait'],[data-lp-density='landscape'])`；不写 `!important`，颜色只走 `rgb(var(--lp-*))`。
+ * 硬规则：选择器一律挂 `html[data-lp-tree='mobile']`；平板差异再挂
+ * `[data-lp-density='medium']`；不写 `!important`，颜色只走 `rgb(var(--lp-*))`。
  *
  * 存储组（data.loc / data.cache）在手机上改成纵向信息行：长路径换行不省略、
  * 按钮高度自适应、正文 ≥14px / 标题 ≥17px。桌面共享组件（DataSection /
@@ -398,18 +398,18 @@ html[data-lp-tree='tablet'] .lp-v17-settings [data-testid='app-lock-card'] [data
 
 /* ── 根列表组行：触控按压反馈（选中态由 mobile.css 的 active 类负责）──────── */
 
-html[data-lp-tree='tablet']
+html[data-lp-tree='mobile']
   .lp-m-settings-group-row:not(.lp-m-settings-group-row-active):active {
   background: rgb(var(--lp-fill));
 }
 
 /* ── 组详情：右滑跟手结束后的回弹；拖拽中由内联 transition:none 关掉 ──────── */
 
-html[data-lp-tree='tablet'] .lp-m-settings-detail {
+html[data-lp-tree='mobile'] .lp-m-settings-detail {
   transition: transform 240ms cubic-bezier(0.22, 0.61, 0.36, 1);
 }
 
-html[data-lp-tree='tablet'] .lp-m-settings-detail-dragging {
+html[data-lp-tree='mobile'] .lp-m-settings-detail-dragging {
   transition: none;
 }
 
@@ -419,68 +419,68 @@ html[data-lp-tree='tablet'] .lp-m-settings-detail-dragging {
  * 仅恢复缓存子目录的两列网格（宽屏不需要纵向堆叠）。
  * ════════════════════════════════════════════════════════════════════════ */
 
-html[data-lp-tree='tablet'] [data-settings-leaf='data.loc'],
-html[data-lp-tree='tablet'] [data-settings-leaf='data.cache'] {
+html[data-lp-tree='mobile'] [data-settings-leaf='data.loc'],
+html[data-lp-tree='mobile'] [data-settings-leaf='data.cache'] {
   min-width: 0;
 }
 
-html[data-lp-tree='tablet'] [data-settings-leaf='data.loc'] .lp-m-settings-leaf-body,
-html[data-lp-tree='tablet'] [data-settings-leaf='data.cache'] .lp-m-settings-leaf-body {
+html[data-lp-tree='mobile'] [data-settings-leaf='data.loc'] .lp-m-settings-leaf-body,
+html[data-lp-tree='mobile'] [data-settings-leaf='data.cache'] .lp-m-settings-leaf-body {
   min-width: 0;
   max-width: 100%;
 }
 
 /* 320px 窄屏：页面 gutter 16 + 卡片内边距 20 会把路径压到 0.775 屏宽；
    存储卡片在手机树收窄到 16，保证整宽值行 ≥0.8 屏宽。 */
-html[data-lp-tree='tablet'] [data-settings-leaf='data.loc'] .p-card,
-html[data-lp-tree='tablet'] [data-settings-leaf='data.cache'] .p-card {
+html[data-lp-tree='mobile'] [data-settings-leaf='data.loc'] .p-card,
+html[data-lp-tree='mobile'] [data-settings-leaf='data.cache'] .p-card {
   padding-inline: 16px;
 }
 
 /* 叶子标题（数据位置 / 缓存）≥17px */
-html[data-lp-tree='tablet'] [data-settings-leaf='data.loc'] .lp-m-settings-leaf-title,
-html[data-lp-tree='tablet'] [data-settings-leaf='data.cache'] .lp-m-settings-leaf-title {
-  font-size: 17px;
+html[data-lp-tree='mobile'] [data-settings-leaf='data.loc'] .lp-m-settings-leaf-title,
+html[data-lp-tree='mobile'] [data-settings-leaf='data.cache'] .lp-m-settings-leaf-title {
+  font-size: var(--lp-t-fs-17);
   line-height: 1.4;
 }
 
 /* 卡片内标题（当前数据目录 / 缓存目录）≥17px，徽标允许换行不挤标题 */
-html[data-lp-tree='tablet'] [data-settings-leaf='data.loc'] .text-callout,
-html[data-lp-tree='tablet'] [data-settings-leaf='data.cache'] .text-callout {
+html[data-lp-tree='mobile'] [data-settings-leaf='data.loc'] .text-callout,
+html[data-lp-tree='mobile'] [data-settings-leaf='data.cache'] .text-callout {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 4px 8px;
-  font-size: 17px;
+  font-size: var(--lp-t-fs-17);
   line-height: 1.4;
 }
 
 /* 正文 / 路径 / 说明 / 图例：原 caption 12、footnote 13，手机阅读统一 ≥14 */
-html[data-lp-tree='tablet'] [data-settings-leaf='data.loc'] .text-caption,
-html[data-lp-tree='tablet'] [data-settings-leaf='data.loc'] .text-footnote,
-html[data-lp-tree='tablet'] [data-settings-leaf='data.cache'] .text-caption,
-html[data-lp-tree='tablet'] [data-settings-leaf='data.cache'] .text-footnote {
-  font-size: 14px;
+html[data-lp-tree='mobile'] [data-settings-leaf='data.loc'] .text-caption,
+html[data-lp-tree='mobile'] [data-settings-leaf='data.loc'] .text-footnote,
+html[data-lp-tree='mobile'] [data-settings-leaf='data.cache'] .text-caption,
+html[data-lp-tree='mobile'] [data-settings-leaf='data.cache'] .text-footnote {
+  font-size: var(--lp-t-fs-14);
   line-height: 1.5;
 }
 
 /* 所有文本节点与 flex/grid 子项允许收缩、长串可断行，杜绝压出边框 */
-html[data-lp-tree='tablet'] [data-settings-leaf='data.loc'] .lp-m-settings-leaf-body *,
-html[data-lp-tree='tablet'] [data-settings-leaf='data.cache'] .lp-m-settings-leaf-body * {
+html[data-lp-tree='mobile'] [data-settings-leaf='data.loc'] .lp-m-settings-leaf-body *,
+html[data-lp-tree='mobile'] [data-settings-leaf='data.cache'] .lp-m-settings-leaf-body * {
   min-width: 0;
   overflow-wrap: anywhere;
 }
 
 /* 路径值节点（组件加 data-testid 含 path 时）整宽，不允许被 flex 行挤窄 */
-html[data-lp-tree='tablet'] [data-settings-leaf='data.loc'] [data-testid*='path'],
-html[data-lp-tree='tablet'] [data-settings-leaf='data.cache'] [data-testid*='path'] {
+html[data-lp-tree='mobile'] [data-settings-leaf='data.loc'] [data-testid*='path'],
+html[data-lp-tree='mobile'] [data-settings-leaf='data.cache'] [data-testid*='path'] {
   width: 100%;
   max-width: 100%;
 }
 
 /* 按钮：文字可换行、高度随内容自适应；触控热区不小于 44px */
-html[data-lp-tree='tablet'] [data-settings-leaf='data.loc'] .lp-m-settings-leaf-body button,
-html[data-lp-tree='tablet'] [data-settings-leaf='data.cache'] .lp-m-settings-leaf-body button {
+html[data-lp-tree='mobile'] [data-settings-leaf='data.loc'] .lp-m-settings-leaf-body button,
+html[data-lp-tree='mobile'] [data-settings-leaf='data.cache'] .lp-m-settings-leaf-body button {
   height: auto;
   min-height: var(--lp-btn-h-secondary);
   white-space: normal;
@@ -489,7 +489,7 @@ html[data-lp-tree='tablet'] [data-settings-leaf='data.cache'] .lp-m-settings-lea
 }
 
 /* 纯图标按钮（缓存刷新）保持 44×44，不被 height:auto 压扁，也不拉伸成整宽 */
-html[data-lp-tree='tablet'] [data-settings-leaf='data.cache'] .lp-m-settings-leaf-body button[aria-label] {
+html[data-lp-tree='mobile'] [data-settings-leaf='data.cache'] .lp-m-settings-leaf-body button[aria-label] {
   flex: 0 0 var(--lp-btn-h-icon);
   align-self: flex-start;
   width: var(--lp-btn-h-icon);
@@ -498,19 +498,19 @@ html[data-lp-tree='tablet'] [data-settings-leaf='data.cache'] .lp-m-settings-lea
 }
 
 /* 数据位置：标题行（图标+标题+徽标）与操作按钮纵向堆叠，按钮整宽一行 */
-html[data-lp-tree='tablet'] [data-settings-leaf='data.loc'] .rounded-card > div:first-child {
+html[data-lp-tree='mobile'] [data-settings-leaf='data.loc'] .rounded-card > div:first-child {
   flex-direction: column;
   align-items: stretch;
   gap: 10px;
 }
 
-html[data-lp-tree='tablet'] [data-settings-leaf='data.loc'] .rounded-card > div:first-child > div:last-child {
+html[data-lp-tree='mobile'] [data-settings-leaf='data.loc'] .rounded-card > div:first-child > div:last-child {
   flex-direction: column;
   align-items: stretch;
   gap: 8px;
 }
 
-html[data-lp-tree='tablet'] [data-settings-leaf='data.loc'] .rounded-card > div:first-child > div:last-child > button {
+html[data-lp-tree='mobile'] [data-settings-leaf='data.loc'] .rounded-card > div:first-child > div:last-child > button {
   width: 100%;
   flex: 1 1 100%;
 }
@@ -518,15 +518,15 @@ html[data-lp-tree='tablet'] [data-settings-leaf='data.loc'] .rounded-card > div:
 /* 路径行（打开文件夹 + 复制路径）：纵向堆叠，路径占满整行、允许换行看全。
    data.loc 的路径行是卡片直接子级；data.cache 的路径按钮嵌在标题容器里，
    所以用后代 :has 同时覆盖两种结构。 */
-html[data-lp-tree='tablet'] [data-settings-leaf='data.loc'] .rounded-card :has(> button[title]),
-html[data-lp-tree='tablet'] [data-settings-leaf='data.cache'] .rounded-card :has(> button[title]) {
+html[data-lp-tree='mobile'] [data-settings-leaf='data.loc'] .rounded-card :has(> button[title]),
+html[data-lp-tree='mobile'] [data-settings-leaf='data.cache'] .rounded-card :has(> button[title]) {
   flex-direction: column;
   align-items: stretch;
   gap: 8px;
 }
 
-html[data-lp-tree='tablet'] [data-settings-leaf='data.loc'] button[title],
-html[data-lp-tree='tablet'] [data-settings-leaf='data.cache'] button[title] {
+html[data-lp-tree='mobile'] [data-settings-leaf='data.loc'] button[title],
+html[data-lp-tree='mobile'] [data-settings-leaf='data.cache'] button[title] {
   width: 100%;
   align-items: flex-start;
   flex-wrap: wrap;
@@ -535,15 +535,15 @@ html[data-lp-tree='tablet'] [data-settings-leaf='data.cache'] button[title] {
   text-align: left;
 }
 
-html[data-lp-tree='tablet'] [data-settings-leaf='data.loc'] button[title] > svg,
-html[data-lp-tree='tablet'] [data-settings-leaf='data.cache'] button[title] > svg {
+html[data-lp-tree='mobile'] [data-settings-leaf='data.loc'] button[title] > svg,
+html[data-lp-tree='mobile'] [data-settings-leaf='data.cache'] button[title] > svg {
   flex: 0 0 auto;
   margin-top: 3px;
 }
 
 /* 路径按钮内的路径文本（第一个 span，图标是 svg）：换行显示，不允许省略号切末段 */
-html[data-lp-tree='tablet'] [data-settings-leaf='data.loc'] button[title] > span:first-of-type,
-html[data-lp-tree='tablet'] [data-settings-leaf='data.cache'] button[title] > span:first-of-type {
+html[data-lp-tree='mobile'] [data-settings-leaf='data.loc'] button[title] > span:first-of-type,
+html[data-lp-tree='mobile'] [data-settings-leaf='data.cache'] button[title] > span:first-of-type {
   flex: 1 1 100%;
   min-width: 0;
   white-space: normal;
@@ -553,21 +553,21 @@ html[data-lp-tree='tablet'] [data-settings-leaf='data.cache'] button[title] > sp
 }
 
 /* 「打开」短标签不独占一行时贴在路径后；复制按钮整宽 */
-html[data-lp-tree='tablet'] [data-settings-leaf='data.loc'] .rounded-card > div:has(> button[title]) > button:last-child,
-html[data-lp-tree='tablet'] [data-settings-leaf='data.cache'] .rounded-card > div:has(> button[title]) > button:last-child {
+html[data-lp-tree='mobile'] [data-settings-leaf='data.loc'] .rounded-card > div:has(> button[title]) > button:last-child,
+html[data-lp-tree='mobile'] [data-settings-leaf='data.cache'] .rounded-card > div:has(> button[title]) > button:last-child {
   width: 100%;
   flex: 1 1 100%;
   padding: 10px 14px;
 }
 
 /* 指针文件：label 在上、完整路径在下（路径本身在 DOM 里，只是被省略号切掉末段） */
-html[data-lp-tree='tablet'] [data-settings-leaf='data.loc'] .rounded-card p:has(> span[title]) {
+html[data-lp-tree='mobile'] [data-settings-leaf='data.loc'] .rounded-card p:has(> span[title]) {
   flex-direction: column;
   align-items: stretch;
   gap: 4px;
 }
 
-html[data-lp-tree='tablet'] [data-settings-leaf='data.loc'] .rounded-card p > span[title] {
+html[data-lp-tree='mobile'] [data-settings-leaf='data.loc'] .rounded-card p > span[title] {
   flex: 1 1 auto;
   white-space: normal;
   overflow: visible;
@@ -576,41 +576,41 @@ html[data-lp-tree='tablet'] [data-settings-leaf='data.loc'] .rounded-card p > sp
 }
 
 /* 旧数据目录块：说明与两个文字操作按钮纵向堆叠 */
-html[data-lp-tree='tablet'] [data-settings-leaf='data.loc'] .rounded-sub > div {
+html[data-lp-tree='mobile'] [data-settings-leaf='data.loc'] .rounded-sub > div {
   flex-direction: column;
   align-items: stretch;
   gap: 8px;
 }
 
-html[data-lp-tree='tablet'] [data-settings-leaf='data.loc'] .rounded-sub > div > button {
+html[data-lp-tree='mobile'] [data-settings-leaf='data.loc'] .rounded-sub > div > button {
   width: 100%;
 }
 
 /* 占用条标题与数值允许换行，不互相挤压 */
-html[data-lp-tree='tablet'] [data-settings-leaf='data.loc'] [data-testid='data-storage-bars'] > div:first-child {
+html[data-lp-tree='mobile'] [data-settings-leaf='data.loc'] [data-testid='data-storage-bars'] > div:first-child {
   flex-wrap: wrap;
   row-gap: 4px;
 }
 
 /* 缓存：操作按钮组纵向排列，文字按钮整宽；刷新图标按钮不拉伸 */
-html[data-lp-tree='tablet'] [data-settings-leaf='data.cache'] .rounded-card > div:has(> button[aria-label]) {
+html[data-lp-tree='mobile'] [data-settings-leaf='data.cache'] .rounded-card > div:has(> button[aria-label]) {
   flex-direction: column;
   align-items: stretch;
   gap: 8px;
 }
 
-html[data-lp-tree='tablet'] [data-settings-leaf='data.cache'] .rounded-card > div:has(> button[aria-label]) > button:not([aria-label]) {
+html[data-lp-tree='mobile'] [data-settings-leaf='data.cache'] .rounded-card > div:has(> button[aria-label]) > button:not([aria-label]) {
   width: 100%;
   flex: 1 1 100%;
 }
 
 /* 缓存子目录（封面 / 远程首页）：手机单列信息行，长路径换行不省略 */
-html[data-lp-tree='tablet'] [data-settings-leaf='data.cache'] .grid-cols-2 {
+html[data-lp-tree='mobile'] [data-settings-leaf='data.cache'] .grid-cols-2 {
   grid-template-columns: minmax(0, 1fr);
   gap: 8px;
 }
 
-html[data-lp-tree='tablet'] [data-settings-leaf='data.cache'] .grid-cols-2 > p {
+html[data-lp-tree='mobile'] [data-settings-leaf='data.cache'] .grid-cols-2 > p {
   white-space: normal;
   overflow: visible;
   text-overflow: clip;
@@ -619,7 +619,7 @@ html[data-lp-tree='tablet'] [data-settings-leaf='data.cache'] .grid-cols-2 > p {
 }
 
 /* 平板 medium 宽度充足：缓存子目录恢复两列，其余纵向信息行保持不变 */
-html[data-lp-tree='tablet']:is([data-lp-density='portrait'],[data-lp-density='landscape']) [data-settings-leaf='data.cache'] .grid-cols-2 {
+html[data-lp-tree='mobile'][data-lp-density='medium'] [data-settings-leaf='data.cache'] .grid-cols-2 {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
@@ -633,7 +633,7 @@ html[data-lp-tree='tablet']:is([data-lp-density='portrait'],[data-lp-density='la
   }
 }
 
-html[data-lp-tree='tablet'] .lp-m-value-flash {
+html[data-lp-tree='mobile'] .lp-m-value-flash {
   border-radius: 6px;
   animation: lp-m-value-flash 600ms ease-out;
 }
@@ -644,29 +644,29 @@ html[data-lp-tree='tablet'] .lp-m-value-flash {
  * 桌面树（≥1024）不命中这些选择器，布局逐像素不变。
  * ════════════════════════════════════════════════════════════════════════ */
 
-html[data-lp-tree='tablet'] [data-settings-leaf^='transfer.'] .lp-m-settings-leaf-body {
+html[data-lp-tree='mobile'] [data-settings-leaf^='transfer.'] .lp-m-settings-leaf-body {
   min-width: 0;
   max-width: 100%;
 }
 
-html[data-lp-tree='tablet'] [data-settings-leaf^='transfer.'] .p-card {
+html[data-lp-tree='mobile'] [data-settings-leaf^='transfer.'] .p-card {
   padding-inline: 16px;
 }
 
 /* 长说明 / 状态文字：行高 ≥1.6，允许断行，不与按钮同行 */
-html[data-lp-tree='tablet'] [data-settings-leaf^='transfer.'] p {
+html[data-lp-tree='mobile'] [data-settings-leaf^='transfer.'] p {
   line-height: 1.6;
 }
 
-html[data-lp-tree='tablet'] [data-settings-leaf^='transfer.'] .lp-m-settings-leaf-body * {
+html[data-lp-tree='mobile'] [data-settings-leaf^='transfer.'] .lp-m-settings-leaf-body * {
   min-width: 0;
   overflow-wrap: anywhere;
 }
 
 /* 输入框 / 下拉 / 文本域：整宽、≥44 高；复选框与单选不拉伸 */
-html[data-lp-tree='tablet'] [data-settings-leaf^='transfer.'] input:not([type='checkbox']):not([type='radio']),
-html[data-lp-tree='tablet'] [data-settings-leaf^='transfer.'] select,
-html[data-lp-tree='tablet'] [data-settings-leaf^='transfer.'] textarea {
+html[data-lp-tree='mobile'] [data-settings-leaf^='transfer.'] input:not([type='checkbox']):not([type='radio']),
+html[data-lp-tree='mobile'] [data-settings-leaf^='transfer.'] select,
+html[data-lp-tree='mobile'] [data-settings-leaf^='transfer.'] textarea {
   width: 100%;
   height: auto;
   min-height: var(--lp-btn-h-secondary);
@@ -674,7 +674,7 @@ html[data-lp-tree='tablet'] [data-settings-leaf^='transfer.'] textarea {
 }
 
 /* 所有可点控件 ≥44 高；按钮文字允许换行 */
-html[data-lp-tree='tablet'] [data-settings-leaf^='transfer.'] button {
+html[data-lp-tree='mobile'] [data-settings-leaf^='transfer.'] button {
   height: auto;
   min-height: var(--lp-btn-h-secondary);
   padding-block: 10px;
@@ -683,170 +683,170 @@ html[data-lp-tree='tablet'] [data-settings-leaf^='transfer.'] button {
 }
 
 /* 路径类值节点整宽（组件加 data-testid 含 path 时） */
-html[data-lp-tree='tablet'] [data-settings-leaf^='transfer.'] [data-testid*='path'] {
+html[data-lp-tree='mobile'] [data-settings-leaf^='transfer.'] [data-testid*='path'] {
   width: 100%;
   max-width: 100%;
 }
 
 /* 表单字段：标签 + 提示允许换行；字段间纵向堆叠 */
-html[data-lp-tree='tablet'] [data-settings-leaf^='transfer.'] label > span:first-child {
+html[data-lp-tree='mobile'] [data-settings-leaf^='transfer.'] label > span:first-child {
   flex-wrap: wrap;
   row-gap: 2px;
 }
 
 /* 同步表单的两列网格在手机树改单列（字段直接子级是 label） */
-html[data-lp-tree='tablet'] [data-settings-leaf='transfer.sync'] .grid:has(> label) {
+html[data-lp-tree='mobile'] [data-settings-leaf='transfer.sync'] .grid:has(> label) {
   grid-template-columns: minmax(0, 1fr);
 }
 
 /* 同步开关行（启用 / 启动时同步）纵向堆叠，每个开关 ≥44 高 */
-html[data-lp-tree='tablet'] [data-settings-leaf='transfer.sync'] .rounded-card > div.flex:has(> label) {
+html[data-lp-tree='mobile'] [data-settings-leaf='transfer.sync'] .rounded-card > div.flex:has(> label) {
   flex-direction: column;
   align-items: stretch;
   gap: 12px;
 }
 
-html[data-lp-tree='tablet'] [data-settings-leaf='transfer.sync'] .rounded-card > div.flex:has(> label) > label {
+html[data-lp-tree='mobile'] [data-settings-leaf='transfer.sync'] .rounded-card > div.flex:has(> label) > label {
   width: 100%;
   min-height: var(--lp-btn-h-secondary);
   align-items: flex-start;
 }
 
 /* 同步操作行（保存 / 测试连接 / 立即同步）：按钮整宽，最后同步时间独占一行 */
-html[data-lp-tree='tablet'] [data-settings-leaf='transfer.sync'] .rounded-card > div:has(> button) {
+html[data-lp-tree='mobile'] [data-settings-leaf='transfer.sync'] .rounded-card > div:has(> button) {
   flex-direction: column;
   align-items: stretch;
   gap: 8px;
 }
 
-html[data-lp-tree='tablet'] [data-settings-leaf='transfer.sync'] .rounded-card > div:has(> button) > button {
+html[data-lp-tree='mobile'] [data-settings-leaf='transfer.sync'] .rounded-card > div:has(> button) > button {
   width: 100%;
   flex: 1 1 100%;
 }
 
-html[data-lp-tree='tablet'] [data-settings-leaf='transfer.sync'] .rounded-card > div:has(> button) > span {
+html[data-lp-tree='mobile'] [data-settings-leaf='transfer.sync'] .rounded-card > div:has(> button) > span {
   width: 100%;
   margin-left: 0;
   text-align: left;
 }
 
 /* 同步状态 / 错误 / 上次错误：独占整行，不与按钮并排 */
-html[data-lp-tree='tablet'] [data-settings-leaf='transfer.sync'] .rounded-card > p {
+html[data-lp-tree='mobile'] [data-settings-leaf='transfer.sync'] .rounded-card > p {
   width: 100%;
 }
 
 /* 备份与恢复：顶部操作行（创建 / 刷新 / 本地提示）纵向堆叠。
    根节点下先是说明 <p>，第一张卡片是 first-of-type。 */
-html[data-lp-tree='tablet'] [data-settings-leaf='transfer.backup'] .rounded-card:first-of-type > div:first-child {
+html[data-lp-tree='mobile'] [data-settings-leaf='transfer.backup'] .rounded-card:first-of-type > div:first-child {
   flex-direction: column;
   align-items: stretch;
   gap: 8px;
 }
 
-html[data-lp-tree='tablet'] [data-settings-leaf='transfer.backup'] .rounded-card:first-of-type > div:first-child > button {
+html[data-lp-tree='mobile'] [data-settings-leaf='transfer.backup'] .rounded-card:first-of-type > div:first-child > button {
   width: 100%;
   flex: 1 1 100%;
 }
 
-html[data-lp-tree='tablet'] [data-settings-leaf='transfer.backup'] .rounded-card:first-of-type > div:first-child > span {
+html[data-lp-tree='mobile'] [data-settings-leaf='transfer.backup'] .rounded-card:first-of-type > div:first-child > span {
   width: 100%;
   margin-left: 0;
   text-align: left;
 }
 
 /* 备份条目：时间 / 元信息独占一行，恢复 / 打开 / 删除等操作整宽成行 */
-html[data-lp-tree='tablet'] [data-settings-leaf='transfer.backup'] [data-testid='backup-item'] {
+html[data-lp-tree='mobile'] [data-settings-leaf='transfer.backup'] [data-testid='backup-item'] {
   flex-direction: column;
   align-items: stretch;
   gap: 8px;
 }
 
-html[data-lp-tree='tablet'] [data-settings-leaf='transfer.backup'] [data-testid='backup-item'] > div:first-child {
+html[data-lp-tree='mobile'] [data-settings-leaf='transfer.backup'] [data-testid='backup-item'] > div:first-child {
   width: 100%;
   flex: 1 1 auto;
 }
 
-html[data-lp-tree='tablet'] [data-settings-leaf='transfer.backup'] [data-testid='backup-item'] > button,
-html[data-lp-tree='tablet'] [data-settings-leaf='transfer.backup'] [data-testid='backup-item'] > span {
+html[data-lp-tree='mobile'] [data-settings-leaf='transfer.backup'] [data-testid='backup-item'] > button,
+html[data-lp-tree='mobile'] [data-settings-leaf='transfer.backup'] [data-testid='backup-item'] > span {
   width: 100%;
 }
 
-html[data-lp-tree='tablet'] [data-settings-leaf='transfer.backup'] [data-testid='backup-item'] > span {
+html[data-lp-tree='mobile'] [data-settings-leaf='transfer.backup'] [data-testid='backup-item'] > span {
   display: flex;
   gap: 8px;
 }
 
-html[data-lp-tree='tablet'] [data-settings-leaf='transfer.backup'] [data-testid='backup-item'] > span > button {
+html[data-lp-tree='mobile'] [data-settings-leaf='transfer.backup'] [data-testid='backup-item'] > span > button {
   flex: 1 1 0;
 }
 
 /* 远程备份卡片：标题 / 保留份数 / 上传 / 刷新纵向堆叠 */
-html[data-lp-tree='tablet'] [data-settings-leaf='transfer.backup'] .rounded-card > div:has(select) {
+html[data-lp-tree='mobile'] [data-settings-leaf='transfer.backup'] .rounded-card > div:has(select) {
   flex-direction: column;
   align-items: stretch;
   gap: 8px;
 }
 
-html[data-lp-tree='tablet'] [data-settings-leaf='transfer.backup'] .rounded-card > div:has(select) > div:first-child {
+html[data-lp-tree='mobile'] [data-settings-leaf='transfer.backup'] .rounded-card > div:has(select) > div:first-child {
   width: 100%;
   flex: 1 1 auto;
 }
 
-html[data-lp-tree='tablet'] [data-settings-leaf='transfer.backup'] .rounded-card > div:has(select) > label {
+html[data-lp-tree='mobile'] [data-settings-leaf='transfer.backup'] .rounded-card > div:has(select) > label {
   width: 100%;
   display: flex;
   align-items: center;
   gap: 8px;
 }
 
-html[data-lp-tree='tablet'] [data-settings-leaf='transfer.backup'] .rounded-card > div:has(select) > label > select {
+html[data-lp-tree='mobile'] [data-settings-leaf='transfer.backup'] .rounded-card > div:has(select) > label > select {
   flex: 1 1 auto;
 }
 
-html[data-lp-tree='tablet'] [data-settings-leaf='transfer.backup'] .rounded-card > div:has(select) > button {
+html[data-lp-tree='mobile'] [data-settings-leaf='transfer.backup'] .rounded-card > div:has(select) > button {
   width: 100%;
   flex: 1 1 100%;
 }
 
 /* 远程备份列表条目：文件名 / 时间独占一行，下载按钮整宽 */
-html[data-lp-tree='tablet'] [data-settings-leaf='transfer.backup'] .divide-y-2 > div {
+html[data-lp-tree='mobile'] [data-settings-leaf='transfer.backup'] .divide-y-2 > div {
   flex-direction: column;
   align-items: stretch;
   gap: 8px;
 }
 
-html[data-lp-tree='tablet'] [data-settings-leaf='transfer.backup'] .divide-y-2 > div > div:first-child {
+html[data-lp-tree='mobile'] [data-settings-leaf='transfer.backup'] .divide-y-2 > div > div:first-child {
   width: 100%;
   flex: 1 1 auto;
 }
 
-html[data-lp-tree='tablet'] [data-settings-leaf='transfer.backup'] .divide-y-2 > div > button {
+html[data-lp-tree='mobile'] [data-settings-leaf='transfer.backup'] .divide-y-2 > div > button {
   width: 100%;
 }
 
 /* 清理旧备份按钮整宽 */
-html[data-lp-tree='tablet'] [data-settings-leaf='transfer.backup'] .rounded-card > button {
+html[data-lp-tree='mobile'] [data-settings-leaf='transfer.backup'] .rounded-card > button {
   width: 100%;
 }
 
 /* 笔记导出：目录 / 令牌输入框与选择 / 保存按钮拆成整宽行 */
-html[data-lp-tree='tablet'] [data-settings-leaf='transfer.io'] [data-testid='notes-export-section'] .flex.gap-2 {
+html[data-lp-tree='mobile'] [data-settings-leaf='transfer.io'] [data-testid='notes-export-section'] .flex.gap-2 {
   flex-direction: column;
   align-items: stretch;
   gap: 8px;
 }
 
-html[data-lp-tree='tablet'] [data-settings-leaf='transfer.io'] [data-testid='notes-export-section'] .flex.gap-2 > span {
+html[data-lp-tree='mobile'] [data-settings-leaf='transfer.io'] [data-testid='notes-export-section'] .flex.gap-2 > span {
   width: 100%;
   display: flex;
   gap: 8px;
 }
 
-html[data-lp-tree='tablet'] [data-settings-leaf='transfer.io'] [data-testid='notes-export-section'] .flex.gap-2 > span > button {
+html[data-lp-tree='mobile'] [data-settings-leaf='transfer.io'] [data-testid='notes-export-section'] .flex.gap-2 > span > button {
   flex: 1 1 0;
 }
 
-html[data-lp-tree='tablet'] [data-settings-leaf='transfer.io'] [data-testid='notes-export-section'] .mt-3 > button {
+html[data-lp-tree='mobile'] [data-settings-leaf='transfer.io'] [data-testid='notes-export-section'] .mt-3 > button {
   width: 100%;
 }
 
@@ -862,61 +862,46 @@ html[data-lp-tree='tablet'] [data-settings-leaf='transfer.io'] [data-testid='not
  * 桌面树不命中。
  * ════════════════════════════════════════════════════════════════════════ */
 
-html[data-lp-tree='tablet'] .lp-m-settings-leaf-body .lp-button {
+html[data-lp-tree='mobile'] .lp-m-settings-leaf-body .lp-button {
   font-weight: 600;
   border-radius: var(--lp-radius-pill);
 }
 
-html[data-lp-tree='tablet'] .lp-m-settings-leaf-body .lp-button.bg-accent {
+html[data-lp-tree='mobile'] .lp-m-settings-leaf-body .lp-button.bg-accent {
   min-height: var(--lp-btn-h-primary);
   padding-inline: var(--lp-btn-px-primary);
   font-size: var(--lp-btn-fs-primary);
 }
 
 /* 应用锁是共享设置组件：桌面类名与像素保持不变，手机树只在测试钩子上收口四档。 */
-html[data-lp-tree='tablet'] [data-testid='app-lock-card'] [data-testid='app-lock-enable'] {
+html[data-lp-tree='mobile'] [data-testid='app-lock-card'] [data-testid='app-lock-enable'] {
   border: 2px solid rgb(var(--lp-accent));
   border-radius: var(--lp-radius-pill);
   background: rgb(var(--lp-accent));
   color: rgb(var(--lp-accent-contrast, 255 255 255));
 }
 
-html[data-lp-tree='tablet'] [data-testid='app-lock-card'] [data-testid='app-lock-change'],
-html[data-lp-tree='tablet'] [data-testid='app-lock-card'] [data-testid='app-lock-disable'],
-html[data-lp-tree='tablet'] [data-testid='app-lock-card'] [data-testid='app-lock-lock-now'] {
+html[data-lp-tree='mobile'] [data-testid='app-lock-card'] [data-testid='app-lock-change'],
+html[data-lp-tree='mobile'] [data-testid='app-lock-card'] [data-testid='app-lock-disable'],
+html[data-lp-tree='mobile'] [data-testid='app-lock-card'] [data-testid='app-lock-lock-now'] {
   border: 2px solid rgb(var(--lp-label));
   border-radius: var(--lp-radius-pill);
   background: rgb(var(--lp-surface));
   color: rgb(var(--lp-label));
 }
 
-html[data-lp-tree='tablet'] [data-settings-leaf] .lp-toggle-row {
+html[data-lp-tree='mobile'] [data-settings-leaf] .lp-toggle-row {
   min-height: var(--lp-btn-h-secondary);
 }
 
-html[data-lp-tree='tablet'] [data-settings-leaf] .lp-toggle-row > span > span:first-child {
+html[data-lp-tree='mobile'] [data-settings-leaf] .lp-toggle-row > span > span:first-child {
   font-size: var(--lp-btn-fs-secondary);
   font-weight: 600;
 }
 
-/* 矮横屏（如 1180×820）压缩运行日志正文，保证底部刷新/过滤控件仍在首屏可点。 */
-@media (min-width: 640px) and (max-width: 1199px) and (orientation: landscape) and (max-height: 900px) {
-  html[data-lp-tree='tablet'] [data-testid='log-lines'] {
-    height: 168px;
-    max-height: 168px;
-  }
-}
-/* __TABLET_LAYOUT_OVERRIDES__ */
-html[data-lp-tree='tablet'] .lp-v17-settings-leaves {
-  width: 100%;
-  max-width: 880px;
-  margin-inline: auto;
-}
-
-
 /* ── 双栏空态引导卡（不再复读左栏 7 组列表）────────────────────────────── */
 
-html[data-lp-tree='tablet'] .lp-v17-settings-intro-card {
+html[data-lp-tree='mobile'] .lp-v17-settings-intro-card {
   display: flex;
   flex: 0 1 auto;
   width: 100%;
@@ -933,7 +918,7 @@ html[data-lp-tree='tablet'] .lp-v17-settings-intro-card {
   text-align: center;
 }
 
-html[data-lp-tree='tablet'] .lp-v17-settings-intro-card .lp-v17-settings-intro-icon {
+html[data-lp-tree='mobile'] .lp-v17-settings-intro-card .lp-v17-settings-intro-icon {
   flex: 0 0 56px;
   width: 56px;
   height: 56px;
@@ -942,13 +927,22 @@ html[data-lp-tree='tablet'] .lp-v17-settings-intro-card .lp-v17-settings-intro-i
   color: rgb(var(--lp-label));
 }
 
-html[data-lp-tree='tablet'] .lp-v17-settings-intro-card .lp-v17-settings-intro-title {
-  font-size: 20px;
+html[data-lp-tree='mobile'] .lp-v17-settings-intro-card .lp-v17-settings-intro-title {
+  font-size: var(--lp-t-fs-20);
 }
 
-html[data-lp-tree='tablet'] .lp-v17-settings-intro-card .lp-v17-settings-intro-sub {
+html[data-lp-tree='mobile'] .lp-v17-settings-intro-card .lp-v17-settings-intro-sub {
   max-width: 32ch;
   margin: 0;
-  font-size: 14px;
+  font-size: var(--lp-t-fs-14);
   line-height: 1.65;
+}
+
+/* ===== WP-E/F 只读模式：设置写控件禁用（触控树） ===== */
+html[data-lp-tree='mobile'][data-lp-web-readonly='true'] [data-lp-screen='settings'] input,
+html[data-lp-tree='mobile'][data-lp-web-readonly='true'] [data-lp-screen='settings'] select,
+html[data-lp-tree='mobile'][data-lp-web-readonly='true'] [data-lp-screen='settings'] textarea,
+html[data-lp-tree='mobile'][data-lp-web-readonly='true'] [data-lp-screen='settings'] [role='switch'] {
+  pointer-events: none;
+  opacity: 0.55;
 }

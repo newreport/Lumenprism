@@ -144,7 +144,7 @@ function probeSource() {
     }
     return parts.join(' > ')
   }
-  const root = document.querySelector('.lp-v17-shell, .lp-t-shell') || document.querySelector('[data-lp-main], #root') || document.body
+  const root = document.querySelector('.lp-v17-shell, .lp-t-shell, .lp-t20-shell') || document.querySelector('[data-lp-main], #root') ||document.body
   const out = {}
   out.tree = document.documentElement.dataset.lpTree || ''
   out.tier = document.documentElement.dataset.lpTier || ''
@@ -368,7 +368,7 @@ function probeSource() {
   const visibleHeaders = [...root.querySelectorAll(HEADERS)].filter(vis)
   out.header = { present: visibleHeaders.length > 0, title: '' }
   for (const h of visibleHeaders) {
-    const titleEl = h.querySelector('.lp-v17-header-title-text, .lp-t-header-title, [data-testid="mobile-title"], [data-testid="tablet-title"], h1')
+    const titleEl = h.querySelector('.lp-v17-header-title-text, .lp-t-header-title-text, .lp-t-header-title, [data-lp-header-title], [data-testid="mobile-title"], [data-testid="tablet-title"], h1')
     if (titleEl && vis(titleEl)) { out.header.title = textOf(titleEl).slice(0, 40); break }
   }
   out.markers = ['organize-landing-page', 'organize-health-page', 'organize-tags-page', 'organize-collections-page', 'notes-page', 'stats-page', 'stats-goals', 'stats-achievements', 'stats-records', 'settings-groups', 'settings-group-detail', 'settings-intro', 'library-scroller', 'continue-page', 'reader-stage']

@@ -73,8 +73,8 @@ export function ViewportDiag(): JSX.Element | null {
         maxWidth: 'calc(100vw - 8px)',
         padding: '6px 8px',
         borderRadius: 6,
-        background: 'rgba(0,0,0,0.78)',
-        color: '#fff',
+        background: 'var(--lp-reader-scrim)',
+        color: 'var(--lp-scrim-ink)',
         font: '11px/1.5 ui-monospace, monospace',
         pointerEvents: 'none',
         whiteSpace: 'pre'
