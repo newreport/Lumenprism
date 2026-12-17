@@ -12,6 +12,12 @@
 这一批改动已经在 `main` 上，但还没占用新的版本号。`package.json` 仍是 `0.1.0`，
 所以 push 不会触发新的 Release（`v0.1.0` tag 已存在）。
 
+### 变更（2026-12-17，第二十批补充：开源协议由 GPL-3.0 改为 AGPL-3.0）
+
+- **许可证**：根 `LICENSE` 换为官方 GNU Affero General Public License v3.0 全文（`https://www.gnu.org/licenses/agpl-3.0.txt`，34,523 B / 662 行，LF，含第 13 条 Remote Network Interaction）；根、`packages/core`、`apps/desktop` 三个 `package.json` 与 `package-lock.json` 的 `license` 字段统一由 `GPL-3.0-only` 改为 `AGPL-3.0-only`。
+- **关于页许可弹层 / i18n**：`LicenseTextDialog` 继续以 `?raw` 懒加载根 `LICENSE`（现即 AGPL-3.0 全文），kind 由 `gpl` 改为 `agpl`（testid `about-agpl-button` / `license-agpl-dialog`）；四语（zh-Hans / zh-Hant / en / ja）`settings.about.license-body` 与 `settings.about.license-agpl-{action,title}` 同步为 AGPL-3.0（含与 LGPL-2.1+ 兼容及第 13 条源码提供说明）。
+- **文档与合规**：`README.md` 许可段、`THIRD_PARTY_NOTICES.md`（本项目许可声明、7z-wasm 兼容性说明、内部包说明）、`docs/architecture.md` 同步改为 AGPL-3.0。兼容性核实：AGPL-3.0 与 GPL-3.0 兼容（除 §13 外条款相同），并与 LGPL-2.1-or-later（`7z-wasm`）、Apache-2.0、MIT、BSD、ISC 等现有依赖兼容；第三方依赖许可列本身无需修改。
+- **验收**：`typecheck`、`build`、`verify:i18n`、`verify:i18n-keys`、`verify:theme`、`verify:ui-kit`、`verify:control-coverage` 全绿；`dist:dir` 后启动 `dist\win-unpacked\Lumenprism.exe` 窗口标题「棱光 · 阅读」，关于页许可卡与 AGPL-3.0 全文弹层显示正常（截图留档 `docs/screenshots/v20-about-agpl-*.png`）。
 ### 变更（2026-12-17，第二十批 v3：触控两树推倒重写 + 阅读器触控 chrome + 桌面外观主题重做 + 合集/标签单入口与成员移除 + 局域网只读模式 + 合规与静态闸门）
 
 > 性能数字已由主代理在最终构建上实测回填到 `docs/PERF.md §9`（v19→v20 对比，含回退项）；本批设计准则见 `docs/DESIGN-TOUCH.md`。
@@ -24,7 +30,7 @@
 - **桌面外观 / 主题墙（WP-E1）**：设置内容列放宽到 `max-w-[1360px]`；「外观」叶子改为左栏（模式 + 强调色 + 主题墙）与右栏（漫画滤镜卡，桌面 sticky）两栏；`theme-gallery.css` 桌面主题网格 3 列并隐藏顶部舞台（悬停预览并入卡片，不再留 120px 空白带）。
 - **合集 / 标签成员语义对齐（WP-E2）**：统一为「一个添加入口 + 空态同回调」——删除计数行重复按钮，新增书籍面板默认折叠为虚线入口，成员封面卡支持 hover / 键盘「移出」（只解除关系不删文件）；共用写操作抽到 `features/pages/organizeMembers.ts`；新增四语 `organize.member.remove-aria`。
 - **局域网只读模式（WP-E3）**：新增 `webAccessMode: 'full' | 'readonly'`（默认 `full`），贯穿 `AppSettingsPayload`、settingsStore、settingsPatch、渲染层 preferences、`WebServerStatus.readOnly` 与 webServer 状态。`main/web/dispatch.ts` 对 invoke/send 双路径做服务端权威拦截（查询、打开书、存进度/阅读会话、阅读显示偏好与显示类设置键放行；其余写操作返回 `LP_WEB_READONLY`，send 403；`settings:set` 混入非显示键整批拒绝并回传被拒键）。渲染层 `lib/webAccess.ts`（`isWebReadOnly` / `useWebReadOnly` / `refreshWebReadOnly` / `startWebReadOnlySync` + `<html data-lp-web-readonly>`）、场景徽标 `WebReadOnlyBadge`、设置页「全部权限 / 只读」分段控件；`verify-web-server` 新增 E14–E21、F50–F55、G12–G13，共 241 项通过。
-- **合规（WP-F）**：关于页「第三方许可」卡新增 GPL-3.0 全文与第三方声明两个只读弹层（`LicenseTextDialog`，`?raw` 懒加载，web 兼容），新增四语 `settings.about.license-*` 键；核对 `yauzl`（desktop 直接依赖 `^3.4.0` 与 lock 嵌套 3.4.0 一致，根 2.10.0 为 electron 传递 dev 依赖）并修正 `THIRD_PARTY_NOTICES.md` 过期说明。
+- **合规（WP-F）**：关于页「第三方许可」卡新增 AGPL-3.0 全文与第三方声明两个只读弹层（`LicenseTextDialog`，`?raw` 懒加载，web 兼容），新增四语 `settings.about.license-*` 键；核对 `yauzl`（desktop 直接依赖 `^3.4.0` 与 lock 嵌套 3.4.0 一致，根 2.10.0 为 electron 传递 dev 依赖）并修正 `THIRD_PARTY_NOTICES.md` 过期说明。
 - **静态闸门**：新增 `tools/verify-touch-tokens.cjs` 与 `npm run verify:touch-tokens`（扫描触控两树与 `reader-shell/touch`、`styles/{mobile,tablet}`，禁裸色值 / 裸 px 字号 / `!important` / `vh|dvh`，内置自测；当前 67 个文件 0 违规）。
 - **文档**：新增 `docs/DESIGN-TOUCH.md`；`docs/PERF.md §9` 回填 v19→v20 实测；`docs/architecture.md`、`docs/TESTING.md`、`docs/RESPONSIVE.md`、`AGENTS.md` 更新到 v20 命名与只读/共用模块说明。
 - **验收（最终构建实测）**：`typecheck` 0 错、`lint` 0 错、`test:core` 62/62；`verify:touch-tokens`、`verify:responsive`、`verify:i18n`、`verify:i18n-keys`、`verify:mobile-buttons`、`verify:control-coverage`、`verify:ui-kit`、`verify:design-tokens`、`verify:theme`、`verify:store`、`verify:web-server` 全绿；`qa:cards` 0 失败；`qa:reader-geometry` 通过；`qa:perf` 60/60（数字见 `docs/PERF.md §9`）；Electron 矩阵 624 组合 / 9323 断言（`docs/screenshots/v20`），首跑 10 失败经修复（紧凑窗导轨 `display:flex`、手机 3 列断点 379px、返回按钮图标档尺寸 44）后按视口复跑全绿。

@@ -5,14 +5,14 @@ import { Button, Dialog } from '@/ui'
 /**
  * 关于页的只读许可全文弹层。
  *
- * GPL-3.0 全文与 THIRD_PARTY_NOTICES.md 在构建期以 `?raw` 内联并按需分包，
+ * AGPL-3.0 全文（根 LICENSE）与 THIRD_PARTY_NOTICES.md 在构建期以 `?raw` 内联并按需分包，
  * 不依赖 Electron 文件系统 / 主进程 IPC，因此浏览器（web 桥）同样可用。
  * 弹层内只有滚动与关闭，不提供任何编辑入口。
  */
-export type LicenseKind = 'gpl' | 'notices'
+export type LicenseKind = 'agpl' | 'notices'
 
 const RAW_LOADERS: Record<LicenseKind, () => Promise<{ default: string }>> = {
-  gpl: () => import('../../../../../../../LICENSE?raw'),
+  agpl: () => import('../../../../../../../LICENSE?raw'),
   notices: () => import('../../../../../../../THIRD_PARTY_NOTICES.md?raw')
 }
 
@@ -46,8 +46,8 @@ export function LicenseTextDialog({
   if (kind === null) return null
 
   const title =
-    kind === 'gpl'
-      ? t('settings.about.license-gpl-title')
+    kind === 'agpl'
+      ? t('settings.about.license-agpl-title')
       : t('settings.about.license-notices-title')
 
   return (
@@ -56,7 +56,7 @@ export function LicenseTextDialog({
       onClose={onClose}
       title={title}
       closeLabel={t('common.close')}
-      testId={kind === 'gpl' ? 'license-gpl-dialog' : 'license-notices-dialog'}
+      testId={kind === 'agpl' ? 'license-agpl-dialog' : 'license-notices-dialog'}
       actions={
         <Button variant="secondary" onClick={onClose}>
           {t('common.close')}

@@ -47,7 +47,7 @@
 | `features/mobile/` | 手机独立树：`shell/{MobileShell,MobileDock,MobilePageHeader,MobileSubTabs,WorkbenchTabs,MobileRowAction,mobileRoutes,scrollMemory}` + `screens/...` 每屏独立组件；底部 dock（书库/续读/三合一工作台/设置）+ 页内分段 |
 | `features/library/` | 桌面书库：页头/筛选条/六视图（flat/folder/list/spine/coverflow/exploded）、3D 场景 `shelf-scene/`（`data-lp-shelf-scene=ready|fallback|off`、无 WebGL 回退 DOM） |
 | `features/pages/` | 桌面各主屏页面与共享 `PageKit`（桌面树专用；平板/手机不复用桌面屏）；`organizeMembers.ts` 是合集/标签「移除成员 / 批量加入」的共用写操作（桌面与触控 `touch-shared/organize` 对齐同一语义） |
-| `features/settings/` | 设置叶子组件；平板/手机/桌面对接各自设置壳，共享 SettingsProvider/模型；`LicenseTextDialog.tsx` 以 `?raw` 懒加载 GPL-3.0 全文与 `THIRD_PARTY_NOTICES.md`（web 兼容、只读） |
+| `features/settings/` | 设置叶子组件；平板/手机/桌面对接各自设置壳，共享 SettingsProvider/模型；`LicenseTextDialog.tsx` 以 `?raw` 懒加载 AGPL-3.0 全文（根 LICENSE）与 `THIRD_PARTY_NOTICES.md`（web 兼容、只读） |
 | `features/reader-shell/` + `reader/` | 阅读器共用外壳（顶栏/底栏/停靠面板/缩略图/更多菜单，三态 `data-lp-reader-chrome=immersive|tools|panel`）；`ReaderView.tsx` 按格式分派：小说（NovelReader 连续/分页、章缓存、自动阅读、TTS）、漫画（纵向 ComicScrollReader / 横向 ComicPagerReader）、PDF（虚拟页、标注层、工作流） |
 | `styles/` | 桌面基础 CSS + `responsive.css` + `styles/mobile/v20-*.css` + `styles/tablet/v20-*.css`（触控样式全部挂 `html[data-lp-tree='mobile'|'tablet']`，`!important=0`，无 `vh/dvh`，用 `--lp-vh`） |
 | `store/` `components/` `ui/` `lib/` | zustand slices；通用组件/对话框；图标与基础 UI Kit；纯前端工具（封面展示、格式化、主题应用、布局树等）；`lib/webAccess.ts` 提供 `isWebReadOnly`/`useWebReadOnly`/`refreshWebReadOnly`/`startWebReadOnlySync`，并维护 `<html data-lp-web-readonly>`，触控两树据此禁用写操作 |
@@ -114,7 +114,7 @@ renderer 组件 → window.reader.xxx()（preload，contextIsolation）
 | i18n | 四语（zh-Hans/zh-Hant/en/ja）key 集合全等；UI 文案必须走 `t()`；主进程错误 message 目前仍是中文（见 §6） |
 | 局域网只读 | `webAccessMode` 默认 `full`；只读放行集 = 查询/打开书/存进度与阅读会话/显示类设置键（`WEB_READONLY_SETTING_KEYS`），其余写操作服务端拒绝并返回 `LP_WEB_READONLY`；`settings:set` 补丁混入非显示键时整批拒绝（`rejectedKey`）。前端 `useWebReadOnly()` 仅用于禁用与徽标，不构成安全边界 |
 | 合集/标签成员 | 桌面与触控只保留一个「添加书籍」入口（页头/空态/折叠条共用同一回调）；成员卡可移除（桌面 hover/键盘、触控常显/长按），移除只改成员关系不删文件，计数由派生数据自动同步；共用写操作走 `features/pages/organizeMembers.ts` |
-| 许可全文 | 关于页 GPL-3.0 与 THIRD_PARTY_NOTICES 弹层为只读、`?raw` 构建期内联，禁止 Electron-only API，保证 web 桥可用 |
+| 许可全文 | 关于页 AGPL-3.0 与 THIRD_PARTY_NOTICES 弹层为只读、`?raw` 构建期内联，禁止 Electron-only API，保证 web 桥可用 |
 
 ## 6. 验证与已知技术债
 

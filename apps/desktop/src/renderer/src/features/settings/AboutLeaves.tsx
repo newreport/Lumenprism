@@ -56,10 +56,10 @@ export function AboutLeaf(): JSX.Element {
           <Button
             size="sm"
             variant="secondary"
-            onClick={() => setLicenseKind('gpl')}
-            data-testid="about-gpl-button"
+            onClick={() => setLicenseKind('agpl')}
+            data-testid="about-agpl-button"
           >
-            {t('settings.about.license-gpl-action')}
+            {t('settings.about.license-agpl-action')}
           </Button>
           <Button
             size="sm"

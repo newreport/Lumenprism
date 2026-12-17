@@ -178,6 +178,6 @@ ZIP 不整包解压、分类靠证据不靠扩展名、SQLite 为生产真值、
 
 ## 许可
 
-本项目以 **GNU General Public License v3.0（仅版本 3，`GPL-3.0-only`）** 发布，完整许可证文本见 [LICENSE](LICENSE)。
+本项目以 **GNU Affero General Public License v3.0（仅版本 3，`AGPL-3.0-only`）** 发布，完整许可证文本见 [LICENSE](LICENSE)。按 AGPL-3.0 第 13 条，若通过网络使用本程序（含内置局域网 Web 访问），须向使用者提供对应的完整源码。
 
-第三方依赖的名称、版本、许可与版权声明位置见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)；其中 `7z-wasm` 为 LGPL-2.1-or-later 并附带 unRAR 限制，其许可全文已附在该文件中。GPLv3 与 LGPL-2.1+ 兼容，链接 LGPL 库的作品可按 GPLv3 分发。
+第三方依赖的名称、版本、许可与版权声明位置见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)；其中 `7z-wasm` 为 LGPL-2.1-or-later 并附带 unRAR 限制，其许可全文已附在该文件中。AGPL-3.0 与 GPLv3 兼容（§13 之外的条款相同），也与 LGPL-2.1+、Apache-2.0、MIT 等弱著佐权/宽松许可兼容。

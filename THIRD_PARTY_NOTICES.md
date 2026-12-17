@@ -1,7 +1,7 @@
 # 第三方依赖声明（Third-Party Notices）
 
 Lumenprism（`@reader/core`、`@lumenprism/desktop` 及根工作区）以
-**GNU General Public License v3.0（仅版本 3，`GPL-3.0-only`）** 发布，
+**GNU Affero General Public License v3.0（仅版本 3，`AGPL-3.0-only`）** 发布，
 完整许可证文本见 [LICENSE](LICENSE)。
 
 本文件列出仓库**直接依赖**的名称、实际安装版本、许可与来源仓库。
@@ -96,7 +96,7 @@ Lumenprism（`@reader/core`、`@lumenprism/desktop` 及根工作区）以
 - LGPL 版本为 “version 2.1 of the License, or (at your option) any later
   version”，即 **LGPL-2.1-or-later**。
 
-GPLv3 与 LGPL-2.1-or-later 兼容（LGPL-2.1+ 可升级到 GPLv3）。
+AGPL-3.0 与 LGPL-2.1-or-later 兼容（LGPL-2.1+ 可升级到 GPLv3，而 AGPL-3.0 与 GPLv3 兼容，§13 之外的条款相同）。
 以下为 `node_modules/7z-wasm/License.txt` 与
 `node_modules/7z-wasm/unRarLicense.txt` 的原文（逐字附入）：
 
@@ -237,6 +237,6 @@ GPLv3 与 LGPL-2.1-or-later 兼容（LGPL-2.1+ 可升级到 GPLv3）。
 ## 四、其他说明
 
 - 本项目自身代码（含 `packages/core`、`apps/desktop`、`tools` 等）
-  以 GPL-3.0-only 发布；`@reader/core` 是工作区内部包，不是第三方依赖。
+  以 AGPL-3.0-only 发布；`@reader/core` 是工作区内部包，不是第三方依赖。
 - 若某依赖的许可文本与本文件的摘要存在出入，以该包随附的
   `LICENSE` / 源码头部声明为准。
